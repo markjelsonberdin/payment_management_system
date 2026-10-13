@@ -53,11 +53,14 @@ try {
         && ($providerStatus['protected_location'] ?? false) === true
         && strtoupper((string) ($configuration['mode'] ?? '')) === GoogleVisionOcrService::FEATURE
         && $projectMatches;
+    $configurationReady = ($providerStatus['status'] ?? '') === 'CONFIGURED'
+        && ($providerStatus['protected_location'] ?? false) === true
+        && strtoupper((string) ($configuration['mode'] ?? '')) === GoogleVisionOcrService::FEATURE;
 
     $diagnostic = [
         'status' => 'FAILED',
         'authentication' => 'UNVERIFIED',
-        'error_category' => 'CONFIGURATION_INVALID',
+        'error_category' => !$configurationReady ? 'CONFIGURATION_INVALID' : 'CONFIGURATION_MISMATCH',
         'provider_capability' => 'UNVERIFIED',
         'actual_ocr_processing' => 'UNVERIFIED',
     ];

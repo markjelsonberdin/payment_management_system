@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 use Google\Cloud\Vision\V1\ImageAnnotatorClient;
 use Google\Auth\Credentials\ServiceAccountCredentials;
+use Google\Auth\HttpHandler\HttpHandlerFactory;
+use GuzzleHttp\Client;
+use GuzzleHttp\Exception\BadResponseException;
+use Psr\Http\Client\NetworkExceptionInterface;
 require_once __DIR__ . '/OcrTextProviderInterface.php';
 
 final class GoogleVisionOcrException extends RuntimeException
@@ -46,19 +50,51 @@ final class GoogleVisionOcrService implements OcrTextProviderInterface
         try {
             $decoded = $this->resolveCredential();
             if ($decoded === null) return ['status'=>'NOT_CONFIGURED','authenticated'=>false,'error_category'=>'CONFIGURATION_ERROR'];
+            $environmentProject = trim((string) getenv('GOOGLE_CLOUD_PROJECT'));
+            $credentialProject = trim((string) ($decoded['project_id'] ?? ''));
+            if ($environmentProject === '' || $credentialProject === '' || !hash_equals($environmentProject, $credentialProject)) {
+                return ['status'=>'FAILED','authenticated'=>false,'error_category'=>'CONFIGURATION_MISMATCH'];
+            }
             $credentials = new ServiceAccountCredentials(['https://www.googleapis.com/auth/cloud-platform'], $decoded);
-            $token = $credentials->fetchAuthToken();
+            // Bound this non-billable token request so a blocked web worker cannot hang indefinitely.
+            $httpHandler = HttpHandlerFactory::build(new Client(['connect_timeout' => 5, 'timeout' => 15]), false);
+            $token = $credentials->fetchAuthToken($httpHandler);
             $authenticated = is_array($token) && isset($token['access_token']) && is_string($token['access_token']) && $token['access_token'] !== '';
-            return ['status'=>$authenticated?'AUTHENTICATED':'FAILED','authenticated'=>$authenticated,'error_category'=>$authenticated?'NONE':'AUTHENTICATION_FAILED'];
+            return ['status'=>$authenticated?'AUTHENTICATED':'FAILED','authenticated'=>$authenticated,'error_category'=>$authenticated?'NONE':'AUTHENTICATION_REJECTED'];
         } catch (Throwable $exception) {
-            $message = strtolower($exception->getMessage());
-            $category = str_contains($message, 'timeout') || str_contains($message, 'deadline')
-                ? 'TIMEOUT'
-                : (str_contains($message, 'network') || str_contains($message, 'connect')
-                    ? 'NETWORK_ERROR'
-                    : 'AUTHENTICATION_FAILED');
+            $category = $this->classifyAuthenticationFailure($exception);
             return ['status'=>'FAILED','authenticated'=>false,'error_category'=>$category];
         }
+    }
+
+    /** Map OAuth failures to safe categories; exception text is inspected only in memory. */
+    private function classifyAuthenticationFailure(Throwable $exception): string
+    {
+        $messages = [];
+        $hasNetworkException = false;
+        $rejected = false;
+        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+            $messages[] = strtolower($current->getMessage());
+            $hasNetworkException = $hasNetworkException || $current instanceof NetworkExceptionInterface;
+            if ($current instanceof BadResponseException) {
+                $response = $current->getResponse();
+                $rejected = $rejected || ($response !== null && $response->getStatusCode() >= 400 && $response->getStatusCode() < 500);
+            }
+        }
+        $message = implode("\n", $messages);
+        if (preg_match('/(?:curl error\s+(?:35|51|58|60|64|66)\b|ssl|tls|certificate|cert verify|ca bundle|local issuer)/i', $message) === 1) {
+            return 'TLS_CA_ERROR';
+        }
+        if (preg_match('/(?:curl error\s+28\b|timed?\s*out|timeout|deadline)/i', $message) === 1) {
+            return 'TIMEOUT';
+        }
+        if ($rejected || preg_match('/(?:invalid_grant|invalid_client|unauthorized_client|invalid_scope)/i', $message) === 1) {
+            return 'AUTHENTICATION_REJECTED';
+        }
+        if ($hasNetworkException || preg_match('/(?:could not resolve|name or service not known|connection refused|network is unreachable|failed to connect|network error)/i', $message) === 1) {
+            return 'NETWORK_ERROR';
+        }
+        return 'OAUTH_ENDPOINT_ERROR';
     }
 
     public function projectIdentityMatches(string $expectedProject): bool

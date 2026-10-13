@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $root = dirname(__DIR__);
 define('ROOT_PATH', $root);
+require_once $root . '/vendor/autoload.php';
 require_once $root . '/modules/payment/includes/OcrTechnicalStatusService.php';
 require_once $root . '/modules/payment/includes/OcrConfigurationService.php';
 require_once $root . '/modules/payment/includes/ocr/GoogleVisionOcrService.php';
@@ -28,6 +29,8 @@ $assert(!str_contains($endpoint, 'documentTextDetection('), 'Diagnostic must not
 $assert(str_contains($endpoint, "'provider_capability' => 'UNVERIFIED'"), 'Provider capability must remain unverified.');
 $assert(str_contains($endpoint, "'actual_ocr_processing' => 'UNVERIFIED'"), 'Actual OCR processing must remain unverified.');
 $assert(!str_contains($endpoint, 'access_token'), 'Endpoint source must not expose access tokens.');
+$assert(str_contains($endpoint, "'CONFIGURATION_MISMATCH'"), 'Project mismatch must have a distinct safe diagnostic category.');
+$assert(!str_contains($endpoint, '$exception->getMessage()'), 'Endpoint must not log or return raw exception messages.');
 $assert(str_contains($statusApi, 'OcrTechnicalStatusService'), 'Status API must use the technical monitoring service.');
 $assert(str_contains($page, 'Run Authentication Diagnostic'), 'MIS page must expose the non-billable authentication diagnostic.');
 $assert(str_contains($page, 'Non-billable Diagnostics'), 'MIS page must display non-billable diagnostics.');
@@ -36,10 +39,23 @@ $assert(str_contains($page, 'Integration Readiness') && str_contains($page, 'ocr
 $assert(str_contains($statusApi, 'project_matches') && str_contains($statusApi, 'configuration_fingerprint'), 'Status API must compare project identity and current diagnostic configuration.');
 $assert(str_contains($legacy, 'LEGACY_OCR_SERVICE_RETIRED'), 'Legacy OCR must fail closed by default.');
 
+$class = new ReflectionClass(GoogleVisionOcrService::class);
+$classifier = $class->getMethod('classifyAuthenticationFailure');
+$classify = static fn (Throwable $failure): string => $classifier->invoke(new GoogleVisionOcrService(), $failure);
+$assert($classify(new RuntimeException('SSL certificate problem: unable to get local issuer certificate')) === 'TLS_CA_ERROR', 'TLS/CA failures are categorized without disclosing exception text.');
+$assert($classify(new RuntimeException('cURL error 28: Operation timed out')) === 'TIMEOUT', 'OAuth timeouts receive a distinct safe category.');
+$assert($classify(new GuzzleHttp\Exception\ConnectException('Connection refused', new GuzzleHttp\Psr7\Request('POST', 'https://oauth2.googleapis.com/token'))) === 'NETWORK_ERROR', 'Network connection failures receive a distinct safe category.');
+$httpFailure = GuzzleHttp\Exception\RequestException::create(new GuzzleHttp\Psr7\Request('POST', 'https://oauth2.googleapis.com/token'), new GuzzleHttp\Psr7\Response(400));
+$assert($classify($httpFailure) === 'AUTHENTICATION_REJECTED', 'OAuth HTTP rejection receives a distinct safe category.');
+$assert($classify(new RuntimeException('unclassified safe test failure')) === 'OAUTH_ENDPOINT_ERROR', 'Unknown OAuth errors use a safe fallback category.');
+
 $oldCredentials = getenv('GOOGLE_APPLICATION_CREDENTIALS');
 $oldProject = getenv('GOOGLE_CLOUD_PROJECT');
 $credential = json_encode(['type'=>'service_account','project_id'=>'test-project','private_key'=>'not-a-real-key','client_email'=>'test@example.invalid']);
 putenv('GOOGLE_APPLICATION_CREDENTIALS=' . $credential);
+putenv('GOOGLE_CLOUD_PROJECT=other-test-project');
+$mismatch = (new GoogleVisionOcrService())->nonBillableAuthenticationStatus();
+$assert($mismatch['error_category'] === 'CONFIGURATION_MISMATCH', 'Credential/environment project mismatch is detected before network access.');
 putenv('GOOGLE_CLOUD_PROJECT=test-project');
 $configuration = (new GoogleVisionOcrService())->configurationStatus();
 $assert($configuration['status'] === 'CONFIGURED', 'Valid inline credential shape should be recognized without network access.');
