@@ -34,6 +34,8 @@ try {
     $core = db();
     if (!$core) throw new RuntimeException('Core database unavailable');
     $actor = PayMongoIntegrationSecurity::requireActiveMisActor($core, 'integration.ocr.manage');
+    $correlationId = trim((string) ($_POST['correlation_id'] ?? ''));
+    CatalogCorrelationId::assertValid($correlationId);
     global $pdo;
     $outbox = new PaymentAuditOutboxService($pdo, new StructuredActivityAuditWriter($core));
     $service = new OcrConfigurationService($pdo, new SchoolSalesCatalogMutationInfrastructure($pdo, $outbox));
@@ -74,13 +76,13 @@ try {
             : (string) ($authentication['error_category'] ?? 'AUTHENTICATION_FAILED');
     }
 
-    $correlationId = trim((string) ($_POST['correlation_id'] ?? ''));
     $service->recordDiagnostic($correlationId, $actor, $diagnostic + [
         'configuration_fingerprint' => $configurationFingerprint ?? '',
     ]);
     ocrDiagnosticRespond([
         'ok' => true,
         'diagnostic' => $diagnostic,
+        'correlation_id' => $correlationId,
         'message' => $diagnostic['status'] === 'AUTHENTICATION_VERIFIED'
             ? 'Authentication verified. Provider capability and actual OCR processing remain unverified.'
             : 'The controlled diagnostic did not verify authentication.',

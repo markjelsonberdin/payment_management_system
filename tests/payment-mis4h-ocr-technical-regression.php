@@ -17,13 +17,25 @@ $assert = static function (bool $condition, string $message) use (&$passed): voi
 $endpoint = file_get_contents($root . '/modules/payment/api/mis_admin/ocr-test-connection.php');
 $statusApi = file_get_contents($root . '/modules/payment/api/mis_admin/ocr-status.php');
 $page = file_get_contents($root . '/modules/payment/pages/mis_admin/google-ocr-integration.php');
+$frontend = file_get_contents($root . '/modules/payment/assets/js/payment-ocr-administration.js');
+$configurationService = file_get_contents($root . '/modules/payment/includes/OcrConfigurationService.php');
 $legacy = file_get_contents($root . '/modules/payment/includes/ocr/GoogleOCRService.php');
 
 $assert(str_contains($endpoint, "REQUEST_METHOD'] ?? 'GET') !== 'POST'"), 'Diagnostic must require POST.');
 $assert(str_contains($endpoint, "verifyCsrfToken"), 'Diagnostic must enforce CSRF.');
 $assert(str_contains($endpoint, "integration.ocr.manage"), 'Diagnostic must enforce canonical OCR permission.');
 $assert(str_contains($endpoint, 'requireActiveMisActor'), 'Diagnostic must revalidate active MIS authority.');
+$assert(str_contains($endpoint, 'CatalogCorrelationId::assertValid($correlationId)'), 'Correlation ID must be validated before provider authentication.');
 $assert(str_contains($endpoint, 'nonBillableAuthenticationStatus'), 'Diagnostic must use non-billable authentication.');
+$assert(strpos($endpoint, 'CatalogCorrelationId::assertValid($correlationId)') < strpos($endpoint, 'nonBillableAuthenticationStatus()'), 'Invalid correlation IDs must be rejected before OAuth network access.');
+$assert(str_contains($endpoint, "'correlation_id' => \$correlationId"), 'Successful diagnostic response must return its recorded correlation ID.');
+$assert(strpos($endpoint, '$service->recordDiagnostic($correlationId') < strpos($endpoint, "'correlation_id' => \$correlationId"), 'Response correlation ID must be the ID passed to the audit workflow.');
+$assert(str_contains($configurationService, 'CatalogCorrelationId::assertValid($correlationId)'), 'Audit workflow must independently validate the correlation ID.');
+$assert(str_contains($frontend, 'payload.correlation_id'), 'MIS Admin must display the returned correlation reference.');
+$assert(str_contains($frontend, 'recordedCorrelationId'), 'MIS Admin must reject missing or malformed recorded references.');
+$assert(!str_contains($frontend, 'payload.correlation_id || correlationId'), 'UI must not substitute a generated ID for a missing recorded reference.');
+$assert(str_contains($frontend, 'let diagnosticRunning = false') && str_contains($frontend, '|| diagnosticRunning'), 'Diagnostic UI must prevent duplicate in-flight submissions.');
+$assert(str_contains($frontend, 'Reference: ${recordedCorrelationId}') && str_contains($frontend, 'lastDiagnosticNotice ? `${lastDiagnosticNotice} Status refresh also failed.`'), 'Diagnostic reference remains visible when the follow-up status refresh fails.');
 $assert(!str_contains($endpoint, 'extractDocumentText('), 'Diagnostic must not call OCR extraction.');
 $assert(!str_contains($endpoint, 'documentTextDetection('), 'Diagnostic must not call Vision document detection.');
 $assert(str_contains($endpoint, "'provider_capability' => 'UNVERIFIED'"), 'Provider capability must remain unverified.');

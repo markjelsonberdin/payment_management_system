@@ -85,16 +85,36 @@
         const bar = byId('ocrQuotaProgress'); if (bar) bar.style.width = `${percentage}%`;
         [['ocrConsumed',recorded?usage.consumed:null],['ocrReserved',recorded?usage.reserved:null],['ocrRemaining',recorded?usage.remaining:null],['ocrProviderAttempts',available?usage.provider_attempts:null],['ocrSuccessful',recorded?usage.successful:null],['ocrFailed',recorded?usage.failed:null],['ocrCacheHits',available?usage.cache_hits:null],['ocrStale',available?data.stale_incomplete:null],['ocrConsumedLegend',recorded?usage.consumed:null],['ocrReservedLegend',recorded?usage.reserved:null],['ocrAvailableLegend',recorded?usage.remaining:null]].forEach(([id,item]) => setText(id,item));
     }
+    let lastDiagnosticNotice = '';
     async function refresh() {
         try { const response = await fetch(root.dataset.statusUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); const payload = await response.json(); if (!response.ok || !payload.ok) throw new Error(payload.message || 'OCR status is unavailable.'); const data = payload.data || {}; renderConfiguration(data); renderReadiness(data); renderDiagnostic(data); renderUsage(data); renderRows('ocrLifecycleRows', data.lifecycle_states, 'lifecycle_state'); renderRows('ocrFailureRows', data.failure_categories, 'category'); }
-        catch (error) { badge('ocrUsageAvailability', 'Unavailable', 'danger'); setText('ocrStatusMessage', error.message || 'OCR status is temporarily unavailable.'); }
+        catch (error) { badge('ocrUsageAvailability', 'Unavailable', 'danger'); setText('ocrStatusMessage', lastDiagnosticNotice ? `${lastDiagnosticNotice} Status refresh also failed.` : (error.message || 'OCR status is temporarily unavailable.')); }
     }
     const diagnosticForm = byId('ocrDiagnosticForm');
+    let diagnosticRunning = false;
     async function runDiagnostic() {
-        const button = byId('ocrRunDiagnostic'); if (!diagnosticForm || !button) return; button.disabled = true; setText('ocrStatusMessage', 'Running protected configuration and OAuth checks…');
-        try { diagnosticForm.querySelector('[name="correlation_id"]').value = crypto.randomUUID(); const response = await fetch(root.dataset.diagnosticUrl, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: new FormData(diagnosticForm) }); const payload = await response.json(); if (!response.ok || !payload.ok) throw new Error(payload.message || 'Authentication diagnostic failed.'); setText('ocrStatusMessage', payload.message); await refresh(); }
+        const button = byId('ocrRunDiagnostic');
+        if (!diagnosticForm || !button || diagnosticRunning) return;
+        diagnosticRunning = true;
+        button.disabled = true;
+        lastDiagnosticNotice = '';
+        setText('ocrStatusMessage', 'Running protected configuration and OAuth checks…');
+        try {
+            const correlationId = crypto.randomUUID();
+            diagnosticForm.querySelector('[name="correlation_id"]').value = correlationId;
+            const response = await fetch(root.dataset.diagnosticUrl, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: new FormData(diagnosticForm) });
+            const payload = await response.json();
+            if (!response.ok || !payload.ok) throw new Error(payload.message || 'Authentication diagnostic failed.');
+            const recordedCorrelationId = typeof payload.correlation_id === 'string' ? payload.correlation_id : '';
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recordedCorrelationId)) {
+                throw new Error('Diagnostic response did not include a valid audit reference.');
+            }
+            lastDiagnosticNotice = `${payload.message} Reference: ${recordedCorrelationId}`;
+            setText('ocrStatusMessage', lastDiagnosticNotice);
+            await refresh();
+        }
         catch (error) { setText('ocrStatusMessage', error.message || 'Authentication diagnostic is unavailable.'); }
-        finally { button.disabled = false; }
+        finally { diagnosticRunning = false; button.disabled = false; }
     }
     byId('ocrRunDiagnostic')?.addEventListener('click', runDiagnostic);
     const configForm = byId('ocrConfigurationForm'); let modal = null;
