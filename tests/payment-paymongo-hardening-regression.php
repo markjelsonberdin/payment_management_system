@@ -63,6 +63,24 @@ checkPayMongo(!str_contains($page, 'Payment gateway settings updated successfull
 checkPayMongo(!str_contains($page, 'sk_test_') && !str_contains($page, 'sk_live_') && !str_contains($page, 'whsec_'), 'HTML source contains no PayMongo key fragments');
 checkPayMongo(str_contains($test, 'REQUEST_METHOD') && str_contains($test, "!== 'POST'") && str_contains($test, 'verifyCsrfToken'), 'connection test requires POST and CSRF');
 checkPayMongo(str_contains($status, 'PayMongoIntegrationSecurity::requireActiveMisActor') && str_contains($channels, 'PayMongoIntegrationSecurity::requireActiveMisActor'), 'MIS status endpoints enforce current active actor');
+checkPayMongo(str_contains($status, "'provider_check' => \$providerCheckRequested") && str_contains($status, 'if ($providerCheckRequested && $secretConfigured)'), 'provider diagnostic runs only when explicitly requested');
+checkPayMongo(str_contains($page, 'fetchStatus(false, false)') && str_contains($page, 'fetchStatus(true, true)'), 'initial load and polling are local-only; explicit refresh requests provider status');
+checkPayMongo(str_contains($page, "gatewaySelect.addEventListener('change'") && str_contains($page, 'fetchChannelsStatus(); // Re-fetch capabilities for the new mode'), 'mode changes refresh local channel settings without invoking provider diagnostics');
+checkPayMongo(!str_contains($channels, 'getChannelStatuses(') && !str_contains($channels, 'new PayMongoService'), 'channel page-load status uses local settings without provider calls');
+checkPayMongo(str_contains($page, "if (statusData.status === 'NOT_CHECKED')") && str_contains($page, "container.style.display = 'block';"), 'unverified local channel state remains visible on initial load');
+checkPayMongo(strpos($test, 'CatalogCorrelationId::assertValid($correlationId)') < strpos($test, '(new PayMongoService())->testConnection()'), 'correlation ID is validated before provider client construction and request');
+foreach (['AUTHENTICATION_FAILED', 'CONFIGURATION_ERROR', 'NETWORK_ERROR', 'TIMEOUT', 'PROVIDER_ERROR', 'NOT_CHECKED'] as $category) {
+    checkPayMongo(str_contains($page, $category), "UI has explicit sanitized feedback mapping for {$category}");
+}
+foreach (['CONNECTED', 'AUTHENTICATION_FAILED', 'CONFIGURATION_ERROR', 'NETWORK_ERROR', 'TIMEOUT', 'PROVIDER_ERROR'] as $category) {
+    checkPayMongo(str_contains($test, "'{$category}' =>"), "API returns a safe message for {$category}");
+}
+checkPayMongo(str_contains($page, 'data.api.connected && data.provider_check === true'), 'integration is shown connected only after a fresh provider diagnostic');
+checkPayMongo(!preg_match('/->(?:createPaymentIntent|createQrPaymentMethod|attachPaymentIntent)\(/', $status . $channels . $test), 'MIS Admin status and diagnostic endpoints do not create payment objects');
+checkPayMongo(str_contains($status, "['active' => false, 'status' => 'LIVE READY'") && str_contains($status, "['active' => false, 'status' => 'LIVE NOT READY'"), 'live diagnostics never activate the live gateway');
+checkPayMongo(str_contains($page, 'let connectionTestRunning = false') && str_contains($page, 'if (connectionTestRunning) return;'), 'duplicate connection-test submissions are blocked while in flight');
+checkPayMongo(str_contains($page, 'btnRefresh.disabled = true') && str_contains($page, 'btnRefresh.disabled = false'), 'refresh control blocks duplicate provider status requests while running');
+checkPayMongo(str_contains($test, "'REQUEST_INVALID'") && str_contains($test, 'InvalidArgumentException'), 'invalid correlation ID receives a safe validation response');
 checkPayMongo(str_contains($status, "'url_status' => 'UNVERIFIED'") && str_contains($status, "'MISMATCH'"), 'status API reports safe webhook URL states');
 checkPayMongo(str_contains($test, 'PAYMONGO_CONNECTION_TESTED') || str_contains(file_get_contents($root . '/modules/payment/includes/PayMongoConfigurationService.php'), 'PAYMONGO_CONNECTION_TESTED'), 'connection test uses structured audit event');
 checkPayMongo(str_contains($legacy, '410'), 'legacy webhook remains retired with HTTP 410');

@@ -434,14 +434,17 @@ document.addEventListener("DOMContentLoaded", function () {
         cardObj.sub.textContent = subMessage;
     }
 
-    function fetchStatus(force = false) {
+    function fetchStatus(force = false, providerCheck = false) {
         if (force) {
             iconRefresh.classList.add('fa-spin');
             btnRefresh.disabled = true;
             btnRefresh.setAttribute('aria-busy', 'true');
         }
 
-        const url = '../../api/paymongo/status.php' + (force ? '?force=1' : '');
+        const query = new URLSearchParams();
+        if (force) query.set('force', '1');
+        if (providerCheck) query.set('provider_check', '1');
+        const url = '../../api/paymongo/status.php' + (query.size ? '?' + query.toString() : '');
 
         fetch(url)
             .then(res => res.json())
@@ -449,12 +452,23 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (data.error) throw new Error(data.error);
 
                 // API CARD
-                if (data.api.connected) {
+                if (data.api.connected && data.provider_check === true) {
                     setCardState(ui.api, 'Connected', 'success', 'ti ti-plug-connected', data.api.message);
-                } else if (data.api.status === 'auth_failed') {
-                    setCardState(ui.api, 'Auth Failed', 'danger', 'ti ti-circle-x', data.api.message);
                 } else {
-                    setCardState(ui.api, 'Unavailable', 'secondary', 'ti ti-plug', data.api.message);
+                    const apiLabels = {
+                        AUTHENTICATION_FAILED: 'Auth Failed',
+                        CONFIGURATION_ERROR: 'Configuration Error',
+                        NETWORK_ERROR: 'Network Error',
+                        TIMEOUT: 'Timed Out',
+                        PROVIDER_ERROR: 'Provider Error',
+                        NOT_CHECKED: ['CONNECTED', 'AUTHENTICATION_FAILED', 'CONFIGURATION_ERROR', 'NETWORK_ERROR', 'TIMEOUT', 'PROVIDER_ERROR'].includes(data.last_test?.status)
+                            ? 'Last Test: ' + data.last_test.status.replaceAll('_', ' ')
+                            : 'Not Checked',
+                    };
+                    const apiColors = { AUTHENTICATION_FAILED: 'danger', CONFIGURATION_ERROR: 'warning', NETWORK_ERROR: 'danger', TIMEOUT: 'danger', PROVIDER_ERROR: 'danger' };
+                    const apiIcons = { AUTHENTICATION_FAILED: 'ti ti-circle-x', CONFIGURATION_ERROR: 'ti ti-settings-exclamation', NETWORK_ERROR: 'ti ti-wifi-off', TIMEOUT: 'ti ti-clock-exclamation', PROVIDER_ERROR: 'ti ti-alert-triangle' };
+                    const category = data.api.status || 'PROVIDER_ERROR';
+                    setCardState(ui.api, apiLabels[category] || 'Unavailable', apiColors[category] || 'secondary', apiIcons[category] || 'ti ti-plug', data.api.message || 'Provider status is unavailable.');
                 }
 
                 // WEBHOOK CARD
@@ -515,10 +529,17 @@ document.addEventListener("DOMContentLoaded", function () {
             html = `<span class="text-muted"><i class="ti ti-toggle-left me-1"></i>${statusData.message}</span>`;
         } else if (statusData.status === 'NOT_ACTIVE_IN_PAYMONGO') {
             html = `<span class="text-danger"><i class="ti ti-circle-x me-1"></i>${statusData.message}</span>`;
+        } else if (statusData.status === 'NOT_CHECKED') {
+            html = `<span class="text-muted"><i class="ti ti-help-circle me-1"></i>${statusData.message}</span>`;
         } else {
             html = `<span class="text-secondary"><i class="ti ti-ban me-1"></i>${statusData.message}</span>`;
         }
         div.innerHTML = html;
+
+        if (statusData.status === 'NOT_CHECKED') {
+            container.style.display = 'block';
+            return false;
+        }
 
         // Hide completely if not active in PayMongo
         if (!statusData.provider_active) {
@@ -596,7 +617,10 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     });
 
+    let connectionTestRunning = false;
     btnTestConnection.addEventListener('click', () => {
+        if (connectionTestRunning) return;
+        connectionTestRunning = true;
         btnTestConnection.disabled = true;
         btnTestConnection.setAttribute('aria-busy', 'true');
         btnTestConnection.querySelector('i')?.classList.add('fa-spin');
@@ -613,10 +637,11 @@ document.addEventListener("DOMContentLoaded", function () {
             .then(({ok, data}) => {
                 const label = data.status || data.error || 'PROVIDER_ERROR';
                 setCardState(ui.api, label.replaceAll('_', ' '), ok ? 'success' : 'danger', ok ? 'ti ti-plug-connected' : 'ti ti-alert-triangle', data.message || 'Connection test completed.');
-                fetchStatus(true);
+                document.getElementById('lastTestEvent').textContent = label.replaceAll('_', ' ');
             })
             .catch(() => setCardState(ui.api, 'NETWORK ERROR', 'danger', 'ti ti-alert-triangle', 'The connection test could not be completed.'))
             .finally(() => {
+                connectionTestRunning = false;
                 btnTestConnection.disabled = false;
                 btnTestConnection.removeAttribute('aria-busy');
                 btnTestConnection.querySelector('i')?.classList.remove('fa-spin');
@@ -624,7 +649,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 
     btnRefresh.addEventListener('click', () => {
-        fetchStatus(true);
+        fetchStatus(true, true);
         fetchChannelsStatus();
     });
 
@@ -644,12 +669,12 @@ document.addEventListener("DOMContentLoaded", function () {
     
     // Initialize
     updateFields();
-    fetchStatus(false);
+    fetchStatus(false, false);
     fetchChannelsStatus();
     
     // Poll every 30 seconds
     pollTimer = setInterval(() => {
-        fetchStatus(false);
+        fetchStatus(false, false);
         fetchChannelsStatus();
     }, 30000);
 });

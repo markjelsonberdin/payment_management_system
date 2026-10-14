@@ -36,7 +36,8 @@ require_once ROOT_PATH . '/modules/payment/includes/PaymentChannelService.php';
 global $pdo;
 
 $forceRefresh = ($_GET['force'] ?? '') === '1';
-if (!$forceRefresh && isset($_SESSION['paymongo_status_cache'])) {
+$providerCheckRequested = ($_GET['provider_check'] ?? '') === '1';
+if ($providerCheckRequested && !$forceRefresh && isset($_SESSION['paymongo_status_cache'])) {
     $cache = $_SESSION['paymongo_status_cache'];
     if (is_array($cache) && time() - (int) ($cache['timestamp'] ?? 0) < 30) {
         payMongoStatusRespond((array) ($cache['data'] ?? []));
@@ -51,17 +52,20 @@ $expectedWebhookUrl = rtrim((string) BASE_URL, '/') . '/modules/payment/api/paym
 $secretConfigured = (string) ($config['secret_key'] ?? '') !== '';
 $webhookSecretConfigured = (string) ($config['webhook_secret'] ?? '') !== '';
 $response = [
+    'provider_check' => $providerCheckRequested,
     'environment' => $mode,
     'credentials' => [
         'public_key' => (string) ($config['public_key'] ?? '') !== '' ? 'CONFIGURED' : 'NOT_CONFIGURED',
         'secret_key' => $secretConfigured ? 'CONFIGURED' : 'NOT_CONFIGURED',
         'webhook_secret' => $webhookSecretConfigured ? 'CONFIGURED' : 'NOT_CONFIGURED',
     ],
-    'api' => ['configured' => $secretConfigured, 'connected' => false, 'status' => 'CONFIGURATION_ERROR', 'message' => 'API credentials are not configured.'],
+    'api' => ['configured' => $secretConfigured, 'connected' => false, 'status' => $secretConfigured ? 'NOT_CHECKED' : 'CONFIGURATION_ERROR', 'message' => $secretConfigured ? 'Provider authentication has not been checked in this session.' : 'API credentials are not configured.'],
     'webhook' => [
         'configured' => $webhookSecretConfigured, 'registered' => false, 'enabled' => false,
         'correct_environment' => false, 'correct_event' => false, 'url_status' => 'UNVERIFIED',
-        'expected_url' => $expectedWebhookUrl, 'status' => 'not_configured', 'message' => 'Webhook secret is not configured.',
+        'expected_url' => $expectedWebhookUrl,
+        'status' => $webhookSecretConfigured ? 'not_checked' : 'not_configured',
+        'message' => $webhookSecretConfigured ? 'Provider webhook status has not been checked.' : 'Webhook secret is not configured.',
     ],
     'gateway' => ['active' => false, 'status' => 'INACTIVE', 'message' => 'Payment gateway is inactive.'],
     'channels' => ['status' => 'not_checked', 'items' => []],
@@ -77,7 +81,7 @@ try {
     error_log('PayMongo status metadata unavailable: ' . get_class($e));
 }
 
-if ($secretConfigured) {
+if ($providerCheckRequested && $secretConfigured) {
     try {
         $service = new PayMongoService();
         $apiData = $service->testConnection();
@@ -142,7 +146,12 @@ try {
     $channelService = new PaymentChannelService($pdo);
     $adminSettings = $channelService->getAdminSettings($mode);
     $providerStatuses = null;
-    if ($mode === 'test' && $apiOk) {
+    if (!$providerCheckRequested) {
+        foreach (['qrph' => 'QR Ph'] as $code => $label) {
+            $response['channels']['items'][] = ['code' => $code, 'name' => $label, 'configured' => !empty($adminSettings[$code]), 'provider_active' => null, 'policy_allowed' => true, 'available_to_students' => false, 'status' => 'NOT_CHECKED'];
+        }
+        $response['channels']['status'] = 'not_checked';
+    } elseif ($mode === 'test' && $apiOk) {
         $providerStatuses = array_fill_keys(['qrph'], ['provider_active' => true]);
     } elseif ($apiOk && isset($service)) {
         $capabilities = $service->getMerchantCapabilities();
@@ -165,7 +174,7 @@ try {
     $response['channels'] = ['status' => 'error', 'items' => []];
 }
 
-$_SESSION['paymongo_status_cache'] = ['timestamp' => time(), 'data' => $response];
+if ($providerCheckRequested) $_SESSION['paymongo_status_cache'] = ['timestamp' => time(), 'data' => $response];
 payMongoStatusRespond($response);
 
 function payMongoSafeStatusMessage(string $category): string

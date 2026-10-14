@@ -1,7 +1,8 @@
 <?php
 /**
  * SMS 2 - API Endpoint: PayMongo Channels Status
- * Fetches the active capabilities from PayMongo and combines them with Admin toggles.
+ * Returns locally persisted channel settings. Provider capability checks are
+ * performed only by an explicit MIS Admin status refresh.
  */
 require_once __DIR__ . '/../../../../config/config.php';
 require_once __DIR__ . '/../../../../includes/authentication.php';
@@ -32,8 +33,6 @@ try {
 }
 
 require_once __DIR__ . '/../../database/db_connect.php';
-require_once __DIR__ . '/../../config/paymongo.php';
-require_once __DIR__ . '/../../includes/paymongo/PayMongoService.php';
 require_once __DIR__ . '/../../includes/PaymentChannelService.php';
 
 try {
@@ -53,21 +52,13 @@ try {
     $activeMode = $channelService->getActiveEnvironment();
     $targetMode = in_array($mode, ['test', 'live']) ? $mode : $activeMode;
 
-    $sk = '';
-    if ($targetMode === 'live') {
-        $sk = getenv('PAYMONGO_SK_LIVE');
-    } else {
-        $sk = getenv('PAYMONGO_SK_TEST');
-    }
-
-    if (empty($sk)) {
-        http_response_code(422);
-        echo json_encode(['error' => 'PAYMONGO_CONFIGURATION_MISSING']);
-        exit;
-    }
-
-    $paymongo = new PayMongoService($sk);
-    $statuses = $channelService->getChannelStatuses($paymongo, $targetMode);
+    $adminSettings = $channelService->getAdminSettings($targetMode);
+    $statuses = ['qrph' => [
+        'provider_active' => null,
+        'admin_enabled' => (bool) ($adminSettings['qrph'] ?? false),
+        'status' => 'NOT_CHECKED',
+        'message' => !empty($adminSettings['qrph']) ? 'Enabled in local configuration; provider status not checked.' : 'Disabled in local configuration; provider status not checked.',
+    ]];
     
     echo json_encode([
         'mode' => $targetMode,
