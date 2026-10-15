@@ -26,6 +26,7 @@ on:
       - account/profile.php
       - modules/user-management/includes/save-user.php
       - tests/payment-user-bootstrap-security-regression.php
+      - tests/runtime/**
       - modules/payment/includes/ocr/**
       - modules/payment/includes/OcrConfigurationService.php
       - modules/payment/api/accounting/ocr-scan-concern.php
@@ -46,6 +47,7 @@ on:
       - account/profile.php
       - modules/user-management/includes/save-user.php
       - tests/payment-user-bootstrap-security-regression.php
+      - tests/runtime/**
       - modules/payment/includes/ocr/**
       - modules/payment/includes/OcrConfigurationService.php
       - modules/payment/api/accounting/ocr-scan-concern.php
@@ -234,3 +236,71 @@ jobs:
           if [[ "$DOCKER_OUTCOME" != success || "$IMAGE_OUTCOME" != success || "$RUNTIME_OUTCOME" != success || "$SECURITY_OUTCOME" != success || "$SCAN_OUTCOME" != success || "$HEALTH_OUTCOME" != success ]]; then
             exit 1
           fi
+
+  runtime-session-security:
+    name: Runtime session security (disposable MariaDB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || github.event.pull_request.head.sha || github.sha }}
+
+      - name: Build isolated PHP runtime image
+        env:
+          IMAGE: sms2-session-runtime:${{ github.run_id }}
+        run: docker build --pull --tag "$IMAGE" .
+
+      - name: Run MariaDB-backed HTTP session regression
+        env:
+          IMAGE: sms2-session-runtime:${{ github.run_id }}
+          NETWORK: sms2-session-runtime-${{ github.run_id }}
+          DB_CONTAINER: sms2-session-db-${{ github.run_id }}
+          APP_CONTAINER: sms2-session-app-${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker rm --force "$APP_CONTAINER" "$DB_CONTAINER" >/dev/null 2>&1 || true
+            docker network rm "$NETWORK" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          docker network create --internal "$NETWORK"
+          docker run --detach --network "$NETWORK" --network-alias runtime-db \
+            --name "$DB_CONTAINER" \
+            --env MARIADB_ROOT_PASSWORD=ci-runtime-only \
+            --env MARIADB_DATABASE=sms2_runtime_test \
+            mariadb:11.8.8
+
+          ready=0
+          for attempt in $(seq 1 60); do
+            if docker exec "$DB_CONTAINER" mariadb-admin ping --host=127.0.0.1 \
+                --user=root --password=ci-runtime-only --silent >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != 1 ]]; then
+            echo "FAIL: disposable MariaDB did not become ready." >&2
+            exit 1
+          fi
+
+          test_token="$(openssl rand -hex 32)"
+          docker run --detach --network "$NETWORK" \
+            --name "$APP_CONTAINER" \
+            --env SMS2_RUNTIME_TEST_MODE=1 \
+            --env SMS2_RUNTIME_TEST_TOKEN="$test_token" \
+            --env SMS2_DB_HOST=runtime-db \
+            --env SMS2_DB_PORT=3306 \
+            --env SMS2_DB_DATABASE=sms2_runtime_test \
+            --env SMS2_DB_USER=root \
+            --env SMS2_DB_PASS=ci-runtime-only \
+            --env SMS2_DB_CHARSET=utf8mb4 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace,readonly" \
+            "$IMAGE" sh -c 'while :; do sleep 3600; done'
+
+          docker exec "$APP_CONTAINER" \
+            php /workspace/tests/runtime/session-security-runtime-regression.php
