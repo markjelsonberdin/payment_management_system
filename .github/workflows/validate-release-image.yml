@@ -304,3 +304,6 @@ jobs:
 
           docker exec "$APP_CONTAINER" \
             php /workspace/tests/runtime/session-security-runtime-regression.php
+
+          docker exec "$APP_CONTAINER" \
+            php /workspace/tests/runtime/session-security-application-regression.php

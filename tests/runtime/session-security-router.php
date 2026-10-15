@@ -47,6 +47,15 @@ if ($path === '/__runtime/protected' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     runtimeJson(200, ['ok' => true, 'user_id' => getCurrentUserId()]);
 }
 
+if ($path === '/__runtime/csrf' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    if (!runtimeAuthorized()) {
+        runtimeJson(404, ['ok' => false]);
+    }
+    requireAuth();
+    require_once ROOT_PATH . '/includes/security.php';
+    runtimeJson(200, ['ok' => true, 'csrf_token' => generateCsrfToken()]);
+}
+
 if (!runtimeAuthorized() || $_SERVER['REQUEST_METHOD'] !== 'POST') {
     runtimeJson(404, ['ok' => false]);
 }

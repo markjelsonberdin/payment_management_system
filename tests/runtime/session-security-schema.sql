@@ -24,7 +24,17 @@ CREATE TABLE users (
     last_seen_at DATETIME NULL,
     last_seen_ip VARCHAR(45) NULL,
     notes TEXT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NULL,
     CONSTRAINT fk_runtime_user_role FOREIGN KEY (role_key) REFERENCES roles(role_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE role_permissions (
+    role_key VARCHAR(60) NOT NULL,
+    module_key VARCHAR(120) NOT NULL,
+    granted TINYINT(1) NOT NULL DEFAULT 1,
+    PRIMARY KEY (role_key, module_key),
+    CONSTRAINT fk_runtime_permission_role FOREIGN KEY (role_key) REFERENCES roles(role_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE system_settings (
@@ -40,6 +50,11 @@ CREATE TABLE activity_logs (
     action VARCHAR(40) NOT NULL,
     module_key VARCHAR(60) NULL,
     detail VARCHAR(500) NULL,
+    entity_type VARCHAR(60) NULL,
+    entity_id BIGINT UNSIGNED NULL,
+    before_state JSON NULL,
+    after_state JSON NULL,
+    correlation_id CHAR(36) NULL UNIQUE,
     ip_address VARCHAR(45) NULL,
     user_agent VARCHAR(255) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
