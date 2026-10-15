@@ -27,6 +27,20 @@ function svc(PDO $p): PaymentPersonnelService {
         static fn(int $id): int => smsBumpUserKickEpoch($p, $id));
 }
 function actor(): array { return ['id'=>99,'name'=>'MIS Admin','role'=>'mis_admin']; }
+function personnelRow(PDO $p, int $id): array {
+    $q=$p->prepare('SELECT full_name,username,email,role_key,status FROM users WHERE id=?');$q->execute([$id]);
+    return $q->fetch(PDO::FETCH_ASSOC) ?: [];
+}
+function personnelAuditCount(PDO $p, int $id): int {
+    $q=$p->prepare('SELECT COUNT(*) FROM activity_logs WHERE entity_type=\'payment_user\' AND entity_id=?');$q->execute([$id]);
+    return (int)$q->fetchColumn();
+}
+function persistedKickEpoch(PDO $p, int $id): int {
+    $q=$p->prepare('SELECT setting_value FROM system_settings WHERE setting_key=?');
+    $q->execute([smsUserKickEpochKey($id)]);
+    $generation=$q->fetchColumn();
+    return $generation===false?0:(int)$generation;
+}
 function addUser(PDO $p, string $role, string $name): int {
     $q=$p->prepare("INSERT INTO users (username,email,password_hash,full_name,role_key,status,must_change_password,
       failed_login_attempts,locked_until,created_at,updated_at) VALUES (?,?,?,?,?,'active',0,0,NULL,?,?)");
@@ -50,6 +64,126 @@ foreach(['mis_admin','student','superadmin','registrar','faculty','finance','pay
 }
 try{$s->updateProfile(['user_id'=>$cashier,'full_name'=>'Attack','username'=>'cashier1','email'=>'cashier1@example.test','permissions'=>['*']],actor());pcheck(false,'Permission injection accepted');}
 catch(InvalidArgumentException $e){pcheck(str_contains($e->getMessage(),'Unsupported request field'),'Protected field not rejected');}
+
+$editTarget=addUser($p,'cashier','edit_target');
+$profileOnly=['user_id'=>$editTarget,'full_name'=>'Edited Target','username'=>'edited_target','email'=>'edited_target@example.test'];
+$beforeAuditCount=personnelAuditCount($p,$editTarget);
+$profileResult=$s->updatePersonnel($profileOnly,actor(),true,false);
+$profileRow=personnelRow($p,$editTarget);
+pcheck($profileResult['profile_changed']===true&&!$profileResult['role_changed'],'Profile-only update result was incorrect');
+pcheck($profileRow['full_name']==='Edited Target'&&$profileRow['username']==='edited_target'
+    &&$profileRow['email']==='edited_target@example.test'&&$profileRow['role_key']==='cashier','Profile-only update persisted unexpected fields');
+$profileActions=$p->query("SELECT action FROM activity_logs WHERE entity_type='payment_user' AND entity_id=$editTarget ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+pcheck(count($profileActions)===$beforeAuditCount+1&&end($profileActions)==='PAYMENT_USER_UPDATED','Profile-only update did not write exactly one profile audit');
+
+$combined=['user_id'=>$editTarget,'full_name'=>'Combined Target','username'=>'combined_target','email'=>'combined_target@example.test','role_key'=>'accounting_admin'];
+$combinedGenerationBefore=persistedKickEpoch($p,$editTarget);
+$combinedResult=$s->updatePersonnel($combined,actor(),true,true);
+$combinedRow=personnelRow($p,$editTarget);
+pcheck($combinedResult['profile_changed']===true&&$combinedResult['role_changed']===true,'Combined update result omitted a requested change');
+pcheck($combinedRow['full_name']==='Combined Target'&&$combinedRow['username']==='combined_target'
+    &&$combinedRow['email']==='combined_target@example.test'&&$combinedRow['role_key']==='accounting_admin','Combined profile and role update did not persist together');
+$combinedGenerationAfter=persistedKickEpoch($p,$editTarget);
+pcheck($combinedGenerationAfter>$combinedGenerationBefore,
+    'Successful atomic combined role change did not advance the persisted session generation');
+$combinedActions=$p->query("SELECT action FROM activity_logs WHERE entity_type='payment_user' AND entity_id=$editTarget ORDER BY id DESC LIMIT 2")->fetchAll(PDO::FETCH_COLUMN);
+pcheck($combinedActions===['PAYMENT_USER_ROLE_CHANGED','PAYMENT_USER_UPDATED'],'Combined update did not emit both established audit events');
+
+$profileBeforeRoleOnly=personnelRow($p,$editTarget);$roleOnlyAuditCount=personnelAuditCount($p,$editTarget);
+$roleOnlyGenerationBefore=persistedKickEpoch($p,$editTarget);
+$roleOnly=$s->updatePersonnel(['user_id'=>$editTarget,'role_key'=>'cashier'],actor(),false,true);
+$roleOnlyRow=personnelRow($p,$editTarget);
+pcheck(!$roleOnly['profile_changed']&&$roleOnly['role_changed']&&$roleOnlyRow['role_key']==='cashier',
+    'Role-only update was not preserved for an actor with role-assignment authority');
+pcheck($roleOnlyRow['full_name']===$profileBeforeRoleOnly['full_name']
+    &&$roleOnlyRow['username']===$profileBeforeRoleOnly['username']&&$roleOnlyRow['email']===$profileBeforeRoleOnly['email'],
+    'Role-only update changed profile fields');
+pcheck(personnelAuditCount($p,$editTarget)===$roleOnlyAuditCount+1,'Role-only update emitted an incorrect audit count');
+$roleOnlyGenerationAfter=persistedKickEpoch($p,$editTarget);
+pcheck($roleOnlyGenerationAfter>$roleOnlyGenerationBefore,
+    'Successful atomic role-only change did not advance the persisted session generation');
+$roleOnlyActions=$p->query("SELECT action FROM activity_logs WHERE entity_type='payment_user' AND entity_id=$editTarget ORDER BY id DESC LIMIT 1")->fetchAll(PDO::FETCH_COLUMN);
+pcheck($roleOnlyActions===['PAYMENT_USER_ROLE_CHANGED'],'Role-only update emitted a profile-change audit event');
+
+$stableRow=personnelRow($p,$editTarget);$stableAuditCount=personnelAuditCount($p,$editTarget);
+$stableGeneration=persistedKickEpoch($p,$editTarget);
+try{$s->updatePersonnel(array_merge($combined,['full_name'=>'Must Not Persist']),actor(),false,true);pcheck(false,'Combined update accepted without profile-update permission');}
+catch(DomainException $e){pcheck($e->getMessage()==='PAYMENT_USER_PROFILE_UPDATE_FORBIDDEN','Missing profile permission returned the wrong safe error');}
+pcheck(personnelRow($p,$editTarget)===$stableRow&&personnelAuditCount($p,$editTarget)===$stableAuditCount,'Missing profile permission partially changed role or audit');
+try{$s->updatePersonnel(array_merge($combined,['full_name'=>'Must Not Persist','role_key'=>'mis_admin']),actor(),true,true);pcheck(false,'Forbidden role accepted in combined update');}
+catch(DomainException $e){pcheck($e->getMessage()==='PAYMENT_USER_ROLE_FORBIDDEN','Forbidden role returned the wrong safe error');}
+pcheck(personnelRow($p,$editTarget)===$stableRow&&personnelAuditCount($p,$editTarget)===$stableAuditCount,'Forbidden role partially changed profile or audit');
+try{$s->updatePersonnel(array_merge($combined,['full_name'=>'Must Not Persist','role_key'=>'cashier']),actor(),true,false);pcheck(false,'Combined update accepted without role-assignment permission');}
+catch(DomainException $e){pcheck($e->getMessage()==='PAYMENT_USER_ROLE_ASSIGN_FORBIDDEN','Missing role permission returned wrong safe error');}
+pcheck(personnelRow($p,$editTarget)===$stableRow&&personnelAuditCount($p,$editTarget)===$stableAuditCount,'Missing role permission partially changed profile or audit');
+
+$noOp=$s->updatePersonnel(['user_id'=>$editTarget,'full_name'=>$stableRow['full_name'],'username'=>$stableRow['username'],
+    'email'=>$stableRow['email'],'role_key'=>$stableRow['role_key']],actor(),true,true);
+pcheck($noOp['changed']===false&&personnelRow($p,$editTarget)===$stableRow,'No-op edit changed persisted personnel state');
+pcheck(personnelAuditCount($p,$editTarget)===$stableAuditCount,'No-op edit emitted misleading audit events');
+
+$p->exec("CREATE TRIGGER fail_personnel_role_audit BEFORE INSERT ON activity_logs
+    WHEN NEW.action='PAYMENT_USER_ROLE_CHANGED' BEGIN SELECT RAISE(ABORT,'synthetic audit failure'); END");
+$auditFailed=false;
+try{$s->updatePersonnel(array_merge($combined,['full_name'=>'Audit Rollback','username'=>'audit_rollback',
+    'email'=>'audit_rollback@example.test','role_key'=>'accounting_admin']),actor(),true,true);}
+catch(Throwable $e){$auditFailed=true;}
+pcheck($auditFailed,'Role audit failure did not abort combined update');
+$p->exec('DROP TRIGGER fail_personnel_role_audit');
+pcheck(personnelRow($p,$editTarget)===$stableRow,'Role audit failure did not roll back profile and role');
+pcheck(personnelAuditCount($p,$editTarget)===$stableAuditCount,'Role audit failure left a partial profile audit');
+pcheck(persistedKickEpoch($p,$editTarget)===$stableGeneration,'Role audit failure did not roll back persisted session generation');
+
+$failingService=new PaymentPersonnelService($p,new StructuredActivityAuditWriter($p),static function(int $id) use($p): int {
+    $p->exec('INSERT INTO unavailable_session_store (user_id) VALUES (' . $id . ')'); return 0;
+});
+$databaseWriteFailed=false;
+try{$failingService->updatePersonnel(array_merge($combined,['full_name'=>'Write Rollback','username'=>'write_rollback',
+    'email'=>'write_rollback@example.test','role_key'=>'accounting_admin']),actor(),true,true);}
+catch(PDOException $e){$databaseWriteFailed=true;}
+pcheck($databaseWriteFailed,'Session-generation database write failure did not abort combined update');
+pcheck(personnelRow($p,$editTarget)===$stableRow,'Database write failure did not roll back profile and role');
+pcheck(personnelAuditCount($p,$editTarget)===$stableAuditCount,'Database write failure left audit events');
+pcheck(persistedKickEpoch($p,$editTarget)===$stableGeneration,'Session-generation write failure changed the persisted session generation');
+
+$targetEpochKey=$p->quote(smsUserKickEpochKey($editTarget));
+$p->exec("CREATE TRIGGER fail_actual_personnel_epoch_write BEFORE INSERT ON system_settings
+    WHEN NEW.setting_key=$targetEpochKey BEGIN SELECT RAISE(ABORT,'synthetic actual session-generation storage failure'); END");
+$actualEpochWriteError=null;
+try {
+    // svc() uses the real smsBumpUserKickEpoch() callback and this PDO connection.
+    $s->updatePersonnel(array_merge($combined,['full_name'=>'Trigger Rollback','username'=>'trigger_rollback',
+        'email'=>'trigger_rollback@example.test','role_key'=>'accounting_admin']),actor(),true,true);
+} catch (Throwable $e) {
+    $actualEpochWriteError=$e;
+} finally {
+    $p->exec('DROP TRIGGER IF EXISTS fail_actual_personnel_epoch_write');
+}
+pcheck($actualEpochWriteError instanceof PDOException,'Actual session-generation storage trigger did not fail the atomic update');
+pcheck(str_contains($actualEpochWriteError->getMessage(),'synthetic actual session-generation storage failure'),
+    'Atomic update failed before reaching the actual session-generation storage trigger');
+$afterActualEpochFailure=personnelRow($p,$editTarget);
+pcheck($afterActualEpochFailure['full_name']===$stableRow['full_name']
+    &&$afterActualEpochFailure['username']===$stableRow['username']
+    &&$afterActualEpochFailure['email']===$stableRow['email'],'Actual generation-write failure did not roll back the profile');
+pcheck($afterActualEpochFailure['role_key']===$stableRow['role_key'],'Actual generation-write failure did not roll back the role');
+pcheck(persistedKickEpoch($p,$editTarget)===$stableGeneration,
+    'Actual generation-write failure changed the persisted session generation');
+pcheck(personnelAuditCount($p,$editTarget)===$stableAuditCount,
+    'Actual generation-write failure left audit events from the failed transaction');
+
+$apiSource=(string)file_get_contents(ROOT_PATH.'/modules/payment/api/mis_admin/payment-users.php');
+pcheck(str_contains($apiSource,"case 'update_personnel'")&&str_contains($apiSource,"paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.update')"),
+    'Atomic update API must enforce profile permission when profile fields are included');
+pcheck(str_contains($apiSource,"paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.role.assign')")
+    &&str_contains($apiSource,'$service->updatePersonnel($input, $actor, $hasProfile, $hasRole)'),
+    'Atomic update API must independently enforce role permission before invoking the service');
+$frontendSource=(string)file_get_contents(ROOT_PATH.'/modules/payment/assets/js/accounting-user-management.js');
+$roleOnlyNoOpGuard=strpos($frontendSource,"if (!can('canUpdate') && !roleChanged)");
+$atomicUpdateCall=strpos($frontendSource,"await call('update_personnel', update)");
+pcheck($roleOnlyNoOpGuard!==false&&$atomicUpdateCall!==false&&$roleOnlyNoOpGuard<$atomicUpdateCall
+    &&str_contains($frontendSource,"show('No changes to save.', 'info')"),
+    'Role-only no-op must show informational feedback before the atomic API request');
 
 $old=smsUserKickEpoch($cashier); $s->assignRole(['user_id'=>$cashier,'role_key'=>'accounting_officer'],actor()); $new=smsUserKickEpoch($cashier);
 pcheck($new!==$old && $new>time(),'Role change did not revoke same-second sessions');

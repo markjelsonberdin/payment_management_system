@@ -65,22 +65,90 @@ final class PaymentPersonnelService
     /** @param array<string,mixed> $input @param array<string,mixed> $actor */
     public function updateProfile(array $input, array $actor): array
     {
-        $this->assertFields($input, ['user_id', 'full_name', 'username', 'email']);
+        return $this->updatePersonnel($input, $actor, true, false);
+    }
+
+    /** @param array<string,mixed> $input @param array<string,mixed> $actor */
+    public function updatePersonnel(
+        array $input,
+        array $actor,
+        bool $canUpdateProfile,
+        bool $canAssignRole
+    ): array
+    {
+        $profileFields = ['full_name', 'username', 'email'];
+        $hasAnyProfileField = count(array_intersect($profileFields, array_keys($input))) > 0;
+        $hasAllProfileFields = count(array_intersect($profileFields, array_keys($input))) === count($profileFields);
+        $hasRole = array_key_exists('role_key', $input);
+        $allowed = ['user_id'];
+        if ($hasAnyProfileField) $allowed = array_merge($allowed, $profileFields);
+        if ($hasRole) $allowed[] = 'role_key';
+        $this->assertFields($input, $allowed);
+        if ($hasAnyProfileField && !$hasAllProfileFields) {
+            throw new InvalidArgumentException('All profile fields are required for a profile update.');
+        }
+        if (!$hasAnyProfileField && !$hasRole) {
+            throw new InvalidArgumentException('At least one personnel change must be requested.');
+        }
+        if ($hasAnyProfileField && !$canUpdateProfile) {
+            throw new DomainException('PAYMENT_USER_PROFILE_UPDATE_FORBIDDEN');
+        }
+        if ($hasRole && !$canAssignRole) {
+            throw new DomainException('PAYMENT_USER_ROLE_ASSIGN_FORBIDDEN');
+        }
+
         $id = $this->id($input);
-        $profile = $this->profile($input, false);
-        return $this->transaction(function () use ($id, $profile, $actor): array {
+        $profile = $hasAnyProfileField ? $this->profile($input, false) : null;
+        $requestedRole = $hasRole ? (string) $input['role_key'] : null;
+        if ($requestedRole !== null) $this->assertManagedRole($requestedRole);
+
+        return $this->transaction(function () use ($id, $profile, $requestedRole, $actor): array {
             $before = $this->target($id, true);
-            $this->assertUnique($profile['username'], $profile['email'], $id);
-            $stmt = $this->pdo->prepare(
-                'UPDATE users SET full_name=?, username=?, email=?, updated_at=? WHERE id=? AND role_key IN ' . self::ROLE_SQL
+            $this->assertManagedRole((string) $before['role_key']);
+            if ($profile !== null) $this->assertUnique($profile['username'], $profile['email'], $id);
+
+            $profileChanged = $profile !== null && (
+                $profile['full_name'] !== (string) $before['full_name']
+                || $profile['username'] !== (string) $before['username']
+                || $profile['email'] !== (string) $before['email']
             );
-            $stmt->execute([$profile['full_name'], $profile['username'], $profile['email'], $this->now(), $id]);
+            $roleChanged = $requestedRole !== null && $requestedRole !== (string) $before['role_key'];
+            if (!$profileChanged && !$roleChanged) {
+                return ['user_id' => $id, 'profile_changed' => false, 'role_changed' => false, 'changed' => false];
+            }
+
+            $assignments = [];
+            $params = [];
+            if ($profileChanged && $profile !== null) {
+                $assignments = ['full_name=?', 'username=?', 'email=?'];
+                $params = [$profile['full_name'], $profile['username'], $profile['email']];
+            }
+            if ($roleChanged) {
+                $assignments[] = 'role_key=?';
+                $params[] = $requestedRole;
+            }
+            $assignments[] = 'updated_at=?';
+            $params[] = $this->now();
+            $params[] = $id;
+            $stmt = $this->pdo->prepare(
+                'UPDATE users SET ' . implode(', ', $assignments) . ' WHERE id=? AND role_key IN ' . self::ROLE_SQL
+            );
+            $stmt->execute($params);
             $this->assertChangedTarget($stmt, $id);
-            $this->writeAudit('PAYMENT_USER_UPDATED', $id, $this->safeProfile($before), [
-                'full_name' => $profile['full_name'], 'username' => $profile['username'],
-                'email' => $profile['email'], 'role_key' => $before['role_key'], 'status' => $before['status'],
-            ], $actor);
-            return ['user_id' => $id];
+
+            if ($roleChanged) ($this->revokeSessions)($id);
+            if ($profileChanged && $profile !== null) {
+                $this->writeAudit('PAYMENT_USER_UPDATED', $id, $this->safeProfile($before), [
+                    'full_name' => $profile['full_name'], 'username' => $profile['username'],
+                    'email' => $profile['email'], 'role_key' => $before['role_key'], 'status' => $before['status'],
+                ], $actor);
+            }
+            if ($roleChanged) {
+                $this->writeAudit('PAYMENT_USER_ROLE_CHANGED', $id,
+                    ['role_key' => $before['role_key']], ['role_key' => $requestedRole, 'sessions_revoked' => true], $actor);
+            }
+            return ['user_id' => $id, 'profile_changed' => $profileChanged,
+                'role_changed' => $roleChanged, 'changed' => true];
         });
     }
 

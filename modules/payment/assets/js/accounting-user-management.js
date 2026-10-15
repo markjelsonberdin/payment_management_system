@@ -27,6 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let originalRole = '';
   let resetUser = null;
   let resettingPassword = false;
+  let savingPersonnel = false;
   let page = 1;
 
   function updateRoleIcon() {
@@ -468,6 +469,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (savingPersonnel) return;
     const data = new FormData(form); const id = Number(data.get('user_id') || 0);
     clearModalMessage(form);
     if (!validateRequiredFields(form)) return;
@@ -476,6 +478,12 @@ document.addEventListener('DOMContentLoaded', () => {
       form.password.focus();
       return;
     }
+    savingPersonnel = true;
+    const saveButton = form.querySelector('[type="submit"]');
+    if (saveButton) {
+      saveButton.disabled = true;
+      saveButton.setAttribute('aria-busy', 'true');
+    }
     try {
       if (!id) {
         if (data.get('password') !== data.get('password_confirm')) throw new Error('Password confirmation does not match.');
@@ -483,14 +491,45 @@ document.addEventListener('DOMContentLoaded', () => {
           username: data.get('username'), email: data.get('email'), password: data.get('password'),
           password_confirm: data.get('password_confirm')});
       } else {
-        if (can('canUpdate')) await call('update_profile', {user_id: id, full_name: data.get('full_name'),
-          username: data.get('username'), email: data.get('email')});
+        const update = {user_id: id};
+        if (can('canUpdate')) {
+          update.full_name = data.get('full_name');
+          update.username = data.get('username');
+          update.email = data.get('email');
+        }
         const selectedRole = form.role_key.value;
-        if (can('canAssignRole') && selectedRole !== originalRole) await call('assign_role', {user_id: id, role_key: selectedRole});
+        const roleChanged = can('canAssignRole') && selectedRole !== originalRole;
+        if (roleChanged) update.role_key = selectedRole;
+        if (!can('canUpdate') && !roleChanged) {
+          modal.hide();
+          show('No changes to save.', 'info');
+          return;
+        }
+        await call('update_personnel', update);
       }
       modal.hide(); show(id ? 'Payment user updated.' : 'Payment user created.'); await load();
     } catch (error) {
+      if (id) {
+        try {
+          await load();
+          const current = users.find(user => Number(user.id) === id);
+          if (current) {
+            form.full_name.value = current.full_name;
+            form.username.value = current.username;
+            form.email.value = current.email;
+            form.role_key.value = current.role_key;
+            originalRole = current.role_key;
+            updateRoleIcon();
+          }
+        } catch (_) { /* Preserve the form values and report the original failure if refresh is unavailable. */ }
+      }
       if (!showIdentityConflict(error.message)) showModalError(form, error.message);
+    } finally {
+      savingPersonnel = false;
+      if (saveButton) {
+        saveButton.disabled = false;
+        saveButton.removeAttribute('aria-busy');
+      }
     }
   });
 

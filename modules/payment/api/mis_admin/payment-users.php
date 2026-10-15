@@ -57,6 +57,18 @@ try {
         case 'update_profile':
             requirePaymentPermission('payment_users.update');
             $data = $service->updateProfile($input, $actor); break;
+        case 'update_personnel':
+            $hasProfile = count(array_intersect(['full_name', 'username', 'email'], array_keys($input))) > 0;
+            $hasRole = array_key_exists('role_key', $input);
+            if ($hasProfile && !paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.update')) {
+                paymentUsersRespond(['ok' => false, 'error' => 'NOT_AUTHORIZED',
+                    'message' => 'You are not authorized to update Payment personnel profiles.'], 403);
+            }
+            if ($hasRole && !paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.role.assign')) {
+                paymentUsersRespond(['ok' => false, 'error' => 'NOT_AUTHORIZED',
+                    'message' => 'You are not authorized to assign Payment personnel roles.'], 403);
+            }
+            $data = $service->updatePersonnel($input, $actor, $hasProfile, $hasRole); break;
         case 'assign_role':
             requirePaymentPermission('payment_users.role.assign');
             $data = $service->assignRole($input, $actor); break;
