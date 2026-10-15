@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; form-action 'self'; base-uri 'none';">
+  <title>Google OCR Modal Component Fixture</title>
+  <link rel="stylesheet" href="../../assets/vendor/bootstrap/bootstrap.min.css">
+  <link rel="stylesheet" href="../../assets/css/theme.css">
+  <link rel="stylesheet" href="../../modules/payment/assets/css/payment-theme-compat.css">
+  <link rel="stylesheet" href="../../modules/payment/assets/css/payment-mis-admin.css">
+  <link rel="stylesheet" href="../../modules/payment/assets/css/mis/google-ocr-config.css">
+  <link rel="stylesheet" href="../../modules/payment/assets/css/mis/google-ocr-colors.css">
+  <link rel="stylesheet" href="../../modules/payment/assets/css/mis/google-ocr-readiness.css">
+  <link rel="stylesheet" href="../../modules/payment/assets/css/mis/google-ocr-modals.css">
+  <style>
+    .fixture-banner { margin: 1rem; padding: .8rem 1rem; border: 2px solid #b45309; border-radius: .65rem; color: #713f12; background: #fef3c7; font-size: .9rem; font-weight: 700; }
+    [data-theme="dark"] .fixture-banner { color: #fef3c7; background: #422006; border-color: #f59e0b; }
+    .fixture-tools { margin: 1rem; padding: 1rem; border: 1px dashed var(--sms-border); border-radius: .7rem; background: var(--sms-surface); color: var(--sms-text); }
+    .fixture-tools .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
+    .fixture-tools label { display: grid; gap: .25rem; color: var(--sms-text); font-size: .8rem; }
+    .fixture-status { margin-top: .65rem; color: var(--sms-text-muted); font: .75rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+    .fixture-app-shell { min-height: 100vh; padding: .1rem 0 2rem; background: var(--sms-page-bg, #f3f6fb); }
+    .ocr-admin { max-width: 1440px; }
+    .modal { --bs-modal-margin: .75rem; }
+    @media (max-width: 575.98px) { .fixture-tools .controls > * { width: 100%; } }
+  </style>
+</head>
+<body class="sms-app">
+  <div class="fixture-banner" role="note">
+    COMPONENT FIXTURE ONLY — all status and diagnostic responses below are mocked in this page. No authentication, application endpoint, database, Google OAuth, Vision OCR, or PayMongo service is contacted. A simulated “saved” result is not database persistence evidence.
+  </div>
+  <section class="fixture-tools" aria-label="Browser test controls">
+    <div class="controls">
+      <label>Theme
+        <button class="btn btn-outline-secondary" data-theme-toggle type="button">Toggle light / dark</button>
+      </label>
+      <label for="fixtureChangeCase">Configuration change case
+        <select id="fixtureChangeCase" class="form-select">
+          <option value="none">No changes</option>
+          <option value="project">Project ID only</option>
+          <option value="quota">Monthly quota only</option>
+          <option value="switch">Processing switch only (cancel this case)</option>
+          <option value="multiple">Multiple fields</option>
+        </select>
+      </label>
+      <button id="fixturePrepareChange" class="btn btn-primary" type="button">Prepare and open confirmation</button>
+      <label for="fixtureSaveScenario">Mock save response
+        <select id="fixtureSaveScenario" class="form-select">
+          <option value="success">Success response</option>
+          <option value="validation">Backend validation error</option>
+          <option value="failure">Persistence failure</option>
+          <option value="missing">Missing completion evidence</option>
+          <option value="invalid">Invalid completion evidence</option>
+        </select>
+      </label>
+      <label for="fixtureDiagnosticScenario">Mock diagnostic response
+        <select id="fixtureDiagnosticScenario" class="form-select">
+          <option value="VERIFIED">VERIFIED</option>
+          <option value="CONFIGURATION_MISMATCH">CONFIGURATION_MISMATCH</option>
+          <option value="AUTHENTICATION_REJECTED">AUTHENTICATION_REJECTED</option>
+          <option value="TLS_CA_ERROR">TLS_CA_ERROR</option>
+          <option value="NETWORK_ERROR">NETWORK_ERROR</option>
+          <option value="TIMEOUT">TIMEOUT</option>
+          <option value="OAUTH_ENDPOINT_ERROR">OAUTH_ENDPOINT_ERROR</option>
+          <option value="CSRF_INVALID">CSRF/session rejection</option>
+          <option value="SESSION_EXPIRED">Session expired</option>
+          <option value="TRANSPORT_ERROR">Transport failure</option>
+          <option value="INVALID_REFERENCE">Recorded response with mismatched reference</option>
+        </select>
+      </label>
+      <label><input id="fixtureFailRefresh" type="checkbox"> Fail status refresh after diagnostic</label>
+      <label><input id="fixtureHoldDiagnostic" type="checkbox"> Hold next diagnostic for loading-state check</label>
+      <button id="fixtureReload" class="btn btn-outline-secondary" type="button">Refresh fixture</button>
+    </div>
+    <div id="fixtureClipboardStatus" class="fixture-status" aria-live="polite">Mock clipboard: empty</div>
+    <div id="fixtureStatus" class="fixture-status" aria-live="polite"></div>
+  </section>
+
+  <div class="fixture-app-shell">
+    <main id="ocrAdminApp" class="container-fluid payment-page ocr-admin py-4"
+          data-status-url="fixture:status" data-diagnostic-url="fixture:diagnostic">
+      <header class="ocr-header">
+        <div><span class="ocr-eyebrow">Receipt processing</span><h1>Google OCR Configuration</h1><p>Mock data for component-level modal acceptance.</p></div>
+        <div class="ocr-header-actions"><button class="btn btn-outline-primary" id="ocrRunDiagnostic" type="button">Run Authentication Diagnostic</button></div>
+      </header>
+      <section class="ocr-summary-grid">
+        <article class="ocr-summary" id="ocrStatusCard"><span class="ocr-summary-icon">▣</span><div><small>OCR Status</small><strong id="ocrSummaryStatus">Loading</strong><p id="ocrSummaryStatusNote">Mock status</p></div></article>
+        <article class="ocr-summary" id="ocrAuthCard"><span class="ocr-summary-icon">◉</span><div><small>Authentication Status</small><strong id="ocrSummaryAuth">Loading</strong><p id="ocrSummaryAuthNote">Mock status</p></div></article>
+        <article class="ocr-summary" id="ocrUsageCard"><span class="ocr-summary-icon">▥</span><div><small>Monthly OCR Usage</small><strong id="ocrSummaryUsage">Loading</strong><p id="ocrSummaryMonth">Mock month</p></div></article>
+        <article class="ocr-summary" id="ocrQuotaCard"><span class="ocr-summary-icon">◴</span><div><small>Remaining Quota</small><strong id="ocrSummaryRemaining">Loading</strong><p id="ocrSummaryQuotaNote">Mock ceiling</p></div></article>
+      </section>
+      <section class="ocr-panel ocr-readiness" aria-labelledby="ocrReadinessTitle">
+        <div class="ocr-panel-title"><div><div><h2 id="ocrReadinessTitle">Integration Readiness</h2><p>Mock readiness; successful OAuth does not verify OCR processing.</p></div></div><span class="ocr-pill" id="ocrReadinessBadge">Pending</span></div>
+        <div class="ocr-readiness-grid" id="ocrReadinessSteps"></div>
+      </section>
+      <div class="ocr-main-grid">
+        <section class="ocr-panel">
+          <div class="ocr-panel-title"><div><div><h2>OCR Configuration</h2><p>Fixture inputs are not connected to application persistence.</p></div></div><span class="ocr-pill" id="ocrConfigurationBadge">Mock</span></div>
+          <form method="post" id="ocrConfigurationForm" data-original-enabled="0" data-original-project="sms2-component-test" data-original-mode="DOCUMENT_TEXT_DETECTION" data-original-limit="900">
+            <input type="hidden" name="csrf_token" value="fixture-csrf-token"><input type="hidden" name="correlation_id" value="fixture-correlation-id">
+            <div class="ocr-fields">
+              <div class="ocr-readonly"><span>OCR Provider</span><strong>Google Cloud Vision (label only; no provider connection)</strong></div>
+              <div><label for="ocrMode">Detection Mode</label><select class="form-select" id="ocrMode" name="mode"><option value="DOCUMENT_TEXT_DETECTION" selected>DOCUMENT_TEXT_DETECTION</option></select></div>
+              <div class="ocr-wide"><label for="projectId">Google Cloud Project ID</label><input class="form-control" id="projectId" name="project_id" maxlength="30" value="sms2-component-test" autocomplete="off"><small>Fixture value only.</small></div>
+              <div><label for="monthlyLimit">Application Monthly Quota</label><div class="input-group"><input class="form-control" id="monthlyLimit" name="monthly_limit" type="number" min="1" max="900" value="900"><span class="input-group-text">units / mo</span></div></div>
+              <div class="ocr-switch"><div><strong>OCR Processing Switch</strong><span>Mock-only switch. No scans can run from this fixture.</span></div><div class="form-check form-switch"><input class="form-check-input" id="ocrEnabled" name="enabled" type="checkbox" value="1"></div></div>
+            </div>
+            <div class="ocr-config-footer"><div><span>Configuration status</span><strong>Fixture only</strong></div><div><span>Last updated</span><strong>Not persisted</strong></div></div>
+            <button class="btn btn-primary ocr-save" id="ocrSaveButton" type="submit" name="save_ocr_settings" value="1">Save OCR Configuration (mock)</button>
+          </form>
+        </section>
+        <section class="ocr-panel">
+          <div class="ocr-panel-title"><div><div><h2>Authentication &amp; Credentials</h2><p>Mock-only readiness panel.</p></div></div><span class="ocr-pill" id="ocrCredentialBadge">Fixture</span></div>
+          <div class="ocr-credential-list"><div><span>Credential configured</span><strong>Mock</strong></div><div><span>Credential readable</span><strong>Mock</strong></div><div><span>Project identity</span><strong>Mock</strong></div><div><span>Actual OCR Processing</span><strong>Not verified</strong></div><div><span>Last Authentication Diagnostic</span><strong id="ocrCredentialDiagnostic">Not checked</strong></div></div>
+        </section>
+      </div>
+      <section class="ocr-panel ocr-usage">
+        <div class="ocr-panel-title"><div><div><h2>Usage &amp; Quota Monitoring</h2><p id="ocrUsagePeriod">Mock period</p></div></div><span class="ocr-pill" id="ocrUsageAvailability">Mock</span></div>
+        <div class="ocr-progress-copy"><strong id="ocrQuotaFraction">Mock usage</strong><span id="ocrQuotaCeiling">Mock ceiling</span></div><div class="progress"><div class="progress-bar" id="ocrQuotaProgress"></div></div>
+        <div class="ocr-legend"><span>Consumed <b id="ocrConsumedLegend">—</b></span><span>Reserved / in-flight <b id="ocrReservedLegend">—</b></span><span>Available <b id="ocrAvailableLegend">—</b></span></div>
+        <div class="ocr-metrics"><div><span>Consumed</span><strong id="ocrConsumed">0</strong></div><div><span>In flight</span><strong id="ocrReserved">0</strong></div><div><span>Available</span><strong id="ocrRemaining">900</strong></div><div><span>Attempts</span><strong id="ocrProviderAttempts">0</strong></div><div><span>Successful</span><strong id="ocrSuccessful">0</strong></div><div><span>Provider fail</span><strong id="ocrFailed">0</strong></div><div><span>Cache hits</span><strong id="ocrCacheHits">0</strong></div><div><span>Stale states</span><strong id="ocrStale">0</strong></div></div>
+      </section>
+      <div class="ocr-health-grid">
+        <section class="ocr-panel"><div class="ocr-panel-title"><div><div><h2>Non-billable Diagnostics</h2><p>Fixture response states only.</p></div></div></div><div class="ocr-diagnostic-grid"><div><span>Last result</span><strong id="ocrDiagnosticStatus">Not Checked</strong></div><div><span>Last checked</span><strong id="ocrDiagnosticTime">Not recorded</strong></div><div><span>Authentication</span><strong id="ocrAuthentication">Not Checked</strong></div><div><span>Safe error category</span><strong id="ocrErrorCategory">None recorded</strong></div></div><div class="ocr-safe-note" id="ocrStatusMessage"><span>OAuth verification does not verify OCR processing.</span></div><form id="ocrDiagnosticForm"><input type="hidden" name="csrf_token" value="fixture-csrf-token"><input type="hidden" name="correlation_id" value=""></form></section>
+        <section class="ocr-panel"><div class="ocr-panel-title"><div><div><h2>Processing Status</h2><p>Mock aggregates only.</p></div></div></div><div class="ocr-status-tables"><div><h3>Lifecycle Outcomes</h3><table><tbody id="ocrLifecycleRows"><tr><td>Mock</td></tr></tbody></table></div><div><h3>Failure Categories</h3><table><tbody id="ocrFailureRows"><tr><td>Mock</td></tr></tbody></table></div></div></section>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal fade" id="ocrConfirmModal" tabindex="-1" aria-hidden="true" aria-labelledby="ocrConfirmTitle"><div class="modal-dialog modal-dialog-centered"><div class="modal-content ocr-confirm"><div class="modal-header"><div><h2 class="modal-title" id="ocrConfirmTitle">Confirm Configuration Changes</h2><p>Review the changed settings before saving.</p></div><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><p id="ocrChangeEffect">Only changed settings are listed.</p><div class="ocr-change-table"><div><span>Setting</span><span>Current</span><span>New</span></div><div id="ocrChangeRows"></div></div><div class="ocr-safe-note"><span>Mock fixture only; no application save is performed.</span></div></div><div class="modal-footer"><button class="btn btn-light" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" id="ocrConfirmSave" type="button">Confirm &amp; Save</button></div></div></div></div>
+  <div class="modal fade" id="ocrSaveResultModal" tabindex="-1" aria-hidden="true" aria-labelledby="ocrSaveResultTitle" aria-describedby="ocrSaveResultSummary"><div class="modal-dialog modal-dialog-centered"><div class="modal-content ocr-result"><div class="modal-header"><div><h2 class="modal-title" id="ocrSaveResultTitle">Configuration Save Result</h2><p id="ocrSaveResultSummary" role="status" aria-live="polite"></p></div><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div id="ocrSaveResultDetails" class="ocr-result-details"></div><div id="ocrSaveResultFailure" class="ocr-safe-note" hidden></div></div><div class="modal-footer"><button class="btn btn-primary" type="button" data-bs-dismiss="modal">Done</button></div></div></div></div>
+  <div class="modal fade" id="ocrDiagnosticResultModal" tabindex="-1" aria-hidden="true" aria-labelledby="ocrDiagnosticResultTitle" aria-describedby="ocrDiagnosticModalSummary"><div class="modal-dialog modal-dialog-centered"><div class="modal-content ocr-result"><div class="modal-header"><div><h2 class="modal-title" id="ocrDiagnosticResultTitle">Authentication Diagnostic</h2><p id="ocrDiagnosticModalSummary" role="status" aria-live="polite">Ready to run a fixture diagnostic.</p></div><button class="btn-close" id="ocrDiagnosticClose" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><div id="ocrDiagnosticLoading" class="ocr-diagnostic-loading" hidden><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>Checking fixture configuration...</span></div><div id="ocrDiagnosticModalDetails" class="ocr-result-details" hidden></div><div id="ocrDiagnosticTransportError" class="ocr-safe-note" hidden></div></div><div class="modal-footer"><button class="btn btn-outline-primary" id="ocrCopyDiagnosticReference" type="button" hidden>Copy Reference</button><button class="btn btn-primary" type="button" data-bs-dismiss="modal">Done</button></div></div></div></div>
+
+  <script src="../../assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+  <script src="../../assets/js/theme.js"></script>
+  <script defer src="./google-ocr-modals-fixture.js"></script>
+  <script defer src="../../modules/payment/assets/js/payment-ocr-administration.js"></script>
+</body>
+</html>

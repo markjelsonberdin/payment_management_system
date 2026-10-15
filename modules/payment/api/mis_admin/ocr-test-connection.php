@@ -13,6 +13,7 @@ header('Cache-Control: no-store');
 
 function ocrDiagnosticRespond(array $body, int $status = 200): never
 {
+    if (($body['ok'] ?? false) !== true) $body['recorded'] = false;
     http_response_code($status);
     echo json_encode($body, JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
@@ -76,13 +77,23 @@ try {
             : (string) ($authentication['error_category'] ?? 'AUTHENTICATION_FAILED');
     }
 
-    $service->recordDiagnostic($correlationId, $actor, $diagnostic + [
+    $record = $service->recordDiagnostic($correlationId, $actor, $diagnostic + [
         'configuration_fingerprint' => $configurationFingerprint ?? '',
     ]);
+    $recordedResult = is_array($record['result'] ?? null) ? $record['result'] : [];
+    if (($record['committed'] ?? false) !== true
+        || !is_string($record['correlation_id'] ?? null)
+        || !hash_equals($correlationId, $record['correlation_id'])
+        || !is_string($recordedResult['checked_at'] ?? null)) {
+        throw new RuntimeException('OCR_DIAGNOSTIC_RECORD_NOT_CONFIRMED');
+    }
+    $diagnostic['checked_at'] = $recordedResult['checked_at'];
     ocrDiagnosticRespond([
-        'ok' => true,
+        'ok' => true, 'recorded' => true,
         'diagnostic' => $diagnostic,
-        'correlation_id' => $correlationId,
+        'correlation_id' => $record['correlation_id'],
+        'credential_configuration' => in_array(($providerStatus['status'] ?? ''), ['CONFIGURED', 'NOT_CONFIGURED'], true)
+            ? $providerStatus['status'] : 'UNVERIFIED',
         'message' => $diagnostic['status'] === 'AUTHENTICATION_VERIFIED'
             ? 'Authentication verified. Provider capability and actual OCR processing remain unverified.'
             : 'The controlled diagnostic did not verify authentication.',

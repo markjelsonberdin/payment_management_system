@@ -85,47 +85,283 @@
         const bar = byId('ocrQuotaProgress'); if (bar) bar.style.width = `${percentage}%`;
         [['ocrConsumed',recorded?usage.consumed:null],['ocrReserved',recorded?usage.reserved:null],['ocrRemaining',recorded?usage.remaining:null],['ocrProviderAttempts',available?usage.provider_attempts:null],['ocrSuccessful',recorded?usage.successful:null],['ocrFailed',recorded?usage.failed:null],['ocrCacheHits',available?usage.cache_hits:null],['ocrStale',available?data.stale_incomplete:null],['ocrConsumedLegend',recorded?usage.consumed:null],['ocrReservedLegend',recorded?usage.reserved:null],['ocrAvailableLegend',recorded?usage.remaining:null]].forEach(([id,item]) => setText(id,item));
     }
+    const modalIds = ['ocrConfirmModal', 'ocrSaveResultModal', 'ocrDiagnosticResultModal'];
+    function modalIsOpen(exceptId = '') {
+        return modalIds.some((id) => id !== exceptId && byId(id)?.classList.contains('show'));
+    }
+    function showModal(id, options = {}) {
+        const element = byId(id);
+        if (!element || modalIsOpen(id) || !window.bootstrap?.Modal) return false;
+        window.bootstrap.Modal.getOrCreateInstance(element, options).show();
+        return true;
+    }
+    function appendDetail(container, label, detail) {
+        const row = document.createElement('div'); row.className = 'ocr-result-row';
+        const name = document.createElement('strong'); name.textContent = label;
+        const text = document.createElement('span'); text.textContent = value(detail);
+        row.append(name, text); container.append(row);
+        return row;
+    }
+    function setModalSummary(id, text, status, iconName) {
+        const node = byId(id); if (!node) return;
+        node.replaceChildren();
+        const icon = document.createElement('i'); icon.className = `ti ${iconName}`; icon.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('span'); label.textContent = text;
+        node.append(icon, label); node.dataset.state = status;
+    }
+    function renderSaveResult() {
+        let status = root.dataset.saveResult;
+        if (status === 'SAVED') {
+            const project = root.dataset.savedProject || '';
+            const enabled = root.dataset.savedEnabled || '';
+            const quota = Number(root.dataset.savedQuota);
+            const updatedAt = root.dataset.savedUpdatedAt || '';
+            const evidenceValid = (project === '' ? enabled === '0' : /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project))
+                && root.dataset.savedMode === 'DOCUMENT_TEXT_DETECTION'
+                && /^[1-9]\d{0,2}$/.test(root.dataset.savedQuota || '') && quota >= 1 && quota <= 900
+                && ['0', '1'].includes(enabled)
+                && updatedAt !== '' && !Number.isNaN(Date.parse(updatedAt));
+            if (!evidenceValid) {
+                status = 'FAILED';
+                root.dataset.saveCategory = 'OCR_SAVE_EVIDENCE_INVALID';
+                root.dataset.saveMessage = 'Save completion evidence was incomplete or invalid. No successful save is confirmed.';
+            }
+        }
+        if (!status) return;
+        const details = byId('ocrSaveResultDetails');
+        const failure = byId('ocrSaveResultFailure');
+        if (status === 'SAVED') {
+            setModalSummary('ocrSaveResultSummary', 'Configuration saved successfully. Values below were read back from persisted settings.', 'success', 'ti-circle-check-filled');
+            if (details) {
+                details.replaceChildren();
+                appendDetail(details, 'Project ID', root.dataset.savedProject);
+                appendDetail(details, 'Detection Mode', root.dataset.savedMode);
+                appendDetail(details, 'Monthly Quota', `${root.dataset.savedQuota} units`);
+                appendDetail(details, 'OCR Processing', root.dataset.savedEnabled === '1' ? 'Enabled' : 'Disabled');
+                appendDetail(details, 'Last Updated', timeLabel(root.dataset.savedUpdatedAt));
+            }
+            if (failure) failure.hidden = true;
+        } else if (status === 'FAILED') {
+            setModalSummary('ocrSaveResultSummary', 'Save Failed. No successful save was confirmed.', 'danger', 'ti-alert-circle-filled');
+            if (details) details.replaceChildren();
+            if (failure) {
+                failure.hidden = false; failure.replaceChildren();
+                const icon = document.createElement('i'); icon.className = 'ti ti-alert-triangle'; icon.setAttribute('aria-hidden', 'true');
+                const message = document.createElement('span');
+                const category = /^[A-Z0-9_]{1,64}$/.test(root.dataset.saveCategory || '') ? root.dataset.saveCategory : 'OCR_CONFIG_SAVE_FAILED';
+                message.textContent = `${category.replaceAll('_', ' ')}: ${root.dataset.saveMessage || 'Review the configuration and retry.'}`;
+                failure.append(icon, message);
+            }
+        }
+        if (!showModal('ocrSaveResultModal')) {
+            const fallback = status === 'SAVED' ? 'Configuration saved successfully.' : (root.dataset.saveMessage || 'Configuration save failed.');
+            setText('ocrStatusMessage', fallback);
+        }
+    }
     let lastDiagnosticNotice = '';
     async function refresh() {
-        try { const response = await fetch(root.dataset.statusUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } }); const payload = await response.json(); if (!response.ok || !payload.ok) throw new Error(payload.message || 'OCR status is unavailable.'); const data = payload.data || {}; renderConfiguration(data); renderReadiness(data); renderDiagnostic(data); renderUsage(data); renderRows('ocrLifecycleRows', data.lifecycle_states, 'lifecycle_state'); renderRows('ocrFailureRows', data.failure_categories, 'category'); }
-        catch (error) { badge('ocrUsageAvailability', 'Unavailable', 'danger'); setText('ocrStatusMessage', lastDiagnosticNotice ? `${lastDiagnosticNotice} Status refresh also failed.` : (error.message || 'OCR status is temporarily unavailable.')); }
+        try {
+            const response = await fetch(root.dataset.statusUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const payload = await response.json();
+            if (!response.ok || !payload.ok) throw new Error('OCR_STATUS_UNAVAILABLE');
+            const data = payload.data || {};
+            renderConfiguration(data); renderReadiness(data); renderDiagnostic(data); renderUsage(data);
+            renderRows('ocrLifecycleRows', data.lifecycle_states, 'lifecycle_state');
+            renderRows('ocrFailureRows', data.failure_categories, 'category');
+            return true;
+        } catch (error) {
+            badge('ocrUsageAvailability', 'Unavailable', 'danger');
+            setText('ocrStatusMessage', lastDiagnosticNotice ? `${lastDiagnosticNotice} Status refresh also failed.` : 'OCR status is temporarily unavailable.');
+            return false;
+        }
     }
     const diagnosticForm = byId('ocrDiagnosticForm');
     let diagnosticRunning = false;
+    let recordedReference = '';
+    function setDiagnosticLoading() {
+        setModalSummary('ocrDiagnosticModalSummary', 'Running non-billable configuration and OAuth checks…', 'pending', 'ti-clock');
+        byId('ocrDiagnosticLoading').hidden = false;
+        byId('ocrDiagnosticModalDetails').hidden = true;
+        byId('ocrDiagnosticTransportError').hidden = true;
+        byId('ocrCopyDiagnosticReference').hidden = true;
+        recordedReference = '';
+        byId('ocrDiagnosticClose').disabled = true;
+    }
+    function renderDiagnosticResult(payload, submittedCorrelationId) {
+        const diagnostic = payload.diagnostic || {};
+        const category = typeof diagnostic.error_category === 'string' && /^[A-Z0-9_]{1,64}$/.test(diagnostic.error_category) ? diagnostic.error_category : 'UNCLASSIFIED';
+        const timestamp = typeof diagnostic.checked_at === 'string' && !Number.isNaN(Date.parse(diagnostic.checked_at)) ? timeLabel(diagnostic.checked_at) : 'Unavailable';
+        const correlation = typeof payload.correlation_id === 'string' ? payload.correlation_id : '';
+        const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(correlation);
+        const isRecorded = payload.ok === true && payload.recorded === true && validUuid && correlation === submittedCorrelationId;
+        const auth = isRecorded && ['VERIFIED', 'FAILED', 'UNVERIFIED'].includes(diagnostic.authentication) ? diagnostic.authentication : 'UNVERIFIED';
+        const details = byId('ocrDiagnosticModalDetails'); details.replaceChildren();
+        const authRow = appendDetail(details, 'Authentication Result', auth);
+        authRow.dataset.state = auth === 'VERIFIED' ? 'success' : auth === 'FAILED' ? 'danger' : 'warning';
+        appendDetail(details, 'Safe Error Category', category.replaceAll('_', ' '));
+        appendDetail(details, 'Diagnostic Timestamp', timestamp);
+        appendDetail(details, 'Credential Configuration', ['CONFIGURED', 'NOT_CONFIGURED'].includes(payload.credential_configuration) ? payload.credential_configuration.replaceAll('_', ' ') : 'UNVERIFIED');
+        appendDetail(details, 'Provider Capability', diagnostic.provider_capability === 'VERIFIED' ? 'VERIFIED' : 'UNVERIFIED');
+        appendDetail(details, 'Actual OCR Processing', diagnostic.actual_ocr_processing === 'VERIFIED' ? 'VERIFIED' : 'UNVERIFIED');
+        if (isRecorded) {
+            appendDetail(details, 'Recorded Correlation Reference', correlation);
+            recordedReference = correlation;
+            byId('ocrCopyDiagnosticReference').hidden = false;
+        }
+        byId('ocrDiagnosticLoading').hidden = true;
+        details.hidden = false;
+        byId('ocrDiagnosticTransportError').hidden = true;
+        byId('ocrDiagnosticClose').disabled = false;
+        setModalSummary('ocrDiagnosticModalSummary', isRecorded
+            ? (auth === 'VERIFIED' ? 'Authentication diagnostic recorded: VERIFIED.' : `Authentication diagnostic recorded: ${auth}.`)
+            : 'Diagnostic result could not be confirmed as recorded. No correlation reference is available.',
+            isRecorded ? (auth === 'VERIFIED' ? 'success' : auth === 'FAILED' ? 'danger' : 'warning') : 'warning',
+            isRecorded && auth === 'VERIFIED' ? 'ti-circle-check-filled' : isRecorded && auth === 'FAILED' ? 'ti-circle-x-filled' : 'ti-alert-triangle');
+        lastDiagnosticNotice = isRecorded ? `Authentication diagnostic recorded: ${auth}.` : '';
+    }
+    const requestErrors = {
+        AUTHENTICATION_REQUIRED: 'Your session has expired. Sign in again, then retry.',
+        ACTOR_SESSION_STALE: 'Your MIS Admin access changed. Refresh the page and retry.',
+        CSRF_INVALID: 'The request could not be verified. Refresh the page and retry.',
+        DIAGNOSTIC_REQUEST_INVALID: 'The diagnostic request was invalid. Refresh the page and retry.',
+        NOT_AUTHORIZED: 'You are not authorized to run this diagnostic.',
+        OCR_DIAGNOSTIC_UNAVAILABLE: 'The diagnostic could not be recorded. Retry after checking the service.',
+    };
+    function showDiagnosticRequestFailure(category, message) {
+        const safeCategory = typeof category === 'string' && /^[A-Z0-9_]{1,64}$/.test(category) ? category : 'TRANSPORT_ERROR';
+        const safeMessage = message || requestErrors[safeCategory] || 'No diagnostic completion was confirmed. Check your connection and retry.';
+        byId('ocrDiagnosticLoading').hidden = true;
+        const details = byId('ocrDiagnosticModalDetails'); details.replaceChildren();
+        appendDetail(details, 'Authentication Result', 'UNVERIFIED');
+        appendDetail(details, 'Safe Error Category', safeCategory.replaceAll('_', ' '));
+        appendDetail(details, 'Diagnostic Timestamp', 'Not recorded');
+        appendDetail(details, 'Credential Configuration', 'UNVERIFIED');
+        appendDetail(details, 'Provider Capability', 'UNVERIFIED');
+        appendDetail(details, 'Actual OCR Processing', 'UNVERIFIED');
+        details.hidden = false;
+        const error = byId('ocrDiagnosticTransportError'); error.hidden = false; error.replaceChildren();
+        const icon = document.createElement('i'); icon.className = 'ti ti-alert-triangle'; icon.setAttribute('aria-hidden', 'true');
+        const text = document.createElement('span'); text.textContent = `${safeCategory.replaceAll('_', ' ')}: ${safeMessage}`;
+        error.append(icon, text);
+        byId('ocrCopyDiagnosticReference').hidden = true;
+        byId('ocrDiagnosticClose').disabled = false;
+        setModalSummary('ocrDiagnosticModalSummary', 'Request not recorded. Authentication result is UNVERIFIED.', 'danger', 'ti-alert-circle-filled');
+        lastDiagnosticNotice = '';
+    }
     async function runDiagnostic() {
         const button = byId('ocrRunDiagnostic');
-        if (!diagnosticForm || !button || diagnosticRunning) return;
-        diagnosticRunning = true;
-        button.disabled = true;
+        if (!diagnosticForm || !button || diagnosticRunning || modalIsOpen()) return;
+        diagnosticRunning = true; button.disabled = true;
+        const saveButton = byId('ocrSaveButton'); if (saveButton) saveButton.disabled = true;
+        const modalShown = showModal('ocrDiagnosticResultModal', { backdrop: 'static', keyboard: false });
+        if (modalShown) setDiagnosticLoading();
         lastDiagnosticNotice = '';
-        setText('ocrStatusMessage', 'Running protected configuration and OAuth checks…');
         try {
             const correlationId = crypto.randomUUID();
             diagnosticForm.querySelector('[name="correlation_id"]').value = correlationId;
             const response = await fetch(root.dataset.diagnosticUrl, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: new FormData(diagnosticForm) });
-            const payload = await response.json();
-            if (!response.ok || !payload.ok) throw new Error(payload.message || 'Authentication diagnostic failed.');
-            const recordedCorrelationId = typeof payload.correlation_id === 'string' ? payload.correlation_id : '';
-            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(recordedCorrelationId)) {
-                throw new Error('Diagnostic response did not include a valid audit reference.');
+            let payload;
+            try { payload = await response.json(); }
+            catch (error) { showDiagnosticRequestFailure('INVALID_RESPONSE', 'The server response could not be verified. No diagnostic reference is available.'); return; }
+            if (!response.ok || payload.ok !== true || payload.recorded !== true) {
+                const category = payload.error || (response.status === 403 ? 'NOT_AUTHORIZED' : 'REQUEST_FAILED');
+                showDiagnosticRequestFailure(category, requestErrors[category] || 'The request did not produce a recorded diagnostic.');
+                return;
             }
-            lastDiagnosticNotice = `${payload.message} Reference: ${recordedCorrelationId}`;
-            setText('ocrStatusMessage', lastDiagnosticNotice);
+            renderDiagnosticResult(payload, correlationId);
             await refresh();
+        } catch (error) {
+            showDiagnosticRequestFailure('TRANSPORT_ERROR', 'The server could not be reached. No diagnostic completion or reference was confirmed.');
+        } finally {
+            diagnosticRunning = false; button.disabled = false;
+            if (saveButton) saveButton.disabled = false;
+            byId('ocrDiagnosticClose').disabled = false;
         }
-        catch (error) { setText('ocrStatusMessage', error.message || 'Authentication diagnostic is unavailable.'); }
-        finally { diagnosticRunning = false; button.disabled = false; }
     }
     byId('ocrRunDiagnostic')?.addEventListener('click', runDiagnostic);
-    const configForm = byId('ocrConfigurationForm'); let modal = null;
-    if (configForm) configForm.addEventListener('submit', (event) => {
-        const currentEnabled = byId('ocrEnabled')?.checked ? '1' : '0', currentLimit = byId('monthlyLimit')?.value || '';
-        const requiresConfirmation = currentEnabled !== configForm.dataset.originalEnabled || currentLimit !== configForm.dataset.originalLimit;
-        if (!requiresConfirmation || configForm.dataset.confirmed === '1') return;
-        event.preventDefault(); setText('ocrPreviousEnabled', configForm.dataset.originalEnabled === '1' ? 'Enabled' : 'Disabled'); setText('ocrNewEnabled', currentEnabled === '1' ? 'Enabled' : 'Disabled'); setText('ocrPreviousLimit', `${configForm.dataset.originalLimit} units`); setText('ocrNewLimit', `${currentLimit} units`);
-        if (window.bootstrap?.Modal) { modal = window.bootstrap.Modal.getOrCreateInstance(byId('ocrConfirmModal')); modal.show(); }
-        else if (window.confirm('This change affects OCR availability or its monthly application limit. Save the new configuration?')) { configForm.dataset.confirmed = '1'; configForm.requestSubmit(event.submitter); }
+    byId('ocrCopyDiagnosticReference')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (!recordedReference) return;
+        try { await navigator.clipboard.writeText(recordedReference); button.textContent = 'Copied'; }
+        catch (error) { button.textContent = 'Copy unavailable'; }
     });
-    byId('ocrConfirmSave')?.addEventListener('click', () => { if (!configForm) return; configForm.dataset.confirmed = '1'; modal?.hide(); const marker = document.createElement('input'); marker.type = 'hidden'; marker.name = 'save_ocr_settings'; marker.value = '1'; configForm.appendChild(marker); configForm.requestSubmit(); });
+
+    const configForm = byId('ocrConfigurationForm');
+    const saveButton = byId('ocrSaveButton');
+    let saveModal = null; let saveSubmitting = false;
+    function normalizedProject(input) { return (input || '').trim().toLowerCase(); }
+    function normalizedLimit(input) {
+        const raw = String(input ?? '').trim();
+        return /^\d+$/.test(raw) ? String(Number(raw)) : raw;
+    }
+    function configurationChanges() {
+        const rows = [
+            { label: 'Google Cloud Project ID', old: configForm.dataset.originalProject || '', next: normalizedProject(byId('projectId')?.value), display: (v) => v || 'Not set' },
+            { label: 'Detection Mode', old: (configForm.dataset.originalMode || '').toUpperCase(), next: (byId('ocrMode')?.value || '').toUpperCase(), display: (v) => v || 'Not set' },
+            { label: 'Monthly Application Quota', old: normalizedLimit(configForm.dataset.originalLimit), next: normalizedLimit(byId('monthlyLimit')?.value), display: (v) => v ? `${v} units` : 'Not set' },
+            { label: 'OCR Processing', old: configForm.dataset.originalEnabled === '1' ? '1' : '0', next: byId('ocrEnabled')?.checked ? '1' : '0', display: (v) => v === '1' ? 'Enabled' : 'Disabled' },
+        ];
+        return rows.filter((row) => row.old !== row.next).map((row) => ({ ...row, oldDisplay: row.display(row.old), newDisplay: row.display(row.next) }));
+    }
+    function openConfirmation(changes) {
+        const rows = byId('ocrChangeRows'); rows.replaceChildren();
+        changes.forEach((change) => {
+            const row = document.createElement('div'); row.className = 'ocr-change-row';
+            [change.label, change.oldDisplay, change.newDisplay].forEach((entry, index) => {
+                const cell = document.createElement(index === 0 ? 'strong' : 'span'); cell.textContent = entry; row.append(cell);
+            });
+            rows.append(row);
+        });
+        const enabledChange = changes.find((change) => change.label === 'OCR Processing');
+        setText('ocrChangeEffect', enabledChange
+            ? (enabledChange.next === '1'
+                ? 'Enabling OCR allows authorized receipt scans to call Google Vision and consume the configured application quota.'
+                : 'Disabling OCR blocks new receipt scans from invoking the OCR parser.')
+            : 'Only the listed saved settings will change. This does not verify OAuth or perform OCR processing.');
+        if (window.bootstrap?.Modal) {
+            saveModal = window.bootstrap.Modal.getOrCreateInstance(byId('ocrConfirmModal'));
+            saveModal.show();
+            return true;
+        }
+        return false;
+    }
+    if (configForm) configForm.addEventListener('submit', (event) => {
+        if (modalIsOpen('ocrConfirmModal')) { event.preventDefault(); return; }
+        if (diagnosticRunning || saveSubmitting) { event.preventDefault(); return; }
+        if (configForm.dataset.confirmed !== '1') {
+            const changes = configurationChanges();
+            if (!changes.length) {
+                event.preventDefault();
+                setText('ocrStatusMessage', 'No configuration changes to save.');
+                saveButton?.focus();
+                return;
+            }
+            if (changes.length) {
+                event.preventDefault();
+                if (!openConfirmation(changes)) {
+                    const summary = changes.map((change) => `${change.label}: ${change.oldDisplay} → ${change.newDisplay}`).join('\n');
+                    if (!window.confirm(`Review these changes before saving:\n${summary}`)) return;
+                    configForm.dataset.confirmed = '1'; configForm.requestSubmit(saveButton);
+                }
+                return;
+            }
+        }
+        saveSubmitting = true;
+        if (saveButton) { saveButton.disabled = true; saveButton.setAttribute('aria-busy', 'true'); }
+    });
+    byId('ocrConfirmSave')?.addEventListener('click', () => {
+        if (!configForm || saveSubmitting) return;
+        configForm.dataset.confirmed = '1';
+        saveModal?.hide();
+        configForm.requestSubmit(saveButton);
+    });
+    byId('ocrDiagnosticResultModal')?.addEventListener('hidden.bs.modal', () => {
+        const button = byId('ocrRunDiagnostic'); if (button && !diagnosticRunning) button.focus();
+    });
+    byId('ocrConfirmModal')?.addEventListener('hidden.bs.modal', () => {
+        if (!saveSubmitting) byId('ocrSaveButton')?.focus();
+    });
+    byId('ocrSaveResultModal')?.addEventListener('hidden.bs.modal', () => byId('ocrSaveButton')?.focus());
+    renderSaveResult();
     refresh();
 })();
