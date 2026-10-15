@@ -184,15 +184,24 @@ try {
         if ($id === getCurrentUserId() && $status !== 'active') {
             throw new InvalidArgumentException('You cannot archive your own account');
         }
-        $stmt = $pdo->prepare('UPDATE users SET status = ? WHERE id = ?');
-        $stmt->execute([$status, $id]);
-        if ($stmt->rowCount() < 1) {
-            // still ok if status unchanged
-            $check = $pdo->prepare('SELECT id FROM users WHERE id = ? LIMIT 1');
+        $pdo->beginTransaction();
+        try {
+            $check = $pdo->prepare('SELECT status FROM users WHERE id = ? LIMIT 1');
             $check->execute([$id]);
-            if (!$check->fetch()) {
+            $before = $check->fetch(PDO::FETCH_ASSOC);
+            if (!$before) {
                 throw new InvalidArgumentException('User not found');
             }
+            if ((string) $before['status'] !== $status) {
+                $pdo->prepare('UPDATE users SET status = ? WHERE id = ?')->execute([$status, $id]);
+                smsBumpUserKickEpoch($pdo, $id);
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
         }
         $label = $status === 'active' ? 'Restored' : 'Archived';
         logActivity('update', $label . ' user #' . $id . ' (status=' . $status . ')', 'user-management');
@@ -219,7 +228,21 @@ try {
         if (!in_array($cur, ['inactive', 'locked', 'suspended'], true)) {
             throw new InvalidArgumentException('Archive the user first. Permanent delete is only allowed for archived accounts.');
         }
-        $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
+        $pdo->beginTransaction();
+        try {
+            smsBumpUserKickEpoch($pdo, $id);
+            $deleted = $pdo->prepare('DELETE FROM users WHERE id = ?');
+            $deleted->execute([$id]);
+            if ($deleted->rowCount() !== 1) {
+                throw new RuntimeException('User could not be deleted.');
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
         logActivity('delete', 'Permanently deleted archived user #' . $id, 'user-management');
         echo json_encode(['ok' => true]);
         exit;
@@ -267,6 +290,15 @@ try {
     if ($id > 0) {
         $pdo->beginTransaction();
         try {
+            $beforeStmt = $pdo->prepare('SELECT role_key, status FROM users WHERE id = ? LIMIT 1');
+            $beforeStmt->execute([$id]);
+            $beforeUser = $beforeStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$beforeUser) {
+                throw new InvalidArgumentException('User not found');
+            }
+            $revokeSessions = $password !== ''
+                || (string) $beforeUser['role_key'] !== $role
+                || (string) $beforeUser['status'] !== $status;
             if ($password !== '') {
                 $validation = smsValidatePasswordForAccount($password, $username, $email);
                 if (!$validation['ok']) {
@@ -280,7 +312,6 @@ try {
                     $fullName, $username, $email, $role, $status, $notes ?: null, $studentId,
                     password_hash($password, PASSWORD_DEFAULT), $id,
                 ]);
-                smsBumpUserKickEpoch($pdo, $id);
             } else {
                 $pdo->prepare(
                     'UPDATE users SET full_name=?, username=?, email=?, role_key=?, status=?, notes=?, student_id=?
@@ -288,6 +319,9 @@ try {
                 )->execute([
                     $fullName, $username, $email, $role, $status, $notes ?: null, $studentId, $id,
                 ]);
+            }
+            if ($revokeSessions) {
+                smsBumpUserKickEpoch($pdo, $id);
             }
             rcSyncAssignmentFromUserAccount($id, $role, $fullName, $email, $status);
             $pdo->commit();

@@ -85,6 +85,43 @@ if (!function_exists('sms2_env')) {
     }
 }
 
+if (!function_exists('sms2_public_origin')) {
+    /** Return the explicitly configured HTTPS origin used in security links. */
+    function sms2_public_origin(): ?string
+    {
+        $origin = trim((string) sms2_env('SMS2_PUBLIC_ORIGIN', ''));
+        if ($origin === '' || preg_match('/[\x00-\x20]/', $origin) === 1 || str_contains($origin, '\\')) {
+            return null;
+        }
+
+        $parts = parse_url($origin);
+        if (!is_array($parts)
+            || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
+            || empty($parts['host'])
+            || isset($parts['user'])
+            || isset($parts['pass'])
+            || isset($parts['query'])
+            || isset($parts['fragment'])
+            || (isset($parts['path']) && $parts['path'] !== '' && $parts['path'] !== '/')
+        ) {
+            return null;
+        }
+
+        $host = (string) $parts['host'];
+        if (!filter_var($host, FILTER_VALIDATE_IP)
+            && !filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)
+        ) {
+            return null;
+        }
+        $port = isset($parts['port']) ? (int) $parts['port'] : null;
+        if ($port !== null && ($port < 1 || $port > 65535)) {
+            return null;
+        }
+
+        return 'https://' . strtolower($host) . ($port !== null ? ':' . $port : '');
+    }
+}
+
 if (!function_exists('paymentSchoolSalesSellingEnabled')) {
     /** Cashier School Sales is fail-closed; only normalized exact "true" enables it. */
     function paymentSchoolSalesSellingEnabled(): bool

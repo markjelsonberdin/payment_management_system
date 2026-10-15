@@ -11,11 +11,21 @@ on:
   push:
     branches:
       - codex/payment-stabilization-production
+      - codex/security-auth-hardening
     paths:
       - Dockerfile
       - .dockerignore
       - composer.json
       - composer.lock
+      - config/config.php
+      - includes/authentication.php
+      - includes/module-controls.php
+      - includes/security-workflow.php
+      - login/forgot-password.php
+      - account/module-security.php
+      - account/profile.php
+      - modules/user-management/includes/save-user.php
+      - tests/payment-user-bootstrap-security-regression.php
       - modules/payment/includes/ocr/**
       - modules/payment/includes/OcrConfigurationService.php
       - modules/payment/api/accounting/ocr-scan-concern.php
@@ -27,6 +37,15 @@ on:
       - .dockerignore
       - composer.json
       - composer.lock
+      - config/config.php
+      - includes/authentication.php
+      - includes/module-controls.php
+      - includes/security-workflow.php
+      - login/forgot-password.php
+      - account/module-security.php
+      - account/profile.php
+      - modules/user-management/includes/save-user.php
+      - tests/payment-user-bootstrap-security-regression.php
       - modules/payment/includes/ocr/**
       - modules/payment/includes/OcrConfigurationService.php
       - modules/payment/api/accounting/ocr-scan-concern.php
@@ -124,6 +143,16 @@ jobs:
           echo "PASS: PHP dependencies, Vision SDK, gRPC CA, OCR defaults, and legacy retirement.\n";
           PHP
 
+      - name: Run focused source-level account security regression
+        id: security
+        env:
+          IMAGE: sms2-release-validation:${{ github.run_id }}
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace,readonly" \
+            --workdir /workspace "$IMAGE" \
+            php tests/payment-user-bootstrap-security-regression.php
+
       - name: Scan built image for excluded artifacts
         id: scan
         env:
@@ -177,6 +206,7 @@ jobs:
           DOCKER_OUTCOME: ${{ steps.docker.outcome }}
           IMAGE_OUTCOME: ${{ steps.image.outcome }}
           RUNTIME_OUTCOME: ${{ steps.runtime.outcome }}
+          SECURITY_OUTCOME: ${{ steps.security.outcome }}
           SCAN_OUTCOME: ${{ steps.scan.outcome }}
           HEALTH_OUTCOME: ${{ steps.health.outcome }}
           CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
@@ -196,10 +226,11 @@ jobs:
             echo "- Docker runner: $docker_status"
             echo "- Image build: $(status "$IMAGE_OUTCOME")"
             echo "- Dependencies/CA/OCR guardrails: $(status "$RUNTIME_OUTCOME")"
+            echo "- Account security source regression: $(status "$SECURITY_OUTCOME")"
             echo "- Sensitive artifact scan: $(status "$SCAN_OUTCOME")"
             echo "- Apache and /health.php: $(status "$HEALTH_OUTCOME")"
             echo "No image push, deployment, production database write, or Vision OCR request is performed by this workflow."
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$DOCKER_OUTCOME" != success || "$IMAGE_OUTCOME" != success || "$RUNTIME_OUTCOME" != success || "$SCAN_OUTCOME" != success || "$HEALTH_OUTCOME" != success ]]; then
+          if [[ "$DOCKER_OUTCOME" != success || "$IMAGE_OUTCOME" != success || "$RUNTIME_OUTCOME" != success || "$SECURITY_OUTCOME" != success || "$SCAN_OUTCOME" != success || "$HEALTH_OUTCOME" != success ]]; then
             exit 1
           fi

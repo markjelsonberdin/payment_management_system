@@ -82,33 +82,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $sendTo = $accountEmail !== '' ? $accountEmail : $email;
 
                     if (in_array($status, ['active', 'locked'], true) && $sendTo !== '') {
-                        $token = smsCreatePasswordResetToken((int) $user['id']);
-                        if ($token) {
-                            $resetUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http')
-                                . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')
-                                . BASE_URL . '/login/reset-password.php?token=' . urlencode($token);
-
-                            $sent = smsSendPasswordResetEmail($user, $resetUrl, $sendTo);
+                        $publicOrigin = sms2_public_origin();
+                        if ($publicOrigin === null) {
                             logActivity(
                                 'password_reset_request',
-                                !empty($sent['ok'])
-                                    ? 'Password reset link emailed'
-                                    : 'Password reset email failed: ' . ($sent['error'] ?? 'unknown'),
-                                'System',
-                                (int) $user['id'],
-                                (string) $user['full_name'],
-                                (string) $user['role_key']
-                            );
-                        } else {
-                            logActivity(
-                                'password_reset_request',
-                                'Password reset token could not be created',
+                                'Password reset link not sent: canonical HTTPS origin is not configured',
                                 'System',
                                 (int) $user['id'],
                                 (string) $user['full_name'],
                                 (string) $user['role_key'],
                                 false
                             );
+                        } else {
+                            $token = smsCreatePasswordResetToken((int) $user['id']);
+                            if ($token) {
+                                $resetUrl = $publicOrigin . BASE_URL
+                                    . '/login/reset-password.php?token=' . urlencode($token);
+
+                                $sent = smsSendPasswordResetEmail($user, $resetUrl, $sendTo);
+                                logActivity(
+                                    'password_reset_request',
+                                    !empty($sent['ok'])
+                                        ? 'Password reset link emailed'
+                                        : 'Password reset email failed: ' . ($sent['error'] ?? 'unknown'),
+                                    'System',
+                                    (int) $user['id'],
+                                    (string) $user['full_name'],
+                                    (string) $user['role_key']
+                                );
+                            } else {
+                                logActivity(
+                                    'password_reset_request',
+                                    'Password reset token could not be created',
+                                    'System',
+                                    (int) $user['id'],
+                                    (string) $user['full_name'],
+                                    (string) $user['role_key'],
+                                    false
+                                );
+                            }
                         }
                     } else {
                         logActivity(

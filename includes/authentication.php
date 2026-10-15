@@ -1168,11 +1168,31 @@ function smsRegisterFailedLogin(array $user): array
     $result['remaining'] = $maxFails > 0 ? max(0, $maxFails - $attempts) : null;
 
     if ($maxFails > 0 && $attempts >= $maxFails) {
-        $pdo->prepare(
-            'UPDATE users
-             SET locked_until = DATE_ADD(NOW(), INTERVAL ? SECOND), status = \'locked\'
-             WHERE id = ?'
-        )->execute([$lockSeconds, (int) $user['id']]);
+        $wasLocked = (string) ($row['status'] ?? '') === 'locked';
+        $ownsTransaction = !$pdo->inTransaction();
+        try {
+            if ($ownsTransaction) {
+                $pdo->beginTransaction();
+            }
+            $pdo->prepare(
+                'UPDATE users
+                 SET locked_until = DATE_ADD(NOW(), INTERVAL ? SECOND), status = \'locked\'
+                 WHERE id = ?'
+            )->execute([$lockSeconds, (int) $user['id']]);
+
+            if (!$wasLocked) {
+                require_once __DIR__ . '/module-controls.php';
+                smsBumpUserKickEpoch($pdo, (int) $user['id']);
+            }
+            if ($ownsTransaction) {
+                $pdo->commit();
+            }
+        } catch (Throwable $e) {
+            if ($ownsTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
 
         $result['locked'] = true;
         $result['remaining'] = 0;
@@ -1325,27 +1345,6 @@ function smsLoginAttempt(string $username, string $password): array
     }
 
     if (!password_verify($password, (string) $user['password_hash'])) {
-        $recoveryPassword = (string) sms2_env('SMS2_RECOVERY_PASSWORD', '');
-        $recoveryEnabled = $recoveryPassword !== ''
-            && in_array((string) ($user['status'] ?? ''), ['active', 'locked'], true)
-            && hash_equals($recoveryPassword, $password);
-
-        if ($recoveryEnabled) {
-            $pdo = db();
-            if ($pdo) {
-                $pdo->prepare(
-                    'UPDATE users
-                     SET password_hash = ?,
-                         failed_login_attempts = 0,
-                         locked_until = NULL,
-                         must_change_password = 1,
-                         status = CASE WHEN status = \'locked\' THEN \'active\' ELSE status END
-                     WHERE id = ?'
-                )->execute([password_hash($password, PASSWORD_DEFAULT), (int) $user['id']]);
-            }
-            $user['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
-            $user['must_change_password'] = 1;
-        } else {
         $userFail = smsRegisterFailedLogin($user);
         $ipFail = smsRegisterLoginThrottleFailure($username);
         // Use the stricter of the two
@@ -1396,7 +1395,6 @@ function smsLoginAttempt(string $username, string $password): array
             $isLocked,
             $failInfo['locked_until'] ?? null
         );
-        }
     }
 
     // Rehash if algorithm upgraded
@@ -1551,13 +1549,20 @@ function smsResetPasswordWithToken(string $rawToken, string $newPassword): bool
     $userId = (int) $row['user_id'];
     $pdo->beginTransaction();
     try {
-        $pdo->prepare(
+        $updated = $pdo->prepare(
             'UPDATE users
              SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
                  failed_login_attempts = 0, locked_until = NULL,
                  status = CASE WHEN status = \'locked\' THEN \'active\' ELSE status END
              WHERE id = ?'
-        )->execute([password_hash($newPassword, PASSWORD_DEFAULT), $userId]);
+        );
+        $updated->execute([password_hash($newPassword, PASSWORD_DEFAULT), $userId]);
+        if ($updated->rowCount() !== 1) {
+            throw new RuntimeException('Password reset target no longer exists.');
+        }
+
+        require_once __DIR__ . '/module-controls.php';
+        smsBumpUserKickEpoch($pdo, $userId);
 
         $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE id = ?')
             ->execute([(int) $row['id']]);
@@ -1615,10 +1620,8 @@ function smsSetUserPassword(int $userId, string $newPassword, bool $forceChange 
         if ($updated->rowCount() < 1) {
             throw new RuntimeException('Password update did not affect an account.');
         }
-        if ($forceChange) {
-            require_once __DIR__ . '/module-controls.php';
-            smsBumpUserKickEpoch($pdo, $userId);
-        }
+        require_once __DIR__ . '/module-controls.php';
+        smsBumpUserKickEpoch($pdo, $userId);
         if ($ownsTransaction) {
             $pdo->commit();
         }

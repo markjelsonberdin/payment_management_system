@@ -246,14 +246,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     smsClearCodeGate($userId, $pwPurpose);
                     $pdo = db();
                     if ($pdo) {
-                        $pdo->prepare(
-                            'UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
-                             failed_login_attempts = 0, locked_until = NULL WHERE id = ?'
-                        )->execute([$pending['hash'], $userId]);
+                        try {
+                            $pdo->beginTransaction();
+                            $updated = $pdo->prepare(
+                                'UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
+                                 failed_login_attempts = 0, locked_until = NULL WHERE id = ?'
+                            );
+                            $updated->execute([$pending['hash'], $userId]);
+                            if ($updated->rowCount() !== 1) {
+                                throw new RuntimeException('Password update target was not changed.');
+                            }
+
+                            require_once ROOT_PATH . '/includes/module-controls.php';
+                            smsBumpUserKickEpoch($pdo, $userId);
+                            $pdo->commit();
+                        } catch (Throwable $e) {
+                            if ($pdo->inTransaction()) {
+                                $pdo->rollBack();
+                            }
+                            unset($_SESSION['pending_pw_change']);
+                            error_log('OTP password change failed: ' . get_class($e));
+                            $_SESSION['flash_sec_error'] = 'Password could not be changed. Please restart the password-change process.';
+                            header('Location: ' . BASE_URL . '/account/module-security.php?module=' . urlencode($moduleKey) . '&tab=account');
+                            exit;
+                        }
+
                         unset($_SESSION['pending_pw_change']);
                         logActivity('password_change', 'Password changed with OTP verification', $moduleKey);
-                        $_SESSION['flash_sec_success'] = 'Password updated successfully.';
-                        header('Location: ' . BASE_URL . '/account/module-security.php?module=' . urlencode($moduleKey) . '&tab=account');
+                        logout();
+                        header('Location: ' . BASE_URL . '/login/login.php?reset=1');
                         exit;
                     }
                     $_SESSION['flash_sec_error'] = 'Database error while saving password.';

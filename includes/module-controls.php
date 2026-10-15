@@ -281,9 +281,6 @@ function smsEnforceModuleForceLogout(): void
         return;
     }
     $roleKey = (string) ($_SESSION['user_role_key'] ?? '');
-    if ($roleKey === 'admin') {
-        return;
-    }
 
     $loginAt = (int) ($_SESSION['login_at'] ?? 0);
     // Legacy sessions without login_at must still respect kicks (do not stamp "now")

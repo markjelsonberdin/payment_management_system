@@ -195,15 +195,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         smsClearCodeGate($userId, $pwPurpose);
-        $pdo->prepare(
-            'UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
-             failed_login_attempts = 0, locked_until = NULL WHERE id = ? AND role_key = \'admin\''
-        )->execute([$pending['hash'], $userId]);
+        try {
+            $pdo->beginTransaction();
+            $updated = $pdo->prepare(
+                'UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
+                 failed_login_attempts = 0, locked_until = NULL WHERE id = ? AND role_key = \'admin\''
+            );
+            $updated->execute([$pending['hash'], $userId]);
+            if ($updated->rowCount() !== 1) {
+                throw new RuntimeException('Password update target was not changed.');
+            }
+
+            require_once ROOT_PATH . '/includes/module-controls.php';
+            smsBumpUserKickEpoch($pdo, $userId);
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            unset($_SESSION['pending_admin_pw_change']);
+            error_log('Super Admin OTP password change failed: ' . get_class($e));
+            $_SESSION['flash_admin_error'] = 'Password could not be changed. Please restart the password-change process.';
+            header('Location: ' . $baseUrl . '?tab=security');
+            exit;
+        }
+
         unset($_SESSION['pending_admin_pw_change']);
         $_SESSION['must_change_password'] = 0;
         logActivity('password_change', 'Super Admin password reset via account settings', 'user-management', $userId);
-        $_SESSION['flash_admin_success'] = 'Password updated successfully.';
-        header('Location: ' . $baseUrl . '?tab=security');
+        logout();
+        header('Location: ' . BASE_URL . '/login/login.php?reset=1');
         exit;
     }
 

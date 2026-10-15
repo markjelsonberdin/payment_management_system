@@ -802,34 +802,56 @@ function smsApprovePasswordRequest(int $requestId, int $adminId): array
     }
     smsEnsureSecurityTables();
 
-    $stmt = $pdo->prepare(
-        'SELECT * FROM password_reset_requests WHERE id = ? AND status = \'pending\' LIMIT 1'
-    );
-    $stmt->execute([$requestId]);
-    $req = $stmt->fetch();
-    if (!$req) {
-        return ['ok' => false, 'error' => 'Request not found or already resolved'];
+    try {
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare(
+            'SELECT * FROM password_reset_requests WHERE id = ? AND status = \'pending\' LIMIT 1 FOR UPDATE'
+        );
+        $stmt->execute([$requestId]);
+        $req = $stmt->fetch();
+        if (!$req) {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'Request not found or already resolved'];
+        }
+
+        $hash = (string) ($req['requested_password_hash'] ?? '');
+        if ($hash === '') {
+            $pdo->rollBack();
+            return ['ok' => false, 'error' => 'Request has no chosen password. Ask the user to submit a new request.'];
+        }
+
+        $updatedUser = $pdo->prepare(
+            'UPDATE users
+             SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
+                 failed_login_attempts = 0, locked_until = NULL,
+                 status = CASE WHEN status = \'locked\' THEN \'active\' ELSE status END
+             WHERE id = ?'
+        );
+        $updatedUser->execute([$hash, (int) $req['user_id']]);
+        if ($updatedUser->rowCount() !== 1) {
+            throw new RuntimeException('Password reset target no longer exists.');
+        }
+
+        require_once __DIR__ . '/module-controls.php';
+        smsBumpUserKickEpoch($pdo, (int) $req['user_id']);
+
+        $resolved = $pdo->prepare(
+            'UPDATE password_reset_requests
+             SET status = \'approved\', admin_id = ?, temp_password_set = 0, resolved_at = NOW(),
+                 requested_password_hash = NULL
+             WHERE id = ? AND status = \'pending\''
+        );
+        $resolved->execute([$adminId, $requestId]);
+        if ($resolved->rowCount() !== 1) {
+            throw new RuntimeException('Password reset request could not be resolved.');
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return ['ok' => false, 'error' => 'Password reset could not be completed.'];
     }
-
-    $hash = (string) ($req['requested_password_hash'] ?? '');
-    if ($hash === '') {
-        return ['ok' => false, 'error' => 'Request has no chosen password. Ask the user to submit a new request.'];
-    }
-
-    $pdo->prepare(
-        'UPDATE users
-         SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
-             failed_login_attempts = 0, locked_until = NULL,
-             status = CASE WHEN status = \'locked\' THEN \'active\' ELSE status END
-         WHERE id = ?'
-    )->execute([$hash, (int) $req['user_id']]);
-
-    $pdo->prepare(
-        'UPDATE password_reset_requests
-         SET status = \'approved\', admin_id = ?, temp_password_set = 0, resolved_at = NOW(),
-             requested_password_hash = NULL
-         WHERE id = ?'
-    )->execute([$adminId, $requestId]);
 
     logActivity(
         'password_reset',
