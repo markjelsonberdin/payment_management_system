@@ -302,8 +302,30 @@ jobs:
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace,readonly" \
             "$IMAGE" sh -c 'while :; do sleep 3600; done'
 
-          docker exec "$APP_CONTAINER" \
-            php /workspace/tests/runtime/session-security-runtime-regression.php
+          run_runtime_suite() {
+            local script="$1"
+            local marker_pattern="$2"
+            local label="$3"
+            local output
 
-          docker exec "$APP_CONTAINER" \
-            php /workspace/tests/runtime/session-security-application-regression.php
+            if ! output="$(docker exec "$APP_CONTAINER" php "/workspace/$script" 2>&1)"; then
+              printf '%s\n' "$output"
+              echo "FAIL: $label exited unsuccessfully." >&2
+              return 1
+            fi
+            printf '%s\n' "$output"
+            if ! printf '%s\n' "$output" | grep -Eq "$marker_pattern"; then
+              echo "FAIL: $label did not emit its completion marker." >&2
+              return 1
+            fi
+          }
+
+          run_runtime_suite \
+            tests/runtime/session-security-runtime-regression.php \
+            '^PASS: 18 MariaDB-backed HTTP session security assertions\.$' \
+            'Existing runtime session regression'
+
+          run_runtime_suite \
+            tests/runtime/session-security-application-regression.php \
+            '^PASS: [1-9][0-9]* actual application HTTP/password/session assertions against disposable MariaDB\.$' \
+            'Application-flow runtime regression'

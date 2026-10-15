@@ -8,9 +8,22 @@ if (PHP_SAPI !== 'cli' || getenv('SMS2_RUNTIME_TEST_MODE') !== '1'
     exit(1);
 }
 
+// config.php's legacy exception handler exits with status 0. Emit a failure
+// marker on early exit; the workflow rejects any run missing the PASS marker.
+$runtimeSuiteCompleted = false;
+register_shutdown_function(static function () use (&$runtimeSuiteCompleted): void {
+    if (!$runtimeSuiteCompleted) {
+        fwrite(STDERR, "FAIL: application-flow runtime suite did not reach its completion marker.\n");
+    }
+});
+
 require_once '/var/www/html/config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/module-controls.php';
+set_exception_handler(static function (Throwable $error): void {
+    fwrite(STDERR, "FAIL: application-flow runtime suite aborted before its completion marker.\n");
+    exit(1);
+});
 
 $pdo = getDatabaseConnection();
 $checks = 0;
@@ -318,7 +331,34 @@ try {
         'action' => 'set_status', 'user_id' => $deleteTargetId, 'status' => 'inactive', 'csrf_token' => $adminPageCsrf,
     ], $adminApprovalSession);
     $archivePayload = json_decode($archiveResponse, true);
-    applicationRuntimeCheck($status === 200 && is_array($archivePayload) && !empty($archivePayload['ok']), 'Actual User Management status endpoint archives the delete target.');
+    $archiveError = is_array($archivePayload) && is_string($archivePayload['error'] ?? null)
+        ? $archivePayload['error']
+        : '';
+    $archiveApplicationCode = match ($archiveError) {
+        'Forbidden' => 'AUTHORIZATION_DENIED',
+        'Invalid CSRF token' => 'CSRF_REJECTED',
+        'Database unavailable' => 'DATABASE_UNAVAILABLE',
+        'Invalid user or status' => 'INVALID_USER_OR_STATUS',
+        'You cannot archive your own account' => 'SELF_ARCHIVE_REJECTED',
+        'User not found' => 'USER_NOT_FOUND',
+        default => 'APPLICATION_ERROR',
+    };
+    $archiveResponseCode = 'UNCLASSIFIED_RESPONSE';
+    if ($status === 403) {
+        $archiveResponseCode = $archiveApplicationCode === 'CSRF_REJECTED'
+            ? 'CSRF_REJECTED'
+            : 'AUTHORIZATION_DENIED';
+    } elseif ($status === 400) {
+        $archiveResponseCode = $archiveApplicationCode;
+    } elseif ($status >= 500) {
+        $archiveResponseCode = 'SERVER_ERROR';
+    } elseif (!is_array($archivePayload)) {
+        $archiveResponseCode = 'NON_JSON_RESPONSE';
+    } elseif (($archivePayload['ok'] ?? false) === true) {
+        $archiveResponseCode = 'OK';
+    }
+    applicationRuntimeCheck($status === 200 && is_array($archivePayload) && !empty($archivePayload['ok']),
+        "Actual User Management status endpoint archives the delete target (HTTP {$status}; code {$archiveResponseCode}).");
     [$status] = $request('/__runtime/protected', 'GET', null, $archiveSession);
     applicationRuntimeCheck($status === 302, 'Archive revokes the delete target session before deletion.');
     [$status, $deleteResponse] = $request('/modules/user-management/includes/save-user.php', 'POST', [
@@ -347,7 +387,6 @@ try {
     [$status] = $request('/__runtime/protected', 'GET', null, $lockSecondary);
     applicationRuntimeCheck($status === 302, 'Lockout rejects the second pre-existing session.');
 
-    echo "PASS: {$checks} actual application HTTP/password/session assertions against disposable MariaDB.\n";
 } finally {
     proc_terminate($server);
     proc_close($server);
@@ -356,3 +395,6 @@ try {
     }
     @rmdir($cookieDir);
 }
+
+$runtimeSuiteCompleted = true;
+echo "PASS: {$checks} actual application HTTP/password/session assertions against disposable MariaDB.\n";

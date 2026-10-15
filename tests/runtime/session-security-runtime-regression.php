@@ -11,9 +11,22 @@ if ((string) getenv('SMS2_DB_DATABASE') !== 'sms2_runtime_test'
     exit(1);
 }
 
+// config.php's legacy exception handler exits with status 0. Emit a failure
+// marker on early exit; the workflow rejects any run missing the PASS marker.
+$runtimeSuiteCompleted = false;
+register_shutdown_function(static function () use (&$runtimeSuiteCompleted): void {
+    if (!$runtimeSuiteCompleted) {
+        fwrite(STDERR, "FAIL: runtime session security suite did not reach its completion marker.\n");
+    }
+});
+
 require_once '/var/www/html/config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/module-controls.php';
+set_exception_handler(static function (Throwable $error): void {
+    fwrite(STDERR, "FAIL: runtime session security suite aborted before its completion marker.\n");
+    exit(1);
+});
 
 $checks = 0;
 function runtimeCheck(bool $condition, string $label): void
@@ -180,7 +193,6 @@ try {
         $pdo->exec('DROP TRIGGER IF EXISTS sms2_test_fail_epoch');
     }
 
-    echo "PASS: {$checks} MariaDB-backed HTTP session security assertions.\n";
 } finally {
     proc_terminate($server);
     proc_close($server);
@@ -189,3 +201,6 @@ try {
     }
     @rmdir($cookieDir);
 }
+
+$runtimeSuiteCompleted = true;
+echo "PASS: {$checks} MariaDB-backed HTTP session security assertions.\n";
