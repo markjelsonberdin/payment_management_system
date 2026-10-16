@@ -61,13 +61,11 @@ try{(new PaymentPermissionManagementService($rollback,new StructuredActivityAudi
 
 pmCheck(paymentPermissionDecision('cashier','payment.collection',false)===false,'Explicit revocation affects active authorization checks');
 pmCheck(paymentPermissionDecision('cashier','fee.manage',true)===false,'Grant cannot exceed role ceiling');
-$api=(string)file_get_contents(ROOT_PATH.'/modules/payment/api/mis_admin/role-permission-update.php');
+$readApi=(string)file_get_contents(ROOT_PATH.'/modules/payment/api/mis_admin/role-permissions.php');
+$writeApi=(string)file_get_contents(ROOT_PATH.'/modules/payment/api/mis_admin/role-permission-update.php');
 $page=(string)file_get_contents(ROOT_PATH.'/modules/payment/pages/mis_admin/roles-permissions.php');
-$js=(string)file_get_contents(ROOT_PATH.'/modules/payment/assets/js/payment-role-permissions.js');
-pmCheck(str_contains($api,"!== 'POST'")&&str_contains($api,'verifyCsrfToken')&&str_contains($api,'requireActiveMisActor'),'POST, CSRF, and active MIS guards');
-pmCheck(str_contains($api,'normalizeDecisions')&&str_contains($api,'DUPLICATE_CANONICAL_PERMISSION'),'API rejects canonical alias collisions');
-pmCheck(str_contains($api,'PERMISSION_VERSION_CONFLICT')&&str_contains($api,'ROLE_CEILING_EXCEEDED'),'Conflict and ceiling outcomes exposed');
-pmCheck(str_contains($page,'data-update-api')&&str_contains($page,'permissionPreviewModal')&&str_contains($page,"requirePaymentPermission('payment.permissions.manage')"),'Editor page uses dedicated permission');
-pmCheck(str_contains($js,'expected_version')&&str_contains($js,'X-CSRF-Token')&&str_contains($js,'data-module'),'Client uses version, CSRF, and module controls');
-pmCheck(!str_contains($page,'Student')&&!str_contains($js,'student'),'Student excluded from editor');
+$config=(string)file_get_contents(ROOT_PATH.'/config/config.php');
+pmCheck(str_contains($readApi,"'error' => 'MODULE_RETIRED'")&&str_contains($writeApi,"'error' => 'MODULE_RETIRED'"),'Both legacy management APIs are disabled');
+pmCheck(str_contains($page,'http_response_code(410)'),'Legacy management page returns Gone');
+pmCheck(!str_contains($config,'mis_admin/roles-permissions'),'Management page is absent from Payment navigation');
 echo "PASS: {$checks} Batch 4G-2 configurable permission management checks.\n";

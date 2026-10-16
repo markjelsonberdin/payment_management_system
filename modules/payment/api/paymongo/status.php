@@ -134,8 +134,8 @@ $webhookReady = $response['webhook']['status'] === 'ready';
 $httpsReady = str_starts_with($expectedWebhookUrl, 'https://');
 if ($mode === 'test') {
     $response['gateway'] = $apiOk && $webhookReady
-        ? ['active' => true, 'status' => 'TEST ACTIVE', 'message' => 'Ready for test transactions.']
-        : ['active' => false, 'status' => 'NOT READY', 'message' => 'Test integration configuration is incomplete.'];
+        ? ['active' => true, 'status' => 'TEST READY', 'message' => 'PayMongo authentication and webhook checks passed in test mode.']
+        : ['active' => false, 'status' => 'TEST NOT READY', 'message' => 'Test integration configuration is incomplete or has not passed provider checks.'];
 } else {
     $response['gateway'] = $apiOk && $webhookReady && $httpsReady
         ? ['active' => false, 'status' => 'LIVE READY', 'message' => 'Technical checks passed; activation remains a controlled manual decision.']

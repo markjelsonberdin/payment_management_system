@@ -497,8 +497,10 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
 
                 // GATEWAY CARD
-                if (data.gateway.status === 'TEST ACTIVE') {
-                    setCardState(ui.gateway, 'TEST ACTIVE', 'success', 'ti ti-player-play', data.gateway.message);
+                if (data.gateway.status === 'TEST READY') {
+                    setCardState(ui.gateway, 'TEST READY', 'success', 'ti ti-player-play', data.gateway.message);
+                } else if (data.gateway.status === 'TEST NOT READY') {
+                    setCardState(ui.gateway, 'TEST NOT READY', 'danger', 'ti ti-ban', data.gateway.message);
                 } else if (data.gateway.status === 'LIVE READY') {
                     setCardState(ui.gateway, 'LIVE READY', 'primary', 'ti ti-shield-check', data.gateway.message);
                 } else if (data.gateway.status === 'LIVE ACTIVE') {
@@ -654,8 +656,24 @@ document.addEventListener("DOMContentLoaded", function () {
                 const label = data.status || data.error || 'PROVIDER_ERROR';
                 setCardState(ui.api, label.replaceAll('_', ' '), ok ? 'success' : 'danger', ok ? 'ti ti-plug-connected' : 'ti ti-alert-triangle', data.message || 'Connection test completed.');
                 document.getElementById('lastTestEvent').textContent = label.replaceAll('_', ' ');
+                if (ok && label === 'CONNECTED') {
+                    // Authentication alone is not integration readiness. Refresh webhook,
+                    // environment, and channel health from PayMongo before showing READY.
+                    fetchStatus(true, true);
+                } else {
+                    providerStatusChecked = true;
+                    const modeLabel = gatewaySelect.value === 'live' ? 'LIVE' : 'TEST';
+                    setCardState(ui.gateway, modeLabel + ' NOT READY', 'danger', 'ti ti-ban', 'PayMongo authentication failed; integration readiness is not verified.');
+                    setCardState(ui.webhook, 'Not Verified', 'warning', 'ti ti-alert-triangle', 'Webhook readiness cannot be verified until PayMongo authentication succeeds.');
+                }
             })
-            .catch(() => setCardState(ui.api, 'NETWORK ERROR', 'danger', 'ti ti-alert-triangle', 'The connection test could not be completed.'))
+            .catch(() => {
+                providerStatusChecked = true;
+                const modeLabel = gatewaySelect.value === 'live' ? 'LIVE' : 'TEST';
+                setCardState(ui.api, 'NETWORK ERROR', 'danger', 'ti ti-alert-triangle', 'The connection test could not be completed.');
+                setCardState(ui.gateway, modeLabel + ' NOT READY', 'danger', 'ti ti-ban', 'The provider connection failed; integration readiness is not verified.');
+                setCardState(ui.webhook, 'Not Verified', 'warning', 'ti ti-alert-triangle', 'Webhook readiness cannot be verified until PayMongo authentication succeeds.');
+            })
             .finally(() => {
                 connectionTestRunning = false;
                 btnTestConnection.disabled = false;

@@ -50,7 +50,6 @@ $pageDescriptions = [
     'cashier/walk-in-transaction-history' => 'Find completed collections and receipts.',
     'mis_admin/dashboard' => 'Payment system health and operational status.',
     'mis_admin/payment-user-management' => 'Manage Payment staff access.',
-    'mis_admin/roles-permissions' => 'Review Payment roles and module access.',
     'mis_admin/online-payment-integration' => 'Configure PayMongo integration.',
     'mis_admin/google-ocr-integration' => 'Configure receipt OCR integration.',
     'mis_admin/security-monitoring' => 'Review Payment security events and account state.',
