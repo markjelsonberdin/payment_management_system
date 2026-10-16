@@ -37,13 +37,6 @@ global $pdo;
 
 $forceRefresh = ($_GET['force'] ?? '') === '1';
 $providerCheckRequested = ($_GET['provider_check'] ?? '') === '1';
-if ($providerCheckRequested && !$forceRefresh && isset($_SESSION['paymongo_status_cache'])) {
-    $cache = $_SESSION['paymongo_status_cache'];
-    if (is_array($cache) && time() - (int) ($cache['timestamp'] ?? 0) < 30) {
-        payMongoStatusRespond((array) ($cache['data'] ?? []));
-    }
-}
-
 $config = require ROOT_PATH . '/modules/payment/config/paymongo.php';
 $mode = in_array(($config['env'] ?? ''), ['test', 'live'], true) ? $config['env'] : null;
 if ($mode === null) payMongoStatusRespond(['error' => 'PAYMONGO_CONFIG_INVALID'], 503);
@@ -74,11 +67,37 @@ $response = [
 ];
 
 try {
-    $metaStmt = $pdo->query("SELECT setting_key, setting_value FROM payment_gateway_settings WHERE setting_key IN ('paymongo_last_test_status','paymongo_last_successful_test','paymongo_last_failed_test')");
+    $metaStmt = $pdo->query("SELECT setting_key, setting_value FROM payment_gateway_settings WHERE setting_key IN ('paymongo_last_test_status','paymongo_last_successful_test','paymongo_last_failed_test','paymongo_last_config_update')");
     $meta = $metaStmt->fetchAll(PDO::FETCH_KEY_PAIR);
     $response['last_test'] = ['status' => $meta['paymongo_last_test_status'] ?? null, 'successful_at' => $meta['paymongo_last_successful_test'] ?? null, 'failed_at' => $meta['paymongo_last_failed_test'] ?? null];
 } catch (Throwable $e) {
+    $meta = [];
     error_log('PayMongo status metadata unavailable: ' . get_class($e));
+}
+
+$configurationFingerprint = hash('sha256', implode("\0", [
+    $mode,
+    (string) ($config['public_key'] ?? ''),
+    (string) ($config['secret_key'] ?? ''),
+    (string) ($config['webhook_secret'] ?? ''),
+    $expectedWebhookUrl,
+    (string) ($meta['paymongo_last_config_update'] ?? ''),
+    (string) ($meta['paymongo_last_test_status'] ?? ''),
+    (string) ($meta['paymongo_last_successful_test'] ?? ''),
+    (string) ($meta['paymongo_last_failed_test'] ?? ''),
+]));
+if (!$forceRefresh && isset($_SESSION['paymongo_status_cache'])) {
+    $cache = $_SESSION['paymongo_status_cache'];
+    if (is_array($cache)
+        && is_array($cache['data'] ?? null)
+        && isset($cache['configuration_fingerprint'])
+        && hash_equals((string) $cache['configuration_fingerprint'], $configurationFingerprint)
+        && !empty($cache['data']['provider_check'])) {
+        $cachedResponse = $cache['data'];
+        $cachedResponse['status_source'] = 'last_provider_check';
+        $cachedResponse['cache_age_seconds'] = max(0, time() - (int) ($cache['timestamp'] ?? time()));
+        payMongoStatusRespond($cachedResponse);
+    }
 }
 
 if ($providerCheckRequested && $secretConfigured) {
@@ -174,7 +193,13 @@ try {
     $response['channels'] = ['status' => 'error', 'items' => []];
 }
 
-if ($providerCheckRequested) $_SESSION['paymongo_status_cache'] = ['timestamp' => time(), 'data' => $response];
+if ($providerCheckRequested) {
+    $_SESSION['paymongo_status_cache'] = [
+        'timestamp' => time(),
+        'configuration_fingerprint' => $configurationFingerprint,
+        'data' => $response,
+    ];
+}
 payMongoStatusRespond($response);
 
 function payMongoSafeStatusMessage(string $category): string

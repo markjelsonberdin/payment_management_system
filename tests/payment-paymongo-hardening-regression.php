@@ -64,7 +64,11 @@ checkPayMongo(!str_contains($page, 'sk_test_') && !str_contains($page, 'sk_live_
 checkPayMongo(str_contains($test, 'REQUEST_METHOD') && str_contains($test, "!== 'POST'") && str_contains($test, 'verifyCsrfToken'), 'connection test requires POST and CSRF');
 checkPayMongo(str_contains($status, 'PayMongoIntegrationSecurity::requireActiveMisActor') && str_contains($channels, 'PayMongoIntegrationSecurity::requireActiveMisActor'), 'MIS status endpoints enforce current active actor');
 checkPayMongo(str_contains($status, "'provider_check' => \$providerCheckRequested") && str_contains($status, 'if ($providerCheckRequested && $secretConfigured)'), 'provider diagnostic runs only when explicitly requested');
+checkPayMongo(str_contains($status, "['status_source'] = 'last_provider_check'") && str_contains($status, "'configuration_fingerprint'") && str_contains($status, 'hash_equals'), 'same-configuration page loads restore the last verified session status without rechecking the provider');
+checkPayMongo(str_contains($status, "'paymongo_last_config_update'") && str_contains($status, "'configuration_fingerprint' => $configurationFingerprint"), 'saved configuration changes invalidate the cached provider result');
 checkPayMongo(str_contains($page, 'fetchStatus(false, false)') && str_contains($page, 'fetchStatus(true, true)'), 'initial load and polling are local-only; explicit refresh requests provider status');
+checkPayMongo(str_contains($page, "\$_SESSION['paymongo_config_saved'] = true") && str_contains($page, 'paymongoConfigSavedModal') && str_contains($page, 'Gateway configuration saved'), 'successful gateway saves show a one-time confirmation modal');
+checkPayMongo(str_contains($page, 'use Refresh Status to check again') && str_contains($page, 'Last verified '), 'restored readiness is identified as the last verified provider check');
 checkPayMongo(str_contains($page, 'let providerStatusChecked = false') && str_contains($page, 'const renderProviderStatus = providerCheck || !providerStatusChecked') && str_contains($page, 'requestSequence < latestProviderCheckSequence') && str_contains($page, 'requestSequence < latestProviderCheckSequence || providerStatusChecked'), 'local polls and stale success or error responses cannot overwrite the latest explicit provider status');
 checkPayMongo(str_contains($page, "gatewaySelect.addEventListener('change'") && str_contains($page, 'fetchChannelsStatus(); // Re-fetch capabilities for the new mode'), 'mode changes refresh local channel settings without invoking provider diagnostics');
 checkPayMongo(!str_contains($channels, 'getChannelStatuses(') && !str_contains($channels, 'new PayMongoService'), 'channel page-load status uses local settings without provider calls');
@@ -76,7 +80,7 @@ foreach (['AUTHENTICATION_FAILED', 'CONFIGURATION_ERROR', 'NETWORK_ERROR', 'TIME
 foreach (['CONNECTED', 'AUTHENTICATION_FAILED', 'CONFIGURATION_ERROR', 'NETWORK_ERROR', 'TIMEOUT', 'PROVIDER_ERROR'] as $category) {
     checkPayMongo(str_contains($test, "'{$category}' =>"), "API returns a safe message for {$category}");
 }
-checkPayMongo(str_contains($page, 'data.api.connected && data.provider_check === true'), 'integration is shown connected only after a fresh provider diagnostic');
+checkPayMongo(str_contains($page, 'data.api.connected && data.provider_check === true'), 'integration is shown connected only from a verified provider status result');
 checkPayMongo(!preg_match('/->(?:createPaymentIntent|createQrPaymentMethod|attachPaymentIntent)\(/', $status . $channels . $test), 'MIS Admin status and diagnostic endpoints do not create payment objects');
 checkPayMongo(str_contains($status, "['active' => false, 'status' => 'LIVE READY'") && str_contains($status, "['active' => false, 'status' => 'LIVE NOT READY'"), 'live diagnostics never activate the live gateway');
 checkPayMongo(str_contains($status, "'status' => 'TEST READY'") && str_contains($status, "'status' => 'TEST NOT READY'") && str_contains($page, "data.gateway.status === 'TEST READY'") && str_contains($page, "data.gateway.status === 'TEST NOT READY'"), 'test mode displays explicit readiness only after provider checks');

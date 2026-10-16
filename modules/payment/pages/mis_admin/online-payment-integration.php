@@ -38,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_gateway_settings
     try {
         $configurationService->update($_POST, $actor);
         unset($_SESSION['paymongo_status_cache']);
+        $_SESSION['paymongo_config_saved'] = true;
         header('Location: online-payment-integration.php');
         exit();
     } catch (DomainException|InvalidArgumentException $e) {
@@ -84,6 +85,8 @@ $credentialStatus = [
     ],
 ];
 $formCorrelationId = CatalogCorrelationId::generate();
+$configurationSaved = ($_SESSION['paymongo_config_saved'] ?? false) === true;
+unset($_SESSION['paymongo_config_saved']);
 $errorMessages = [
     'GATEWAY_MODE_INVALID' => 'Select a supported PayMongo environment.',
     'FEE_POLICY_INVALID' => 'Select a supported processing-fee policy.',
@@ -137,6 +140,23 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     <?php endif; ?>
     <?php if (isset($dbError)): ?>
         <div class="alert alert-warning paymongo-alert" role="alert"><?= e($dbError) ?></div>
+    <?php endif; ?>
+
+    <?php if ($configurationSaved): ?>
+        <div class="modal fade" id="paymongoConfigSavedModal" tabindex="-1" aria-labelledby="paymongoConfigSavedTitle" aria-describedby="paymongoConfigSavedMessage" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="paymongoConfigSavedTitle"><i class="ti ti-circle-check text-success me-2" aria-hidden="true"></i>Gateway configuration saved</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body" id="paymongoConfigSavedMessage">
+                        Your gateway settings were saved successfully. This confirms the configuration was stored; use <strong>Refresh Status</strong> to verify the current PayMongo connection and webhook health.
+                    </div>
+                    <div class="modal-footer"><button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button></div>
+                </div>
+            </div>
+        </div>
     <?php endif; ?>
 
     <section class="paymongo-readiness-card" id="gatewayStatusCard" aria-labelledby="gatewayStatusText">
@@ -497,18 +517,21 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
 
                 // GATEWAY CARD
+                const gatewayMessage = data.gateway.message + (data.status_source === 'last_provider_check' && data.checked_at
+                    ? ' Last verified ' + new Date(data.checked_at).toLocaleString() + '; use Refresh Status to check again.'
+                    : '');
                 if (data.gateway.status === 'TEST READY') {
-                    setCardState(ui.gateway, 'TEST READY', 'success', 'ti ti-player-play', data.gateway.message);
+                    setCardState(ui.gateway, 'TEST READY', 'success', 'ti ti-player-play', gatewayMessage);
                 } else if (data.gateway.status === 'TEST NOT READY') {
-                    setCardState(ui.gateway, 'TEST NOT READY', 'danger', 'ti ti-ban', data.gateway.message);
+                    setCardState(ui.gateway, 'TEST NOT READY', 'danger', 'ti ti-ban', gatewayMessage);
                 } else if (data.gateway.status === 'LIVE READY') {
-                    setCardState(ui.gateway, 'LIVE READY', 'primary', 'ti ti-shield-check', data.gateway.message);
+                    setCardState(ui.gateway, 'LIVE READY', 'primary', 'ti ti-shield-check', gatewayMessage);
                 } else if (data.gateway.status === 'LIVE ACTIVE') {
-                    setCardState(ui.gateway, 'LIVE ACTIVE', 'success', 'ti ti-checks', data.gateway.message);
+                    setCardState(ui.gateway, 'LIVE ACTIVE', 'success', 'ti ti-checks', gatewayMessage);
                 } else if (data.gateway.status === 'LIVE NOT READY') {
-                    setCardState(ui.gateway, 'LIVE NOT READY', 'danger', 'ti ti-ban', data.gateway.message);
+                    setCardState(ui.gateway, 'LIVE NOT READY', 'danger', 'ti ti-ban', gatewayMessage);
                 } else {
-                    setCardState(ui.gateway, 'NOT READY', 'secondary', 'ti ti-player-stop', data.gateway.message);
+                    setCardState(ui.gateway, 'NOT READY', 'secondary', 'ti ti-player-stop', gatewayMessage);
                 }
                 }
 
@@ -703,6 +726,10 @@ document.addEventListener("DOMContentLoaded", function () {
     
     // Initialize
     updateFields();
+    const savedConfigModal = document.getElementById('paymongoConfigSavedModal');
+    if (savedConfigModal && window.bootstrap?.Modal) {
+        window.bootstrap.Modal.getOrCreateInstance(savedConfigModal).show();
+    }
     fetchStatus(false, false);
     fetchChannelsStatus();
     
