@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 use Google\Cloud\Vision\V1\ImageAnnotatorClient;
 use Google\Auth\Credentials\ServiceAccountCredentials;
+use Google\Auth\HttpHandler\HttpHandlerFactory;
+use GuzzleHttp\Client;
+use GuzzleHttp\Exception\BadResponseException;
+use Psr\Http\Client\NetworkExceptionInterface;
 require_once __DIR__ . '/OcrTextProviderInterface.php';
 
 final class GoogleVisionOcrException extends RuntimeException
@@ -24,7 +28,12 @@ final class GoogleVisionOcrService implements OcrTextProviderInterface
         $project = trim((string) getenv('GOOGLE_CLOUD_PROJECT'));
         $inline = $this->decodeInlineCredential($credential);
         $safe = $credential !== '' && $this->isAbsolutePath($credential) && !$this->isInsidePublicApplication($credential);
-        $readable = $inline !== null || ($safe && is_file($credential) && is_readable($credential));
+        $decoded = $inline;
+        if ($decoded === null && $safe && is_file($credential) && is_readable($credential)) {
+            $json = @file_get_contents($credential);
+            $decoded = is_string($json) ? $this->decodeInlineCredential($json) : null;
+        }
+        $readable = $decoded !== null;
         return [
             'status' => $readable && $project !== '' ? 'CONFIGURED' : 'NOT_CONFIGURED',
             'path_configured' => $credential !== '',
@@ -41,19 +50,51 @@ final class GoogleVisionOcrService implements OcrTextProviderInterface
         try {
             $decoded = $this->resolveCredential();
             if ($decoded === null) return ['status'=>'NOT_CONFIGURED','authenticated'=>false,'error_category'=>'CONFIGURATION_ERROR'];
+            $environmentProject = trim((string) getenv('GOOGLE_CLOUD_PROJECT'));
+            $credentialProject = trim((string) ($decoded['project_id'] ?? ''));
+            if ($environmentProject === '' || $credentialProject === '' || !hash_equals($environmentProject, $credentialProject)) {
+                return ['status'=>'FAILED','authenticated'=>false,'error_category'=>'CONFIGURATION_MISMATCH'];
+            }
             $credentials = new ServiceAccountCredentials(['https://www.googleapis.com/auth/cloud-platform'], $decoded);
-            $token = $credentials->fetchAuthToken();
+            // Bound this non-billable token request so a blocked web worker cannot hang indefinitely.
+            $httpHandler = HttpHandlerFactory::build(new Client(['connect_timeout' => 5, 'timeout' => 15]), false);
+            $token = $credentials->fetchAuthToken($httpHandler);
             $authenticated = is_array($token) && isset($token['access_token']) && is_string($token['access_token']) && $token['access_token'] !== '';
-            return ['status'=>$authenticated?'AUTHENTICATED':'FAILED','authenticated'=>$authenticated,'error_category'=>$authenticated?'NONE':'AUTHENTICATION_FAILED'];
+            return ['status'=>$authenticated?'AUTHENTICATED':'FAILED','authenticated'=>$authenticated,'error_category'=>$authenticated?'NONE':'AUTHENTICATION_REJECTED'];
         } catch (Throwable $exception) {
-            $message = strtolower($exception->getMessage());
-            $category = str_contains($message, 'timeout') || str_contains($message, 'deadline')
-                ? 'TIMEOUT'
-                : (str_contains($message, 'network') || str_contains($message, 'connect')
-                    ? 'NETWORK_ERROR'
-                    : 'AUTHENTICATION_FAILED');
+            $category = $this->classifyAuthenticationFailure($exception);
             return ['status'=>'FAILED','authenticated'=>false,'error_category'=>$category];
         }
+    }
+
+    /** Map OAuth failures to safe categories; exception text is inspected only in memory. */
+    private function classifyAuthenticationFailure(Throwable $exception): string
+    {
+        $messages = [];
+        $hasNetworkException = false;
+        $rejected = false;
+        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+            $messages[] = strtolower($current->getMessage());
+            $hasNetworkException = $hasNetworkException || $current instanceof NetworkExceptionInterface;
+            if ($current instanceof BadResponseException) {
+                $response = $current->getResponse();
+                $rejected = $rejected || ($response !== null && $response->getStatusCode() >= 400 && $response->getStatusCode() < 500);
+            }
+        }
+        $message = implode("\n", $messages);
+        if (preg_match('/(?:curl error\s+(?:35|51|58|60|64|66)\b|ssl|tls|certificate|cert verify|ca bundle|local issuer)/i', $message) === 1) {
+            return 'TLS_CA_ERROR';
+        }
+        if (preg_match('/(?:curl error\s+28\b|timed?\s*out|timeout|deadline)/i', $message) === 1) {
+            return 'TIMEOUT';
+        }
+        if ($rejected || preg_match('/(?:invalid_grant|invalid_client|unauthorized_client|invalid_scope)/i', $message) === 1) {
+            return 'AUTHENTICATION_REJECTED';
+        }
+        if ($hasNetworkException || preg_match('/(?:could not resolve|name or service not known|connection refused|network is unreachable|failed to connect|network error)/i', $message) === 1) {
+            return 'NETWORK_ERROR';
+        }
+        return 'OAUTH_ENDPOINT_ERROR';
     }
 
     public function projectIdentityMatches(string $expectedProject): bool
@@ -64,6 +105,27 @@ final class GoogleVisionOcrService implements OcrTextProviderInterface
         $decoded = $this->resolveCredential();
         $credentialProject = is_array($decoded) ? trim((string) ($decoded['project_id'] ?? '')) : '';
         return $credentialProject !== '' && hash_equals($expectedProject, $credentialProject);
+    }
+
+    /** Return a non-reversible provider-capability marker without exposing credential material.
+     * The enabled switch and application quota are deliberately excluded: they gate whether
+     * a scan may start, but do not change Vision API capability and would make readiness
+     * depend circularly on enabling scans. Project, runtime identity, feature mode, and
+     * service-account/key identity invalidate prior evidence when they change.
+     */
+    public function configurationFingerprint(string $expectedProject, string $mode, int $monthlyLimit, bool $enabled = false): ?string
+    {
+        $decoded = $this->resolveCredential();
+        if ($decoded === null) return null;
+        $identity = [
+            trim($expectedProject),
+            trim((string) getenv('GOOGLE_CLOUD_PROJECT')),
+            strtoupper(trim($mode)),
+            trim((string) ($decoded['project_id'] ?? '')),
+            trim((string) ($decoded['client_email'] ?? '')),
+            trim((string) ($decoded['private_key_id'] ?? '')),
+        ];
+        return hash('sha256', implode("\0", $identity));
     }
 
     /** @return array{raw_text:?string,provider:string,feature:string} */
@@ -111,7 +173,8 @@ final class GoogleVisionOcrService implements OcrTextProviderInterface
 
     private function isInsidePublicApplication(string $path): bool
     {
-        $root = realpath(ROOT_PATH) ?: ROOT_PATH;
+        $applicationRoot = defined('ROOT_PATH') ? ROOT_PATH : dirname(__DIR__, 4);
+        $root = realpath($applicationRoot) ?: $applicationRoot;
         $candidate = realpath($path) ?: $path;
         return str_starts_with(strtolower(str_replace('\\', '/', $candidate)), rtrim(strtolower(str_replace('\\', '/', $root)), '/') . '/');
     }

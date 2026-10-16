@@ -100,7 +100,13 @@ $usage = $read('modules/payment/includes/ocr/OcrUsageGuardService.php');
 $storage = $read('modules/payment/includes/ocr/PrivateReceiptStorageService.php');
 $processor = $read('modules/payment/includes/ocr/ReceiptOcrProcessor.php');
 mis9check(str_contains($vision, 'GOOGLE_APPLICATION_CREDENTIALS'), 'OCR uses ADC');
-mis9check(!str_contains($ocrPage, 'GOOGLE_APPLICATION_CREDENTIALS'), 'OCR page hides credential path');
+mis9check(str_contains($ocrPage, 'GOOGLE_APPLICATION_CREDENTIALS')
+    && str_contains($ocrPage, 'filesystem paths are not displayed')
+    && !str_contains($ocrPage, 'e($credentials[\'path\'])')
+    && !str_contains($ocrPage, 'e($credentials[\'credential_path\'])')
+    && !preg_match('/(?:[A-Za-z]:[\\\\\/]|\/(?:private|data|home|var)\/)[^\s"\'<>]*(?:\.json|\.pem|\.key)\b/i', $ocrPage)
+    && !preg_match('/-----BEGIN (?:RSA )?PRIVATE KEY-----|(?:access_token|refresh_token)\s*[:=]\s*["\'][^"\']+/i', $ocrPage),
+    'OCR UI may show the public environment key but rejects rendered credential paths, key material, and token values');
 mis9check(str_contains($usage, '900') && str_contains($usage, 'Asia/Manila'), 'OCR ceiling and timezone');
 mis9check(str_contains($storage, '5 * 1024 * 1024'), 'Receipt maximum is 5 MB');
 foreach (['image/jpeg', 'image/png', 'image/webp'] as $mime) mis9check(str_contains($storage, $mime), "Receipt allows $mime");

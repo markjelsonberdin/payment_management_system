@@ -1,0 +1,137 @@
+#ocrConfirmModal .ocr-confirm,
+#ocrSaveResultModal .ocr-result,
+#ocrDiagnosticResultModal .ocr-result {
+    color: var(--sms-text, #334155);
+    background: var(--sms-surface-elevated, #fff);
+    border: 1px solid var(--sms-border, #dbe3ee);
+    border-radius: .85rem;
+}
+
+#ocrConfirmModal .ocr-confirm .modal-title,
+.ocr-result .modal-title {
+    color: var(--sms-heading, var(--sms-text-strong, #172b4d));
+    font-size: 1rem;
+    font-weight: 800;
+}
+
+.ocr-confirm .modal-header,
+.ocr-confirm .modal-footer,
+.ocr-result .modal-header,
+.ocr-result .modal-footer {
+    border-color: var(--sms-border, #dbe3ee);
+}
+
+.ocr-change-table #ocrChangeRows {
+    display: block;
+    padding: 0;
+}
+
+.ocr-change-table .ocr-change-row {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr;
+    gap: .5rem;
+    padding: .65rem;
+    border-bottom: 1px solid var(--sms-border, #dbe3ee);
+    font-size: .7rem;
+}
+
+.ocr-change-table .ocr-change-row:last-child {
+    border-bottom: 0;
+}
+
+.ocr-result-details {
+    overflow-wrap: anywhere;
+    border: 1px solid var(--sms-border, #dbe3ee);
+    border-radius: .6rem;
+}
+
+.ocr-result-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .7rem .8rem;
+    border-bottom: 1px solid var(--sms-border, #dbe3ee);
+    font-size: .75rem;
+}
+
+.ocr-result-row:last-child {
+    border-bottom: 0;
+}
+
+.ocr-result-row strong {
+    color: var(--sms-text-muted, #64748b);
+    font-weight: 700;
+}
+
+.ocr-result-row span {
+    color: var(--sms-text-strong, #172b4d);
+    text-align: right;
+}
+
+.ocr-result .modal-header p {
+    margin: .2rem 0 0;
+    color: var(--sms-text-muted, #64748b);
+    font-size: .75rem;
+}
+
+.ocr-result .modal-header p[role="status"] {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+}
+
+.ocr-result .modal-header p[role="status"] .ti {
+    flex: 0 0 auto;
+}
+
+#ocrSaveResultSummary[data-state="success"],
+#ocrDiagnosticModalSummary[data-state="success"] {
+    color: var(--sms-success, #18804b);
+    font-weight: 700;
+}
+
+#ocrSaveResultSummary[data-state="danger"],
+#ocrDiagnosticModalSummary[data-state="danger"] {
+    color: var(--sms-danger, #b42318);
+    font-weight: 700;
+}
+
+#ocrDiagnosticModalSummary[data-state="warning"],
+#ocrDiagnosticModalSummary[data-state="pending"] {
+    color: var(--sms-warning, #9a6700);
+    font-weight: 700;
+}
+
+.ocr-diagnostic-loading {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    color: var(--sms-text-muted, #64748b);
+    padding: .8rem 0;
+}
+
+#ocrSaveResultFailure {
+    color: var(--sms-danger, #b42318);
+}
+
+#ocrSaveResultModal [hidden],
+#ocrDiagnosticResultModal [hidden] {
+    display: none !important;
+}
+
+@media (max-width: 575.98px) {
+    .ocr-change-table .ocr-change-row {
+        grid-template-columns: 1fr;
+        gap: .25rem;
+    }
+
+    .ocr-result-row {
+        flex-direction: column;
+        gap: .25rem;
+    }
+
+    .ocr-result-row span {
+        text-align: left;
+    }
+}

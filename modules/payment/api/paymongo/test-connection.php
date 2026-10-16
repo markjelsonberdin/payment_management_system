@@ -39,6 +39,9 @@ try {
     $mode = in_array(($config['env'] ?? ''), ['test', 'live'], true) ? $config['env'] : null;
     if ($mode === null) throw new PayMongoProviderException('CONFIGURATION_ERROR');
 
+    $correlationId = trim((string) ($_POST['correlation_id'] ?? ''));
+    CatalogCorrelationId::assertValid($correlationId);
+
     $result = 'CONNECTED';
     try {
         (new PayMongoService())->testConnection();
@@ -51,7 +54,7 @@ try {
 
     $outbox = new PaymentAuditOutboxService($pdo, new StructuredActivityAuditWriter($corePdo));
     $configuration = new PayMongoConfigurationService($pdo, new SchoolSalesCatalogMutationInfrastructure($pdo, $outbox));
-    $record = $configuration->recordConnectionTest((string) ($_POST['correlation_id'] ?? ''), $actor, $mode, $result);
+    $record = $configuration->recordConnectionTest($correlationId, $actor, $mode, $result);
     unset($_SESSION['paymongo_status_cache']);
 
     $messages = [

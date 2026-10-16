@@ -13,6 +13,7 @@ header('Cache-Control: no-store');
 
 function ocrDiagnosticRespond(array $body, int $status = 200): never
 {
+    if (($body['ok'] ?? false) !== true) $body['recorded'] = false;
     http_response_code($status);
     echo json_encode($body, JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
@@ -34,6 +35,8 @@ try {
     $core = db();
     if (!$core) throw new RuntimeException('Core database unavailable');
     $actor = PayMongoIntegrationSecurity::requireActiveMisActor($core, 'integration.ocr.manage');
+    $correlationId = trim((string) ($_POST['correlation_id'] ?? ''));
+    CatalogCorrelationId::assertValid($correlationId);
     global $pdo;
     $outbox = new PaymentAuditOutboxService($pdo, new StructuredActivityAuditWriter($core));
     $service = new OcrConfigurationService($pdo, new SchoolSalesCatalogMutationInfrastructure($pdo, $outbox));
@@ -43,15 +46,24 @@ try {
 
     $configuredProject = trim((string) ($configuration['project_id'] ?? ''));
     $projectMatches = $provider->projectIdentityMatches($configuredProject);
+    $configurationFingerprint = $provider->configurationFingerprint(
+        $configuredProject,
+        (string) ($configuration['mode'] ?? ''),
+        (int) ($configuration['monthly_limit'] ?? 900),
+        (bool) ($configuration['enabled'] ?? false)
+    );
     $configurationValid = ($providerStatus['status'] ?? '') === 'CONFIGURED'
         && ($providerStatus['protected_location'] ?? false) === true
         && strtoupper((string) ($configuration['mode'] ?? '')) === GoogleVisionOcrService::FEATURE
         && $projectMatches;
+    $configurationReady = ($providerStatus['status'] ?? '') === 'CONFIGURED'
+        && ($providerStatus['protected_location'] ?? false) === true
+        && strtoupper((string) ($configuration['mode'] ?? '')) === GoogleVisionOcrService::FEATURE;
 
     $diagnostic = [
         'status' => 'FAILED',
         'authentication' => 'UNVERIFIED',
-        'error_category' => 'CONFIGURATION_INVALID',
+        'error_category' => !$configurationReady ? 'CONFIGURATION_INVALID' : 'CONFIGURATION_MISMATCH',
         'provider_capability' => 'UNVERIFIED',
         'actual_ocr_processing' => 'UNVERIFIED',
     ];
@@ -65,11 +77,23 @@ try {
             : (string) ($authentication['error_category'] ?? 'AUTHENTICATION_FAILED');
     }
 
-    $correlationId = trim((string) ($_POST['correlation_id'] ?? ''));
-    $service->recordDiagnostic($correlationId, $actor, $diagnostic);
+    $record = $service->recordDiagnostic($correlationId, $actor, $diagnostic + [
+        'configuration_fingerprint' => $configurationFingerprint ?? '',
+    ]);
+    $recordedResult = is_array($record['result'] ?? null) ? $record['result'] : [];
+    if (($record['committed'] ?? false) !== true
+        || !is_string($record['correlation_id'] ?? null)
+        || !hash_equals($correlationId, $record['correlation_id'])
+        || !is_string($recordedResult['checked_at'] ?? null)) {
+        throw new RuntimeException('OCR_DIAGNOSTIC_RECORD_NOT_CONFIRMED');
+    }
+    $diagnostic['checked_at'] = $recordedResult['checked_at'];
     ocrDiagnosticRespond([
-        'ok' => true,
+        'ok' => true, 'recorded' => true,
         'diagnostic' => $diagnostic,
+        'correlation_id' => $record['correlation_id'],
+        'credential_configuration' => in_array(($providerStatus['status'] ?? ''), ['CONFIGURED', 'NOT_CONFIGURED'], true)
+            ? $providerStatus['status'] : 'UNVERIFIED',
         'message' => $diagnostic['status'] === 'AUTHENTICATION_VERIFIED'
             ? 'Authentication verified. Provider capability and actual OCR processing remain unverified.'
             : 'The controlled diagnostic did not verify authentication.',
