@@ -465,49 +465,49 @@ document.addEventListener("DOMContentLoaded", function () {
                 const renderProviderStatus = providerCheck || !providerStatusChecked;
 
                 if (renderProviderStatus) {
-                    // API CARD
-                    if (data.api.connected && data.provider_check === true) {
-                        setCardState(ui.api, 'Connected', 'success', 'ti ti-plug-connected', data.api.message);
-                    } else {
-                        const apiLabels = {
-                            AUTHENTICATION_FAILED: 'Auth Failed',
-                            CONFIGURATION_ERROR: 'Configuration Error',
-                            NETWORK_ERROR: 'Network Error',
-                            TIMEOUT: 'Timed Out',
-                            PROVIDER_ERROR: 'Provider Error',
-                            NOT_CHECKED: ['CONNECTED', 'AUTHENTICATION_FAILED', 'CONFIGURATION_ERROR', 'NETWORK_ERROR', 'TIMEOUT', 'PROVIDER_ERROR'].includes(data.last_test?.status)
-                                ? 'Last Test: ' + data.last_test.status.replaceAll('_', ' ')
-                                : 'Not Checked',
-                        };
-                        const apiColors = { AUTHENTICATION_FAILED: 'danger', CONFIGURATION_ERROR: 'warning', NETWORK_ERROR: 'danger', TIMEOUT: 'danger', PROVIDER_ERROR: 'danger' };
-                        const apiIcons = { AUTHENTICATION_FAILED: 'ti ti-circle-x', CONFIGURATION_ERROR: 'ti ti-settings-exclamation', NETWORK_ERROR: 'ti ti-wifi-off', TIMEOUT: 'ti ti-clock-exclamation', PROVIDER_ERROR: 'ti ti-alert-triangle' };
-                        const category = data.api.status || 'PROVIDER_ERROR';
-                        setCardState(ui.api, apiLabels[category] || 'Unavailable', apiColors[category] || 'secondary', apiIcons[category] || 'ti ti-plug', data.api.message || 'Provider status is unavailable.');
-                    }
+                // API CARD
+                if (data.api.connected && data.provider_check === true) {
+                    setCardState(ui.api, 'Connected', 'success', 'ti ti-plug-connected', data.api.message);
+                } else {
+                    const apiLabels = {
+                        AUTHENTICATION_FAILED: 'Auth Failed',
+                        CONFIGURATION_ERROR: 'Configuration Error',
+                        NETWORK_ERROR: 'Network Error',
+                        TIMEOUT: 'Timed Out',
+                        PROVIDER_ERROR: 'Provider Error',
+                        NOT_CHECKED: ['CONNECTED', 'AUTHENTICATION_FAILED', 'CONFIGURATION_ERROR', 'NETWORK_ERROR', 'TIMEOUT', 'PROVIDER_ERROR'].includes(data.last_test?.status)
+                            ? 'Last Test: ' + data.last_test.status.replaceAll('_', ' ')
+                            : 'Not Checked',
+                    };
+                    const apiColors = { AUTHENTICATION_FAILED: 'danger', CONFIGURATION_ERROR: 'warning', NETWORK_ERROR: 'danger', TIMEOUT: 'danger', PROVIDER_ERROR: 'danger' };
+                    const apiIcons = { AUTHENTICATION_FAILED: 'ti ti-circle-x', CONFIGURATION_ERROR: 'ti ti-settings-exclamation', NETWORK_ERROR: 'ti ti-wifi-off', TIMEOUT: 'ti ti-clock-exclamation', PROVIDER_ERROR: 'ti ti-alert-triangle' };
+                    const category = data.api.status || 'PROVIDER_ERROR';
+                    setCardState(ui.api, apiLabels[category] || 'Unavailable', apiColors[category] || 'secondary', apiIcons[category] || 'ti ti-plug', data.api.message || 'Provider status is unavailable.');
+                }
 
-                    // WEBHOOK CARD
-                    if (data.webhook.status === 'ready') {
-                        setCardState(ui.webhook, 'Ready', 'success', 'ti ti-webhook', data.webhook.message);
-                    } else if (data.webhook.status === 'url_mismatch') {
-                        setCardState(ui.webhook, 'URL Mismatch', 'danger', 'ti ti-link-off', data.webhook.message);
-                    } else if (data.webhook.status === 'configured_but_invalid') {
-                        setCardState(ui.webhook, 'Invalid Config', 'warning', 'ti ti-alert-triangle', data.webhook.message);
-                    } else {
-                        setCardState(ui.webhook, 'Not Ready', 'secondary', 'ti ti-link-off', data.webhook.message);
-                    }
+                // WEBHOOK CARD
+                if (data.webhook.status === 'ready') {
+                    setCardState(ui.webhook, 'Ready', 'success', 'ti ti-webhook', data.webhook.message);
+                } else if (data.webhook.status === 'url_mismatch') {
+                    setCardState(ui.webhook, 'URL Mismatch', 'danger', 'ti ti-link-off', data.webhook.message);
+                } else if (data.webhook.status === 'configured_but_invalid') {
+                    setCardState(ui.webhook, 'Invalid Config', 'warning', 'ti ti-alert-triangle', data.webhook.message);
+                } else {
+                    setCardState(ui.webhook, 'Not Ready', 'secondary', 'ti ti-link-off', data.webhook.message);
+                }
 
-                    // GATEWAY CARD
-                    if (data.gateway.status === 'TEST ACTIVE') {
-                        setCardState(ui.gateway, 'TEST ACTIVE', 'success', 'ti ti-player-play', data.gateway.message);
-                    } else if (data.gateway.status === 'LIVE READY') {
-                        setCardState(ui.gateway, 'LIVE READY', 'primary', 'ti ti-shield-check', data.gateway.message);
-                    } else if (data.gateway.status === 'LIVE ACTIVE') {
-                        setCardState(ui.gateway, 'LIVE ACTIVE', 'success', 'ti ti-checks', data.gateway.message);
-                    } else if (data.gateway.status === 'LIVE NOT READY') {
-                        setCardState(ui.gateway, 'LIVE NOT READY', 'danger', 'ti ti-ban', data.gateway.message);
-                    } else {
-                        setCardState(ui.gateway, 'NOT READY', 'secondary', 'ti ti-player-stop', data.gateway.message);
-                    }
+                // GATEWAY CARD
+                if (data.gateway.status === 'TEST ACTIVE') {
+                    setCardState(ui.gateway, 'TEST ACTIVE', 'success', 'ti ti-player-play', data.gateway.message);
+                } else if (data.gateway.status === 'LIVE READY') {
+                    setCardState(ui.gateway, 'LIVE READY', 'primary', 'ti ti-shield-check', data.gateway.message);
+                } else if (data.gateway.status === 'LIVE ACTIVE') {
+                    setCardState(ui.gateway, 'LIVE ACTIVE', 'success', 'ti ti-checks', data.gateway.message);
+                } else if (data.gateway.status === 'LIVE NOT READY') {
+                    setCardState(ui.gateway, 'LIVE NOT READY', 'danger', 'ti ti-ban', data.gateway.message);
+                } else {
+                    setCardState(ui.gateway, 'NOT READY', 'secondary', 'ti ti-player-stop', data.gateway.message);
+                }
                 }
 
                 document.getElementById('expectedWebhookUrl').textContent = data.webhook.expected_url || 'Unavailable';
