@@ -426,6 +426,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // Polling Logic
     let pollTimer;
+    let statusRequestSequence = 0;
+    let latestProviderCheckSequence = 0;
+    let providerStatusChecked = false;
     
     function setCardState(cardObj, statusStr, color, iconClass, subMessage) {
         cardObj.card.dataset.state = color;
@@ -435,6 +438,12 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function fetchStatus(force = false, providerCheck = false) {
+        const requestSequence = ++statusRequestSequence;
+        if (providerCheck) {
+            latestProviderCheckSequence = requestSequence;
+            providerStatusChecked = true;
+        }
+
         if (force) {
             iconRefresh.classList.add('fa-spin');
             btnRefresh.disabled = true;
@@ -451,6 +460,11 @@ document.addEventListener("DOMContentLoaded", function () {
             .then(data => {
                 if (data.error) throw new Error(data.error);
 
+                // A late local-only poll must not overwrite a newer explicit provider check.
+                if (!providerCheck && requestSequence < latestProviderCheckSequence) return;
+                const renderProviderStatus = providerCheck || !providerStatusChecked;
+
+                if (renderProviderStatus) {
                 // API CARD
                 if (data.api.connected && data.provider_check === true) {
                     setCardState(ui.api, 'Connected', 'success', 'ti ti-plug-connected', data.api.message);
@@ -494,6 +508,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 } else {
                     setCardState(ui.gateway, 'NOT READY', 'secondary', 'ti ti-player-stop', data.gateway.message);
                 }
+                }
 
                 document.getElementById('expectedWebhookUrl').textContent = data.webhook.expected_url || 'Unavailable';
                 document.getElementById('webhookUrlStatus').textContent = data.webhook.url_status || 'UNVERIFIED';
@@ -504,6 +519,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             })
             .catch(err => {
+                if (!providerCheck && (requestSequence < latestProviderCheckSequence || providerStatusChecked)) return;
                 setCardState(ui.api, 'Error', 'danger', 'ti ti-alert-triangle', 'Failed to fetch status.');
                 setCardState(ui.webhook, 'Error', 'danger', 'ti ti-alert-triangle', 'Failed to fetch status.');
                 setCardState(ui.gateway, 'Error', 'danger', 'ti ti-alert-triangle', 'Failed to fetch status.');
@@ -681,3 +697,4 @@ document.addEventListener("DOMContentLoaded", function () {
 </script>
 
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>
+

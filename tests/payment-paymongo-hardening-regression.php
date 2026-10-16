@@ -65,6 +65,7 @@ checkPayMongo(str_contains($test, 'REQUEST_METHOD') && str_contains($test, "!== 
 checkPayMongo(str_contains($status, 'PayMongoIntegrationSecurity::requireActiveMisActor') && str_contains($channels, 'PayMongoIntegrationSecurity::requireActiveMisActor'), 'MIS status endpoints enforce current active actor');
 checkPayMongo(str_contains($status, "'provider_check' => \$providerCheckRequested") && str_contains($status, 'if ($providerCheckRequested && $secretConfigured)'), 'provider diagnostic runs only when explicitly requested');
 checkPayMongo(str_contains($page, 'fetchStatus(false, false)') && str_contains($page, 'fetchStatus(true, true)'), 'initial load and polling are local-only; explicit refresh requests provider status');
+checkPayMongo(str_contains($page, 'let providerStatusChecked = false') && str_contains($page, 'const renderProviderStatus = providerCheck || !providerStatusChecked') && str_contains($page, 'requestSequence < latestProviderCheckSequence') && str_contains($page, 'requestSequence < latestProviderCheckSequence || providerStatusChecked'), 'local polls and stale success or error responses cannot overwrite the latest explicit provider status');
 checkPayMongo(str_contains($page, "gatewaySelect.addEventListener('change'") && str_contains($page, 'fetchChannelsStatus(); // Re-fetch capabilities for the new mode'), 'mode changes refresh local channel settings without invoking provider diagnostics');
 checkPayMongo(!str_contains($channels, 'getChannelStatuses(') && !str_contains($channels, 'new PayMongoService'), 'channel page-load status uses local settings without provider calls');
 checkPayMongo(str_contains($page, "if (statusData.status === 'NOT_CHECKED')") && str_contains($page, "container.style.display = 'block';"), 'unverified local channel state remains visible on initial load');
@@ -93,3 +94,4 @@ foreach ([$status, $test, $channels] as $source) {
 }
 
 echo "PayMongo MIS-5A regression checks passed: {$checks}\n";
+
