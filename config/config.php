@@ -296,6 +296,7 @@ $MODULES = [
             ],
             'ACCOUNTING ADMIN PORTAL' => [
                 'accounting_admin/dashboard',
+                'accounting_admin/payment-fee-policy',
                 'accounting/fee-setup-configuration',
                 'accounting_admin/managed-bulk-approval',
                 'accounting/payment-history-ledger-system',
@@ -319,6 +320,7 @@ $MODULES = [
             // Accounting / Cashier Pages
             ['slug' => 'accounting/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.individual.process'],
             ['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.bulk.approve'],
+            ['slug' => 'accounting_admin/payment-fee-policy', 'title' => 'Payment Fee Policy', 'permission' => 'fee.manage'],
             ['slug' => 'accounting/fee-setup-configuration', 'title' => 'Fee Setup & Configuration', 'permission' => 'fee.view'],
             ['slug' => 'accounting/student-billing-invoicing', 'title' => 'Student Billing & Invoicing', 'permission' => 'billing.individual.process'],
             ['slug' => 'cashier/payment-collection-portal', 'title' => 'Payment Collection Portal', 'permission' => 'payment.collection'],

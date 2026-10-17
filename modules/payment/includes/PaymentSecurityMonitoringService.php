@@ -7,8 +7,15 @@ final class PaymentSecurityMonitoringService
     public const PAGE_SIZES = [25, 50, 100];
     private const ROLE_SQL = "('accounting_admin','accounting_officer','cashier')";
     private const EVENT_ALIASES = [
+        'login' => ['type' => 'LOGIN_SUCCESS', 'label' => 'Successful sign-in', 'severity' => 'info', 'result' => 'SUCCESS'],
         'login_failed' => ['type' => 'LOGIN_FAILED', 'label' => 'Login failed', 'severity' => 'warning', 'result' => 'DENIED'],
+        'login_2fa_failed' => ['type' => 'LOGIN_2FA_FAILED', 'label' => 'Second-factor verification failed', 'severity' => 'warning', 'result' => 'DENIED'],
         'lockout' => ['type' => 'ACCOUNT_LOCKED', 'label' => 'Account locked', 'severity' => 'warning', 'result' => 'LOCKED'],
+        'logout' => ['type' => 'LOGOUT', 'label' => 'Signed out', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'password_change' => ['type' => 'PASSWORD_CHANGED', 'label' => 'Password changed', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'password_reset' => ['type' => 'PASSWORD_RESET', 'label' => 'Password reset', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'PASSKEY_ADDED' => ['type' => 'PASSKEY_ADDED', 'label' => 'Passkey added', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'PASSKEY_REMOVED' => ['type' => 'PASSKEY_REMOVED', 'label' => 'Passkey removed', 'severity' => 'warning', 'result' => 'SUCCESS'],
         'PAYMENT_USER_UNLOCKED' => ['type' => 'PAYMENT_USER_UNLOCKED', 'label' => 'Account unlocked', 'severity' => 'info', 'result' => 'SUCCESS'],
         'PAYMENT_USER_PASSWORD_RESET' => ['type' => 'PAYMENT_USER_PASSWORD_RESET', 'label' => 'Password reset', 'severity' => 'info', 'result' => 'SUCCESS'],
         'PAYMENT_USER_DEACTIVATED' => ['type' => 'PAYMENT_USER_DEACTIVATED', 'label' => 'Account disabled', 'severity' => 'info', 'result' => 'SUCCESS'],
@@ -28,6 +35,7 @@ final class PaymentSecurityMonitoringService
             'summary' => $this->summary(),
             'personnel' => $this->personnel($filters),
             'events' => $this->events($filters),
+            'global_anonymous_attempts' => $this->globalAnonymousAttempts(),
             'filters' => $filters,
             'meta' => [
                 'managed_roles' => self::MANAGED_ROLES,
@@ -52,7 +60,29 @@ final class PaymentSecurityMonitoringService
             if ($state['administrative_state'] === 'INACTIVE') $summary['disabled_accounts']++;
         }
         $summary['recent_session_revocations'] = $this->recentSessionRevocations();
+        $summary += $this->recentAuthenticationAlerts();
         return $summary;
+    }
+
+    /** @return array{recent_failed_sign_ins_24h:int,recent_lockouts_24h:int} */
+    private function recentAuthenticationAlerts(): array
+    {
+        $users = $this->managedUsers();
+        $userMarks = $users === [] ? 'NULL' : implode(',', array_fill(0, count($users), '?'));
+        $since = $this->now()->modify('-24 hours')->format('Y-m-d H:i:s');
+        $stmt = $this->pdo->prepare(
+            "SELECT action, COUNT(*) AS event_count FROM activity_logs
+             WHERE action IN ('login_failed','login_2fa_failed','lockout') AND created_at >= ?
+               AND user_id IN ($userMarks)
+             GROUP BY action"
+        );
+        $stmt->execute(array_merge([$since], array_keys($users)));
+        $counts = ['recent_failed_sign_ins_24h' => 0, 'recent_lockouts_24h' => 0];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+            if ($row['action'] === 'lockout') $counts['recent_lockouts_24h'] = (int) $row['event_count'];
+            else $counts['recent_failed_sign_ins_24h'] += (int) $row['event_count'];
+        }
+        return $counts;
     }
 
     /** @param array<string,mixed> $filters @return array<string,mixed> */
@@ -99,10 +129,12 @@ final class PaymentSecurityMonitoringService
                 'security_state' => $state['security_state'],
                 'current_failed_attempts' => max(0, (int) $row['failed_login_attempts']),
                 'locked_until' => $row['locked_until'] ?: null,
-                'last_security_activity' => $this->lastSecurityActivity((int) $row['id']),
                 'alerts' => $this->alerts($row, $state),
             ];
         }
+        $activity = $this->lastSecurityActivities(array_column($items, 'id'));
+        foreach ($items as &$item) $item['last_security_activity'] = $activity[$item['id']] ?? null;
+        unset($item);
         return ['items' => $items, 'total' => $total,
             'page' => $filters['personnel_page'], 'page_size' => $filters['page_size'],
             'pages' => max(1, (int) ceil($total / $filters['page_size']))];
@@ -112,18 +144,38 @@ final class PaymentSecurityMonitoringService
     public function events(array $filters): array
     {
         $users = $this->managedUsers();
-        if ($users === []) return ['items' => [], 'total' => 0, 'page' => $filters['event_page'], 'page_size' => $filters['page_size'], 'pages' => 1];
+        if ($filters['role'] !== '') $users = array_filter($users, static fn(array $user): bool => $user['role_key'] === $filters['role']);
+        if ($filters['target_user'] > 0) $users = isset($users[$filters['target_user']]) ? [$filters['target_user'] => $users[$filters['target_user']]] : [];
+        $ids = array_keys($users);
         $actions = array_keys(self::EVENT_ALIASES);
-        $actionMarks = implode(',', array_fill(0, count($actions), '?'));
-        $userMarks = implode(',', array_fill(0, count($users), '?'));
-        $where = ["action IN ($actionMarks)", "(entity_id IN ($userMarks) OR (entity_id IS NULL AND user_id IN ($userMarks)))"];
-        $params = array_merge($actions, array_keys($users), array_keys($users));
+        if ($filters['event_type'] !== '') {
+            $actions = array_values(array_filter($actions, static fn(string $action): bool => self::EVENT_ALIASES[$action]['type'] === $filters['event_type']));
+        }
+        if ($filters['result'] !== '') {
+            $actions = array_values(array_filter($actions, static fn(string $action): bool => strtolower(self::EVENT_ALIASES[$action]['result']) === $filters['result']));
+        }
+        $where = [];
+        $params = [];
+        if ($ids === [] || $actions === []) {
+            $where[] = '1 = 0';
+        } else {
+            $actionMarks = implode(',', array_fill(0, count($actions), '?'));
+            $idMarks = implode(',', array_fill(0, count($ids), '?'));
+            $where[] = "action IN ($actionMarks)";
+            $where[] = "(entity_id IN ($idMarks) OR ((entity_id IS NULL OR entity_id = 0) AND user_id IN ($idMarks)))";
+            array_push($params, ...$actions, ...$ids, ...$ids);
+        }
         if ($filters['date_from'] !== '') { $where[] = 'created_at >= ?'; $params[] = $filters['date_from'] . ' 00:00:00'; }
         if ($filters['date_to'] !== '') { $where[] = 'created_at < ?'; $params[] = (new DateTimeImmutable($filters['date_to']))->modify('+1 day')->format('Y-m-d 00:00:00'); }
+        $predicate = implode(' AND ', $where);
+        $count = $this->pdo->prepare('SELECT COUNT(*) FROM activity_logs WHERE ' . $predicate);
+        $count->execute($params);
+        $total = (int) $count->fetchColumn();
+        $offset = ($filters['event_page'] - 1) * $filters['page_size'];
         $stmt = $this->pdo->prepare(
             'SELECT id, user_id, user_name, role_key, action, module_key, entity_id, before_state, after_state,
                     correlation_id, ip_address, created_at
-             FROM activity_logs WHERE ' . implode(' AND ', $where) . ' ORDER BY created_at DESC, id DESC LIMIT 1000'
+             FROM activity_logs WHERE ' . $predicate . ' ORDER BY created_at DESC, id DESC LIMIT ' . (int) $filters['page_size'] . ' OFFSET ' . (int) $offset
         );
         $stmt->execute($params);
         $items = [];
@@ -132,10 +184,6 @@ final class PaymentSecurityMonitoringService
             if (!isset($users[$targetId])) continue;
             $target = $users[$targetId];
             $event = self::EVENT_ALIASES[(string) $row['action']];
-            if ($filters['event_type'] !== '' && $event['type'] !== $filters['event_type']) continue;
-            if ($filters['role'] !== '' && $target['role_key'] !== $filters['role']) continue;
-            if ($filters['target_user'] > 0 && $targetId !== $filters['target_user']) continue;
-            if ($filters['result'] !== '' && strtolower($event['result']) !== $filters['result']) continue;
             $after = $this->safeJson((string) ($row['after_state'] ?? ''));
             $revoked = !empty($after['sessions_revoked']);
             $items[] = [
@@ -150,11 +198,26 @@ final class PaymentSecurityMonitoringService
                 'sessions_revoked' => $revoked,
             ];
         }
-        $total = count($items);
-        $offset = ($filters['event_page'] - 1) * $filters['page_size'];
-        return ['items' => array_slice($items, $offset, $filters['page_size']), 'total' => $total,
+        return ['items' => $items, 'total' => $total,
             'page' => $filters['event_page'], 'page_size' => $filters['page_size'],
             'pages' => max(1, (int) ceil($total / $filters['page_size']))];
+    }
+
+    /** Global anonymous Core login events are kept outside Payment personnel totals. @return array<string,mixed> */
+    private function globalAnonymousAttempts(): array
+    {
+        $since = $this->now()->modify('-24 hours')->format('Y-m-d H:i:s');
+        $count = $this->pdo->prepare("SELECT COUNT(*) FROM activity_logs WHERE action='login_failed' AND user_id IS NULL AND entity_id IS NULL AND user_name='Unknown' AND created_at >= ?");
+        $count->execute([$since]);
+        $stmt = $this->pdo->prepare("SELECT id, created_at, ip_address FROM activity_logs WHERE action='login_failed' AND user_id IS NULL AND entity_id IS NULL AND user_name='Unknown' ORDER BY created_at DESC, id DESC LIMIT 10");
+        $stmt->execute();
+        $items = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+            $items[] = ['id' => (int) $row['id'], 'created_at' => (string) $row['created_at'],
+                'event' => 'Unrecognized login attempt', 'scope' => 'Global SMS2 Core',
+                'ip_address' => $this->safeIp($row['ip_address'] ?? null)];
+        }
+        return ['scope' => 'Global SMS2 Core', 'total_24h' => (int) $count->fetchColumn(), 'items' => $items];
     }
 
     /** @param array<string,mixed> $input @return array<string,mixed> */
@@ -229,13 +292,19 @@ final class PaymentSecurityMonitoringService
         return $count;
     }
 
-    private function lastSecurityActivity(int $userId): ?string
+    /** @param list<int> $userIds @return array<int,string> */
+    private function lastSecurityActivities(array $userIds): array
     {
+        if ($userIds === []) return [];
         $actions = array_keys(self::EVENT_ALIASES);
-        $marks = implode(',', array_fill(0, count($actions), '?'));
-        $stmt = $this->pdo->prepare("SELECT MAX(created_at) FROM activity_logs WHERE action IN ($marks) AND (entity_id=? OR (entity_id IS NULL AND user_id=?))");
-        $stmt->execute(array_merge($actions, [$userId, $userId]));
-        return $stmt->fetchColumn() ?: null;
+        $actionMarks = implode(',', array_fill(0, count($actions), '?'));
+        $idMarks = implode(',', array_fill(0, count($userIds), '?'));
+        $target = 'CASE WHEN entity_id IS NOT NULL AND entity_id <> 0 THEN entity_id ELSE user_id END';
+        $stmt = $this->pdo->prepare("SELECT $target AS target_user_id, MAX(created_at) AS last_activity FROM activity_logs WHERE action IN ($actionMarks) AND (entity_id IN ($idMarks) OR ((entity_id IS NULL OR entity_id = 0) AND user_id IN ($idMarks))) GROUP BY $target");
+        $stmt->execute(array_merge($actions, $userIds, $userIds));
+        $result = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) $result[(int) $row['target_user_id']] = (string) $row['last_activity'];
+        return $result;
     }
 
     /** @param array<string,mixed> $row @param array<string,string> $state @return list<array<string,string>> */
@@ -252,7 +321,15 @@ final class PaymentSecurityMonitoringService
     {
         return match ($type) {
             'LOGIN_FAILED' => 'A persisted sign-in attempt was denied.',
+            'LOGIN_SUCCESS' => 'The account completed sign-in.',
+            'LOGIN_2FA_FAILED' => 'A second-factor code was rejected before sign-in completed.',
+            'UNKNOWN_LOGIN_ATTEMPT' => 'A sign-in attempt used an account identifier that does not match a known account; the submitted identifier is not stored here.',
             'ACCOUNT_LOCKED' => 'The account reached the configured lockout threshold.',
+            'LOGOUT' => 'The signed-in user ended the session.',
+            'PASSWORD_CHANGED' => 'The signed-in user changed their password.',
+            'PASSWORD_RESET' => 'A password reset was completed or administered.',
+            'PASSKEY_ADDED' => 'A passkey was added to the account.',
+            'PASSKEY_REMOVED' => 'A passkey was removed from the account.',
             'PAYMENT_USER_UNLOCKED' => 'Authentication lock state was cleared.',
             'PAYMENT_USER_PASSWORD_RESET' => 'A temporary password was issued; existing sessions were revoked.',
             'PAYMENT_USER_DEACTIVATED' => 'Administrative access was disabled.',

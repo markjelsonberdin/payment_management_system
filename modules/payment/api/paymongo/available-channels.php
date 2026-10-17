@@ -38,11 +38,23 @@ try {
         if (($env === 'live' && $code !== 'qrph') || !$data['admin_enabled']) {
             continue;
         }
-        if ($data['status'] === 'AVAILABLE') {
+        if ($env === 'test' && $data['status'] === 'TEST_ONLY_UNVERIFIED') {
             $availableChannels[] = [
                 'code' => $code,
                 'available' => true,
                 'name' => ['card' => 'Card / Debit', 'gcash' => 'GCash', 'maya' => 'Maya', 'qrph' => 'QR Ph'][$code] ?? $code,
+                'environment' => 'test',
+                'test_only' => true,
+                'verification_status' => 'UNVERIFIED',
+            ];
+        } elseif ($env === 'live' && $code === 'qrph' && $data['status'] === 'AVAILABLE') {
+            $availableChannels[] = [
+                'code' => $code,
+                'available' => true,
+                'name' => 'QR Ph',
+                'environment' => 'live',
+                'test_only' => false,
+                'verification_status' => 'VERIFIED_ACTIVE',
             ];
         }
     }

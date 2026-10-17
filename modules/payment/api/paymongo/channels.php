@@ -52,6 +52,18 @@ try {
     $activeMode = $channelService->getActiveEnvironment();
     $targetMode = in_array($mode, ['test', 'live']) ? $mode : $activeMode;
 
+    $paymongoConfig = require __DIR__ . '/../../config/paymongo.php';
+    $expectedWebhookUrl = rtrim((string) BASE_URL, '/') . '/modules/payment/api/paymongo/webhook.php';
+    $metaStmt = $pdo->query("SELECT setting_key, setting_value FROM payment_gateway_settings WHERE setting_key IN ('paymongo_last_test_status','paymongo_last_successful_test','paymongo_last_failed_test','paymongo_last_config_update')");
+    $meta = $metaStmt->fetchAll(PDO::FETCH_KEY_PAIR);
+    $configurationFingerprint = hash('sha256', implode("\0", [
+        (string) ($paymongoConfig['env'] ?? $activeMode), (string) ($paymongoConfig['public_key'] ?? ''),
+        (string) ($paymongoConfig['secret_key'] ?? ''), (string) ($paymongoConfig['webhook_secret'] ?? ''),
+        $expectedWebhookUrl, (string) ($meta['paymongo_last_config_update'] ?? ''),
+        (string) ($meta['paymongo_last_test_status'] ?? ''), (string) ($meta['paymongo_last_successful_test'] ?? ''),
+        (string) ($meta['paymongo_last_failed_test'] ?? ''),
+    ]));
+
     $adminSettings = $channelService->getAdminSettings($targetMode);
     $channelNames = $targetMode === 'live'
         ? ['qrph' => 'QR Ph']
@@ -65,15 +77,48 @@ try {
             'provider_active' => null,
             'admin_enabled' => $enabled,
             'policy_allowed' => $policyAllowed,
-            'status' => $policyAllowed ? 'NOT_CHECKED' : 'POLICY_RESTRICTED',
+            'test_only' => $targetMode === 'test',
+            'verification_source' => 'none',
+            'status' => !$policyAllowed ? 'POLICY_RESTRICTED' : (!$enabled ? 'DISABLED_BY_CONFIGURATION' : ($targetMode === 'test' ? 'TEST_ONLY_UNVERIFIED' : 'UNVERIFIED')),
             'message' => !$policyAllowed
                 ? 'This payment method is not permitted in live mode.'
-                : ($enabled ? 'Enabled in local configuration; provider status not checked.' : 'Disabled in local configuration; provider status not checked.'),
+                : (!$enabled ? 'Disabled in local configuration.' : ($targetMode === 'test' ? 'Enabled for test mode only; provider capability is unverified.' : 'Enabled locally; live provider capability is unverified.')),
         ];
+    }
+
+    $statusCache = $_SESSION['paymongo_status_cache'] ?? null;
+    $lastAttempt = $_SESSION['paymongo_status_last_attempt'] ?? null;
+    $cacheAge = is_array($statusCache) ? max(0, time() - (int) ($statusCache['timestamp'] ?? 0)) : PHP_INT_MAX;
+    $sameModeCache = is_array($statusCache)
+        && is_array($statusCache['data'] ?? null)
+        && hash_equals((string) ($statusCache['configuration_fingerprint'] ?? ''), $configurationFingerprint)
+        && ($statusCache['data']['environment'] ?? null) === $targetMode
+        && $cacheAge <= 300;
+    $newerFailedCheck = is_array($lastAttempt)
+        && hash_equals((string) ($lastAttempt['configuration_fingerprint'] ?? ''), $configurationFingerprint)
+        && empty($lastAttempt['success'])
+        && (int) ($lastAttempt['timestamp'] ?? 0) > (int) ($statusCache['timestamp'] ?? 0);
+    if ($sameModeCache && !$newerFailedCheck) {
+        foreach (($statusCache['data']['channels']['items'] ?? []) as $item) {
+            $code = (string) ($item['code'] ?? '');
+            if (!isset($statuses[$code])) continue;
+            $statuses[$code] = array_replace($statuses[$code], [
+                'provider_active' => $item['provider_active'] ?? null,
+                'status' => $item['status'] ?? 'UNVERIFIED',
+                'verification_source' => $item['verification_source'] ?? 'cached_provider_check',
+                'verified_at' => $statusCache['data']['verification']['checked_at'] ?? null,
+                'verification_age_seconds' => $cacheAge,
+                'verification_stale' => $cacheAge > 300,
+                'available_to_students' => !empty($item['available_to_students']),
+                'message' => (string) ($item['message'] ?? 'Channel capability is unverified.'),
+            ]);
+        }
     }
     
     echo json_encode([
         'mode' => $targetMode,
+        'status_source' => $sameModeCache && !$newerFailedCheck ? 'cached_provider_check' : 'local_configuration',
+        'cache_age_seconds' => $sameModeCache && !$newerFailedCheck ? $cacheAge : null,
         'channels' => $statuses
     ]);
 

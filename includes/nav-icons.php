@@ -8,6 +8,7 @@ if (!function_exists('smsNavPageIcon')) {
         static $map = [
             'accounting/dashboard' => 'fa-th-large',
             'accounting_admin/dashboard' => 'fa-th-large',
+            'accounting_admin/payment-fee-policy' => 'fa-percentage',
             'cashier/dashboard' => 'fa-th-large',
             'accounting/student-billing-invoicing' => 'fa-file-invoice-dollar',
             'accounting/discount-scholarship-application' => 'fa-tags',

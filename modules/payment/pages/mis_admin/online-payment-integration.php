@@ -38,11 +38,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_gateway_settings
     try {
         $configurationService->update($_POST, $actor);
         unset($_SESSION['paymongo_status_cache']);
+        unset($_SESSION['paymongo_channel_capability_cache']);
         $_SESSION['paymongo_config_saved'] = true;
         header('Location: online-payment-integration.php');
         exit();
     } catch (DomainException|InvalidArgumentException $e) {
-        $safeCode = in_array($e->getMessage(), ['GATEWAY_MODE_INVALID', 'FEE_POLICY_INVALID'], true)
+        $safeCode = in_array($e->getMessage(), ['GATEWAY_MODE_INVALID'], true)
             ? $e->getMessage() : 'PAYMONGO_CONFIG_INVALID';
         header('Location: online-payment-integration.php?error_code=' . rawurlencode($safeCode));
         exit();
@@ -89,7 +90,6 @@ $configurationSaved = ($_SESSION['paymongo_config_saved'] ?? false) === true;
 unset($_SESSION['paymongo_config_saved']);
 $errorMessages = [
     'GATEWAY_MODE_INVALID' => 'Select a supported PayMongo environment.',
-    'FEE_POLICY_INVALID' => 'Select a supported processing-fee policy.',
     'PAYMONGO_CONFIG_INVALID' => 'The PayMongo configuration request is invalid.',
     'PAYMONGO_CONFIG_SAVE_FAILED' => 'The PayMongo configuration could not be saved.',
 ];
@@ -176,6 +176,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                 <span>PayMongo API Connection</span>
                 <h3 id="apiConnectionText">Checking...</h3>
                 <p id="apiConnectionSubtext">Verifying credentials...</p>
+                <small class="text-muted" id="providerVerificationFreshness" aria-live="polite">Provider verification age unavailable.</small>
             </div>
         </article>
         <article class="paymongo-health-card" id="webhookStatusCard">
@@ -304,25 +305,6 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                     <?php endforeach; ?>
                     <div class="paymongo-inline-note mt-3" id="channelPolicyNote"><i class="ti ti-info-circle" aria-hidden="true"></i></div>
                     <div id="hidden_channels_msg" class="small text-muted mt-2" style="display:none">Unavailable channels are hidden because they are not active for this PayMongo account.</div>
-                </section>
-
-                <section class="paymongo-panel">
-                    <div class="paymongo-panel-heading">
-                        <div>
-                            <span class="paymongo-section-icon"><i class="ti ti-percentage" aria-hidden="true"></i></span>
-                            <div><h2>Processing Fee Settings</h2><p>Set who is responsible for the PayMongo processing fee.</p></div>
-                        </div>
-                        <span class="paymongo-rule-pill">Financial rule</span>
-                    </div>
-                    <label class="form-label" for="feePolicySelect">Fee responsibility</label>
-                    <select class="form-select" id="feePolicySelect" name="fee_policy" required>
-                        <option value="pass_to_student" <?= ($settings['fee_policy'] ?? 'pass_to_student') === 'pass_to_student' ? 'selected' : '' ?>>Pass Processing Fee to Student</option>
-                        <option value="absorb_by_school" <?= ($settings['fee_policy'] ?? '') === 'absorb_by_school' ? 'selected' : '' ?>>Absorb Processing Fee by Institution</option>
-                    </select>
-                    <div class="paymongo-fee-summary">
-                        <i class="ti ti-receipt" aria-hidden="true"></i>
-                        <p><strong id="feePolicySummary">Pass Processing Fee to Student</strong><span>The selected policy is validated and recorded in the payment activity log.</span></p>
-                    </div>
                 </section>
 
                 <button type="submit" name="save_gateway_settings" class="btn btn-primary paymongo-save-button">
@@ -470,6 +452,10 @@ document.addEventListener("DOMContentLoaded", function () {
     let statusRequestSequence = 0;
     let latestProviderCheckSequence = 0;
     let providerStatusChecked = false;
+    let statusRequestInFlight = false;
+    let channelsRequestInFlight = false;
+    let lastProviderCheckAttempt = 0;
+    let lastVisiblePoll = 0;
     
     function setCardState(cardObj, statusStr, color, iconClass, subMessage) {
         cardObj.card.dataset.state = color;
@@ -479,6 +465,9 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function fetchStatus(force = false, providerCheck = false) {
+        if (statusRequestInFlight) return;
+        statusRequestInFlight = true;
+        if (providerCheck) lastProviderCheckAttempt = Date.now();
         const requestSequence = ++statusRequestSequence;
         if (providerCheck) {
             latestProviderCheckSequence = requestSequence;
@@ -506,6 +495,17 @@ document.addEventListener("DOMContentLoaded", function () {
                 const renderProviderStatus = providerCheck || !providerStatusChecked;
 
                 if (renderProviderStatus) {
+                const verification = data.verification || {};
+                const freshness = document.getElementById('providerVerificationFreshness');
+                if (freshness) {
+                    if (!verification.checked_at) {
+                        freshness.textContent = 'Provider-specific verification has not been recorded.';
+                    } else {
+                        const age = Number(verification.age_seconds || 0);
+                        const ageLabel = age < 60 ? `${age}s ago` : `${Math.floor(age / 60)}m ago`;
+                        freshness.textContent = `Last provider check: ${ageLabel} · ${String(verification.source || 'unknown').replaceAll('_', ' ')}${verification.stale ? ' · STALE' : ''}${verification.status === 'FAILED' ? ' · latest check failed' : ''}`;
+                    }
+                }
                 // API CARD
                 if (data.api.connected && data.provider_check === true) {
                     setCardState(ui.api, 'Connected', 'success', 'ti ti-plug-connected', data.api.message);
@@ -569,6 +569,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 setCardState(ui.gateway, 'Error', 'danger', 'ti ti-alert-triangle', 'Failed to fetch status.');
             })
             .finally(() => {
+                statusRequestInFlight = false;
                 if (force) {
                     iconRefresh.classList.remove('fa-spin');
                     btnRefresh.disabled = false;
@@ -590,9 +591,15 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         
         let html = '';
-        if (statusData.status === 'AVAILABLE') {
-            html = `<span class="text-success"><i class="ti ti-circle-check me-1"></i>Available in PayMongo & Enabled for students</span>`;
-        } else if (statusData.status === 'DISABLED_BY_ADMIN') {
+        if (statusData.status === 'TEST_ONLY_UNVERIFIED') {
+            html = `<span class="text-info"><i class="ti ti-flask me-1"></i>Enabled for test mode only; provider capability unverified</span>`;
+        } else if (statusData.status === 'AVAILABLE' || statusData.status === 'VERIFIED_ACTIVE') {
+            html = `<span class="text-success"><i class="ti ti-circle-check me-1"></i>Provider channel verified and enabled for students</span>`;
+        } else if (statusData.status === 'UNVERIFIED') {
+            html = `<span class="text-warning"><i class="ti ti-help-circle me-1"></i>${statusData.message || 'Channel capability unverified'}</span>`;
+        } else if (statusData.status === 'DISABLED_BY_CONFIGURATION') {
+            html = `<span class="text-muted"><i class="ti ti-toggle-left me-1"></i>${statusData.message}</span>`;
+        } else if (statusData.status === 'DISABLED_BY_CONFIGURATION' || statusData.status === 'DISABLED_BY_ADMIN') {
             html = `<span class="text-muted"><i class="ti ti-toggle-left me-1"></i>${statusData.message}</span>`;
         } else if (statusData.status === 'NOT_ACTIVE_IN_PAYMONGO') {
             html = `<span class="text-danger"><i class="ti ti-circle-x me-1"></i>${statusData.message}</span>`;
@@ -603,8 +610,8 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         div.innerHTML = html;
 
-        if (statusData.status === 'NOT_CHECKED') {
-            container.style.display = '';
+        if (statusData.status === 'NOT_CHECKED' || statusData.status === 'TEST_ONLY_UNVERIFIED' || statusData.status === 'UNVERIFIED') {
+            container.style.display = 'block';
             return false;
         }
 
@@ -620,6 +627,8 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     function fetchChannelsStatus() {
+        if (channelsRequestInFlight) return;
+        channelsRequestInFlight = true;
         const mode = gatewaySelect.value;
         const url = '../../api/paymongo/channels.php?mode=' + mode;
         
@@ -666,6 +675,9 @@ document.addEventListener("DOMContentLoaded", function () {
                     if (container) container.style.display = policyAllowed ? '' : 'none';
                     if (policyAllowed && div) div.innerHTML = '<span class="text-danger"><i class="ti ti-alert-triangle me-1"></i>Error checking capability</span>';
                 });
+            })
+            .finally(() => {
+                channelsRequestInFlight = false;
             });
     }
 
@@ -673,14 +685,6 @@ document.addEventListener("DOMContentLoaded", function () {
         updateFields();
         fetchChannelsStatus(); // Re-fetch capabilities for the new mode
     });
-
-    const feePolicySelect = document.getElementById('feePolicySelect');
-    const feePolicySummary = document.getElementById('feePolicySummary');
-    function updateFeePolicySummary() {
-        feePolicySummary.textContent = feePolicySelect.options[feePolicySelect.selectedIndex].text;
-    }
-    feePolicySelect.addEventListener('change', updateFeePolicySummary);
-    updateFeePolicySummary();
 
     // Event listener for manual toggles to update the status text instantly 
     // (though real save happens on form submit)
@@ -768,14 +772,26 @@ document.addEventListener("DOMContentLoaded", function () {
     if (savedConfigModal && window.bootstrap?.Modal) {
         window.bootstrap.Modal.getOrCreateInstance(savedConfigModal).show();
     }
-    fetchStatus(false, false);
+    // Restore the same-configuration session result when available; if none exists,
+    // perform the read-only provider/webhook check automatically on page entry.
+    fetchStatus(false, true);
     fetchChannelsStatus();
     
-    // Poll every 30 seconds
+    // Poll local state at 30 seconds and provider state no more than once per 5 minutes.
+    lastVisiblePoll = Date.now();
     pollTimer = setInterval(() => {
-        fetchStatus(false, false);
+        if (document.visibilityState !== 'visible') return;
+        lastVisiblePoll = Date.now();
+        fetchStatus(false, Date.now() - lastProviderCheckAttempt >= 300000);
         fetchChannelsStatus();
     }, 30000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && Date.now() - lastVisiblePoll >= 30000) {
+            lastVisiblePoll = Date.now();
+            fetchStatus(false, Date.now() - lastProviderCheckAttempt >= 300000);
+            fetchChannelsStatus();
+        }
+    });
 });
 </script>
 

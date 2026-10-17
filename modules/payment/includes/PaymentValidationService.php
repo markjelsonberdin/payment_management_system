@@ -145,12 +145,7 @@ class PaymentValidationService {
                 return ['valid' => false, 'error' => 'The selected payment channel is not allowed in this environment.'];
             }
 
-            $statuses = $this->channelService->getChannelStatuses($paymongo, $env);
-            if (!isset($statuses[$channel])) {
-                return ['valid' => false, 'error' => 'The selected payment channel is invalid or unavailable.'];
-            }
-
-            if ($statuses[$channel]['status'] !== 'AVAILABLE') {
+            if (!$this->channelService->isChannelAvailable($paymongo, $env, $channel, true)) {
                 return ['valid' => false, 'error' => 'The selected payment channel is currently unavailable.'];
             }
             // We trust the student ownership of the billing record (checked above in step 2)

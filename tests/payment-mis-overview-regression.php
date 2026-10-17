@@ -43,7 +43,12 @@ $dashboardPage = file_get_contents(__DIR__ . '/../modules/payment/pages/mis_admi
 $dashboardScript = file_get_contents(__DIR__ . '/../modules/payment/assets/js/payment-admin-dashboard.js');
 checkMis(!str_contains($dashboardPage, 'refreshDashboard') && !str_contains($dashboardPage, '>Refresh</button>'), 'MIS dashboard has no manual refresh control');
 checkMis(!str_contains($dashboardScript, 'refreshDashboard') && str_contains($dashboardScript, 'window.setInterval'), 'MIS dashboard refreshes data automatically without a click handler');
-checkMis(str_contains($dashboardScript, '10000') && str_contains($dashboardScript, "document.visibilityState === 'visible'"), 'Dashboard polls every ten seconds only while visible');
+checkMis(str_contains($dashboardScript, '30000') && !str_contains($dashboardScript, '10000') && str_contains($dashboardScript, "document.visibilityState === 'visible'"), 'Dashboard polls no faster than every 30 seconds while visible');
+checkMis(str_contains($dashboardPage, 'MIS_PAYMONGO_STATUS_API') && str_contains($dashboardScript, 'refreshPaymongoStatus()'), 'MIS dashboard requests the protected PayMongo provider status');
+checkMis(str_contains($dashboardScript, "['LIVE READY', 'TEST READY']") && str_contains($dashboardScript, 'paymongoStatus?.gateway?.status'), 'Dashboard derives PayMongo readiness from provider status without fabricating readiness');
+checkMis(str_contains($dashboardScript, "paymongoStatus?.webhook?.status === 'ready'") && str_contains($dashboardScript, "paymongoStatus.api.message"), 'Dashboard displays verified API and webhook health details');
+$paymongoStatusApi = file_get_contents(__DIR__ . '/../modules/payment/api/paymongo/status.php');
+checkMis(str_contains($paymongoStatusApi, '$statusCacheTtlSeconds = 300') && str_contains($paymongoStatusApi, '$cacheAge <= $statusCacheTtlSeconds'), 'Provider readiness cache expires and refreshes to catch external webhook changes');
 $partial = (new MisOverviewService($core))->load();
 checkMis($partial['section_status']['paymongo'] === 'error' && $partial['accounts']['total'] === 3, 'Technical DB failure retains account information');
 $core->exec('DELETE FROM users');

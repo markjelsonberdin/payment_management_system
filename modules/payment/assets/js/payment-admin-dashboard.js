@@ -5,6 +5,12 @@
 
   const links = window.MIS_OVERVIEW_LINKS || {};
   let requestInFlight = false;
+  let paymongoStatus = null;
+  let latestOverview = null;
+  let latestSecurity = null;
+  let paymongoStatusInFlight = false;
+  let lastPaymongoCheck = 0;
+  let lastDashboardLoad = 0;
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -37,13 +43,16 @@
   function renderKpis(overview, security) {
     const accounts = overview.accounts;
     const summary = security?.summary || null;
-    const alertCount = summary ? Number(summary.locked_accounts || 0) + Number(summary.accounts_with_failed_attempts || 0) : null;
+    const failedSignIns = summary ? Number(summary.recent_failed_sign_ins_24h || 0) : null;
+    const recentLockouts = summary ? Number(summary.recent_lockouts_24h || 0) : null;
+    const alertCount = summary ? failedSignIns + recentLockouts : null;
     const ocr = overview.ocr;
     const paymongo = overview.paymongo;
     const ocrReadiness = ocr?.readiness?.state || 'UNAVAILABLE';
     const ocrState = titleCase(ocrReadiness);
     const paymongoConfigured = !!(paymongo && paymongo.api_credentials && paymongo.webhook_secret);
-    const paymongoState = !paymongo ? 'Unavailable' : (paymongoConfigured ? 'Configured' : 'Not Configured');
+    const paymongoState = paymongoStatus?.unavailable ? 'Status Unavailable' : (paymongoStatus?.gateway?.status || (!paymongo ? 'Unavailable' : (paymongoConfigured ? 'Checking' : 'Not Configured')));
+    const paymongoReady = ['LIVE READY', 'TEST READY'].includes(paymongoState);
     const roles = accounts?.by_role;
     const roleDescription = roles ? 'Admin ' + number(roles.accounting_admin) + ' · Officer ' + number(roles.accounting_officer) + ' · Cashier ' + number(roles.cashier) : 'Role breakdown unavailable.';
     byId('roleCounts').innerHTML = roles ? Object.entries(roles).map(([role, count]) =>
@@ -61,9 +70,10 @@
       }),
       kpiCard({
         label: 'Security Alerts', value: alertCount === null ? 'Unavailable' : number(alertCount),
-        detail: alertCount === 1 ? 'condition' : 'conditions', description: 'Requires investigation.',
+        detail: alertCount === null ? '' : alertCount === 1 ? 'event in 24h' : 'events in 24h',
+        description: alertCount === null ? 'Security monitoring data is unavailable.' : `${number(failedSignIns)} failed sign-ins · ${number(recentLockouts)} lockouts.`,
         icon: 'ti-shield-exclamation', tone: alertCount > 0 ? 'danger' : 'success',
-        status: statusPill(alertCount === null ? 'Unavailable' : alertCount > 0 ? 'Needs attention' : 'No current alerts', alertCount === null ? 'neutral' : alertCount > 0 ? 'danger' : 'success'),
+        status: statusPill(alertCount === null ? 'Unavailable' : alertCount > 0 ? 'Needs attention' : 'No recent alerts', alertCount === null ? 'neutral' : alertCount > 0 ? 'danger' : 'success'),
         href: links.security
       }),
       kpiCard({
@@ -74,8 +84,8 @@
       }),
       kpiCard({
         label: 'PayMongo QR Ph', value: paymongoState, detail: paymongo?.environment ? titleCase(paymongo.environment) + ' mode' : '',
-        description: 'QR Ph integration status.', icon: 'ti-qrcode', tone: paymongoConfigured ? 'success' : 'neutral',
-        status: statusPill(paymongo?.status || 'Configuration unavailable', paymongoConfigured ? 'success' : 'neutral'),
+        description: paymongoStatus?.gateway?.message || 'QR Ph integration status.', icon: 'ti-qrcode', tone: paymongoReady ? 'success' : paymongoStatus ? 'warning' : 'neutral',
+        status: statusPill(paymongoStatus?.unavailable ? 'Check unavailable' : paymongoStatus ? (paymongoReady ? 'Connected' : 'Needs attention') : (paymongoConfigured ? 'Checking' : 'Not configured'), paymongoReady ? 'success' : paymongoStatus && !paymongoStatus.unavailable ? 'warning' : 'neutral'),
         href: links.paymongo
       })
     ].join('');
@@ -97,16 +107,25 @@
     const paymongo = data.paymongo;
     const ocr = data.ocr;
     const payConfigured = !!(paymongo && paymongo.api_credentials && paymongo.webhook_secret);
+    const providerVerified = !!paymongoStatus && !paymongoStatus.unavailable;
+    const apiConnected = !!paymongoStatus?.api?.connected;
+    const webhookReady = paymongoStatus?.webhook?.status === 'ready';
+    const verification = paymongoStatus?.verification || {};
+    const ready = ['LIVE READY', 'TEST READY'].includes(paymongoStatus?.gateway?.status);
+    const paymongoBadge = !payConfigured ? 'Incomplete' : !paymongoStatus ? 'Checking' : paymongoStatus.unavailable ? 'Unavailable' : ready ? 'Ready' : 'Needs attention';
+    const paymongoTone = !payConfigured ? 'warning' : !paymongoStatus || paymongoStatus.unavailable ? 'neutral' : ready ? 'success' : 'danger';
     const readiness = ocr?.readiness || {};
     const readinessState = readiness.state || 'UNAVAILABLE';
     const readinessSteps = Array.isArray(readiness.steps) ? readiness.steps.map(item =>
       step(item.label || 'OCR readiness', item.detail || 'Status unavailable.', item.state === 'verified' ? 'ok' : item.state === 'blocked' ? 'error' : 'pending')) : [];
     byId('integrationHealth').innerHTML =
-      integrationCard('PayMongo QR Ph', 'ti-qrcode', payConfigured ? 'Configured' : 'Incomplete', payConfigured ? 'success' : 'warning', [
+      integrationCard('PayMongo QR Ph', 'ti-qrcode', paymongoBadge, paymongoTone, [
         step('Configuration', paymongo?.environment ? titleCase(paymongo.environment) + ' mode saved' : 'Environment unavailable', paymongo?.environment ? 'ok' : 'pending'),
         step('API credentials', paymongo?.api_credentials ? 'Protected credential present' : 'Credential missing', paymongo?.api_credentials ? 'ok' : 'error'),
         step('Webhook secret', paymongo?.webhook_secret ? 'Protected secret present' : 'Secret missing', paymongo?.webhook_secret ? 'ok' : 'error'),
-        step('Provider connectivity', 'Not checked by this dashboard', 'pending')
+        step('Provider connectivity', !paymongoStatus ? 'Checking provider status…' : paymongoStatus.unavailable ? 'Status check unavailable; open PayMongo Integration to retry.' : apiConnected ? (paymongoStatus.api.message || 'PayMongo API connected.') : (paymongoStatus.api.message || 'PayMongo API connection failed.'), !providerVerified ? 'pending' : apiConnected ? 'ok' : 'error'),
+        step('Webhook status', !paymongoStatus ? 'Waiting for provider check.' : paymongoStatus.unavailable ? 'Could not verify current webhook status.' : (paymongoStatus.webhook.message || paymongoStatus.webhook.status), !providerVerified ? 'pending' : webhookReady ? 'ok' : 'error'),
+        step('Provider verification freshness', !verification.checked_at ? 'No provider verification recorded.' : `${verification.status === 'FAILED' ? 'Latest check failed; ' : ''}checked ${number(Math.floor(Number(verification.age_seconds || 0) / 60))} min ago via ${titleCase(verification.source || 'unknown')}${verification.stale ? ' · stale (>5 min)' : ''}`, !verification.checked_at ? 'pending' : verification.stale || verification.status === 'FAILED' ? 'error' : 'ok')
       ]) +
       integrationCard('Google OCR', 'ti-scan', readinessState === 'READY' ? 'Ready' : titleCase(readinessState),
         readinessState === 'READY' ? 'success' : readinessState === 'BLOCKED' || readinessState === 'DEGRADED' ? 'danger' : 'warning', readinessSteps);
@@ -153,9 +172,40 @@
     return body.data || body;
   }
 
+  async function refreshPaymongoStatus(force = false) {
+    if (paymongoStatusInFlight || !window.MIS_PAYMONGO_STATUS_API || (document.visibilityState !== 'visible' && !force)) return;
+    paymongoStatusInFlight = true;
+    try {
+      const query = new URLSearchParams({provider_check: '1'});
+      if (force) query.set('force', '1');
+      const response = await fetch(window.MIS_PAYMONGO_STATUS_API + '?' + query.toString(), {
+        credentials: 'same-origin', cache: 'no-store', headers: {Accept: 'application/json'}
+      });
+      const body = await response.json();
+      if (!response.ok || body.error || !body.gateway || !body.api || !body.webhook) {
+        throw new Error(body.message || body.error || 'PayMongo status unavailable');
+      }
+      paymongoStatus = body;
+      if (latestOverview) {
+        renderKpis(latestOverview, latestSecurity);
+        renderIntegrations(latestOverview);
+      }
+    } catch (error) {
+      paymongoStatus = {unavailable: true};
+      if (latestOverview) {
+        renderKpis(latestOverview, latestSecurity);
+        renderIntegrations(latestOverview);
+      }
+    } finally {
+      lastPaymongoCheck = Date.now();
+      paymongoStatusInFlight = false;
+    }
+  }
+
   async function load(initial = false) {
     if (requestInFlight) return;
     requestInFlight = true;
+    lastDashboardLoad = Date.now();
     if (initial) setLoading();
 
     try {
@@ -176,17 +226,16 @@
           byId('dashboardNotice').className = 'alert alert-warning';
           byId('dashboardNotice').textContent = 'Live update is temporarily unavailable. Showing the last loaded data; automatic retry continues.';
         }
-        byId('adminLastUpdated').textContent = 'Automatic update delayed';
         return;
       }
 
       const overview = overviewResult.value;
+      latestOverview = overview;
       const security = securityResult.status === 'fulfilled' ? securityResult.value : null;
+      latestSecurity = security;
       renderKpis(overview, security);
       renderIntegrations(overview);
       renderSecurity(security);
-      const updated = new Date(overview.generated_at);
-      byId('adminLastUpdated').textContent = Number.isNaN(updated.getTime()) ? 'Auto-updated just now' : 'Auto-updated ' + updated.toLocaleString('en-PH');
       const partial = Object.values(overview.section_status || {}).includes('error') || !security;
       byId('dashboardNotice').className = partial ? 'alert alert-warning' : 'd-none';
       byId('dashboardNotice').textContent = partial ? 'Some dashboard information is currently unavailable. Automatic retry continues.' : '';
@@ -196,10 +245,17 @@
   }
 
   load(true);
+  refreshPaymongoStatus();
   window.setInterval(() => {
-    if (document.visibilityState === 'visible') load();
-  }, 10000);
+    if (document.visibilityState === 'visible' && Date.now() - lastPaymongoCheck >= 300000) refreshPaymongoStatus();
+  }, 30000);
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible' && Date.now() - lastDashboardLoad >= 30000) load();
+  }, 30000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') load();
+    if (document.visibilityState === 'visible') {
+      if (Date.now() - lastDashboardLoad >= 30000) load();
+      if (Date.now() - lastPaymongoCheck >= 300000) refreshPaymongoStatus();
+    }
   });
 })();

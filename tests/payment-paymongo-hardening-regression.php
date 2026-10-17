@@ -15,6 +15,16 @@ function checkPayMongo(bool $condition, string $label): void
 }
 
 $pdo = new PDO('sqlite::memory:');
+$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$pdo->exec('CREATE TABLE payment_gateway_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL)');
+$pdo->exec('CREATE TABLE payment_audit_outbox (
+    audit_outbox_id INTEGER PRIMARY KEY AUTOINCREMENT, correlation_id TEXT UNIQUE, request_fingerprint TEXT,
+    action TEXT, module_key TEXT, entity_type TEXT, entity_id INTEGER, detail TEXT, before_state TEXT,
+    after_state TEXT, committed_result TEXT, actor_user_id INTEGER, actor_user_name TEXT, actor_role_key TEXT,
+    actor_ip_address TEXT, actor_user_agent TEXT, delivery_status TEXT, attempt_count INTEGER,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT
+)');
+$pdo->exec("INSERT INTO payment_gateway_settings VALUES ('fee_policy', 'pass_to_student')");
 $outbox = new PaymentAuditOutboxService($pdo);
 $service = new PayMongoConfigurationService($pdo, new SchoolSalesCatalogMutationInfrastructure($pdo, $outbox));
 $actor = ['id' => 7, 'name' => 'MIS Admin', 'role' => 'mis_admin'];
@@ -26,11 +36,42 @@ try {
     checkPayMongo($e->getMessage() === 'GATEWAY_MODE_INVALID', 'arbitrary gateway mode rejected');
 }
 
+$service->update(['gateway_mode' => 'test', 'fee_policy' => 'absorb_by_school', 'correlation_id' => CatalogCorrelationId::generate()], $actor);
+checkPayMongo($pdo->query("SELECT setting_value FROM payment_gateway_settings WHERE setting_key='fee_policy'")->fetchColumn() === 'pass_to_student', 'MIS technical configuration ignores submitted fee_policy and preserves existing financial policy');
+checkPayMongo(!array_key_exists('fee_policy', $service->currentTechnicalState()), 'MIS technical audit state excludes fee policy');
+
+require_once $root . '/modules/payment/includes/PaymentFeePolicyService.php';
+$feeService = new PaymentFeePolicyService($pdo, new SchoolSalesCatalogMutationInfrastructure($pdo, $outbox));
+$accountingActor = ['id' => 9, 'name' => 'Accounting Admin', 'role' => 'accounting_admin'];
+foreach (PaymentFeePolicyService::POLICIES as $policy) {
+    $saved = $feeService->update($policy, CatalogCorrelationId::generate(), $accountingActor);
+    checkPayMongo(!empty($saved['committed']) && $feeService->current()['value'] === $policy, 'Accounting Admin saves supported fee policy ' . $policy);
+}
 try {
-    $service->update(['gateway_mode' => 'test', 'fee_policy' => 'arbitrary_fee_policy', 'correlation_id' => CatalogCorrelationId::generate()], $actor);
-    checkPayMongo(false, 'arbitrary fee policy rejected');
+    $feeService->update('absorb_by_student', CatalogCorrelationId::generate(), $accountingActor);
+    checkPayMongo(false, 'unsupported fee policy rejected');
 } catch (InvalidArgumentException $e) {
-    checkPayMongo($e->getMessage() === 'FEE_POLICY_INVALID', 'arbitrary fee policy rejected');
+    checkPayMongo($e->getMessage() === 'FEE_POLICY_INVALID', 'unsupported fee policy rejected');
+}
+try {
+    $feeService->update(null, CatalogCorrelationId::generate(), $accountingActor);
+    checkPayMongo(false, 'missing fee policy rejected');
+} catch (InvalidArgumentException $e) {
+    checkPayMongo($e->getMessage() === 'FEE_POLICY_INVALID', 'missing fee policy rejected');
+}
+$feeHistory = $feeService->history();
+checkPayMongo(count($feeHistory) === 2 && $feeHistory[0]['actor_user_name'] === 'Accounting Admin', 'policy audit history records actor and each committed update');
+checkPayMongo($feeHistory[0]['before_state']['fee_policy'] === 'pass_to_student' && $feeHistory[0]['after_state']['fee_policy'] === 'absorb_by_school', 'policy audit history records before and after values');
+$auditFailurePdo = new PDO('sqlite::memory:');
+$auditFailurePdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$auditFailurePdo->exec('CREATE TABLE payment_gateway_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL)');
+$auditFailurePdo->exec("INSERT INTO payment_gateway_settings VALUES ('fee_policy','pass_to_student')");
+$auditFailureService = new PaymentFeePolicyService($auditFailurePdo, new SchoolSalesCatalogMutationInfrastructure($auditFailurePdo, new PaymentAuditOutboxService($auditFailurePdo)));
+try {
+    $auditFailureService->update('absorb_by_school', CatalogCorrelationId::generate(), $accountingActor);
+    checkPayMongo(false, 'outbox insertion failure does not return success');
+} catch (PDOException) {
+    checkPayMongo($auditFailurePdo->query("SELECT setting_value FROM payment_gateway_settings WHERE setting_key='fee_policy'")->fetchColumn() === 'pass_to_student', 'audit outbox insertion failure rolls back the policy write');
 }
 
 checkPayMongo(
@@ -47,8 +88,12 @@ $channels = file_get_contents($root . '/modules/payment/api/paymongo/channels.ph
 $legacy = file_get_contents($root . '/modules/payment/api/payment-webhook.php');
 
 checkPayMongo(str_contains($page, 'verifyCsrfToken') && str_contains($page, 'PayMongoIntegrationSecurity::requireActiveMisActor'), 'configuration save enforces CSRF and active MIS actor');
-checkPayMongo((bool) preg_match('/name=["\']fee_policy["\']/', $page), 'validated processing-fee choices are available');
-checkPayMongo(str_contains($page, 'pass_to_student') && str_contains($page, 'absorb_by_school'), 'processing-fee choices are allowlisted');
+checkPayMongo(!preg_match('/name=["\']fee_policy["\']/', $page) && !str_contains(file_get_contents($root . '/modules/payment/includes/PayMongoConfigurationService.php'), "['fee_policy'") , 'MIS PayMongo page and technical service have no fee-policy write control');
+$feePolicyPage = file_get_contents($root . '/modules/payment/pages/accounting_admin/payment-fee-policy.php');
+checkPayMongo(str_contains($feePolicyPage, "requirePaymentPermission('fee.manage')") && str_contains($feePolicyPage, "!== 'accounting_admin'"), 'fee policy workflow enforces Accounting Admin role and permission server-side');
+checkPayMongo(str_contains(file_get_contents($root . '/tests/payment-accounting-role-matrix-regression.php'), "denyRole('accounting_officer'") && str_contains(file_get_contents($root . '/tests/payment-accounting-role-matrix-regression.php'), "denyRole('mis_admin'") && str_contains(file_get_contents($root . '/tests/payment-accounting-role-matrix-regression.php'), "denyRole('cashier'"), 'Existing role matrix denies fee.manage to Officer, MIS Admin, and Cashier');
+checkPayMongo(str_contains($feePolicyPage, 'verifyCsrfToken') && str_contains($feePolicyPage, 'payment_audit_outbox') === false, 'fee policy workflow validates CSRF and reads history through its service');
+checkPayMongo(str_contains($feePolicyPage, 'pass_to_student') && str_contains($feePolicyPage, 'absorb_by_school'), 'Accounting Admin page exposes only the supported fee policies');
 checkPayMongo(str_contains($page, 'class="paymongo-mask"') && str_contains($page, '••••••••••••••••') && str_contains($page, 'Keys stay masked'), 'credential values are masked by default in the initial UI');
 checkPayMongo(str_contains($page, 'paymongo-key-view') && str_contains($page, 'paymongo-key-copy') && str_contains($page, 'ti ti-eye-off'), 'masked credential values have explicit view and copy controls');
 checkPayMongo(!preg_match('/(?:PAYMONGO_SK_(?:TEST|LIVE)|PAYMONGO_WHSEC_(?:TEST|LIVE))\s*[=:]\s*["\'][^"\']+/i', $page), 'actual secret credentials are not embedded in initial HTML or JavaScript');
@@ -64,16 +109,16 @@ checkPayMongo(!str_contains($page, 'sk_test_') && !str_contains($page, 'sk_live_
 checkPayMongo(str_contains($test, 'REQUEST_METHOD') && str_contains($test, "!== 'POST'") && str_contains($test, 'verifyCsrfToken'), 'connection test requires POST and CSRF');
 checkPayMongo(str_contains($status, 'PayMongoIntegrationSecurity::requireActiveMisActor') && str_contains($channels, 'PayMongoIntegrationSecurity::requireActiveMisActor'), 'MIS status endpoints enforce current active actor');
 checkPayMongo(str_contains($status, "'provider_check' => \$providerCheckRequested") && str_contains($status, 'if ($providerCheckRequested && $secretConfigured)'), 'provider diagnostic runs only when explicitly requested');
-checkPayMongo(str_contains($status, "['status_source'] = 'last_provider_check'") && str_contains($status, "'configuration_fingerprint'") && str_contains($status, 'hash_equals'), 'same-configuration page loads restore the last verified session status without rechecking the provider');
+checkPayMongo(str_contains($status, "'source' => 'cached_provider_check'") && str_contains($status, "'configuration_fingerprint'") && str_contains($status, 'hash_equals'), 'same-configuration page loads preserve original provider verification time and identify cache source');
 checkPayMongo(str_contains($status, "'paymongo_last_config_update'") && str_contains($status, "'configuration_fingerprint' => \$configurationFingerprint"), 'saved configuration changes invalidate the cached provider result');
-checkPayMongo(str_contains($page, 'fetchStatus(false, false)') && str_contains($page, 'fetchStatus(true, true)'), 'initial load and polling are local-only; explicit refresh requests provider status');
+checkPayMongo(str_contains($page, 'fetchStatus(false, true);') && str_contains($page, 'fetchStatus(true, true)'), 'page entry restores or automatically checks provider status; explicit refresh forces a fresh check');
 checkPayMongo(str_contains($page, "\$_SESSION['paymongo_config_saved'] = true") && str_contains($page, 'paymongoConfigSavedModal') && str_contains($page, 'Gateway configuration saved'), 'successful gateway saves show a one-time confirmation modal');
-checkPayMongo(str_contains($page, 'const gatewayMessage = data.gateway.message;') && !str_contains($page, 'Last verified '), 'status banner omits the timestamp while retained readiness remains available');
+checkPayMongo(str_contains($page, 'const gatewayMessage = data.gateway.message;') && !str_contains($page, 'Last verified '), 'restored readiness is shown without a timestamp in the status banner');
 checkPayMongo(str_contains($page, 'let providerStatusChecked = false') && str_contains($page, 'const renderProviderStatus = providerCheck || !providerStatusChecked') && str_contains($page, 'requestSequence < latestProviderCheckSequence') && str_contains($page, 'requestSequence < latestProviderCheckSequence || providerStatusChecked'), 'local polls and stale success or error responses cannot overwrite the latest explicit provider status');
 checkPayMongo(str_contains($page, "gatewaySelect.addEventListener('change'") && str_contains($page, 'fetchChannelsStatus(); // Re-fetch capabilities for the new mode'), 'mode changes refresh local channel settings without invoking provider diagnostics');
 checkPayMongo(str_contains($page, "const policyAllowed = mode !== 'live' || c === 'qrph';") && str_contains($page, "container.style.display = policyAllowed ? '' : 'none';") && str_contains($page, 'if (policyAllowed && div)'), 'live mode keeps non-QR methods hidden during capability checks and failures');
 checkPayMongo(!str_contains($channels, 'getChannelStatuses(') && !str_contains($channels, 'new PayMongoService'), 'channel page-load status uses local settings without provider calls');
-checkPayMongo(str_contains($page, "if (statusData.status === 'NOT_CHECKED')") && str_contains($page, "container.style.display = '';"), 'unverified local channel state remains visible on initial load');
+checkPayMongo(str_contains($page, "statusData.status === 'TEST_ONLY_UNVERIFIED'") && str_contains($page, "statusData.status === 'UNVERIFIED'"), 'test channels are labeled test-only and live missing evidence stays visible as unverified');
 checkPayMongo(strpos($test, 'CatalogCorrelationId::assertValid($correlationId)') < strpos($test, '(new PayMongoService())->testConnection()'), 'correlation ID is validated before provider client construction and request');
 foreach (['AUTHENTICATION_FAILED', 'CONFIGURATION_ERROR', 'NETWORK_ERROR', 'TIMEOUT', 'PROVIDER_ERROR', 'NOT_CHECKED'] as $category) {
     checkPayMongo(str_contains($page, $category), "UI has explicit sanitized feedback mapping for {$category}");
@@ -82,10 +127,10 @@ foreach (['CONNECTED', 'AUTHENTICATION_FAILED', 'CONFIGURATION_ERROR', 'NETWORK_
     checkPayMongo(str_contains($test, "'{$category}' =>"), "API returns a safe message for {$category}");
 }
 checkPayMongo(str_contains($page, 'data.api.connected && data.provider_check === true'), 'integration is shown connected only from a verified provider status result');
-checkPayMongo(!preg_match('/->(?:createPaymentIntent|createQrPaymentMethod|attachPaymentIntent)\(/', $status . $channels . $test), 'MIS Admin status and diagnostic endpoints do not create payment objects');
-checkPayMongo(str_contains($status, "['active' => false, 'status' => 'LIVE READY'") && str_contains($status, "['active' => false, 'status' => 'LIVE NOT READY'"), 'live diagnostics never activate the live gateway');
-checkPayMongo(str_contains($status, "'status' => 'TEST READY'") && str_contains($status, "'status' => 'TEST NOT READY'") && str_contains($page, "data.gateway.status === 'TEST READY'") && str_contains($page, "data.gateway.status === 'TEST NOT READY'"), 'test mode displays explicit readiness only after provider checks');
 checkPayMongo(str_contains($page, "if (ok && label === 'CONNECTED')") && str_contains($page, 'fetchStatus(true, true);') && str_contains($page, 'Authentication alone is not integration readiness'), 'successful connection test refreshes full provider, webhook, and mode readiness');
+checkPayMongo(!preg_match('/->(?:createPaymentIntent|createQrPaymentMethod|attachPaymentIntent)\(/', $status . $channels . $test), 'MIS Admin status and diagnostic endpoints do not create payment objects');
+checkPayMongo(str_contains($status, "'status' => 'LIVE READY'") && str_contains($status, "'status' => 'LIVE NOT READY'") && str_contains($status, "['active' => true, 'status' => 'LIVE READY'"), 'live readiness activates only after current QR Ph evidence and required checks pass');
+checkPayMongo(str_contains($status, "'status' => 'TEST READY'") && str_contains($status, "'status' => 'TEST NOT READY'") && str_contains($page, "data.gateway.status === 'TEST READY'") && str_contains($page, "data.gateway.status === 'TEST NOT READY'"), 'test mode displays explicit readiness only after provider checks');
 checkPayMongo(str_contains($page, 'let connectionTestRunning = false') && str_contains($page, 'if (connectionTestRunning) return;'), 'duplicate connection-test submissions are blocked while in flight');
 checkPayMongo(str_contains($page, 'btnRefresh.disabled = true') && str_contains($page, 'btnRefresh.disabled = false'), 'refresh control blocks duplicate provider status requests while running');
 checkPayMongo(str_contains($test, "'REQUEST_INVALID'") && str_contains($test, 'InvalidArgumentException'), 'invalid correlation ID receives a safe validation response');
