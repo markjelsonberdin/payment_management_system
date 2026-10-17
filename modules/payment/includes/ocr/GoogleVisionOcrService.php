@@ -44,8 +44,8 @@ final class GoogleVisionOcrService implements OcrTextProviderInterface
     }
 
     /** Non-billable OAuth token acquisition; never calls Vision document detection. */
-    /** @return array{status:string,authenticated:bool,error_category:string} */
-    public function nonBillableAuthenticationStatus(): array
+    /** @return array{status:string,authenticated:bool,error_category:string,provider_http_status:?int,failure_class:?string} */
+    public function nonBillableAuthenticationStatus(?string $correlationId = null): array
     {
         try {
             $decoded = $this->resolveCredential();
@@ -60,10 +60,29 @@ final class GoogleVisionOcrService implements OcrTextProviderInterface
             $httpHandler = HttpHandlerFactory::build(new Client(['connect_timeout' => 5, 'timeout' => 15]), false);
             $token = $credentials->fetchAuthToken($httpHandler);
             $authenticated = is_array($token) && isset($token['access_token']) && is_string($token['access_token']) && $token['access_token'] !== '';
-            return ['status'=>$authenticated?'AUTHENTICATED':'FAILED','authenticated'=>$authenticated,'error_category'=>$authenticated?'NONE':'AUTHENTICATION_REJECTED'];
+            return ['status'=>$authenticated?'AUTHENTICATED':'FAILED','authenticated'=>$authenticated,'error_category'=>$authenticated?'NONE':'AUTHENTICATION_REJECTED','provider_http_status'=>null,'failure_class'=>null];
         } catch (Throwable $exception) {
             $category = $this->classifyAuthenticationFailure($exception);
-            return ['status'=>'FAILED','authenticated'=>false,'error_category'=>$category];
+            $httpStatus = null;
+            $chain = [];
+            for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+                $chain[] = get_class($current);
+                if ($httpStatus === null && $current instanceof BadResponseException) {
+                    $response = $current->getResponse();
+                    $httpStatus = $response?->getStatusCode();
+                }
+            }
+            // Log only diagnostic metadata. Never log exception messages, response bodies,
+            // OAuth tokens, service-account JSON, or private-key material.
+            $safeContext = [
+                'event' => 'google_ocr_oauth_failure',
+                'correlation_id' => is_string($correlationId) && preg_match('/^[a-f0-9-]{16,64}$/i', $correlationId) ? $correlationId : null,
+                'category' => $category,
+                'provider_http_status' => $httpStatus,
+                'exception_chain' => $chain,
+            ];
+            error_log('Google OCR OAuth diagnostic: ' . json_encode($safeContext, JSON_INVALID_UTF8_SUBSTITUTE));
+            return ['status'=>'FAILED','authenticated'=>false,'error_category'=>$category,'provider_http_status'=>$httpStatus,'failure_class'=>get_class($exception)];
         }
     }
 
@@ -200,3 +219,4 @@ final class GoogleVisionOcrService implements OcrTextProviderInterface
         return preg_match('/^(?:[A-Za-z]:[\\\\\/]|[\\\\\/]{2}|\/)/', $path) === 1;
     }
 }
+
