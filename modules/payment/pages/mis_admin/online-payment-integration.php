@@ -581,6 +581,13 @@ document.addEventListener("DOMContentLoaded", function () {
         const div = document.getElementById('status_' + channelCode);
         const container = document.getElementById('container_' + channelCode);
         if (!div || !container) return;
+
+        const policyAllowed = gatewaySelect.value !== 'live' || channelCode === 'qrph';
+        if (!policyAllowed || statusData.policy_allowed === false) {
+            container.style.display = 'none';
+            if (switches[channelCode]) switches[channelCode].disabled = true;
+            return true;
+        }
         
         let html = '';
         if (statusData.status === 'AVAILABLE') {
@@ -597,13 +604,8 @@ document.addEventListener("DOMContentLoaded", function () {
         div.innerHTML = html;
 
         if (statusData.status === 'NOT_CHECKED') {
-            container.style.display = 'block';
+            container.style.display = '';
             return false;
-        }
-
-        if (statusData.policy_allowed === false) {
-            container.style.display = 'none';
-            return true;
         }
 
         // Channel settings remain visible until an explicit provider check proves
@@ -612,7 +614,7 @@ document.addEventListener("DOMContentLoaded", function () {
             container.style.display = 'none';
             return true; // indicates it was hidden
         } else {
-            container.style.display = 'block';
+            container.style.display = '';
             return false;
         }
     }
@@ -625,8 +627,11 @@ document.addEventListener("DOMContentLoaded", function () {
         channelCodes.forEach(c => {
             const div = document.getElementById('status_' + c);
             const container = document.getElementById('container_' + c);
-            if (div) div.innerHTML = `<span class="text-muted"><i class="ti ti-loader me-1"></i>Checking...</span>`;
-            if (container) container.style.display = 'block'; // reset visibility
+            const policyAllowed = mode !== 'live' || c === 'qrph';
+            if (container) container.style.display = policyAllowed ? '' : 'none';
+            if (switches[c]) switches[c].disabled = !policyAllowed;
+            if (policyAllowed && div) div.innerHTML = '<span class="text-muted"><i class="ti ti-loader me-1"></i>Checking...</span>';
+            if (!policyAllowed && div) div.textContent = '';
         });
         
         const hiddenMsg = document.getElementById('hidden_channels_msg');
@@ -656,7 +661,10 @@ document.addEventListener("DOMContentLoaded", function () {
             .catch(err => {
                 channelCodes.forEach(c => {
                     const div = document.getElementById('status_' + c);
-                    if (div) div.innerHTML = `<span class="text-danger"><i class="ti ti-alert-triangle me-1"></i>Error checking capability</span>`;
+                    const container = document.getElementById('container_' + c);
+                    const policyAllowed = mode !== 'live' || c === 'qrph';
+                    if (container) container.style.display = policyAllowed ? '' : 'none';
+                    if (policyAllowed && div) div.innerHTML = '<span class="text-danger"><i class="ti ti-alert-triangle me-1"></i>Error checking capability</span>';
                 });
             });
     }
