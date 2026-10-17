@@ -35,13 +35,14 @@ try {
     
     $availableChannels = [];
     foreach ($statuses as $code => $data) {
-        if ($env === 'live' && $code !== 'qrph') {
+        if (($env === 'live' && $code !== 'qrph') || !$data['admin_enabled']) {
             continue;
         }
         if ($data['status'] === 'AVAILABLE') {
             $availableChannels[] = [
                 'code' => $code,
-                'available' => true
+                'available' => true,
+                'name' => ['card' => 'Card / Debit', 'gcash' => 'GCash', 'maya' => 'Maya', 'qrph' => 'QR Ph'][$code] ?? $code,
             ];
         }
     }

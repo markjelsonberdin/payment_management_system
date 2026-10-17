@@ -24,7 +24,8 @@ class PaymentChannelService
     public function getActiveEnvironment(): string
     {
         $stmt = $this->pdo->query("SELECT setting_value FROM payment_gateway_settings WHERE setting_key = 'gateway_mode'");
-        return $stmt->fetchColumn() ?: 'test';
+        $environment = (string) ($stmt->fetchColumn() ?: 'test');
+        return in_array($environment, ['test', 'live'], true) ? $environment : 'test';
     }
 
     /**
@@ -42,10 +43,10 @@ class PaymentChannelService
         $stmt->execute([':prefix' => $prefix . 'channel_%']);
         
         $settings = [
-            'gcash' => false,
-            'maya'  => false,
-            'card'  => false,
-            'qrph'  => false
+            'gcash' => $env === 'test',
+            'maya'  => $env === 'test',
+            'card'  => $env === 'test',
+            'qrph'  => $env === 'test',
         ];
 
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
@@ -66,17 +67,20 @@ class PaymentChannelService
     {
         $adminSettings = $this->getAdminSettings($env);
         
-        try {
-            $providerCapabilities = $paymongo->getMerchantCapabilities();
-        } catch (Exception $e) {
-            $providerCapabilities = [];
+        $channels = $env === 'live' ? ['qrph'] : ['card', 'gcash', 'maya', 'qrph'];
+        $providerCapabilities = [];
+        if ($env === 'live') {
+            try {
+                $providerCapabilities = $paymongo->getMerchantCapabilities();
+            } catch (Exception $e) {
+                $providerCapabilities = [];
+            }
         }
-
-        $channels = ['qrph'];
         $results = [];
 
         foreach ($channels as $channel) {
-            // In test mode, PayMongo allows testing all channels regardless of what the capabilities API returns.
+            // Sandbox capabilities are not reliable for local channel preview;
+            // expose only the payment types supported by the hosted test flow.
             if ($env === 'test') {
                 $providerActive = true;
             } else {
@@ -115,10 +119,10 @@ class PaymentChannelService
      */
     public function isChannelAvailable(PayMongoService $paymongo, string $env, string $channelCode): bool
     {
-        // Production policy: only QR Ph is offered for real payments.
-        // Keep this server-side so a crafted checkout request cannot enable
-        // GCash, Maya, or card while the UI hides them.
-        if ($channelCode !== 'qrph') {
+        $allowedChannels = $env === 'test'
+            ? ['card', 'gcash', 'maya', 'qrph']
+            : ($env === 'live' ? ['qrph'] : []);
+        if (!in_array($channelCode, $allowedChannels, true)) {
             return false;
         }
 

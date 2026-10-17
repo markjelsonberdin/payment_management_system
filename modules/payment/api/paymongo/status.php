@@ -113,7 +113,8 @@ if ($providerCheckRequested && $secretConfigured) {
             $environmentMatches = (bool) ($attributes['livemode'] ?? false) === $isLive;
             $enabled = ($attributes['status'] ?? '') === 'enabled';
             $events = is_array($attributes['events'] ?? null) ? $attributes['events'] : [];
-            $eventsMatch = empty(array_diff(['payment.paid'], $events));
+            $requiredEvents = $mode === 'test' ? ['payment.paid', 'checkout_session.payment.paid'] : ['payment.paid'];
+            $eventsMatch = empty(array_diff($requiredEvents, $events));
             if (!$environmentMatches || !$enabled || !$eventsMatch) continue;
             $candidateFound = true;
             $response['webhook']['correct_environment'] = true;
@@ -164,23 +165,27 @@ if ($mode === 'test') {
 try {
     $channelService = new PaymentChannelService($pdo);
     $adminSettings = $channelService->getAdminSettings($mode);
+    $channelNames = $mode === 'live'
+        ? ['qrph' => 'QR Ph']
+        : ['card' => 'Card / Debit', 'gcash' => 'GCash', 'maya' => 'Maya', 'qrph' => 'QR Ph'];
     $providerStatuses = null;
     if (!$providerCheckRequested) {
-        foreach (['qrph' => 'QR Ph'] as $code => $label) {
-            $response['channels']['items'][] = ['code' => $code, 'name' => $label, 'configured' => !empty($adminSettings[$code]), 'provider_active' => null, 'policy_allowed' => true, 'available_to_students' => false, 'status' => 'NOT_CHECKED'];
+        foreach ($channelNames as $code => $label) {
+            $policyAllowed = $mode !== 'live' || $code === 'qrph';
+            $response['channels']['items'][] = ['code' => $code, 'name' => $label, 'configured' => !empty($adminSettings[$code]), 'provider_active' => null, 'policy_allowed' => $policyAllowed, 'available_to_students' => false, 'status' => $policyAllowed ? 'NOT_CHECKED' : 'POLICY_RESTRICTED'];
         }
         $response['channels']['status'] = 'not_checked';
     } elseif ($mode === 'test' && $apiOk) {
-        $providerStatuses = array_fill_keys(['qrph'], ['provider_active' => true]);
+        $providerStatuses = array_fill_keys(array_keys($channelNames), ['provider_active' => true]);
     } elseif ($apiOk && isset($service)) {
         $capabilities = $service->getMerchantCapabilities();
         if ($capabilities !== []) {
             $providerStatuses = [];
-            foreach (['qrph'] as $code) $providerStatuses[$code] = ['provider_active' => ($capabilities[$code] ?? null) === 'active'];
+            foreach ($channelNames as $code => $_label) $providerStatuses[$code] = ['provider_active' => ($capabilities[$code] ?? null) === 'active'];
         }
     }
     if ($providerStatuses !== null) {
-        foreach (['qrph' => 'QR Ph'] as $code => $label) {
+        foreach ($channelNames as $code => $label) {
             $policyAllowed = $mode !== 'live' || $code === 'qrph';
             $providerActive = !empty($providerStatuses[$code]['provider_active']);
             $configured = !empty($adminSettings[$code]);

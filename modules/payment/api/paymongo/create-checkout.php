@@ -4,5 +4,6 @@ require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
-http_response_code(410);
-echo json_encode(['success'=>false,'error'=>'PAYMENT_METHOD_RETIRED','message'=>'New online payments use QR Ph only.']);
+// Reuse the existing authenticated, CSRF-protected payment initializer. It
+// allows hosted checkout methods only while the saved environment is test.
+require __DIR__ . '/create-qr-payment.php';

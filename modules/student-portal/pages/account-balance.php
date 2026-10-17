@@ -665,8 +665,18 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
+let payMongoPaymentEnvironment = null;
+
 function initiatePayMongoCheckout(channel) {
-    if (channel !== 'qrph') { alert('Only QR Ph is available for online payments.'); return; }
+    const allowedInTest = ['card', 'gcash', 'maya', 'qrph'];
+    if (payMongoPaymentEnvironment === 'live' && channel !== 'qrph') {
+        alert('Only QR Ph is available for live online payments.');
+        return;
+    }
+    if (payMongoPaymentEnvironment === 'test' && !allowedInTest.includes(channel)) {
+        alert('This payment method is not available in test mode.');
+        return;
+    }
     const selectEl = document.getElementById('paymongoCategorySelect');
     
     if (selectEl.selectedIndex < 0 || !selectEl.value) {
@@ -713,7 +723,7 @@ function initiatePayMongoCheckout(channel) {
     document.getElementById('checkoutLoading').classList.remove('d-none');
     document.querySelectorAll('.paymongo-btn').forEach(btn => btn.style.pointerEvents = 'none');
 
-    const apiEndpoint = "<?= BASE_URL ?>/modules/payment/api/paymongo/create-qr-payment.php";
+    const apiEndpoint = "<?= BASE_URL ?>/modules/payment/api/paymongo/" + (channel === 'qrph' ? 'create-qr-payment.php' : 'create-checkout.php');
 
     fetch(apiEndpoint, {
         method: "POST",
@@ -787,12 +797,14 @@ document.addEventListener('DOMContentLoaded', function() {
             container.innerHTML = ''; // Clear loading
             
             if (data.success && data.channels && data.channels.length > 0) {
-                const channelData = {
-                    'gcash': { bg: 'bg-primary', color: 'text-white', icon: 'G', name: 'GCash', desc: 'Fast & secure e-wallet payment' },
-                    'maya': { bg: 'bg-success', color: 'text-white', icon: 'M', name: 'Maya', desc: 'Pay using your Maya account' },
-                    'qrph': { bg: 'bg-warning', color: 'text-dark', icon: '<i class="ti ti-qrcode"></i>', name: 'QR Ph', desc: 'Scan to pay via any supported app' },
-                    'card': { bg: 'bg-dark', color: 'text-white', icon: '<i class="ti ti-credit-card"></i>', name: 'Credit / Debit Card', desc: 'Visa, Mastercard, JCB' }
-                };
+            payMongoPaymentEnvironment = data.environment;
+            const assetBase = "<?= BASE_URL ?>/modules/payment/assets/images/";
+            const channelData = {
+                'gcash': { logo: 'gcash.jpg', name: 'GCash', desc: 'Fast and secure e-wallet payment' },
+                'maya': { logo: 'maya.jpg', name: 'Maya', desc: 'Pay using your Maya account' },
+                'qrph': { logo: 'qrph logo.jpg', name: 'QR Ph', desc: 'Scan to pay via supported banking or wallet apps' },
+                'card': { logo: 'visa.jpg', name: 'Card / Debit', desc: 'Pay with a supported credit or debit card' }
+            };
 
                 data.channels.forEach(ch => {
                     const info = channelData[ch.code];
@@ -803,7 +815,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         btn.onclick = () => initiatePayMongoCheckout(ch.code);
                         btn.innerHTML = `
                             <div class="d-flex align-items-center gap-3">
-                                <div class="${info.bg} ${info.color} rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 40px; height: 40px;">${info.icon}</div>
+                                <span class="d-inline-flex align-items-center justify-content-center border rounded-2 bg-white overflow-hidden" style="width: 32px; height: 32px; flex: 0 0 32px;">
+                                    <img src="${assetBase}${encodeURIComponent(info.logo)}" alt="${info.name} logo" style="width: 100%; height: 100%; object-fit: contain; padding: 2px;">
+                                </span>
                                 <div>
                                     <div class="fw-bold text-dark mb-0">${info.name}</div>
                                     <small class="text-muted">${info.desc}</small>
@@ -826,6 +840,7 @@ document.addEventListener('DOMContentLoaded', function() {
         })
         .catch(err => {
             console.error('Failed to load payment channels', err);
+            payMongoPaymentEnvironment = null;
             const container = document.getElementById('payment-methods-container');
             container.innerHTML = `
                 <div class="text-center py-3 text-danger border rounded-3 bg-light mb-3">

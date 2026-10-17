@@ -1,7 +1,7 @@
 <?php
 /**
- * SMS 2 - API Endpoint: Create PayMongo QR Ph Payment
- * Generates a transaction-specific QR Ph using Payment Intents.
+ * SMS 2 - API Endpoint: Create PayMongo online payment
+ * Uses Payment Intents for QR Ph and Hosted Checkout for sandbox wallet/card methods.
  */
 require_once __DIR__ . '/../../../../config/config.php';
 require_once __DIR__ . '/../../../../includes/authentication.php';
@@ -11,6 +11,7 @@ header('Content-Type: application/json');
 
 $qrExpirySeconds = 10 * 60;
 $qrExpiryMinutes = 10;
+$paymentChannelLabels = ['card' => 'Visa', 'gcash' => 'GCash', 'maya' => 'Maya', 'qrph' => 'QRPh'];
 
 $providerStage = 'bootstrap';
 try {
@@ -87,7 +88,7 @@ if ($allocationContext === 'SPECIFIC_ITEM' && empty($billingItemId) && !empty($i
     $billingItemId = $input['target_id'];
 }
 
-if (!$studentId || !$billingId || !$amount || $channel !== 'qrph') {
+if (!$studentId || !$billingId || !$amount || !isset($paymentChannelLabels[$channel])) {
     echo json_encode(['success' => false, 'error' => 'Missing required fields or invalid channel']);
     http_response_code(400);
     exit;
@@ -98,7 +99,7 @@ try {
     $hasExpiryColumn = (bool) $pdo->query("SHOW COLUMNS FROM payments LIKE 'expires_at'")->fetch(PDO::FETCH_ASSOC);
     $hasEnvironmentColumn = (bool) $pdo->query("SHOW COLUMNS FROM payments LIKE 'gateway_environment'")->fetch(PDO::FETCH_ASSOC);
     $hasPaymentMethodColumn = (bool) $pdo->query("SHOW COLUMNS FROM payments LIKE 'payment_method_id'")->fetch(PDO::FETCH_ASSOC);
-    if (!$hasExpiryColumn) {
+    if (!$hasExpiryColumn || !$hasEnvironmentColumn) {
         throw new RuntimeException('QR lifecycle database migration has not been applied.');
     }
     $pdo->beginTransaction();
@@ -112,24 +113,30 @@ try {
         throw new Exception($validation['error']);
     }
 
+    $providerStage = 'configuration';
+    $payMongo = new PayMongoService();
+    $channelService = new PaymentChannelService($pdo);
+    $env = $channelService->getActiveEnvironment();
+
     // 2. DB Level Concurrency Lock (Stable parent record = students table)
     $stmtLock = $pdo->prepare("SELECT student_id FROM students WHERE student_id = ? FOR UPDATE");
     $stmtLock->execute([$studentId]);
 
-    // 3. Check for conflicting pending attempts
-    $pendingExpiryFilter = 'AND expires_at > NOW()';
+    // 3. Check for a conflicting online attempt for this billing target. A
+    // checkout session has no automatic expiry; it must be explicitly expired.
+    $pendingExpiryFilter = 'AND (expires_at IS NULL OR expires_at > NOW())';
     if ($allocationContext === 'SPECIFIC_ITEM') {
         $stmtPending = $pdo->prepare("SELECT payment_id, reference_number, amount, payment_date FROM payments
             WHERE student_id = ? AND billing_id = ? AND allocation_context = 'SPECIFIC_ITEM'
             AND billing_item_id = ? AND payment_status = 'Pending'
-            AND payment_channel = 'QRPh' {$pendingExpiryFilter} LIMIT 1");
-        $stmtPending->execute([$studentId, $billingId, $billingItemId]);
+            AND gateway_environment = ? {$pendingExpiryFilter} LIMIT 1");
+        $stmtPending->execute([$studentId, $billingId, $billingItemId, $env]);
     } else {
         $stmtPending = $pdo->prepare("SELECT payment_id, reference_number, amount, payment_date FROM payments
             WHERE student_id = ? AND billing_id = ? AND allocation_context = 'ENROLLMENT_PRIORITY'
-            AND payment_status = 'Pending' AND payment_channel = 'QRPh'
+            AND payment_status = 'Pending' AND gateway_environment = ?
             {$pendingExpiryFilter} LIMIT 1");
-        $stmtPending->execute([$studentId, $billingId]);
+        $stmtPending->execute([$studentId, $billingId, $env]);
     }
     if ($existingPending = $stmtPending->fetch(PDO::FETCH_ASSOC)) {
         $pdo->rollBack();
@@ -138,17 +145,12 @@ try {
         echo json_encode([
             'success' => false,
             'error' => 'EXISTING_PENDING_PAYMENT',
-            'message' => 'You already have an active QR payment for this fee.',
+            'message' => 'You already have an active payment attempt for this fee.',
             'pending_payment' => $existingPending,
         ]);
         exit;
     }
 
-    $providerStage = 'configuration';
-    $payMongo = new PayMongoService();
-    $channelService = new PaymentChannelService($pdo);
-    $env = $channelService->getActiveEnvironment();
-    
     if (!$channelService->isChannelAvailable($payMongo, $env, $channel)) {
         throw new Exception("This payment method is currently unavailable.");
     }
@@ -166,12 +168,12 @@ try {
     $description = "Payment for Billing ID #$billingId";
 
     // 4. Persist Placeholder Payment Attempt (Draft)
-    $expiryColumn = ', expires_at' . ($hasEnvironmentColumn ? ', gateway_environment' : '');
-    $expiryValue = ", DATE_ADD(NOW(), INTERVAL {$qrExpiryMinutes} MINUTE)" . ($hasEnvironmentColumn ? ', :gateway_environment' : '');
+    $expiryColumn = ', expires_at, gateway_environment';
+    $expiryExpression = $channel === 'qrph' ? "DATE_ADD(NOW(), INTERVAL {$qrExpiryMinutes} MINUTE)" : 'NULL';
     $stmtInsert = $pdo->prepare("INSERT INTO payments
         (student_id, billing_id, category_id, allocation_context, billing_item_id, transaction_type, payment_method, amount, processing_fee, checkout_total, payment_channel, reference_number, payment_status, payment_date{$expiryColumn})
         VALUES
-        (:student_id, :billing_id, :category_id, :allocation_context, :billing_item_id, 'Online', 'Online', :amount, :processing_fee, :checkout_total, 'QRPh', :reference_number, 'Pending', CURDATE(){$expiryValue})");
+        (:student_id, :billing_id, :category_id, :allocation_context, :billing_item_id, 'Online', 'Online', :amount, :processing_fee, :checkout_total, :payment_channel, :reference_number, 'Pending', CURDATE(), {$expiryExpression}, :gateway_environment)");
     
     $insertParams = [
         ':student_id' => $studentId,
@@ -182,11 +184,10 @@ try {
         ':amount' => $feeData['amount_applied'],
         ':processing_fee' => $feeData['processing_fee'],
         ':checkout_total' => $feeData['checkout_total'],
+        ':payment_channel' => $paymentChannelLabels[$channel],
         ':reference_number' => $referenceNumber,
+        ':gateway_environment' => $env,
     ];
-    if ($hasEnvironmentColumn) {
-        $insertParams[':gateway_environment'] = $env;
-    }
     $stmtInsert->execute($insertParams);
     
     $paymentId = $pdo->lastInsertId();
@@ -195,7 +196,68 @@ try {
     $pdo->commit();
     $dbLocked = false;
 
-    // 5. Call PayMongo API
+    // 5. Use the existing QR Payment Intent path for QR Ph. Sandbox wallet
+    // and card methods use PayMongo Hosted Checkout; live mode is rejected by
+    // PaymentChannelService before reaching this branch.
+    if ($channel !== 'qrph') {
+        $providerStage = 'create_checkout_session';
+        $payMongoType = ['maya' => 'paymaya'][$channel] ?? $channel;
+        $successUrl = BASE_URL . '/modules/payment/pages/student/online-payment-success.php?ref=' . rawurlencode($referenceNumber);
+        $cancelUrl = BASE_URL . '/modules/student-portal/pages/payment-history.php?cancel=1';
+        $session = $payMongo->createCheckoutSession(
+            $checkoutTotal,
+            $description,
+            $referenceNumber,
+            $successUrl,
+            $cancelUrl,
+            [$payMongoType],
+            $referenceNumber
+        );
+        $sessionId = (string) ($session['data']['id'] ?? '');
+        $checkoutUrl = (string) ($session['data']['attributes']['checkout_url'] ?? '');
+        $checkoutUrlParts = $checkoutUrl !== '' ? parse_url($checkoutUrl) : false;
+        if ($sessionId === '' || !is_array($checkoutUrlParts)
+            || strtolower((string) ($checkoutUrlParts['scheme'] ?? '')) !== 'https'
+            || strtolower((string) ($checkoutUrlParts['host'] ?? '')) !== 'checkout.paymongo.com') {
+            if (preg_match('/^cs_[A-Za-z0-9]+$/', $sessionId)) {
+                try {
+                    $payMongo->expireCheckoutSession($sessionId);
+                } catch (Throwable $cleanupError) {
+                    error_log('Invalid PayMongo checkout session cleanup failed: ' . get_class($cleanupError));
+                }
+            }
+            throw new RuntimeException('PayMongo returned an invalid checkout session.');
+        }
+        $sessionIntentId = $session['data']['attributes']['payment_intent']['id']
+            ?? $session['data']['attributes']['payment_intent_id']
+            ?? null;
+        $update = $pdo->prepare('UPDATE payments SET checkout_session_id = :session_id, payment_intent_id = :intent_id WHERE payment_id = :payment_id');
+        try {
+            $update->execute([':session_id' => $sessionId, ':intent_id' => $sessionIntentId, ':payment_id' => $paymentId]);
+            if ($update->rowCount() !== 1) {
+                throw new RuntimeException('Checkout session could not be attached to the payment attempt.');
+            }
+        } catch (Throwable $saveError) {
+            try {
+                $payMongo->expireCheckoutSession($sessionId);
+            } catch (Throwable $cleanupError) {
+                error_log('Unattached PayMongo checkout session cleanup failed: ' . get_class($cleanupError));
+            }
+            throw $saveError;
+        }
+        echo json_encode([
+            'success' => true,
+            'checkout_url' => $checkoutUrl,
+            'checkout_session_id' => $sessionId,
+            'payment_id' => (int) $paymentId,
+            'reference_number' => $referenceNumber,
+            'amount' => $checkoutTotal,
+            'status' => 'pending',
+        ]);
+        exit;
+    }
+
+    // QR Ph Payment Intent path.
     $providerStage = 'create_payment_intent';
     $intentRes = $payMongo->createPaymentIntent($checkoutTotal, $description, [
         'reference_number' => $referenceNumber
