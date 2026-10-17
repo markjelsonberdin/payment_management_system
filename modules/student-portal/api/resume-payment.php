@@ -94,8 +94,6 @@ try {
         exit;
     }
 
-    throw new RuntimeException('Historical non-QR online attempts cannot be resumed. Start a new QR Ph payment.');
-
     $checkoutSessionId = $payment['checkout_session_id'];
     if (!$checkoutSessionId) {
         die("Invalid payment record: Missing checkout session reference.");
@@ -103,20 +101,36 @@ try {
 
     // 5. Check PayMongo Session Status
     $payMongo = new PayMongoService();
+    require_once __DIR__ . '/../../payment/includes/PaymentChannelService.php';
+    $channelService = new PaymentChannelService($pdo);
+    $env = $channelService->getActiveEnvironment();
+    if (($payment['gateway_environment'] ?? null) !== $env || $env !== 'test') {
+        throw new RuntimeException('This hosted checkout belongs to a different or unsupported payment environment.');
+    }
     $sessionData = $payMongo->getCheckoutSession($checkoutSessionId);
     
     $payMongoStatus = $sessionData['data']['attributes']['status'] ?? 'unknown';
     $checkoutUrl = $sessionData['data']['attributes']['checkout_url'] ?? null;
 
     if ($payMongoStatus === 'active' && $checkoutUrl) {
+        $checkoutParts = parse_url((string) $checkoutUrl);
+        if (!is_array($checkoutParts)
+            || strtolower((string) ($checkoutParts['scheme'] ?? '')) !== 'https'
+            || strtolower((string) ($checkoutParts['host'] ?? '')) !== 'checkout.paymongo.com') {
+            throw new RuntimeException('PayMongo returned an invalid checkout URL.');
+        }
         // Session is still active. Safely redirect back.
         header("Location: " . $checkoutUrl);
         exit;
     } else {
+        if ($payMongoStatus !== 'expired') {
+            throw new RuntimeException('PayMongo has not confirmed that this checkout session is expired.');
+        }
         // Session has expired or is no longer active. We need to create a new checkout attempt.
         // We will reuse the internal `payment_id` but update its `checkout_session_id`.
         
-        $amount = (float)$payment['amount'];
+        $amount = (float) $payment['amount'];
+        $checkoutTotal = (float) ($payment['checkout_total'] ?? $payment['amount']);
         $description = "Resume Payment for Ref: " . $payment['reference_number'];
         $referenceNumber = $payment['reference_number'] . '_' . time(); // Append time to prevent idempotency collision on PayMongo side for the same reference if it strictly checks it.
         
@@ -128,9 +142,11 @@ try {
             'GCash' => 'gcash',
             'Maya' => 'maya',
             'Visa' => 'card',
-            'PayMongo' => 'qrph' // Defaulting PayMongo to qrph
         ];
-        $internalCode = $reverseDbChannelMap[$payment['payment_channel']] ?? 'gcash';
+        $internalCode = $reverseDbChannelMap[$payment['payment_channel']] ?? null;
+        if ($internalCode === null) {
+            throw new RuntimeException('This payment channel cannot be resumed through hosted checkout.');
+        }
 
         // Revalidate the Payment against Current DB Rules (Phase 12 logic)
         $validationService = new PaymentValidationService($pdo);
@@ -148,11 +164,6 @@ try {
             exit;
         }
 
-        // Enforce Server-Side Availability
-        require_once __DIR__ . '/../../payment/includes/PaymentChannelService.php';
-        $channelService = new PaymentChannelService($pdo);
-        $env = $channelService->getActiveEnvironment();
-        
         if (!$channelService->isChannelAvailable($payMongo, $env, $internalCode)) {
             echo "<script>alert('Sorry, the payment method you originally chose is currently disabled. Please start a new payment.'); window.location.href='../pages/payment-history.php';</script>";
             exit;
@@ -168,7 +179,7 @@ try {
         $pmType = $payMongoTypeMap[$internalCode] ?? $internalCode;
 
         $newSession = $payMongo->createCheckoutSession(
-            $amount, 
+            $checkoutTotal,
             $description, 
             $referenceNumber, 
             $successUrl, 
@@ -176,17 +187,27 @@ try {
             [$pmType]
         );
 
-        $newCheckoutSessionId = $newSession['data']['id'];
-        $newCheckoutUrl = $newSession['data']['attributes']['checkout_url'];
+        $newCheckoutSessionId = (string) ($newSession['data']['id'] ?? '');
+        $newCheckoutUrl = (string) ($newSession['data']['attributes']['checkout_url'] ?? '');
+        $newIntentId = $newSession['data']['attributes']['payment_intent']['id']
+            ?? $newSession['data']['attributes']['payment_intent_id']
+            ?? null;
+        $newCheckoutParts = parse_url((string) $newCheckoutUrl);
+        if ($newCheckoutSessionId === '' || !is_array($newCheckoutParts)
+            || strtolower((string) ($newCheckoutParts['scheme'] ?? '')) !== 'https'
+            || strtolower((string) ($newCheckoutParts['host'] ?? '')) !== 'checkout.paymongo.com') {
+            throw new RuntimeException('PayMongo returned an invalid checkout URL.');
+        }
 
         // Update the internal payment record with the new session ID and reference
         $updateStmt = $pdo->prepare("
             UPDATE payments 
-            SET checkout_session_id = :cs_id, reference_number = :ref
+            SET checkout_session_id = :cs_id, payment_intent_id = :intent_id, reference_number = :ref
             WHERE payment_id = :id
         ");
         $updateStmt->execute([
             ':cs_id' => $newCheckoutSessionId,
+            ':intent_id' => $newIntentId,
             ':ref' => $referenceNumber,
             ':id' => $paymentId
         ]);

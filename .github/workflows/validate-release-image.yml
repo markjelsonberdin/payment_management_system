@@ -19,6 +19,18 @@ on:
       - modules/payment/includes/ocr/**
       - modules/payment/includes/OcrConfigurationService.php
       - modules/payment/api/accounting/ocr-scan-concern.php
+      - modules/payment/api/paymongo/**
+      - modules/payment/includes/PayMongoConfigurationService.php
+      - modules/payment/includes/PaymentChannelService.php
+      - modules/payment/includes/PaymentValidationService.php
+      - modules/payment/includes/paymongo/PayMongoService.php
+      - modules/payment/pages/mis_admin/online-payment-integration.php
+      - modules/payment/assets/css/mis/paymongo-config.css
+      - modules/student-portal/api/cancel-payment.php
+      - modules/student-portal/api/resume-payment.php
+      - modules/student-portal/pages/account-balance.php
+      - tests/payment-mis4i-paymongo-qrph-regression.php
+      - tests/payment-paymongo-hardening-regression.php
       - .github/workflows/validate-release-image.yml
   pull_request:
     branches: [main]
@@ -30,6 +42,18 @@ on:
       - modules/payment/includes/ocr/**
       - modules/payment/includes/OcrConfigurationService.php
       - modules/payment/api/accounting/ocr-scan-concern.php
+      - modules/payment/api/paymongo/**
+      - modules/payment/includes/PayMongoConfigurationService.php
+      - modules/payment/includes/PaymentChannelService.php
+      - modules/payment/includes/PaymentValidationService.php
+      - modules/payment/includes/paymongo/PayMongoService.php
+      - modules/payment/pages/mis_admin/online-payment-integration.php
+      - modules/payment/assets/css/mis/paymongo-config.css
+      - modules/student-portal/api/cancel-payment.php
+      - modules/student-portal/api/resume-payment.php
+      - modules/student-portal/pages/account-balance.php
+      - tests/payment-mis4i-paymongo-qrph-regression.php
+      - tests/payment-paymongo-hardening-regression.php
       - .github/workflows/validate-release-image.yml
 
 permissions:
@@ -60,6 +84,14 @@ jobs:
             echo "::notice title=BLOCKED::Docker daemon is unavailable on this runner."
             exit 1
           fi
+
+      - name: Run focused PayMongo source regression checks
+        id: paymongo
+        env:
+          WORKSPACE: ${{ github.workspace }}
+        run: |
+          docker run --rm --volume "$WORKSPACE:/workspace" --workdir /workspace php:8.3-cli php tests/payment-mis4i-paymongo-qrph-regression.php
+          docker run --rm --volume "$WORKSPACE:/workspace" --workdir /workspace php:8.3-cli php tests/payment-paymongo-hardening-regression.php
 
       - name: Build production Docker image locally
         id: image
@@ -179,6 +211,7 @@ jobs:
           RUNTIME_OUTCOME: ${{ steps.runtime.outcome }}
           SCAN_OUTCOME: ${{ steps.scan.outcome }}
           HEALTH_OUTCOME: ${{ steps.health.outcome }}
+          PAYMONGO_OUTCOME: ${{ steps.paymongo.outcome }}
           CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
         run: |
           status() {
@@ -198,8 +231,9 @@ jobs:
             echo "- Dependencies/CA/OCR guardrails: $(status "$RUNTIME_OUTCOME")"
             echo "- Sensitive artifact scan: $(status "$SCAN_OUTCOME")"
             echo "- Apache and /health.php: $(status "$HEALTH_OUTCOME")"
+            echo "- PayMongo source regressions: $(status "$PAYMONGO_OUTCOME")"
             echo "No image push, deployment, production database write, or Vision OCR request is performed by this workflow."
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$DOCKER_OUTCOME" != success || "$IMAGE_OUTCOME" != success || "$RUNTIME_OUTCOME" != success || "$SCAN_OUTCOME" != success || "$HEALTH_OUTCOME" != success ]]; then
+          if [[ "$DOCKER_OUTCOME" != success || "$IMAGE_OUTCOME" != success || "$RUNTIME_OUTCOME" != success || "$SCAN_OUTCOME" != success || "$HEALTH_OUTCOME" != success || "$PAYMONGO_OUTCOME" != success ]]; then
             exit 1
           fi

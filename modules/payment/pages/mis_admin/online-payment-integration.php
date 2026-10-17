@@ -280,17 +280,29 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                             <div><h2>Active Payment Channels</h2><p>Channels available to students for the selected environment.</p></div>
                         </div>
                     </div>
-                    <div class="paymongo-channel-row" id="container_qrph">
-                        <div class="paymongo-channel-brand">
-                            <span class="paymongo-channel-icon"><i class="ti ti-qrcode" aria-hidden="true"></i></span>
-                            <div><h3>QR Ph</h3><span>National standard</span></div>
+                    <?php
+                    $channelUi = [
+                        'card' => ['Card / Debit', 'Visa and supported debit or credit cards', 'visa.jpg'],
+                        'gcash' => ['GCash', 'E-wallet', 'gcash.jpg'],
+                        'maya' => ['Maya', 'E-wallet', 'maya.jpg'],
+                        'qrph' => ['QR Ph', 'National standard', 'qrph logo.jpg'],
+                    ];
+                    foreach ($channelUi as $channelCode => [$channelName, $channelDescription, $channelImage]):
+                        $defaultEnabled = ($settings['gateway_mode'] ?? 'test') === 'test';
+                        $channelEnabled = ($settings[($settings['gateway_mode'] ?? 'test') . '_channel_' . $channelCode] ?? ($defaultEnabled ? '1' : '0')) === '1';
+                    ?>
+                        <div class="paymongo-channel-row" id="container_<?= e($channelCode) ?>" data-channel-code="<?= e($channelCode) ?>">
+                            <div class="paymongo-channel-brand">
+                                <span class="paymongo-channel-icon"><img src="<?= BASE_URL ?>/modules/payment/assets/images/<?= rawurlencode($channelImage) ?>" alt="<?= e($channelName) ?> logo"></span>
+                                <div><h3><?= e($channelName) ?></h3><span><?= e($channelDescription) ?></span></div>
+                            </div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input channel-toggle" type="checkbox" role="switch" id="<?= e($channelCode) ?>Switch" name="channel_<?= e($channelCode) ?>" value="1" aria-label="Enable <?= e($channelName) ?>" <?= $channelEnabled ? 'checked' : '' ?>>
+                            </div>
+                            <div id="status_<?= e($channelCode) ?>" class="paymongo-channel-status" aria-live="polite"></div>
                         </div>
-                        <div class="form-check form-switch">
-                            <input class="form-check-input channel-toggle" type="checkbox" role="switch" id="qrphSwitch" name="channel_qrph" value="1" aria-label="Enable QR Ph">
-                        </div>
-                        <div id="status_qrph" class="paymongo-channel-status" aria-live="polite"></div>
-                    </div>
-                    <div class="paymongo-inline-note mt-3"><i class="ti ti-info-circle" aria-hidden="true"></i>QR Ph is the authorized online payment channel for test and live environments.</div>
+                    <?php endforeach; ?>
+                    <div class="paymongo-inline-note mt-3" id="channelPolicyNote"><i class="ti ti-info-circle" aria-hidden="true"></i></div>
                     <div id="hidden_channels_msg" class="small text-muted mt-2" style="display:none">Unavailable channels are hidden because they are not active for this PayMongo account.</div>
                 </section>
 
@@ -429,19 +441,28 @@ document.addEventListener("DOMContentLoaded", function () {
     };
 
     const channels = {
-        test: {
-            qrph: <?= isset($settings['test_channel_qrph']) && $settings['test_channel_qrph'] === '0' ? 'false' : 'true' ?>
-        },
-        live: {
-            qrph: <?= isset($settings['live_channel_qrph']) && $settings['live_channel_qrph'] === '0' ? 'false' : 'true' ?>
-        }
+        test: <?= json_encode(array_combine(['card', 'gcash', 'maya', 'qrph'], array_map(static fn(string $code): bool => ($settings['test_channel_' . $code] ?? '1') === '1', ['card', 'gcash', 'maya', 'qrph'])), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+        live: <?= json_encode(array_combine(['card', 'gcash', 'maya', 'qrph'], array_map(static fn(string $code): bool => ($settings['live_channel_' . $code] ?? '0') === '1', ['card', 'gcash', 'maya', 'qrph'])), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
     };
 
-    const switches = { qrph: document.getElementById('qrphSwitch') };
+    const channelCodes = ['card', 'gcash', 'maya', 'qrph'];
+    const switches = Object.fromEntries(channelCodes.map(code => [code, document.getElementById(code + 'Switch')]));
 
     function updateFields() {
         const mode = gatewaySelect.value;
-        switches.qrph.checked = channels[mode].qrph;
+        channelCodes.forEach(code => {
+            const row = document.getElementById('container_' + code);
+            const visible = mode === 'test' || code === 'qrph';
+            if (row) row.style.display = visible ? '' : 'none';
+            if (switches[code]) {
+                switches[code].disabled = !visible;
+                switches[code].checked = !!channels[mode][code];
+            }
+        });
+        const note = document.getElementById('channelPolicyNote');
+        if (note) note.innerHTML = mode === 'test'
+            ? '<i class="ti ti-info-circle" aria-hidden="true"></i>Test mode supports Card / Debit, GCash, Maya, and QR Ph. Enable only methods configured for your PayMongo test account.'
+            : '<i class="ti ti-info-circle" aria-hidden="true"></i>Live mode is restricted to QR Ph. Other payment methods are hidden and rejected by the server.';
     }
 
     // Polling Logic
@@ -517,9 +538,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
 
                 // GATEWAY CARD
-                const gatewayMessage = data.gateway.message + (data.status_source === 'last_provider_check' && data.checked_at
-                    ? ' Last verified ' + new Date(data.checked_at).toLocaleString() + '; use Refresh Status to check again.'
-                    : '');
+                const gatewayMessage = data.gateway.message;
                 if (data.gateway.status === 'TEST READY') {
                     setCardState(ui.gateway, 'TEST READY', 'success', 'ti ti-player-play', gatewayMessage);
                 } else if (data.gateway.status === 'TEST NOT READY') {
@@ -582,8 +601,14 @@ document.addEventListener("DOMContentLoaded", function () {
             return false;
         }
 
-        // Hide completely if not active in PayMongo
-        if (!statusData.provider_active) {
+        if (statusData.policy_allowed === false) {
+            container.style.display = 'none';
+            return true;
+        }
+
+        // Channel settings remain visible until an explicit provider check proves
+        // that PayMongo does not support the method.
+        if (statusData.provider_active === false) {
             container.style.display = 'none';
             return true; // indicates it was hidden
         } else {
@@ -597,7 +622,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const url = '../../api/paymongo/channels.php?mode=' + mode;
         
         // Show loading state
-        ['qrph'].forEach(c => {
+        channelCodes.forEach(c => {
             const div = document.getElementById('status_' + c);
             const container = document.getElementById('container_' + c);
             if (div) div.innerHTML = `<span class="text-muted"><i class="ti ti-loader me-1"></i>Checking...</span>`;
@@ -614,6 +639,10 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (data.channels) {
                     let hiddenCount = 0;
                     Object.keys(data.channels).forEach(channelCode => {
+                        if (switches[channelCode] && typeof data.channels[channelCode].admin_enabled === 'boolean') {
+                            channels[mode][channelCode] = data.channels[channelCode].admin_enabled;
+                            switches[channelCode].checked = data.channels[channelCode].admin_enabled;
+                        }
                         if (renderChannelStatus(channelCode, data.channels[channelCode])) {
                             hiddenCount++;
                         }
@@ -625,7 +654,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
             })
             .catch(err => {
-                ['qrph'].forEach(c => {
+                channelCodes.forEach(c => {
                     const div = document.getElementById('status_' + c);
                     if (div) div.innerHTML = `<span class="text-danger"><i class="ti ti-alert-triangle me-1"></i>Error checking capability</span>`;
                 });
@@ -653,6 +682,7 @@ document.addEventListener("DOMContentLoaded", function () {
             // Actually, we need to save to DB to see it, OR we can mock the UI change.
             // Since it's complicated, we just let them save. But let's show a "Not saved" indicator.
             const channel = this.id.replace('Switch', '');
+            channels[gatewaySelect.value][channel] = this.checked;
             const div = document.getElementById('status_' + channel);
             if (div) div.innerHTML = `<span class="text-warning"><i class="ti ti-alert-circle me-1"></i>Unsaved change. Click save to apply.</span>`;
         });

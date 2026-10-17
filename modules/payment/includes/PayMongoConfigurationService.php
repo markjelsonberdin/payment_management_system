@@ -7,7 +7,7 @@ require_once __DIR__ . '/SchoolSalesCatalogMutationInfrastructure.php';
 final class PayMongoConfigurationService
 {
     private const MODES = ['test', 'live'];
-    private const CHANNELS = ['qrph'];
+    private const CHANNELS = ['card', 'gcash', 'maya', 'qrph'];
     private const FEE_POLICIES = ['pass_to_student', 'absorb_by_school'];
 
     public function __construct(
@@ -30,7 +30,9 @@ final class PayMongoConfigurationService
 
         $channels = [];
         foreach (self::CHANNELS as $channel) {
-            $channels[$channel] = $this->checkboxValue($input['channel_' . $channel] ?? null);
+            $channels[$channel] = $mode === 'live' && $channel !== 'qrph'
+                ? false
+                : $this->checkboxValue($input['channel_' . $channel] ?? null);
         }
 
         $correlationId = trim((string) ($input['correlation_id'] ?? ''));
@@ -108,7 +110,8 @@ final class PayMongoConfigurationService
         $state = ['gateway_mode' => $rows['gateway_mode'] ?? null, 'fee_policy' => $rows['fee_policy'] ?? null];
         foreach (self::MODES as $mode) {
             foreach (self::CHANNELS as $channel) {
-                $state[$mode . '_channels'][$channel] = ($rows[$mode . '_channel_' . $channel] ?? '1') === '1';
+                $defaultEnabled = $mode === 'test';
+                $state[$mode . '_channels'][$channel] = ($rows[$mode . '_channel_' . $channel] ?? ($defaultEnabled ? '1' : '0')) === '1';
             }
         }
         return $state;

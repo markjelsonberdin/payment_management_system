@@ -53,12 +53,24 @@ try {
     $targetMode = in_array($mode, ['test', 'live']) ? $mode : $activeMode;
 
     $adminSettings = $channelService->getAdminSettings($targetMode);
-    $statuses = ['qrph' => [
-        'provider_active' => null,
-        'admin_enabled' => (bool) ($adminSettings['qrph'] ?? false),
-        'status' => 'NOT_CHECKED',
-        'message' => !empty($adminSettings['qrph']) ? 'Enabled in local configuration; provider status not checked.' : 'Disabled in local configuration; provider status not checked.',
-    ]];
+    $channelNames = $targetMode === 'live'
+        ? ['qrph' => 'QR Ph']
+        : ['card' => 'Card / Debit', 'gcash' => 'GCash', 'maya' => 'Maya', 'qrph' => 'QR Ph'];
+    $statuses = [];
+    foreach ($channelNames as $code => $label) {
+        $policyAllowed = $targetMode !== 'live' || $code === 'qrph';
+        $enabled = (bool) ($adminSettings[$code] ?? false);
+        $statuses[$code] = [
+            'name' => $label,
+            'provider_active' => null,
+            'admin_enabled' => $enabled,
+            'policy_allowed' => $policyAllowed,
+            'status' => $policyAllowed ? 'NOT_CHECKED' : 'POLICY_RESTRICTED',
+            'message' => !$policyAllowed
+                ? 'This payment method is not permitted in live mode.'
+                : ($enabled ? 'Enabled in local configuration; provider status not checked.' : 'Disabled in local configuration; provider status not checked.'),
+        ];
+    }
     
     echo json_encode([
         'mode' => $targetMode,
