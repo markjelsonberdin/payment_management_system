@@ -40,6 +40,53 @@ try {
     require_once __DIR__ . '/../../payment/database/db_connect.php';
     global $pdo;
 
+    // A hosted checkout remains payable until PayMongo confirms it expired.
+    // Expire the sandbox session before changing its local state; if it is paid
+    // or processing, leave the local payment pending for webhook reconciliation.
+    if (preg_match('/^\d+$/', (string) $paymentId)) {
+        $preflight = $pdo->prepare(
+            'SELECT p.checkout_session_id, p.gateway_environment, p.payment_status, s.user_id
+             FROM payments p JOIN students s ON p.student_id = s.student_id
+             WHERE p.payment_id = :payment_id LIMIT 1'
+        );
+        $preflight->execute([':payment_id' => $paymentId]);
+        $preflightPayment = $preflight->fetch(PDO::FETCH_ASSOC);
+        if ($preflightPayment && (int) $preflightPayment['user_id'] === (int) getCurrentUserId()
+            && $preflightPayment['payment_status'] === 'Pending'
+            && !empty($preflightPayment['checkout_session_id'])) {
+            if (($preflightPayment['gateway_environment'] ?? '') !== 'test') {
+                http_response_code(409);
+                echo json_encode(['success' => false, 'error' => 'CHECKOUT_ENVIRONMENT_UNSUPPORTED', 'message' => 'This hosted checkout cannot be cancelled through this test-only flow.']);
+                exit;
+            }
+            require_once __DIR__ . '/../../payment/includes/paymongo/PayMongoService.php';
+            require_once __DIR__ . '/../../payment/config/env_loader.php';
+            payment_load_env(__DIR__ . '/../../payment/.env');
+            $testSecret = (string) getenv('PAYMONGO_SK_TEST');
+            if ($testSecret === '') {
+                throw new RuntimeException('Sandbox checkout credentials are unavailable.');
+            }
+            $payMongo = new PayMongoService($testSecret);
+            try {
+                $expiredSession = $payMongo->expireCheckoutSession((string) $preflightPayment['checkout_session_id']);
+                $confirmedExpired = ($expiredSession['data']['attributes']['status'] ?? '') === 'expired';
+            } catch (Throwable $expireError) {
+                $sessionState = $payMongo->getCheckoutSession((string) $preflightPayment['checkout_session_id']);
+                $confirmedExpired = ($sessionState['data']['attributes']['status'] ?? '') === 'expired';
+                if (!$confirmedExpired) {
+                    http_response_code(409);
+                    echo json_encode(['success' => false, 'error' => 'CHECKOUT_NOT_EXPIRED', 'message' => 'PayMongo has not confirmed that this checkout is expired. It may be paid or processing.']);
+                    exit;
+                }
+            }
+            if (!$confirmedExpired) {
+                http_response_code(409);
+                echo json_encode(['success' => false, 'error' => 'CHECKOUT_NOT_EXPIRED', 'message' => 'PayMongo has not confirmed that this checkout is expired.']);
+                exit;
+            }
+        }
+    }
+
     $pdo->beginTransaction();
 
     // Lock the attempt so cancellation cannot overwrite a concurrent paid webhook.

@@ -141,7 +141,20 @@ class PayMongoService {
      * @return array The PayMongo API response
      */
     public function getCheckoutSession($sessionId) {
-        return $this->request('GET', '/checkout_sessions/' . $sessionId);
+        $sessionId = (string) $sessionId;
+        if (!preg_match('/^cs_[A-Za-z0-9]+$/', $sessionId)) {
+            throw new InvalidArgumentException('Invalid Checkout Session ID.');
+        }
+        return $this->request('GET', '/checkout_sessions/' . rawurlencode($sessionId));
+    }
+
+    /** Explicitly expires a hosted Checkout Session. */
+    public function expireCheckoutSession(string $sessionId): array
+    {
+        if (!preg_match('/^cs_[A-Za-z0-9]+$/', $sessionId)) {
+            throw new InvalidArgumentException('Invalid Checkout Session ID.');
+        }
+        return $this->request('POST', '/checkout_sessions/' . rawurlencode($sessionId) . '/expire', (object) []);
     }
 
     /**

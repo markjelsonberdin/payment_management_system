@@ -55,6 +55,7 @@ try {
     }
     
     // Handle different event types
+    $isCheckoutSessionPaid = $eventType === 'checkout_session.payment.paid';
     if ($eventType === 'payment.paid') {
         $paymentIntentId = $eventData['attributes']['payment_intent_id'] ?? '';
         $paymongoAmount = $eventData['attributes']['amount'] ?? 0;
@@ -72,6 +73,39 @@ try {
         $stmt->execute([':pi_id' => $paymentIntentId]);
         $internalPayment = $stmt->fetch(PDO::FETCH_ASSOC);
 
+    } elseif ($isCheckoutSessionPaid) {
+        $sessionId = (string) ($eventData['id'] ?? '');
+        $sessionAttributes = is_array($eventData['attributes'] ?? null) ? $eventData['attributes'] : [];
+        $paidPayment = null;
+        foreach (($sessionAttributes['payments'] ?? []) as $sessionPayment) {
+            if (($sessionPayment['attributes']['status'] ?? '') === 'paid') {
+                $paidPayment = $sessionPayment;
+                break;
+            }
+        }
+        if ($sessionId === '' || $paidPayment === null) {
+            throw new Exception('Checkout Session event lacks a matching paid resource');
+        }
+        $paidAttributes = is_array($paidPayment['attributes'] ?? null) ? $paidPayment['attributes'] : [];
+        if ((array_key_exists('livemode', $sessionAttributes)
+                && (bool) $sessionAttributes['livemode'] !== ($payloadEnv === 'live'))
+            || (array_key_exists('livemode', $paidAttributes)
+                && (bool) $paidAttributes['livemode'] !== ($payloadEnv === 'live'))) {
+            throw new Exception('Checkout Session resource environment does not match its signed event');
+        }
+        $paymentIntentId = (string) ($paidAttributes['payment_intent_id']
+            ?? $sessionAttributes['payment_intent']['id']
+            ?? '');
+        $paymongoAmount = $paidAttributes['amount'] ?? 0;
+        $paymongoAmountDec = $paymongoAmount / 100;
+        $paymongoCurrency = $paidAttributes['currency'] ?? '';
+        $sourceType = (string) ($paidAttributes['source']['type'] ?? '');
+        $stmt = $pdo->prepare('SELECT * FROM payments WHERE checkout_session_id = :session_id LIMIT 1');
+        $stmt->execute([':session_id' => $sessionId]);
+        $internalPayment = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$internalPayment) {
+            throw new Exception('No internal payment record matches the Checkout Session');
+        }
     } elseif ($eventType === 'payment.failed') {
         $paymentIntentId = $eventData['attributes']['payment_intent_id'] ?? '';
         if ($paymentIntentId) {
@@ -81,7 +115,7 @@ try {
             // the status endpoint; a verified payment still uses payment.paid.
             // Other payment channels continue to treat payment.failed as final.
             $stmt = $pdo->prepare(
-                "SELECT payment_id, payment_channel
+                "SELECT payment_id, payment_channel, gateway_environment
                  FROM payments
                  WHERE payment_intent_id = :pi_id
                  LIMIT 1"
@@ -89,21 +123,25 @@ try {
             $stmt->execute([':pi_id' => $paymentIntentId]);
             $failedPayment = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            if ($activeMode === 'test'
-                && $failedPayment
-                && strcasecmp((string) $failedPayment['payment_channel'], 'QRPh') === 0
-            ) {
+            if ($failedPayment && !empty($failedPayment['gateway_environment'])
+                && $failedPayment['gateway_environment'] !== $activeMode) {
+                echo json_encode(['success' => true, 'message' => 'Payment failure event ignored for a different environment']);
+                exit;
+            }
+
+            if ($activeMode === 'test' && $failedPayment
+                && in_array((string) $failedPayment['payment_channel'], ['QRPh', 'GCash', 'Maya', 'Visa'], true)) {
                 $stmt = $pdo->prepare(
                     "UPDATE payments
                      SET remarks = CASE
-                         WHEN COALESCE(remarks, '') LIKE '%[PayMongo QR failure received]%' THEN remarks
-                         ELSE CONCAT(COALESCE(remarks, ''), ' [PayMongo QR failure received]')
+                         WHEN COALESCE(remarks, '') LIKE '%[PayMongo test attempt failed]%' THEN remarks
+                         ELSE CONCAT(COALESCE(remarks, ''), ' [PayMongo test attempt failed]')
                      END
                      WHERE payment_id = :payment_id
                        AND payment_status = 'Pending'"
                 );
                 $stmt->execute([':payment_id' => $failedPayment['payment_id']]);
-                echo json_encode(['success' => true, 'message' => 'QR failure noted; keeping it pending until expiry']);
+                echo json_encode(['success' => true, 'message' => 'Test payment attempt failure noted; checkout remains available for retry']);
                 exit;
             }
 
@@ -179,8 +217,35 @@ try {
         throw new Exception('Payment environment does not match webhook environment');
     }
 
-    if ((string) ($internalPayment['transaction_type'] ?? '') !== 'Online' || strcasecmp((string) ($internalPayment['payment_channel'] ?? ''), 'QRPh') !== 0) {
-        throw new Exception('Payment is outside the active QR Ph online workflow');
+    $storedChannel = (string) ($internalPayment['payment_channel'] ?? '');
+    if ((string) ($internalPayment['transaction_type'] ?? '') !== 'Online') {
+        throw new Exception('Payment is outside the online workflow');
+    }
+    if ($isCheckoutSessionPaid) {
+        $expectedSourceByChannel = ['GCash' => 'gcash', 'Maya' => 'paymaya', 'Visa' => 'card'];
+        if ($payloadEnv !== 'test'
+            || ($internalPayment['gateway_environment'] ?? null) !== 'test'
+            || !isset($expectedSourceByChannel[$storedChannel])
+            || $sourceType !== $expectedSourceByChannel[$storedChannel]) {
+            throw new Exception('Checkout Session is outside the allowed test payment workflow');
+        }
+        if (!hash_equals((string) ($internalPayment['checkout_session_id'] ?? ''), (string) ($eventData['id'] ?? ''))) {
+            throw new Exception('Checkout Session ID does not match the pending payment');
+        }
+        $eventReference = (string) ($sessionAttributes['reference_number'] ?? '');
+        if ($eventReference === '' || !hash_equals((string) ($internalPayment['reference_number'] ?? ''), $eventReference)) {
+            throw new Exception('Checkout Session reference does not match the pending payment');
+        }
+        if ($paymentIntentId !== '') {
+            // Hosted Checkout may create a fresh Payment Intent after a failed
+            // attempt. The session ID and reference bind this event to the
+            // internal attempt; store the latest intent after those checks.
+            $stmtIntent = $pdo->prepare('UPDATE payments SET payment_intent_id = :intent_id WHERE payment_id = :payment_id');
+            $stmtIntent->execute([':intent_id' => $paymentIntentId, ':payment_id' => $internalPayment['payment_id']]);
+            $internalPayment['payment_intent_id'] = $paymentIntentId;
+        }
+    } elseif (strcasecmp($storedChannel, 'QRPh') !== 0) {
+        throw new Exception('Payment is outside the active QR Ph or test Checkout workflow');
     }
 
     if (empty($internalPayment['student_id']) || empty($internalPayment['billing_id'])) {

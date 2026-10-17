@@ -140,10 +140,9 @@ class PaymentValidationService {
             $paymongo = new PayMongoService();
             $env = $this->channelService->getActiveEnvironment();
 
-            // The deployed live account currently supports QR Ph only. Keep
-            // this server-side so direct API calls cannot bypass the UI.
-            if ($channel !== 'qrph') {
-                return ['valid' => false, 'error' => 'Only QR Ph is available for online payments.'];
+            if (!in_array($channel, ['card', 'gcash', 'maya', 'qrph'], true)
+                || ($env === 'live' && $channel !== 'qrph')) {
+                return ['valid' => false, 'error' => 'The selected payment channel is not allowed in this environment.'];
             }
 
             $statuses = $this->channelService->getChannelStatuses($paymongo, $env);
