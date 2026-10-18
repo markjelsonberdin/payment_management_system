@@ -99,8 +99,10 @@ function insertBilling(PDO $pdo, int $studentId, string $year, string $semester,
 
 function insertPayment(PDO $pdo, array $data): int
 {
-    $sql = 'INSERT INTO payments (student_id,billing_id,transaction_type,payment_method,amount,payment_channel,gateway_environment,reference_number,payment_status,payment_date,verified_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)';
-    $pdo->prepare($sql)->execute([$data['student'], $data['billing'], $data['type'], $data['method'], $data['amount'], $data['channel'], $data['environment'], $data['reference'], $data['status'], substr($data['verified'], 0, 10), $data['verified'], $data['verified']]);
+    $sql = 'INSERT INTO payments (student_id,billing_id,verified_by,transaction_type,payment_method,amount,payment_channel,gateway_environment,payment_intent_id,reference_number,payment_status,payment_date,verified_at,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+    $intent = $data['intent'] ?? ($data['type'] === 'Online' ? 'pi_' . strtolower((string) $data['reference']) : null);
+    $verifiedBy = $data['verified_by'] ?? ($data['status'] === 'Verified' ? 900001 : null);
+    $pdo->prepare($sql)->execute([$data['student'], $data['billing'], $verifiedBy, $data['type'], $data['method'], $data['amount'], $data['channel'], $data['environment'], $intent, $data['reference'], $data['status'], substr($data['verified'], 0, 10), $data['verified'], $data['verified']]);
     return (int) $pdo->lastInsertId();
 }
 
@@ -141,6 +143,7 @@ try {
         'before_end' => [$studentTwo,$targetBillingTwo,'Walk-in','Walk-in',40,'Cash',null,'Verified','2030-01-31 23:59:59',$itemThree,40],
         'at_end' => [$studentTwo,$targetBillingTwo,'Walk-in','Walk-in',700,'Cash',null,'Verified','2030-02-01 00:00:00',$itemThree,700],
         'test_online' => [$studentOne,$targetBillingOne,'Online','Online',400,'GCash','test','Verified','2030-01-12 10:00:00',$itemTwo,400],
+        'live_non_qr' => [$studentOne,$targetBillingOne,'Online','Online',77,'GCash','live','Verified','2030-01-12 11:00:00',$itemTwo,77],
         'pending' => [$studentOne,$targetBillingOne,'Online','Online',410,'Maya','live','Pending','2030-01-13 10:00:00',$itemTwo,410],
         'failed' => [$studentOne,$targetBillingOne,'Online','Online',420,'Visa','live','Failed','2030-01-14 10:00:00',$itemTwo,420],
         'rejected' => [$studentOne,$targetBillingOne,'Online','Online',430,'Mastercard','live','Rejected','2030-01-16 10:00:00',$itemTwo,430],
@@ -152,6 +155,30 @@ try {
         $paymentIds[$name] = insertPayment($pdo, compact('student','billing','type','method','channel','environment','status','verified','reference') + ['amount'=>$headerAmount]);
         allocatePayment($pdo, $paymentIds[$name], $item, $allocation);
     }
+    $pdo->prepare('INSERT INTO paymongo_transactions (payment_id,webhook_event_id) VALUES (?,?),(?,?)')->execute([$paymentIds['online'],'evt-delivery-one-'.$tag,$paymentIds['online'],'evt-delivery-two-'.$tag]);
+    $splitPayment = insertPayment($pdo, ['student'=>$studentOne,'billing'=>$targetBillingOne,'type'=>'Online','method'=>'Online','amount'=>75,'channel'=>'QRPh','environment'=>'live','status'=>'Verified','verified'=>'2030-01-20 10:00:00','reference'=>"{$tag}-split"]);
+    allocatePayment($pdo, $splitPayment, $itemOne, 25);
+    allocatePayment($pdo, $splitPayment, $itemTwo, 50);
+    $conflictingPayment = insertPayment($pdo, ['student'=>$studentOne,'billing'=>$targetBillingOne,'type'=>'Payment Concern','method'=>'Walk-in','amount'=>15,'channel'=>'Bank','environment'=>null,'status'=>'Verified','verified'=>'2030-01-21 10:00:00','reference'=>"{$tag}-conflict"]);
+    allocatePayment($pdo, $conflictingPayment, $itemOne, 15);
+    $pdo->prepare("INSERT INTO fees (fee_code,category_id,fee_name,default_amount,is_required,status,identity_status) VALUES (?,NULL,?,1000,1,'Active','Active')")->execute(["{$tag}-UNMAPPED", "{$tag} Unmapped Fee"]);
+    $unmappedFee = (int) $pdo->lastInsertId();
+    $pdo->prepare($itemSql)->execute([$targetBillingOne, $unmappedFee, "{$tag} Unmapped Fee"]); $unmappedItem = (int) $pdo->lastInsertId();
+    $unmappedPayment = insertPayment($pdo, ['student'=>$studentOne,'billing'=>$targetBillingOne,'type'=>'Walk-in','method'=>'Walk-in','amount'=>5,'channel'=>'Cash','environment'=>null,'status'=>'Verified','verified'=>'2030-01-22 10:00:00','reference'=>"{$tag}-unmapped"]);
+    allocatePayment($pdo, $unmappedPayment, $unmappedItem, 5);
+    $pdo->exec("INSERT INTO bank_statements (source_bank,status) VALUES ('AUB','Processed')");
+    $aubStatement = (int) $pdo->lastInsertId();
+    $match = $pdo->prepare("INSERT INTO bank_statement_rows (statement_id,status,matched_payment_id) VALUES (?,'Matched',?)");
+    $match->execute([$aubStatement, $paymentIds['bank']]);
+
+    $pdo->exec("INSERT INTO cash_sales (academic_year_snapshot,total_amount,sale_status,sold_at) VALUES ('2030-2031',120,'Completed','2030-01-15 12:00:00')");
+    $saleId = (int) $pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO cash_sale_items (cash_sale_id,category_name_snapshot,quantity,line_total) VALUES (?,?,?,?)')->execute([$saleId,'Uniforms',3,120]);
+    $saleLineId = (int) $pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO cash_sale_line_reversals (original_cash_sale_line_id,refunded_line_total,quantity_snapshot) VALUES (?,?,?)')->execute([$saleLineId,20,1]);
+    $pdo->exec("INSERT INTO cash_sales (academic_year_snapshot,total_amount,sale_status,sold_at) VALUES ('2030-2031',90,'Voided','2030-01-16 12:00:00')");
+    $voidedSaleId = (int) $pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO cash_sale_items (cash_sale_id,category_name_snapshot,quantity,line_total) VALUES (?,?,?,?)')->execute([$voidedSaleId,'Books',1,90]);
 
     $paginationYear = '2031-2032';
     $paginationBilling = insertBilling($pdo, $studentOne, $paginationYear, '1st', 700, 0, 700, 'Partial');
@@ -188,60 +215,66 @@ try {
     $filters = ['academic_year'=>$targetYear,'semester'=>'1st','period'=>'month','period_month'=>'1','period_year'=>'2030'];
     $report = $service->load($filters);
 
-    reportAmount(640, $report['kpis']['official_academic_collections'], 'official total includes only target-term verified official allocations');
-    reportCheck((int)$report['kpis']['verified_payment_count'] === 4, 'verified payment count is exact', 4, $report['kpis']['verified_payment_count']);
-    reportAmount(160, $report['kpis']['average_payment_amount'], 'average uses allocation total per included payment');
+    reportAmount(735, $report['kpis']['official_academic_collections'], 'official total sums allocation records once, including multiple allocations');
+    reportCheck((int)$report['kpis']['verified_payment_count'] === 7, 'verified payment count is exact', 7, $report['kpis']['verified_payment_count']);
+    reportAmount(735 / 7, $report['kpis']['average_payment_amount'], 'average uses allocation total per included payment');
     reportAmount(1400, $report['kpis']['net_assessed_amount'], 'net assessment uses total less discounts for target term');
     reportAmount(600, $report['kpis']['outstanding_balance'], 'outstanding balance includes Unpaid/Partial and excludes Paid');
-    reportAmount(690, $report['kpis']['term_to_date_collections'], 'term-to-date includes prior-period official allocations before cutoff');
-    reportAmount(690 / 1400 * 100, $report['kpis']['collection_efficiency'], 'efficiency uses unfiltered term snapshot');
+    reportAmount(785, $report['kpis']['term_to_date_collections'], 'term-to-date includes prior-period official allocations before cutoff');
+    reportAmount(785 / 1400 * 100, $report['kpis']['collection_efficiency'], 'efficiency uses unfiltered term snapshot');
     $snapshotNote = strtolower(trim((string) $report['kpis']['snapshot_note']));
     reportCheck(
         $snapshotNote !== ''
-        && str_contains($snapshotNote, 'category')
-        && str_contains($snapshotNote, 'filter')
-        && str_contains($snapshotNote, 'collection')
-        && str_contains($snapshotNote, 'only'),
-        'snapshot note preserves unfiltered efficiency contract'
+        && str_contains($snapshotNote, 'current')
+        && str_contains($snapshotNote, 'verified_at'),
+        'snapshot note distinguishes current balance and verified_at collection bases'
     );
 
     $methods = reportMap($report['payment_methods']);
-    reportAmount(140, $methods['Cash'] ?? -1, 'Cash method breakdown');
-    reportAmount(200, $methods['Online'] ?? -1, 'Online contains only verified live online allocation');
+    reportAmount(145, $methods['Cash'] ?? -1, 'Cash includes verified Cashier Walk-in allocations');
+    reportAmount(275, $methods['QR Ph'] ?? -1, 'QR Ph includes each live PayMongo allocation exactly once');
     reportAmount(300, $methods['Bank Transfer'] ?? -1, 'Bank Transfer method breakdown');
+    reportAmount(15, $methods['Unclassified'] ?? -1, 'conflicting source evidence is retained as Unclassified');
+    reportCheck($report['reconciliation']['categories_match'] && $report['reconciliation']['payment_methods_match'], 'category and payment method totals reconcile to allocation total');
+    reportAmount(735, $report['reconciliation']['category_total'], 'category totals reconcile across split allocations');
+    reportAmount(735, $report['reconciliation']['payment_method_total'], 'method totals include Unclassified');
+    reportCheck(in_array('Some eligible allocation amounts have missing or conflicting payment-method evidence and are shown as Unclassified.',$report['integrity_warnings'],true),'unclassified method evidence raises an integrity warning');
+    reportAmount(100, $report['school_sales']['total'], 'school sales exclude voids and subtract recorded line reversals');
+    reportAmount(2, $report['school_sales']['units'], 'school sales unit total subtracts reversed quantity');
     $channels = reportMap($report['payment_channels']);
-    reportAmount(140, $channels['Cash'] ?? -1, 'Cash channel total');
-    reportAmount(200, $channels['QRPh'] ?? -1, 'live QRPh channel total');
-    reportAmount(300, $channels['Bank'] ?? -1, 'Bank channel total');
+    reportAmount(145, $channels['Cash'] ?? -1, 'Cash channel total');
+    reportAmount(275, $channels['QRPh'] ?? -1, 'live QRPh channel total');
+    reportAmount(315, $channels['Bank'] ?? -1, 'Bank channel total includes the conflicting source row, while method classification stays Unclassified');
     $categories = reportMap($report['fee_categories']);
-    reportAmount(400, $categories["{$tag} Tuition"] ?? -1, 'first category allocation total');
-    reportAmount(240, $categories["{$tag} Misc"] ?? -1, 'second category allocation total');
+    reportAmount(440, $categories["{$tag} Tuition"] ?? -1, 'first category allocation total');
+    reportAmount(290, $categories["{$tag} Misc"] ?? -1, 'second category allocation total');
+    reportAmount(5, $categories['Unmapped'] ?? -1, 'allocations without a fee category remain visible as Unmapped');
 
     $recentIds = array_map('intval', array_column($report['recent_collections'], 'payment_id'));
-    sort($recentIds); $expectedRecent = [$paymentIds['start'],$paymentIds['online'],$paymentIds['bank'],$paymentIds['before_end']]; sort($expectedRecent);
+    sort($recentIds); $expectedRecent = [$paymentIds['start'],$paymentIds['online'],$paymentIds['bank'],$paymentIds['before_end'],$splitPayment,$conflictingPayment,$unmappedPayment]; sort($expectedRecent);
     reportCheck($recentIds === $expectedRecent, 'recent collections returns the complete matching set', $expectedRecent, $recentIds);
     reportCheck(!in_array($paymentIds['at_end'], $recentIds, true), 'exact end boundary is excluded');
     reportCheck(in_array($paymentIds['start'], $recentIds, true), 'exact start boundary is included');
     reportCheck(in_array($paymentIds['before_end'], $recentIds, true), 'last second before end is included');
-    foreach (['test_online','pending','failed','rejected','other_term'] as $excluded) reportCheck(!in_array($paymentIds[$excluded], $recentIds, true), "{$excluded} is excluded from official target-term reporting");
+    foreach (['test_online','live_non_qr','pending','failed','rejected','other_term'] as $excluded) reportCheck(!in_array($paymentIds[$excluded], $recentIds, true), "{$excluded} is excluded from official target-term reporting");
 
-    reportAmount(140, $service->load($filters + ['payment_channel'=>'Cash'])['kpis']['official_academic_collections'], 'channel filter includes only selected channel');
-    reportAmount(200, $service->load($filters + ['payment_method'=>'Online'])['kpis']['official_academic_collections'], 'method filter includes only selected method');
-    reportAmount(600, $service->load($filters + ['search'=>"{$tag} Alpha"])['kpis']['official_academic_collections'], 'student-name search excludes unrelated student');
+    reportAmount(145, $service->load($filters + ['payment_channel'=>'Cash'])['kpis']['official_academic_collections'], 'channel filter includes only selected channel');
+    reportAmount(275, $service->load($filters + ['payment_method'=>'Online'])['kpis']['official_academic_collections'], 'method filter includes only selected live QR Ph allocations');
+    reportAmount(695, $service->load($filters + ['search'=>"{$tag} Alpha"])['kpis']['official_academic_collections'], 'student-name search excludes unrelated student');
     reportAmount(40, $service->load($filters + ['search'=>"{$tag}-S2"])['kpis']['official_academic_collections'], 'student-number search matches second student');
     reportAmount(200, $service->load($filters + ['search'=>"{$tag}-online"])['kpis']['official_academic_collections'], 'reference search matches exact payment');
-    reportAmount(640, $service->load($filters + ['search'=>'%'])['kpis']['official_academic_collections'], 'LIKE wildcard behavior remains part of search contract');
+    reportAmount(735, $service->load($filters + ['search'=>'%'])['kpis']['official_academic_collections'], 'LIKE wildcard behavior remains part of search contract');
     $categoryReport = $service->load($filters + ['fee_category'=>$categoryOne]);
-    reportAmount(400, $categoryReport['kpis']['official_academic_collections'], 'fee-category filter narrows official collections');
+    reportAmount(440, $categoryReport['kpis']['official_academic_collections'], 'fee-category filter narrows official collections');
     reportCheck(count($categoryReport['fee_categories']) === 1, 'fee-category summary respects selected category');
 
     foreach ([['payment_channel'=>'Cash'],['payment_method'=>'Online'],['search'=>"{$tag}-S2"],['fee_category'=>$categoryOne]] as $optionalFilter) {
         $filtered = $service->load($filters + $optionalFilter);
-        reportAmount(690, $filtered['kpis']['term_to_date_collections'], 'optional filter does not narrow term efficiency numerator');
-        reportAmount(690 / 1400 * 100, $filtered['kpis']['collection_efficiency'], 'optional filter does not narrow efficiency percentage');
+        reportAmount(785, $filtered['kpis']['term_to_date_collections'], 'optional filter does not narrow term efficiency numerator');
+        reportAmount(785 / 1400 * 100, $filtered['kpis']['collection_efficiency'], 'optional filter does not narrow efficiency percentage');
     }
 
-    reportAmount(640, array_sum(array_map('floatval', $report['trend']['current'])), 'current trend series matches current-period official total');
+    reportAmount(735, array_sum(array_map('floatval', $report['trend']['current'])), 'current trend series matches current-period official total');
     reportAmount(50, array_sum(array_map('floatval', $report['trend']['prior'])), 'prior trend series matches prior-period official total');
     reportCheck(count($report['trend']['labels']) === 31, 'January month trend contains all daily buckets', 31, count($report['trend']['labels']));
 
@@ -293,15 +326,16 @@ try {
 
     // Actual executions for explicit-term requests; both efficiency paths stay in the shared flow.
     $queryScenarios = [
-        'web comparison category' => ['web', $filters + ['fee_category'=>$categoryOne], 18],
-        'export comparison category' => ['export', $filters + ['fee_category'=>$categoryOne], 10],
-        'export comparison no category' => ['export', $filters, 9],
-        'export custom category' => ['export', ['academic_year'=>$targetYear,'semester'=>'1st','period'=>'custom','start_date'=>'2030-01-01','end_date'=>'2030-01-31','fee_category'=>$categoryOne], 10],
-        'export custom no category' => ['export', ['academic_year'=>$targetYear,'semester'=>'1st','period'=>'custom','start_date'=>'2030-01-01','end_date'=>'2030-01-31'], 9],
+        'dashboard comparison category' => ['dashboard', $filters + ['fee_category'=>$categoryOne], 18],
+        'web comparison category' => ['web', $filters + ['fee_category'=>$categoryOne], 17],
+        'export comparison category' => ['export', $filters + ['fee_category'=>$categoryOne], 9],
+        'export comparison no category' => ['export', $filters, 8],
+        'export custom category' => ['export', ['academic_year'=>$targetYear,'semester'=>'1st','period'=>'custom','start_date'=>'2030-01-01','end_date'=>'2030-01-31','fee_category'=>$categoryOne], 9],
+        'export custom no category' => ['export', ['academic_year'=>$targetYear,'semester'=>'1st','period'=>'custom','start_date'=>'2030-01-01','end_date'=>'2030-01-31'], 8],
     ];
     foreach ($queryScenarios as $label => [$mode,$input,$expectedCount]) {
         $pdo->executed = [];
-        $result = $mode === 'web' ? $service->loadForWeb($input) : $service->loadForExport($input);
+        $result = $mode === 'dashboard' ? $service->loadForDashboard($input) : ($mode === 'web' ? $service->loadForWeb($input) : $service->loadForExport($input));
         reportCheck(count($pdo->executed)===$expectedCount, $label.' execution count', $expectedCount, count($pdo->executed));
         echo 'QUERY COUNT: '.$label.' = '.count($pdo->executed).PHP_EOL;
         if ($mode === 'export') {
@@ -309,12 +343,14 @@ try {
             reportCheck(!preg_match('/DATE_FORMAT|report_year|SELECT academic_year,semester FROM billing|SELECT DISTINCT payment_channel|SELECT DISTINCT payment_method|SELECT CASE WHEN/', $sql), $label.' skips every web-only query family');
             reportCheck(substr_count($sql,'SELECT category_id,category_name FROM fee_categories WHERE') === (isset($input['fee_category'])?1:0), $label.' conditional category lookup count');
             reportCheck(!array_key_exists('filter_options', $result) && !array_key_exists('payment_methods', $result) && !array_key_exists('recent_collections_pagination',$result), $label.' omits web enrichment/pagination');
-            reportAmount(690,$result['kpis']['term_to_date_collections'],$label.' preserves final unfiltered numerator');
-            reportAmount(690/1400*100,$result['kpis']['collection_efficiency'],$label.' preserves final efficiency');
+            reportAmount(785,$result['kpis']['term_to_date_collections'],$label.' preserves final unfiltered numerator');
+            reportAmount(785/1400*100,$result['kpis']['collection_efficiency'],$label.' preserves final efficiency');
             reportCheck(array_key_exists('integrity_warnings',$result),$label.' preserves integrity metadata');
             if (isset($input['fee_category'])) reportCheck($result['scope']['fee_category_name']===$tag.' Tuition',$label.' selected category heading');
+        } elseif ($mode === 'dashboard') {
+            reportCheck(isset($result['trend'],$result['filter_options'],$result['payment_methods'],$result['recent_collections_pagination'],$result['reconciliation'],$result['school_sales'],$result['data_basis']), 'dashboard enrichment remains present');
         } else {
-            reportCheck(isset($result['trend'],$result['filter_options'],$result['payment_methods'],$result['recent_collections_pagination']), 'web enrichment remains present');
+            reportCheck(isset($result['trend'],$result['filter_options'],$result['payment_methods'],$result['recent_collections_pagination'],$result['reconciliation'],$result['school_sales']), 'dashboard enrichment remains present');
         }
     }
     $pdo->prepare("INSERT INTO fee_categories(category_name,priority_order,status) VALUES (?,999,'Active')")->execute([$tag.' Empty']);
@@ -323,10 +359,22 @@ try {
     reportCheck($emptyExport['recent_collections']===[] && $emptyExport['fee_categories']===[] && $emptyExport['scope']['fee_category_name']===$tag.' Empty','zero-collection category retains metadata heading');
     $missingExport=$service->loadForExport($filters+['fee_category'=>2147483647]);
     reportCheck(!array_key_exists('fee_category_name',$missingExport['scope']), 'nonexistent category preserves absent-label behavior');
+    $zeroCollection=$service->load(['academic_year'=>$targetYear,'semester'=>'1st','period'=>'custom','start_date'=>'2029-01-01','end_date'=>'2029-01-01']);
+    reportAmount(0,$zeroCollection['kpis']['term_to_date_collections'],'valid assessment with no eligible collection has zero numerator');
+    reportAmount(0,$zeroCollection['kpis']['collection_efficiency'],'valid denominator with zero collections produces valid zero efficiency');
+    reportCheck($report['kpis']['assessment_updated_at']!==null && $report['kpis']['outstanding_as_of']!==null,'dashboard carries actual assessment update and current balance snapshot timestamps');
+    $noAssessment=$service->load(['academic_year'=>'2099-2100','semester'=>'1st','period'=>'month','period_month'=>'1','period_year'=>'2030']);
+    reportCheck($noAssessment['kpis']['outstanding_balance']===null && $noAssessment['kpis']['net_assessed_amount']===null,'missing assessment cohort is unavailable rather than zero');
+    reportCheck($noAssessment['kpis']['collection_efficiency']===null,'efficiency is unavailable when assessment denominator cannot be established');
     $pdo->exec("UPDATE billing SET total_amount=50,discount_amount=0 WHERE billing_id IN ($targetBillingOne,$targetBillingTwo)");
     $warningWeb=$service->loadForWeb($filters+['fee_category'=>$categoryOne]);
     $warningExport=$service->loadForExport($filters+['fee_category'=>$categoryOne]);
-    reportCheck(count($warningExport['integrity_warnings'])===2 && $warningExport['integrity_warnings']===$warningWeb['integrity_warnings'],'both integrity paths remain, including duplicate warnings');
+    reportCheck(count($warningExport['integrity_warnings'])===2 && count($warningWeb['integrity_warnings'])===3 && array_slice($warningWeb['integrity_warnings'],0,2)===$warningExport['integrity_warnings'] && in_array('Some eligible allocation amounts have missing or conflicting payment-method evidence and are shown as Unclassified.',$warningWeb['integrity_warnings'],true),'dashboard adds its Unclassified warning to the established efficiency integrity warnings');
+    $pdo->exec("UPDATE billing SET total_amount=1000,discount_amount=100 WHERE billing_id=$targetBillingOne");
+    $pdo->exec("UPDATE billing SET total_amount=500,discount_amount=0 WHERE billing_id=$targetBillingTwo");
+    $pdo->exec("UPDATE billing SET total_amount=0,discount_amount=0 WHERE billing_id IN ($targetBillingOne,$targetBillingTwo)");
+    $zeroDenominator=$service->load($filters);
+    reportCheck($zeroDenominator['kpis']['net_assessed_amount']===0.0 && $zeroDenominator['kpis']['collection_efficiency']===null,'zero assessment denominator produces unavailable efficiency');
     $pdo->exec("UPDATE billing SET total_amount=1000,discount_amount=100 WHERE billing_id=$targetBillingOne");
     $pdo->exec("UPDATE billing SET total_amount=500,discount_amount=0 WHERE billing_id=$targetBillingTwo");
     $pdo->failCategoryLookup=true;

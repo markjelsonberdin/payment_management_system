@@ -171,6 +171,54 @@ CREATE TABLE `payment_allocations` (
     REFERENCES `payments` (`payment_id`) ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE `paymongo_transactions` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `payment_id` int unsigned NOT NULL,
+  `webhook_event_id` varchar(100) NOT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `bank_statements` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `source_bank` varchar(50) NOT NULL,
+  `status` enum('Pending','Processed','Failed') NOT NULL DEFAULT 'Pending',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `bank_statement_rows` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `statement_id` int unsigned NOT NULL,
+  `status` enum('Unmatched','Matched','Ignored') DEFAULT 'Unmatched',
+  `matched_payment_id` int unsigned DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `cash_sales` (
+  `cash_sale_id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `academic_year_snapshot` varchar(20) DEFAULT NULL,
+  `total_amount` decimal(10,2) NOT NULL,
+  `sale_status` enum('Completed','Voided') NOT NULL DEFAULT 'Completed',
+  `sold_at` datetime NOT NULL,
+  PRIMARY KEY (`cash_sale_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `cash_sale_items` (
+  `cash_sale_line_id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `cash_sale_id` bigint unsigned NOT NULL,
+  `category_name_snapshot` varchar(100) NOT NULL,
+  `quantity` int unsigned NOT NULL,
+  `line_total` decimal(10,2) NOT NULL,
+  PRIMARY KEY (`cash_sale_line_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `cash_sale_line_reversals` (
+  `cash_sale_line_reversal_id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `original_cash_sale_line_id` bigint unsigned NOT NULL,
+  `refunded_line_total` decimal(10,2) NOT NULL,
+  `quantity_snapshot` int unsigned NOT NULL,
+  PRIMARY KEY (`cash_sale_line_reversal_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- Exact rollback for a dedicated schema created from this artifact:
 -- DROP TABLE IF EXISTS `payment_allocations`;
 -- DROP TABLE IF EXISTS `payments`;

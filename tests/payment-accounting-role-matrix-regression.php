@@ -121,7 +121,7 @@ $securityPager = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets
 roleCheck(str_contains($cashierHistory, 'class="payment-pagination"') && str_contains($cashierHistory, '‹ Previous') && str_contains($cashierHistory, 'Next ›'), 'Cashier pagination must expose the shared previous/page/next pattern');
 roleCheck(str_contains($bulkApprovalPager, 'class="payment-pagination mt-3"') && str_contains($bulkApprovalPager, 'class="page-link"') && str_contains($bulkApprovalPager, 'aria-current="page"'), 'Managed approval pagination must use shared accessible pagination markup');
 roleCheck(str_contains($billingPager, 'class="payment-pagination"') && str_contains($billingPager, 'registrarCohortPageSize') && str_contains($billingPager, 'cohort_page:page'), 'Billing pagination must be shared and expose its existing server-side cohort pages');
-roleCheck(str_contains($securityPager, "'‹ Previous'") && str_contains($securityPager, "'Next ›'"), 'MIS security pagination must use the cashier previous/next labels');
+roleCheck(str_contains($securityPager, 'ti-chevron-left') && str_contains($securityPager, 'ti-chevron-right') && str_contains($securityPager, 'Previous page') && str_contains($securityPager, 'Next page'), 'MIS security pagination must use accessible icon-only previous/next controls');
 $studentHistory = (string) file_get_contents(ROOT_PATH . '/modules/student-portal/pages/payment-history.php');
 roleCheck(str_contains($studentHistory, 'payment-components.css') && str_contains($studentHistory, 'class="payment-status <?= $statusTone ?>"') && str_contains($studentHistory, "'is-success'") && str_contains($studentHistory, "'is-danger'"), 'Student Payment History must use shared semantic status badges');
 roleCheck(str_contains($studentHistory, 'aria-label="Print student copy"') && str_contains($studentHistory, 'aria-label="Receipt not yet available"'), 'Student Payment History icon actions must have accessible labels');
@@ -138,7 +138,7 @@ roleCheck(str_contains($accountingReport, '₱<?= number_format') && str_contain
 $adminDashboard = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_admin/dashboard.php');
 roleCheck(str_contains($adminDashboard, "requirePaymentPermission('billing.bulk.approve')"), 'Accounting Admin dashboard must remain outside Officer report access');
 roleCheck(str_contains($adminDashboard, "requirePaymentPermission('report.view')") && str_contains($adminDashboard, 'AccountingReportingPageService'), 'Accounting Admin dashboard must use its authorized canonical reporting service');
-roleCheck(str_contains($adminDashboard, 'official_academic_collections') && str_contains($adminDashboard, 'outstanding_balance') && !str_contains($adminDashboard, 'No verified data yet'), 'Accounting Admin dashboard must render live report-backed financial summaries');
+roleCheck(str_contains($adminDashboard, 'window.ACCOUNTING_ADMIN_DASHBOARD_BOOTSTRAP') && str_contains($adminDashboard, 'accountingDashboardContent') && !str_contains($adminDashboard, 'No verified data yet'), 'Accounting Admin dashboard must render the authorized server report bootstrap');
 roleCheck(smsPostLoginRedirectUrl() === BASE_URL . '/dashboard/index.php', 'Post-login helper must use canonical landing dispatcher');
 $loginSource = (string) file_get_contents(ROOT_PATH . '/login/login.php');
 $loginAttemptOffset = strpos($loginSource, '$result = smsLoginAttempt');
