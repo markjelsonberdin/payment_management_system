@@ -7,6 +7,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const state = {personnelPage: 1, eventPage: 1, personnelPages: 1, eventPages: 1};
   let currentPersonnel = [];
   let currentEvents = [];
+  let loadInFlight = false;
+  let lastLoadAt = 0;
   const eventModal = new bootstrap.Modal(byId('securityEventModal'));
 
   function query() {
@@ -26,7 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return `<span class="badge mis-status-badge bg-${kind}">${esc(displayLabel(value))}</span>`;
   }
   function roleLabel(role) {
-    return role === 'accounting_admin' ? 'Accounting Admin' : role === 'cashier' ? 'Cashier' : 'Accounting Officer';
+    return role === 'accounting_admin' ? 'Accounting Admin' : role === 'accounting_officer' ? 'Accounting Officer' : role === 'cashier' ? 'Cashier' : 'Unknown';
   }
   function dateTime(value) {
     if (!value) return '—';
@@ -53,7 +55,9 @@ document.addEventListener('DOMContentLoaded', () => {
         ? `<li class="page-item active"><span class="page-link" aria-current="page">${label}</span></li>`
         : `<li class="page-item"><a class="page-link" href="#" data-page="${number}" aria-label="${ariaLabel || `Go to page ${number}`}">${label}</a></li>`;
     const disabled = (label, aria) => `<li class="page-item disabled"><span class="page-link" aria-disabled="true" aria-label="${aria}">${label}</span></li>`;
-    let html = page > 1 ? link(page - 1, '‹ Previous', false, 'Previous page') : disabled('‹ Previous', 'Previous page');
+    const previousIcon = '<i class="ti ti-chevron-left" aria-hidden="true"></i>';
+    const nextIcon = '<i class="ti ti-chevron-right" aria-hidden="true"></i>';
+    let html = page > 1 ? link(page - 1, previousIcon, false, 'Previous page') : disabled(previousIcon, 'Previous page');
     const start = Math.max(1, page - 2);
     const end = Math.min(pages, page + 2);
     if (start > 1) {
@@ -65,7 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (end < pages - 1) html += '<li class="page-item disabled" aria-hidden="true"><span class="page-link">…</span></li>';
       html += link(pages);
     }
-    html += page < pages ? link(page + 1, 'Next ›', false, 'Next page') : disabled('Next ›', 'Next page');
+    html += page < pages ? link(page + 1, nextIcon, false, 'Next page') : disabled(nextIcon, 'Next page');
     host.innerHTML = html;
     host.querySelectorAll('[data-page]').forEach(item => item.addEventListener('click', event => {
       event.preventDefault();
@@ -121,7 +125,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function recentIcon(type) {
     const icons = {
-      ACCOUNT_LOCKED: 'ti-lock', LOGIN_FAILED: 'ti-login-2', PAYMENT_USER_PASSWORD_RESET: 'ti-key',
+      ACCOUNT_LOCKED: 'ti-lock', LOGIN_FAILED: 'ti-login-2', UNKNOWN_LOGIN_ATTEMPT: 'ti-user-question',
+      LOGIN_2FA_FAILED: 'ti-shield-exclamation', LOGIN_SUCCESS: 'ti-login', LOGOUT: 'ti-logout',
+      PASSWORD_CHANGED: 'ti-key', PASSWORD_RESET: 'ti-key', PASSKEY_ADDED: 'ti-fingerprint', PASSKEY_REMOVED: 'ti-fingerprint-off',
+      PAYMENT_USER_PASSWORD_RESET: 'ti-key',
       PAYMENT_USER_UNLOCKED: 'ti-lock-open', PAYMENT_USER_ROLE_CHANGED: 'ti-user-cog',
       PAYMENT_USER_ACTIVATED: 'ti-user-check', PAYMENT_USER_DEACTIVATED: 'ti-user-off'
     };
@@ -151,6 +158,14 @@ document.addEventListener('DOMContentLoaded', () => {
     renderRecentActivity(data);
   }
 
+  function renderGlobalAnonymousAttempts(data) {
+    const host = byId('globalAnonymousAttempts');
+    if (!data || !host) return;
+    const items = data.items || [];
+    host.innerHTML = `<div class="security-snapshot-row is-warning"><span class="security-snapshot-icon"><i class="ti ti-world-exclamation" aria-hidden="true"></i></span><div><strong>${esc(data.scope || 'Global SMS2 Core')}</strong><span>${Number(data.total_24h || 0)} anonymous attempt(s) in the last 24 hours; not included in Payment alerts.</span></div><b>${Number(data.total_24h || 0)}</b></div>` +
+      (items.length ? items.map(item => `<div class="security-recent-item"><span class="security-recent-icon"><i class="ti ti-user-question" aria-hidden="true"></i></span><span class="security-recent-copy"><strong>${esc(item.event)}</strong><small>${dateTime(item.created_at)} · ${esc(item.ip_address || 'Origin not recorded')} · Global SMS2 Core</small></span></div>`).join('') : '<div class="security-empty-state"><i class="ti ti-shield-check" aria-hidden="true"></i><span>No global anonymous attempts recorded.</span></div>');
+  }
+
   function openEvent(id) {
     const item = currentEvents.find(event => Number(event.id) === Number(id));
     if (!item) return;
@@ -163,6 +178,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function load() {
+    if (loadInFlight) return;
+    loadInFlight = true;
+    lastLoadAt = Date.now();
     notice();
     app.setAttribute('aria-busy', 'true');
     try {
@@ -174,6 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
       renderSummary(body.data.summary);
       renderPersonnel(body.data.personnel);
       renderEvents(body.data.events);
+      renderGlobalAnonymousAttempts(body.data.global_anonymous_attempts);
     } catch (error) {
       notice(error.message || 'Security monitoring is unavailable.');
       byId('securitySummaryCards').innerHTML = '<div class="security-empty-state is-error">Unable to load security summary.</div>';
@@ -181,8 +200,10 @@ document.addEventListener('DOMContentLoaded', () => {
       byId('recentSecurityActivity').innerHTML = '<div class="security-empty-state is-error">Recent events unavailable.</div>';
       byId('personnelSecurityRows').innerHTML = '<tr><td colspan="8"><div class="security-empty-state is-error">Unable to load account security data.</div></td></tr>';
       byId('securityEventRows').innerHTML = '<tr><td colspan="7"><div class="security-empty-state is-error">Unable to load security events.</div></td></tr>';
+      byId('globalAnonymousAttempts').innerHTML = '<div class="security-empty-state is-error">Global Core login attempts unavailable.</div>';
     } finally {
       app.removeAttribute('aria-busy');
+      loadInFlight = false;
     }
   }
 
@@ -218,4 +239,10 @@ document.addEventListener('DOMContentLoaded', () => {
   if (initial.get('state') === 'locked') byId('lockState').value = 'locked';
   if (initial.get('filter') === 'failed_attempts') byId('failedAttempts').value = 'present';
   load();
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible') load();
+  }, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - lastLoadAt >= 30000) load();
+  });
 });

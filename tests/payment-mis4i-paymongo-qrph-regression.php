@@ -26,7 +26,8 @@ $check = static function (bool $condition, string $label) use (&$count): void {
 $check(str_contains($configuration, "private const CHANNELS = ['card', 'gcash', 'maya', 'qrph'];"), 'Configuration persists the four supported channel selections per mode.');
 $check(str_contains($page, "'card' => ['Card / Debit'") && str_contains($page, "'gcash' => ['GCash'") && str_contains($page, "'maya' => ['Maya'") && str_contains($page, 'name="channel_<?= e($channelCode) ?>"'), 'Admin controls expose hosted checkout methods for test mode.');
 $check(str_contains($channels, "\$channels = \$env === 'live' ? ['qrph'] : ['card', 'gcash', 'maya', 'qrph']"), 'Channel policy allows hosted checkout methods in test and QR Ph only in live.');
-$check(str_contains($validation, "(\$env === 'live' && \$channel !== 'qrph')"), 'Payment validation rejects non-QR methods in live mode.');
+$check(str_contains($channels, "'TEST_ONLY_UNVERIFIED'") && str_contains($channels, "'UNVERIFIED'"), 'Test-only channels are not reported as provider-verified and missing live evidence is unverified.');
+$check(str_contains($validation, "(\$env === 'live' && \$channel !== 'qrph')") && str_contains($validation, 'isChannelAvailable($paymongo, $env, $channel, true)'), 'Payment validation rejects non-QR live methods and force-revalidates provider capability at initiation.');
 $check(str_contains($provider, "'payment_method_allowed' => ['qrph']"), 'Payment Intent permits QR Ph only.');
 $check(str_contains($provider, "'type' => 'qrph'"), 'Payment Method is QR Ph.');
 $check(str_contains($checkout, "require __DIR__ . '/create-qr-payment.php'") && str_contains($qr, 'createCheckoutSession('), 'Existing Checkout Session endpoint delegates to the authenticated payment initializer.');

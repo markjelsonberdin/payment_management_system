@@ -158,6 +158,7 @@
 .payment-user-field .form-label { margin-bottom: .4rem; color: var(--sms-text-muted); font-size: .7rem; font-weight: 800; letter-spacing: .055em; text-transform: uppercase; }
 .payment-user-input-wrap { position: relative; }
 .payment-user-control { min-height: 43px; background-color: var(--sms-surface-muted); border-color: var(--sms-border); border-radius: .65rem; font-size: .85rem; }
+.payment-user-control::placeholder { color: var(--sms-text-muted); opacity: 1; }
 .payment-user-control:focus { background-color: var(--sms-surface-solid); border-color: var(--bs-primary); box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .1); }
 .payment-user-control.has-leading-icon { padding-left: 2.45rem; }
 .payment-user-field-icon { position: absolute; z-index: 3; top: 50%; left: .82rem; color: var(--sms-text-muted); font-size: 1rem; transform: translateY(-50%); pointer-events: none; }
@@ -184,6 +185,24 @@
 .payment-user-modal-actions { display: flex; gap: .55rem; }
 .payment-user-modal-actions .btn { min-width: 104px; border-radius: .6rem; font-size: .82rem; font-weight: 700; }
 .payment-user-modal .modal-form-message:empty { display: none; }
+
+/* Payment user creation confirmation */
+.payment-user-success-dialog { max-width: 420px; }
+.payment-user-success-modal { position: relative; overflow: hidden; border: 1px solid var(--sms-border); border-radius: .9rem; background: var(--sms-surface-solid); box-shadow: 0 1.25rem 3rem rgba(15, 35, 75, .24); }
+.payment-user-success-modal::before { position: absolute; z-index: 1; inset: 0 0 auto; height: 3px; background: var(--sms-success); content: ''; }
+.payment-user-success-header { min-height: 2.5rem; padding: .65rem .75rem 0; border: 0; }
+.payment-user-success-header .btn-close { margin-left: auto; font-size: .7rem; }
+.payment-user-success-body { padding: .1rem 1.5rem 1rem; text-align: center; }
+.payment-user-success-icon { display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; margin-bottom: .7rem; color: var(--sms-success); background: color-mix(in srgb, var(--sms-success) 16%, var(--sms-surface-solid)); border-radius: .85rem; font-size: 1.75rem; }
+.payment-user-success-eyebrow { margin-bottom: .3rem; color: var(--bs-primary); font-size: .59rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.payment-user-success-title { margin: 0 0 .45rem; color: var(--sms-text-strong); font-size: 1rem; font-weight: 800; }
+.payment-user-success-detail { margin: 0 auto; max-width: 34rem; color: var(--sms-text-muted); font-size: .76rem; line-height: 1.5; overflow-wrap: anywhere; }
+.payment-user-success-footer { padding: 0 1.2rem .8rem; border: 0; }
+.payment-user-success-footer .btn { width: 100%; min-height: 2.25rem; border-radius: .45rem; font-size: .75rem; font-weight: 750; }
+.payment-user-success-governance { display: flex; justify-content: center; align-items: center; gap: .3rem; padding: .55rem .75rem; color: var(--sms-text-muted); background: var(--sms-surface-muted); border-top: 1px solid var(--sms-border); font-size: .62rem; }
+.payment-user-success-governance i { font-size: .72rem; }
+[data-theme="dark"] .payment-user-success-modal { background: var(--sms-surface-elevated); border-color: var(--sms-border); }
+[data-theme="dark"] .payment-user-success-governance { background: var(--sms-surface-muted); border-color: var(--sms-border); }
 
 /* Payment personnel password reset modal */
 .reset-password-dialog { max-width: 540px; }

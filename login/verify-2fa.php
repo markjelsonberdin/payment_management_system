@@ -137,6 +137,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ok = smsVerifyOtp($userId, $purpose, $code);
         if (!$ok) {
             $gate = smsRegisterCodeFailure($userId, $purpose);
+            logActivity('login_2fa_failed', 'Second-factor login verification failed', 'System', $userId,
+                (string) $user['full_name'], (string) $user['role_key'], false);
             $_SESSION['flash_2fa_error'] = smsCodeFailureMessage($gate, 'email');
             header('Location: ' . BASE_URL . '/login/verify-2fa.php');
             exit;
@@ -145,6 +147,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ok = smsAuthenticatorVerifyLogin($userId, $code);
         if (!$ok) {
             $gate = smsRegisterCodeFailure($userId, $purpose);
+            logActivity('login_2fa_failed', 'Second-factor login verification failed', 'System', $userId,
+                (string) $user['full_name'], (string) $user['role_key'], false);
             $_SESSION['flash_2fa_error'] = smsCodeFailureMessage($gate, 'authenticator');
             header('Location: ' . BASE_URL . '/login/verify-2fa.php');
             exit;

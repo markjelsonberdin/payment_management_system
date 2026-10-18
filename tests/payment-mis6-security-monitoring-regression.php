@@ -39,6 +39,9 @@ $log = $pdo->prepare('INSERT INTO activity_logs (user_id,user_name,role_key,acti
 $uuid = '11111111-1111-4111-8111-111111111111';
 $log->execute([2, 'Officer Locked', 'accounting_officer', 'login_failed', 'System', null, null, 'Invalid password', null, null, null, '127.0.0.1', 'safe-agent', '2026-10-05 10:00:00']);
 $log->execute([2, 'Officer Locked', 'accounting_officer', 'lockout', 'System', null, null, 'Locked', null, null, null, '127.0.0.1', 'safe-agent', '2026-10-05 10:01:00']);
+$log->execute([1, 'Admin Active', 'accounting_admin', 'login', 'payment', null, null, 'Logged in successfully', null, null, null, '127.0.0.1', 'safe-agent', '2026-10-05 10:02:00']);
+$log->execute([2, 'Officer Locked', 'accounting_officer', 'login_2fa_failed', 'System', null, null, 'Second-factor login verification failed', null, null, null, '127.0.0.1', 'safe-agent', '2026-10-05 10:03:00']);
+$log->execute([null, 'Unknown', null, 'login_failed', 'System', null, null, 'Invalid login attempt (unknown credentials)', null, null, null, '127.0.0.1', 'safe-agent', '2026-10-05 10:04:00']);
 $log->execute([99, 'MIS Actor', 'mis_admin', 'PAYMENT_USER_ROLE_CHANGED', 'payment', 'payment_user', 1, 'safe', '{}', '{"sessions_revoked":true,"token":"SECRET"}', $uuid, '127.0.0.1', 'safe-agent', '2026-10-04 10:00:00']);
 $log->execute([99, 'MIS Actor', 'mis_admin', 'accounting_user_password_reset', 'payment', 'payment_user', 3, 'legacy', null, null, null, null, null, '2026-10-03 10:00:00']);
 $log->execute([7, 'Student Hidden', 'student', 'login_failed', 'System', null, null, 'outside scope', null, null, null, '127.0.0.1', null, '2026-10-05 09:00:00']);
@@ -51,6 +54,9 @@ mis6Check($data['summary']['locked_accounts'] === 2, 'Only current managed locks
 mis6Check($data['summary']['accounts_with_failed_attempts'] === 4, 'Current failed-attempt accounts counted');
 mis6Check($data['summary']['disabled_accounts'] === 2, 'Disabled accounts counted independently');
 mis6Check($data['summary']['recent_session_revocations'] === 1, 'Recorded session revocations counted');
+mis6Check($data['summary']['recent_failed_sign_ins_24h'] === 2, 'Recent failed sign-ins include only managed Payment personnel');
+mis6Check($data['global_anonymous_attempts']['scope'] === 'Global SMS2 Core' && $data['global_anonymous_attempts']['total_24h'] === 1, 'Unknown-account attempts are returned in a separate accurately scoped global section');
+mis6Check($data['summary']['recent_lockouts_24h'] === 1, 'Recent Payment personnel lockouts counted');
 mis6Check($data['meta']['active_session_count_available'] === false, 'No active-session count invented');
 mis6Check($data['personnel']['total'] === 5, 'Only managed Payment roles listed');
 mis6Check(!in_array('MIS Hidden', array_column($data['personnel']['items'], 'full_name'), true), 'MIS Admin excluded from targets');
@@ -68,9 +74,12 @@ $encoded = json_encode($data, JSON_THROW_ON_ERROR);
 foreach (['HASH-MUST-NOT-LEAK','TOTP-MUST-NOT-LEAK','TOKEN-MUST-NOT-LEAK','SECRET','safe-agent'] as $secret) {
     mis6Check(!str_contains($encoded, $secret), "Sensitive field leaked: {$secret}");
 }
-mis6Check(count($data['events']['items']) === 4, 'Only resolved managed-user security events visible');
+mis6Check(count($data['events']['items']) === 6, 'Payment event totals contain managed Payment personnel only');
 $types = array_column($data['events']['items'], 'event_type');
 mis6Check(in_array('LOGIN_FAILED', $types, true), 'Login failures visible');
+mis6Check(!in_array('UNKNOWN_LOGIN_ATTEMPT', $types, true), 'Global unknown-account attempts do not enter Payment personnel events');
+mis6Check(in_array('LOGIN_SUCCESS', $types, true), 'Successful sign-ins visible');
+mis6Check(in_array('LOGIN_2FA_FAILED', $types, true), 'Failed second-factor attempts visible');
 mis6Check(in_array('ACCOUNT_LOCKED', $types, true), 'Lockouts visible');
 mis6Check(in_array('PAYMENT_USER_ROLE_CHANGED', $types, true), 'Canonical events visible');
 mis6Check(in_array('PAYMENT_USER_PASSWORD_RESET', $types, true), 'Approved legacy alias normalized');
@@ -85,8 +94,35 @@ mis6Check($service->load(['lock_state' => 'locked'])['personnel']['total'] === 2
 mis6Check($service->load(['lock_state' => 'lock_expired'])['personnel']['total'] === 1, 'Expired-lock filter');
 mis6Check($service->load(['failed_attempts' => 'present'])['personnel']['total'] === 4, 'Failed-attempt filter');
 mis6Check($service->load(['event_type' => 'LOGIN_FAILED'])['events']['total'] === 1, 'Event-type filter');
-mis6Check($service->load(['target_user' => 2])['events']['total'] === 2, 'Target filter');
-mis6Check($service->load(['result' => 'success'])['events']['total'] === 2, 'Result filter');
+mis6Check($service->load(['target_user' => 2])['events']['total'] === 3, 'Target filter');
+mis6Check($service->load(['result' => 'success'])['events']['total'] === 3, 'Result filter');
+
+$bulkLog = $pdo->prepare('INSERT INTO activity_logs (user_id,user_name,role_key,action,module_key,entity_id,created_at) VALUES (?,?,?,?,?,?,?)');
+for ($i = 0; $i < 1050; $i++) {
+    $bulkLog->execute([1, 'Admin Active', 'accounting_admin', 'login_failed', 'System', null, '2026-10-05 11:' . sprintf('%02d', intdiv($i, 60) % 60) . ':' . sprintf('%02d', $i % 60)]);
+}
+$wide = $service->load(['role' => 'accounting_admin', 'target_user' => 1, 'result' => 'denied', 'event_type' => 'LOGIN_FAILED', 'date_from' => '2026-10-05', 'date_to' => '2026-10-05', 'event_page' => 42, 'page_size' => 25])['events'];
+mis6Check($wide['total'] === 1050 && $wide['pages'] === 42 && count($wide['items']) === 25 && $wide['page'] === 42, 'SQL-filtered counts and LIMIT/OFFSET pagination include all 1,050 matching events');
+mis6Check($wide['items'][0]['target_user_id'] === 1 && $wide['items'][0]['event_type'] === 'LOGIN_FAILED', 'combined SQL filters return the requested managed-role/user/result/type/date slice');
+
+class Mis6CountingPdo extends PDO
+{
+    public int $activityAggregateQueries = 0;
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        if (str_contains($query, 'MAX(created_at)')) $this->activityAggregateQueries++;
+        return parent::prepare($query, $options);
+    }
+}
+$countingPdo = new Mis6CountingPdo('sqlite::memory:');
+$countingPdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$countingPdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, full_name TEXT, username TEXT, email TEXT, role_key TEXT, status TEXT, failed_login_attempts INTEGER, locked_until TEXT)');
+$countingPdo->exec('CREATE TABLE activity_logs (id INTEGER PRIMARY KEY, user_id INTEGER, user_name TEXT, role_key TEXT, action TEXT, module_key TEXT, entity_id INTEGER, before_state TEXT, after_state TEXT, correlation_id TEXT, ip_address TEXT, created_at TEXT)');
+$countingPdo->exec("INSERT INTO users VALUES (1,'Admin','admin','a@test','accounting_admin','active',0,NULL),(2,'Cashier','cashier','c@test','cashier','active',0,NULL)");
+$countingPdo->exec("INSERT INTO activity_logs (user_id,user_name,action,created_at) VALUES (1,'Admin','login','2026-10-05 09:00:00'),(2,'Cashier','login','2026-10-05 10:00:00')");
+$countingService = new PaymentSecurityMonitoringService($countingPdo, $now);
+$countingService->personnel($countingService->validateFilters(['page_size' => 25]));
+mis6Check($countingPdo->activityAggregateQueries === 1, 'Last security activity uses one batch aggregate query for the personnel page');
 
 foreach ([['role'=>'student'], ['page_size'=>101], ['page_size'=>1], ['lock_state'=>'compromised'], ['arbitrary'=>'x'], ['target_user'=>-1], ['date_from'=>'2026-99-99'], ['date_from'=>'2026-10-06','date_to'=>'2026-10-05']] as $bad) {
     try { $service->load($bad); mis6Check(false, 'Malformed filter accepted'); }
@@ -98,6 +134,9 @@ $config = file_get_contents(__DIR__ . '/../config/config.php');
 $page = file_get_contents(__DIR__ . '/../modules/payment/pages/mis_admin/security-monitoring.php');
 $api = file_get_contents(__DIR__ . '/../modules/payment/api/mis_admin/security-monitoring.php');
 $js = file_get_contents(__DIR__ . '/../modules/payment/assets/js/payment-security-monitoring.js');
+$dashboardJs = file_get_contents(__DIR__ . '/../modules/payment/assets/js/payment-admin-dashboard.js');
+$twoFactor = file_get_contents(__DIR__ . '/../login/verify-2fa.php');
+$passkey = file_get_contents(__DIR__ . '/../api/passkey.php') . file_get_contents(__DIR__ . '/../includes/passkey.php');
 $misStart = strpos($auth, "'mis_admin' => [");
 $misEnd = strpos($auth, '],', $misStart);
 $misBundle = substr($auth, $misStart, $misEnd - $misStart);
@@ -120,5 +159,10 @@ mis6Check(!str_contains($js, 'Security monitoring updated.') && !str_contains($p
 mis6Check(str_contains($page, 'id="securityNotice" class="d-none"') && str_contains($js, "alert alert-danger"), 'Only actionable failures use the compact notice component');
 mis6Check(!str_contains($api, 'UPDATE ') && !str_contains($api, 'DELETE ') && !str_contains($api, 'INSERT '), 'Monitoring API is read-only');
 mis6Check(!str_contains($page, 'active sessions') && str_contains($page, 'Active-session counts are unavailable'), 'No active-session inventory claim');
+mis6Check(str_contains($twoFactor, "logActivity('login_2fa_failed'") && str_contains($passkey, "logActivity('login_failed'") , 'Failed second-factor and passkey sign-ins are audited');
+mis6Check(!str_contains($page, 'UNKNOWN_LOGIN_ATTEMPT') && str_contains($page, 'Global SMS2 anonymous login attempts') && str_contains($js, 'global_anonymous_attempts') && str_contains($js, 'LOGIN_SUCCESS'), 'Global anonymous attempts display separately from Payment personnel events');
+mis6Check(str_contains($js, '30000') && str_contains($js, 'document.visibilityState === \'visible\'') && str_contains($js, 'Date.now() - lastLoadAt >= 30000'), 'Security events poll at 30 seconds only while visible and throttle visibility refreshes');
+mis6Check(str_contains($dashboardJs, '30000') && !str_contains($dashboardJs, '10000'), 'MIS dashboard data polling is no faster than 30 seconds');
+mis6Check(str_contains($dashboardJs, 'recent_failed_sign_ins_24h') && str_contains($dashboardJs, 'recent_lockouts_24h'), 'MIS dashboard Security Alerts KPI uses the same recent monitoring event counts');
 
 echo "PASS: {$checks} MIS-6 security monitoring checks.\n";

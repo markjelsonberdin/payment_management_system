@@ -134,7 +134,7 @@ final class OcrTechnicalStatusService
                 'credential_readable' => (bool) ($credential['readable'] ?? false),
                 'credential_protected' => (bool) ($credential['protected_location'] ?? false)],
             'diagnostic' => ['last_status' => $config['last_test_status'] ?? null,
-                'last_successful' => $config['last_diagnostic_at'] ?? null, 'last_failed' => $config['last_failed_test'] ?? null,
+                'last_successful' => $config['last_successful_test'] ?? null, 'last_failed' => $config['last_failed_test'] ?? null,
                 'authentication_state' => $authentication, 'diagnostic_current' => $diagnosticCurrent,
                 'error_category' => $config['last_test_error_category'] ?? null,
                 'provider_capability' => $ocrTestCurrent ? 'VERIFIED' : 'UNVERIFIED',

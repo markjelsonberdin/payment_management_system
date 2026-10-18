@@ -274,7 +274,7 @@ function smsPasskeyRegisterVerify(int $userId, array $cred, string $deviceName =
     }
 
     unset($_SESSION['passkey_reg_challenge'], $_SESSION['passkey_reg_user'], $_SESSION['passkey_reg_at']);
-    logActivity('update', 'Added passkey: ' . $name, 'System', $userId);
+    logActivity('PASSKEY_ADDED', 'Added a passkey', 'System', $userId);
     return ['ok' => true];
 }
 

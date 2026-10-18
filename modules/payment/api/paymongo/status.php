@@ -63,6 +63,7 @@ $response = [
     ],
     'gateway' => ['active' => false, 'status' => 'INACTIVE', 'message' => 'Payment gateway is inactive.'],
     'channels' => ['status' => 'not_checked', 'items' => []],
+    'verification' => ['status' => 'NOT_CHECKED', 'checked_at' => null, 'age_seconds' => null, 'source' => 'none', 'stale' => true],
     'last_test' => ['status' => null, 'successful_at' => null, 'failed_at' => null],
     'checked_at' => gmdate('c'),
 ];
@@ -87,21 +88,36 @@ $configurationFingerprint = hash('sha256', implode("\0", [
     (string) ($meta['paymongo_last_successful_test'] ?? ''),
     (string) ($meta['paymongo_last_failed_test'] ?? ''),
 ]));
+$statusCacheTtlSeconds = 300;
 if (!$forceRefresh && isset($_SESSION['paymongo_status_cache'])) {
     $cache = $_SESSION['paymongo_status_cache'];
+    $cacheAge = is_array($cache) ? max(0, time() - (int) ($cache['timestamp'] ?? 0)) : PHP_INT_MAX;
     if (is_array($cache)
         && is_array($cache['data'] ?? null)
         && isset($cache['configuration_fingerprint'])
         && hash_equals((string) $cache['configuration_fingerprint'], $configurationFingerprint)
-        && !empty($cache['data']['provider_check'])) {
+        && !empty($cache['data']['provider_check'])
+        && $cacheAge <= $statusCacheTtlSeconds) {
         $cachedResponse = $cache['data'];
-        $cachedResponse['status_source'] = 'last_provider_check';
-        $cachedResponse['cache_age_seconds'] = max(0, time() - (int) ($cache['timestamp'] ?? time()));
+        $cachedResponse['verification'] = [
+            'status' => $cachedResponse['verification']['status'] ?? 'CHECKED',
+            'checked_at' => $cachedResponse['verification']['checked_at'] ?? ($cachedResponse['checked_at'] ?? null),
+            'age_seconds' => $cacheAge,
+            'source' => 'cached_provider_check',
+            'stale' => false,
+        ];
+        $cachedResponse['status_source'] = 'cached_provider_check';
+        $cachedResponse['cache_age_seconds'] = $cacheAge;
         payMongoStatusRespond($cachedResponse);
     }
 }
 
+$providerCheckedAt = null;
+$providerCheckFailed = false;
+$capabilityCheckSucceeded = false;
+$capabilities = [];
 if ($providerCheckRequested && $secretConfigured) {
+    $providerCheckedAt = gmdate('c');
     try {
         $service = new PayMongoService();
         $apiData = $service->testConnection();
@@ -140,14 +156,31 @@ if ($providerCheckRequested && $secretConfigured) {
             $response['webhook']['status'] = 'ready';
             $response['webhook']['message'] = 'The webhook is enabled with the expected URL and events.';
         }
+        if ($response['webhook']['status'] === 'ready' && !$webhookSecretConfigured) {
+            $response['webhook']['status'] = 'not_configured';
+            $response['webhook']['message'] = 'The PayMongo webhook signing secret is not configured.';
+        }
+        if ($mode === 'live') {
+            try {
+                $capabilities = $service->getMerchantCapabilities();
+                $capabilityCheckSucceeded = true;
+            } catch (Throwable $e) {
+                $providerCheckFailed = true;
+            }
+        }
     } catch (PayMongoProviderException $e) {
+        $providerCheckFailed = true;
         $response['api']['status'] = $e->category;
         $response['api']['message'] = payMongoSafeStatusMessage($e->category);
     } catch (Throwable $e) {
+        $providerCheckFailed = true;
         error_log('PayMongo provider status failed: ' . get_class($e));
         $response['api']['status'] = 'PROVIDER_ERROR';
         $response['api']['message'] = payMongoSafeStatusMessage('PROVIDER_ERROR');
     }
+} elseif ($providerCheckRequested) {
+    $providerCheckFailed = true;
+    $providerCheckedAt = gmdate('c');
 }
 
 $apiOk = $response['api']['connected'];
@@ -158,7 +191,7 @@ if ($mode === 'test') {
         ? ['active' => true, 'status' => 'TEST READY', 'message' => 'PayMongo authentication and webhook checks passed in test mode.']
         : ['active' => false, 'status' => 'TEST NOT READY', 'message' => 'Test integration configuration is incomplete or has not passed provider checks.'];
 } else {
-    $response['gateway'] = $apiOk && $webhookReady && $httpsReady
+    $response['gateway'] = $apiOk && $webhookReady && $httpsReady && $webhookSecretConfigured
         ? ['active' => false, 'status' => 'LIVE READY', 'message' => 'Technical checks passed; activation remains a controlled manual decision.']
         : ['active' => false, 'status' => 'LIVE NOT READY', 'message' => 'Live integration configuration is incomplete.'];
 }
@@ -173,33 +206,79 @@ try {
     if (!$providerCheckRequested) {
         foreach ($channelNames as $code => $label) {
             $policyAllowed = $mode !== 'live' || $code === 'qrph';
-            $response['channels']['items'][] = ['code' => $code, 'name' => $label, 'configured' => !empty($adminSettings[$code]), 'provider_active' => null, 'policy_allowed' => $policyAllowed, 'available_to_students' => false, 'status' => $policyAllowed ? 'NOT_CHECKED' : 'POLICY_RESTRICTED'];
+            $response['channels']['items'][] = ['code' => $code, 'name' => $label, 'configured' => !empty($adminSettings[$code]), 'provider_active' => null, 'test_only' => !$isLive, 'verification_source' => 'none', 'policy_allowed' => $policyAllowed, 'available_to_students' => false, 'status' => $policyAllowed ? 'NOT_CHECKED' : 'POLICY_RESTRICTED'];
         }
         $response['channels']['status'] = 'not_checked';
-    } elseif ($mode === 'test' && $apiOk) {
-        $providerStatuses = array_fill_keys(array_keys($channelNames), ['provider_active' => true]);
-    } elseif ($apiOk && isset($service)) {
-        $capabilities = $service->getMerchantCapabilities();
-        if ($capabilities !== []) {
-            $providerStatuses = [];
-            foreach ($channelNames as $code => $_label) $providerStatuses[$code] = ['provider_active' => ($capabilities[$code] ?? null) === 'active'];
+    } elseif ($mode === 'test') {
+        $providerStatuses = array_fill_keys(array_keys($channelNames), ['provider_active' => null]);
+    } elseif ($capabilityCheckSucceeded) {
+        $providerStatuses = [];
+        foreach ($channelNames as $code => $_label) {
+            $providerStatuses[$code] = ['provider_active' => isset($capabilities[$code]) && $capabilities[$code] === 'active' ? true : null];
         }
+    } else {
+        $providerStatuses = array_fill_keys(array_keys($channelNames), ['provider_active' => null]);
     }
     if ($providerStatuses !== null) {
         foreach ($channelNames as $code => $label) {
             $policyAllowed = $mode !== 'live' || $code === 'qrph';
-            $providerActive = !empty($providerStatuses[$code]['provider_active']);
+            $providerActive = $providerStatuses[$code]['provider_active'];
             $configured = !empty($adminSettings[$code]);
-            $response['channels']['items'][] = ['code' => $code, 'name' => $label, 'configured' => $configured, 'provider_active' => $providerActive, 'policy_allowed' => $policyAllowed, 'available_to_students' => $configured && $providerActive && $policyAllowed];
+            $liveReady = $mode === 'live' && $apiOk && $webhookReady && $httpsReady && $webhookSecretConfigured;
+            $available = $mode === 'test'
+                ? ($configured && $policyAllowed)
+                : ($configured && $providerActive === true && $policyAllowed && $liveReady && !$providerCheckFailed);
+            $status = !$policyAllowed ? 'POLICY_RESTRICTED' : (!$configured ? 'DISABLED_BY_CONFIGURATION' : ($mode === 'test' ? 'TEST_ONLY_UNVERIFIED' : ($providerActive === true ? ($available ? 'VERIFIED_ACTIVE' : 'NOT_READY') : 'UNVERIFIED')));
+            $message = match ($status) {
+                'POLICY_RESTRICTED' => 'This channel is not permitted in live mode.',
+                'DISABLED_BY_CONFIGURATION' => 'This channel is disabled in local configuration.',
+                'TEST_ONLY_UNVERIFIED' => 'Enabled for test mode only; provider capability is unverified.',
+                'VERIFIED_ACTIVE' => 'Current channel-specific provider evidence and integration checks passed.',
+                'NOT_READY' => 'Provider channel evidence exists, but live integration readiness checks are incomplete.',
+                default => 'No current channel-specific provider evidence is available.',
+            };
+            $verificationSource = $mode === 'live'
+                ? ($capabilityCheckSucceeded ? 'fresh_provider_capability_check' : 'fresh_provider_check_failed')
+                : 'test_mode_unverified';
+            $response['channels']['items'][] = ['code' => $code, 'name' => $label, 'configured' => $configured, 'provider_active' => $providerActive, 'test_only' => !$isLive, 'verification_source' => $verificationSource, 'policy_allowed' => $policyAllowed, 'available_to_students' => $available, 'status' => $status, 'message' => $message];
         }
-        $response['channels']['status'] = 'ok';
+        $response['channels']['status'] = $mode === 'test' ? 'test_only' : ($capabilityCheckSucceeded ? 'checked' : 'unverified');
     }
 } catch (Throwable $e) {
     error_log('PayMongo channel readiness failed: ' . get_class($e));
     $response['channels'] = ['status' => 'error', 'items' => []];
 }
 
-if ($providerCheckRequested) {
+if ($mode === 'live' && ($response['gateway']['status'] ?? '') === 'LIVE READY') {
+    $qrReady = false;
+    foreach ($response['channels']['items'] as $item) {
+        if (($item['code'] ?? '') === 'qrph' && !empty($item['available_to_students'])) $qrReady = true;
+    }
+    if (!$qrReady) {
+        $response['gateway'] = ['active' => false, 'status' => 'LIVE NOT READY', 'message' => 'The API and webhook are ready, but current QR Ph channel-specific availability has not been verified.'];
+    } else {
+        $response['gateway'] = ['active' => true, 'status' => 'LIVE READY', 'message' => 'Current API, webhook, and QR Ph channel checks passed for the live environment.'];
+    }
+}
+
+if ($providerCheckRequested && !$providerCheckFailed) {
+    $_SESSION['paymongo_status_last_attempt'] = ['timestamp' => time(), 'configuration_fingerprint' => $configurationFingerprint, 'success' => true];
+    $response['verification'] = ['status' => 'CHECKED', 'checked_at' => $providerCheckedAt, 'age_seconds' => 0, 'source' => 'fresh_provider_check', 'stale' => false];
+} elseif ($providerCheckRequested) {
+    $_SESSION['paymongo_status_last_attempt'] = ['timestamp' => time(), 'configuration_fingerprint' => $configurationFingerprint, 'success' => false];
+    $previous = hash_equals((string) ($_SESSION['paymongo_status_cache']['configuration_fingerprint'] ?? ''), $configurationFingerprint)
+        ? ($_SESSION['paymongo_status_cache']['data']['verification']['checked_at'] ?? null)
+        : null;
+    $age = $previous ? max(0, time() - (int) strtotime((string) $previous)) : null;
+    $response['verification'] = ['status' => 'FAILED', 'checked_at' => $previous, 'last_attempt_at' => $providerCheckedAt, 'age_seconds' => $age, 'source' => 'fresh_provider_check_failed', 'stale' => $age === null || $age > $statusCacheTtlSeconds];
+} elseif (isset($_SESSION['paymongo_status_cache']['data']['verification']['checked_at'])
+    && hash_equals((string) ($_SESSION['paymongo_status_cache']['configuration_fingerprint'] ?? ''), $configurationFingerprint)) {
+    $previous = (string) $_SESSION['paymongo_status_cache']['data']['verification']['checked_at'];
+    $age = max(0, time() - (int) strtotime($previous));
+    $response['verification'] = ['status' => $age > $statusCacheTtlSeconds ? 'STALE' : 'CHECKED', 'checked_at' => $previous, 'age_seconds' => $age, 'source' => 'cached_provider_check', 'stale' => $age > $statusCacheTtlSeconds];
+}
+
+if ($providerCheckRequested && !$providerCheckFailed) {
     $_SESSION['paymongo_status_cache'] = [
         'timestamp' => time(),
         'configuration_fingerprint' => $configurationFingerprint,

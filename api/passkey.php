@@ -151,7 +151,7 @@ try {
         if (!smsPasskeyDelete($uid, $id)) {
             smsPasskeyJson(['ok' => false, 'error' => 'Could not remove passkey.'], 400);
         }
-        logActivity('update', 'Removed a passkey (verified via ' . $method . ')', 'System', $uid);
+        logActivity('PASSKEY_REMOVED', 'Removed a passkey after identity verification', 'System', $uid);
         smsPasskeyJson(['ok' => true]);
     }
 
@@ -165,9 +165,32 @@ try {
         require_once ROOT_PATH . '/includes/module-controls.php';
         require_once ROOT_PATH . '/includes/authentication.php';
 
+        $attemptUserId = (int) ($_SESSION['passkey_login_user_id'] ?? 0);
+        $challengeActive = !empty($_SESSION['passkey_login_challenge'])
+            && !empty($_SESSION['passkey_login_at'])
+            && ((int) $_SESSION['passkey_login_at'] + 300) >= time();
         $cred = is_array($body['credential'] ?? null) ? $body['credential'] : [];
         $result = smsPasskeyLoginVerify($cred);
         if (empty($result['ok']) || empty($result['user'])) {
+            if ($challengeActive) {
+                $attemptName = 'Unknown';
+                $attemptRole = null;
+                if ($attemptUserId > 0) {
+                    $attemptDb = db();
+                    if ($attemptDb) {
+                        $attemptQuery = $attemptDb->prepare('SELECT full_name, role_key FROM users WHERE id = ? LIMIT 1');
+                        $attemptQuery->execute([$attemptUserId]);
+                        $attemptUser = $attemptQuery->fetch(PDO::FETCH_ASSOC);
+                        if (is_array($attemptUser)) {
+                            $attemptName = (string) $attemptUser['full_name'];
+                            $attemptRole = (string) $attemptUser['role_key'];
+                        }
+                    }
+                }
+                logActivity('login_failed', 'Passkey sign-in verification failed', 'System',
+                    $attemptUserId > 0 && $attemptRole !== null ? $attemptUserId : null,
+                    $attemptName, $attemptRole, false);
+            }
             smsPasskeyJson(['ok' => false, 'error' => $result['error'] ?? 'Passkey login failed.'], 400);
         }
         $user = $result['user'];

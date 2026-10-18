@@ -8,6 +8,7 @@ if (!function_exists('smsNavPageIcon')) {
         static $map = [
             'accounting/dashboard' => 'fa-th-large',
             'accounting_admin/dashboard' => 'fa-th-large',
+            'accounting_admin/payment-fee-policy' => 'fa-percentage',
             'cashier/dashboard' => 'fa-th-large',
             'accounting/student-billing-invoicing' => 'fa-file-invoice-dollar',
             'accounting/discount-scholarship-application' => 'fa-tags',
@@ -25,7 +26,6 @@ if (!function_exists('smsNavPageIcon')) {
             'mis_admin/online-payment-integration' => 'fa-credit-card',
             'mis_admin/google-ocr-integration' => 'fa-file-image',
             'mis_admin/security-monitoring' => 'fa-fingerprint',
-            'mis_admin/roles-permissions' => 'fa-user-shield',
             'cashier/walk-in-transaction-history' => 'fa-receipt',
             'user-accounts' => 'fa-user-cog',
             'role-permissions' => 'fa-shield-alt',

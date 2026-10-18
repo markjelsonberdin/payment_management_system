@@ -48,6 +48,11 @@ $money = static fn (mixed $value): string => '₱' . number_format((float) $valu
             <?php endif; ?>
         </div>
         <div class="payment-page-actions">
+            <?php if (smsNormalizeRoleKey(getCurrentUserRoleKey()) === 'accounting_admin' && paymentEffectivePermission('accounting_admin', 'fee.manage') && userCanAccessModule('fee.manage')): ?>
+                <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_admin/payment-fee-policy.php', ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="ti ti-percentage me-1" aria-hidden="true"></i>Payment Fee Policy
+                </a>
+            <?php endif; ?>
             <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/collection-reporting-integrated.php', ENT_QUOTES, 'UTF-8') ?>">
                 <i class="ti ti-chart-bar me-1" aria-hidden="true"></i>Collection &amp; Analytics
             </a>

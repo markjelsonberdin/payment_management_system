@@ -151,10 +151,6 @@ try {
         exit;
     }
 
-    if (!$channelService->isChannelAvailable($payMongo, $env, $channel)) {
-        throw new Exception("This payment method is currently unavailable.");
-    }
-
     // Fee Calculation
     $stmtFee = $pdo->query("SELECT setting_value FROM payment_gateway_settings WHERE setting_key = 'fee_policy'");
     $feePolicyRow = $stmtFee->fetch(PDO::FETCH_ASSOC);

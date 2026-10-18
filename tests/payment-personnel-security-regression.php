@@ -9,6 +9,9 @@ require_once ROOT_PATH . '/modules/payment/includes/PaymentPersonnelService.php'
 
 $checks = 0;
 function pcheck(bool $ok, string $message): void { global $checks; $checks++; if (!$ok) throw new RuntimeException($message); }
+// Keep password-policy reads deterministic and confined to this SQLite fixture.
+// smsSetting() otherwise opens the application's shared MySQL connection.
+$GLOBALS['__sms_settings_cache'] = ['min_password_length' => '12'];
 function pdb(): PDO {
     $p = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $p->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, email TEXT UNIQUE,
@@ -48,6 +51,8 @@ function addUser(PDO $p, string $role, string $name): int {
     return (int)$p->lastInsertId();
 }
 
+$policy = smsPasswordPolicy();
+pcheck($policy['min'] === 12, 'Personnel fixture must use its isolated password-policy setting');
 $p=pdb(); $s=svc($p);
 $admin=addUser($p,'accounting_admin','admin1'); $officer=addUser($p,'accounting_officer','officer1'); $cashier=addUser($p,'cashier','cashier1');
 foreach(['mis_admin','student','superadmin','registrar','faculty','finance','payment_admin','unknown'] as $i=>$role) addUser($p,$role,'outside'.$i);
@@ -185,7 +190,7 @@ pcheck($roleOnlyNoOpGuard!==false&&$atomicUpdateCall!==false&&$roleOnlyNoOpGuard
     &&str_contains($frontendSource,"show('No changes to save.', 'info')"),
     'Role-only no-op must show informational feedback before the atomic API request');
 
-$old=smsUserKickEpoch($cashier); $s->assignRole(['user_id'=>$cashier,'role_key'=>'accounting_officer'],actor()); $new=smsUserKickEpoch($cashier);
+$old=persistedKickEpoch($p,$cashier); $s->assignRole(['user_id'=>$cashier,'role_key'=>'accounting_officer'],actor()); $new=persistedKickEpoch($p,$cashier);
 pcheck($new!==$old && $new>time(),'Role change did not revoke same-second sessions');
 foreach(['mis_admin','superadmin','student','custom_role'] as $role){try{$s->assignRole(['user_id'=>$cashier,'role_key'=>$role],actor());pcheck(false,'Escalation accepted');}catch(DomainException $e){pcheck(true,'Escalation denied');}}
 
@@ -193,21 +198,21 @@ $p->prepare("UPDATE users SET status='locked',failed_login_attempts=5,locked_unt
 $s->setAdministrativeStatus(['user_id'=>$officer],actor(),true);
 $row=$p->query("SELECT status,failed_login_attempts,locked_until FROM users WHERE id=$officer")->fetch();
 pcheck($row['status']==='locked'&&(int)$row['failed_login_attempts']===5&&$row['locked_until']==='2099-01-01 00:00:00','Activation changed lock state');
-$before=smsUserKickEpoch($officer); $s->setAdministrativeStatus(['user_id'=>$officer],actor(),false);
+$before=persistedKickEpoch($p,$officer); $s->setAdministrativeStatus(['user_id'=>$officer],actor(),false);
 $row=$p->query("SELECT status,failed_login_attempts,locked_until FROM users WHERE id=$officer")->fetch();
 pcheck($row['status']==='inactive'&&(int)$row['failed_login_attempts']===5&&$row['locked_until']==='2099-01-01 00:00:00','Deactivation changed lock state');
-pcheck(smsUserKickEpoch($officer)!==$before,'Deactivation did not revoke sessions');
+pcheck(persistedKickEpoch($p,$officer)!==$before,'Deactivation did not revoke sessions');
 $hash=$p->query("SELECT password_hash FROM users WHERE id=$officer")->fetchColumn(); $s->unlock(['user_id'=>$officer],actor());
 $row=$p->query("SELECT status,failed_login_attempts,locked_until,password_hash FROM users WHERE id=$officer")->fetch();
 pcheck($row['status']==='inactive'&&(int)$row['failed_login_attempts']===0&&$row['locked_until']===null,'Unlock changed administrative state');
 pcheck(hash_equals($hash,$row['password_hash']),'Unlock changed password');
 
 $p->prepare("UPDATE users SET failed_login_attempts=4,locked_until='2099-01-01 00:00:00' WHERE id=?")->execute([$admin]);
-$before=smsUserKickEpoch($admin); $s->resetPassword(['user_id'=>$admin,'password'=>'New!Password1234','password_confirm'=>'New!Password1234'],actor());
+$before=persistedKickEpoch($p,$admin); $s->resetPassword(['user_id'=>$admin,'password'=>'New!Password1234','password_confirm'=>'New!Password1234'],actor());
 $row=$p->query("SELECT failed_login_attempts,locked_until,password_hash,must_change_password FROM users WHERE id=$admin")->fetch();
 pcheck((int)$row['failed_login_attempts']===4&&$row['locked_until']==='2099-01-01 00:00:00','Password reset unlocked account');
 pcheck(password_verify('New!Password1234',$row['password_hash'])&&(int)$row['must_change_password']===1,'Password reset failed');
-pcheck(smsUserKickEpoch($admin)!==$before,'Password reset did not revoke sessions');
+pcheck(persistedKickEpoch($p,$admin)!==$before,'Password reset did not revoke sessions');
 
 $events=$p->query('SELECT action,before_state,after_state,correlation_id FROM activity_logs')->fetchAll(PDO::FETCH_ASSOC);
 $actions=array_column($events,'action');

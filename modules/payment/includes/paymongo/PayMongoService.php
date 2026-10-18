@@ -244,10 +244,9 @@ class PayMongoService {
             }
             return [];
         } catch (Exception $e) {
-            // Never advertise unsupported live channels when PayMongo
-            // capability discovery fails. Test mode is handled separately by
-            // PaymentChannelService.
-            return [];
+            // Callers must distinguish a failed capability request from a
+            // successful response that simply omitted a channel.
+            throw $e;
         }
     }
 }

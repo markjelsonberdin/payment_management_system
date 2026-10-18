@@ -9,6 +9,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const resetForm = document.getElementById('resetPasswordForm');
   const modal = new bootstrap.Modal(document.getElementById('officerModal'));
   const resetModal = new bootstrap.Modal(document.getElementById('resetPasswordModal'));
+  const successModalElement = document.getElementById('paymentUserSuccessModal');
+  const successModal = successModalElement ? new bootstrap.Modal(successModalElement) : null;
+  const successTitle = document.getElementById('paymentUserSuccessTitle');
+  const successDetail = document.getElementById('paymentUserSuccessDetail');
   const searchInput = document.getElementById('userSearch');
   const roleFilter = document.getElementById('roleFilter');
   const statusFilter = document.getElementById('statusFilter');
@@ -59,6 +63,26 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function show(text, type = 'success') {
     message.innerHTML = `<div class="alert alert-${type}">${esc(text)}</div>`;
+  }
+  function openCreatedConfirmation({fullName, username, roleKey}) {
+    if (!successModal || !successTitle || !successDetail) return;
+    successTitle.textContent = 'Payment user created.';
+    successDetail.textContent = `${fullName} (@${username}) was successfully created as ${roleLabel(roleKey)}. The user must change their temporary password at first sign-in.`;
+    successModal.show();
+  }
+  function hideCreateModalThenConfirm(details) {
+    const createModalElement = document.getElementById('officerModal');
+    if (!createModalElement?.classList.contains('show')) {
+      openCreatedConfirmation(details);
+      return Promise.resolve();
+    }
+    return new Promise(resolve => {
+      createModalElement.addEventListener('hidden.bs.modal', () => {
+        openCreatedConfirmation(details);
+        resolve();
+      }, {once: true});
+      modal.hide();
+    });
   }
   function clearModalMessage(targetForm) {
     const target = targetForm.querySelector('.modal-form-message');
@@ -185,9 +209,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const last = Math.min(pageCount, page + 2);
     const button = (target, label, { active = false, disabled = false, aria = '' } = {}) =>
       `<li class="page-item${active ? ' active' : ''}${disabled ? ' disabled' : ''}">${disabled || active
-        ? `<span class="page-link"${active ? ' aria-current="page"' : ' aria-disabled="true"'}>${label}</span>`
+        ? `<span class="page-link"${active ? ` aria-current="page" aria-label="Page ${label}"` : ` aria-disabled="true"${aria ? ` aria-label="${aria}"` : ''}`}>${label}</span>`
         : `<button type="button" class="page-link" data-page="${target}"${aria ? ` aria-label="${aria}"` : ''}>${label}</button>`}</li>`;
-    let controls = button(page - 1, '‹ Previous', { disabled: page <= 1, aria: 'Previous page' });
+    let controls = button(page - 1, '<i class="ti ti-chevron-left" aria-hidden="true"></i>', { disabled: page <= 1, aria: 'Previous page' });
     if (first > 1) {
       controls += button(1, '1');
       if (first > 2) controls += '<li class="page-item disabled" aria-hidden="true"><span class="page-link">…</span></li>';
@@ -199,7 +223,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (last < pageCount - 1) controls += '<li class="page-item disabled" aria-hidden="true"><span class="page-link">…</span></li>';
       controls += button(pageCount, String(pageCount));
     }
-    controls += button(page + 1, 'Next ›', { disabled: page >= pageCount, aria: 'Next page' });
+    controls += button(page + 1, '<i class="ti ti-chevron-right" aria-hidden="true"></i>', { disabled: page >= pageCount, aria: 'Next page' });
     paginationControls.innerHTML = `<nav class="payment-pagination" aria-label="Payment user pages"><ul class="pagination pagination-sm mb-0">${controls}</ul></nav>`;
     paginationControls.querySelectorAll('[data-page]').forEach(control => {
       control.addEventListener('click', () => { page = Number(control.dataset.page); render(); });
@@ -490,6 +514,19 @@ document.addEventListener('DOMContentLoaded', () => {
         await call('create', {role_key: data.get('role_key'), full_name: data.get('full_name'),
           username: data.get('username'), email: data.get('email'), password: data.get('password'),
           password_confirm: data.get('password_confirm')});
+        const createdUser = {
+          fullName: String(data.get('full_name') || '').trim(),
+          username: String(data.get('username') || '').trim(),
+          roleKey: String(data.get('role_key') || '')
+        };
+        message.replaceChildren();
+        await hideCreateModalThenConfirm(createdUser);
+        try {
+          await load();
+        } catch (_) {
+          show('Payment user was created, but the list could not refresh. Use Refresh Users to reload it.', 'warning');
+        }
+        return;
       } else {
         const update = {user_id: id};
         if (can('canUpdate')) {
@@ -507,7 +544,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         await call('update_personnel', update);
       }
-      modal.hide(); show(id ? 'Payment user updated.' : 'Payment user created.'); await load();
+      modal.hide(); show('Payment user updated.'); await load();
     } catch (error) {
       if (id) {
         try {

@@ -12,7 +12,7 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-mis-admin.css?v=8">
+<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-mis-admin.css?v=9">
 <main class="container-fluid payment-page py-4" id="accountingUsersApp"
  data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/mis_admin/payment-users.php', ENT_QUOTES, 'UTF-8') ?>"
  data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>"
@@ -259,6 +259,26 @@ renderBreadcrumbs($breadcrumbs);
    <div class="modal-footer reset-password-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-warning" type="submit"><i class="ti ti-key" aria-hidden="true"></i>Reset password</button></div>
   </form></div></div>
  </div>
+ <div class="modal fade" id="paymentUserSuccessModal" tabindex="-1" aria-labelledby="paymentUserSuccessTitle" aria-describedby="paymentUserSuccessDetail" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered payment-user-success-dialog">
+   <div class="modal-content payment-user-success-modal">
+    <div class="modal-header payment-user-success-header">
+     <span aria-hidden="true"></span>
+     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close confirmation"></button>
+    </div>
+    <div class="modal-body payment-user-success-body">
+     <span class="payment-user-success-icon" aria-hidden="true"><i class="ti ti-circle-check-filled"></i></span>
+     <div class="payment-user-success-eyebrow">Confirmation Notice</div>
+     <h2 class="payment-user-success-title" id="paymentUserSuccessTitle">Payment user created.</h2>
+     <p id="paymentUserSuccessDetail" class="payment-user-success-detail"></p>
+    </div>
+    <div class="modal-footer payment-user-success-footer">
+     <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Okay</button>
+    </div>
+    <div class="payment-user-success-governance"><i class="ti ti-lock" aria-hidden="true"></i>Protected by PMS Security Governance</div>
+   </div>
+  </div>
+ </div>
 </main>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/accounting-user-management.js?v=8"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/accounting-user-management.js?v=10"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

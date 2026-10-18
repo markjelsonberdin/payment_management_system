@@ -69,12 +69,15 @@ try {
     ];
     if ($configurationValid) {
         // OAuth token acquisition only. No image is uploaded and Vision OCR is never invoked here.
-        $authentication = $provider->nonBillableAuthenticationStatus();
+        $authentication = $provider->nonBillableAuthenticationStatus($correlationId);
         $verified = ($authentication['authenticated'] ?? false) === true;
         $diagnostic['status'] = $verified ? 'AUTHENTICATION_VERIFIED' : 'FAILED';
         $diagnostic['authentication'] = $verified ? 'VERIFIED' : 'FAILED';
         $diagnostic['error_category'] = $verified ? 'NONE'
             : (string) ($authentication['error_category'] ?? 'AUTHENTICATION_FAILED');
+        // Returned only to the authenticated MIS Admin diagnostic caller; never persisted.
+        $diagnostic['provider_http_status'] = $authentication['provider_http_status'] ?? null;
+        $diagnostic['failure_class'] = $authentication['failure_class'] ?? null;
     }
 
     $record = $service->recordDiagnostic($correlationId, $actor, $diagnostic + [
