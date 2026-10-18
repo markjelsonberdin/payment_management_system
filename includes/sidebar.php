@@ -406,12 +406,13 @@ $researchDirectorNavGroups = [
                     </li>
                     <?php endif; ?>
                     <?php $hasCanonicalPaymentDashboard = $navModuleKey === 'payment' && in_array(smsNormalizeRoleKey($roleKey), ['accounting_officer', 'accounting_admin', 'mis_admin', 'cashier'], true); ?>
+                    <?php $showModuleOverview = !($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_admin'); ?>
                     <?php if (!empty($module['overview_group_label'])): ?>
                         <li class="nav-item sidebar-group-label">
                             <span class="nav-link sidebar-group-heading"><?= htmlspecialchars((string) $module['overview_group_label']) ?></span>
                         </li>
                     <?php endif; ?>
-                    <?php if (!$hasCanonicalPaymentDashboard || $navModuleKey === 'payment'): ?>
+                    <?php if ($showModuleOverview && (!$hasCanonicalPaymentDashboard || $navModuleKey === 'payment')): ?>
                         <li class="nav-item">
                             <a class="nav-link sidebar-sub overview-link <?= ($isModuleActive && ($activePage === '' || ($isMisOverview && $activePage === 'mis_admin/overview'))) ? 'active' : '' ?>"
                                href="<?= htmlspecialchars($overviewUrl) ?>">
@@ -492,7 +493,7 @@ $researchDirectorNavGroups = [
                         <?php endforeach; ?>
                     <?php endif; ?>
                 <?php endforeach; ?>
-                <?php if ($securitySettingsModule !== '' && !$moduleHasSecuritySettingsPage): ?>
+                <?php if ($paymentRoleKey !== 'accounting_admin' && $securitySettingsModule !== '' && !$moduleHasSecuritySettingsPage): ?>
                     <li class="nav-item sidebar-group-label">
                         <span class="nav-link sidebar-group-heading">System</span>
                     </li>

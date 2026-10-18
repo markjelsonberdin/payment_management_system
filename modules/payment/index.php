@@ -43,7 +43,6 @@ $pageDescriptions = [
     'accounting/payment-concern-portal' => 'Review student payment concerns and evidence.',
     'accounting/bank-reconciliation' => 'Import and reconcile bank statement records.',
     'accounting/collection-reporting-analytics' => 'Analyze official collections and receivables.',
-    'accounting_admin/managed-bulk-approval' => 'Review and approve managed billing runs.',
     'accounting_admin/school-sales-catalog' => 'Manage school sales items and prices.',
     'cashier/payment-collection-portal' => 'Collect authorized walk-in payments.',
     'cashier/dashboard' => 'Review collections and cashier activity.',

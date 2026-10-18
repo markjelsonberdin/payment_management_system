@@ -25,7 +25,11 @@
     return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }).format(date) + ' PHT';
   };
   const colors = ['#082b78', '#1764cf', '#08734e', '#8a5a00', '#7a4daf', '#d14b55', '#65758b'];
-  const methodTotal = (data, label) => Number((data.payment_methods || []).find((row) => row.label === label)?.total || 0);
+  const methodTotal = (data, label) => {
+    if (data.section_status?.payment_methods === 'error') return null;
+    const row = (data.payment_methods || []).find((item) => item.label === label);
+    return row && row.total !== null && row.total !== undefined ? row.total : null;
+  };
 
   function setRefreshState(kind, message) {
     const node = byId('accountingRefreshStatus');
@@ -67,24 +71,32 @@
   function renderProgress(data) {
     const section = byId('accountingProgress');
     const k = data.kpis || {};
-      const assessed = Number(k.net_assessed_amount);
-    const collected = Number(k.term_to_date_collections);
-    const outstanding = Number(k.outstanding_balance);
-    const reconciles = Number.isFinite(assessed) && assessed > 0 && Number.isFinite(collected) && Number.isFinite(outstanding) && Math.abs(assessed - collected - outstanding) < 0.01;
-    if (!reconciles) { section.hidden = true; return; }
-    const percentage = Math.max(0, Math.min(100, collected / assessed * 100));
+    const progress = data.dashboard_metrics?.progress || {};
+    if (!progress.available || !Number.isFinite(Number(progress.collected_percentage)) || !Number.isFinite(Number(progress.outstanding_percentage))) {
+      section.hidden = false;
+      section.innerHTML = `<div class="accounting-progress__header"><strong>Collection progress unavailable</strong><span>Cannot verify a reconciled current assessment snapshot.</span></div><p class="accounting-panel__foot mb-0">${esc(progress.message || 'Current assessment, term-to-date collection, and balance evidence are incomplete or do not reconcile.')}</p>`;
+      return;
+    }
+    const percentage = Number(progress.collected_percentage);
+    const outstandingPercentage = Number(progress.outstanding_percentage);
     section.hidden = false;
-    section.innerHTML = `<div class="accounting-progress__header"><strong>Term Assessment vs. Current Collections &amp; Balance</strong><span>Collected ${amount(collected)} (${percentage.toFixed(1)}%) · Current balance ${amount(outstanding)}</span></div><div class="accounting-progress__track" role="img" aria-label="${percentage.toFixed(1)} percent collected against current net assessment"><div class="accounting-progress__collected" style="width:${percentage}%"></div><div class="accounting-progress__outstanding" style="width:${100 - percentage}%"></div></div><p class="accounting-panel__foot">Current net assessment ${amount(assessed)} · Outstanding balance is a current snapshot as of ${esc(timestamp(k.outstanding_as_of))}; this is not a historical balance for the selected collection period.</p>`;
+    section.innerHTML = `<div class="accounting-progress__header"><strong>Term Assessment vs. Current Collections &amp; Balance</strong><span>Collected ${amount(k.term_to_date_collections)} (${percentage.toFixed(1)}%) · Current balance ${amount(k.outstanding_balance)}</span></div><div class="accounting-progress__track" role="img" aria-label="${percentage.toFixed(1)} percent collected and ${outstandingPercentage.toFixed(1)} percent current balance against net assessment"><div class="accounting-progress__collected" style="width:${percentage}%"></div><div class="accounting-progress__outstanding" style="width:${outstandingPercentage}%"></div></div><p class="accounting-panel__foot">Current net assessment ${amount(k.net_assessed_amount)} · Outstanding balance is a current snapshot as of ${esc(timestamp(k.outstanding_as_of))}; this is not a historical balance for the selected collection period.</p>`;
   }
 
   function renderCategories(data) {
     const rows = data.fee_categories || [];
-    const total = Number(data.kpis?.official_academic_collections || 0);
+    const total = data.kpis?.official_academic_collections;
+    if (data.section_status?.fee_categories === 'error') {
+      byId('accountingFeeCategories').innerHTML = '<p class="text-muted mb-0">Fee-category data is unavailable.</p>';
+      byId('accountingCategoryFoot').textContent = 'The category query did not return verified data.';
+      return;
+    }
     byId('accountingFeeCategories').innerHTML = rows.length ? rows.map((row, index) => {
-      const ratio = total > 0 ? Math.max(0, Math.min(100, Number(row.total) / total * 100)) : 0;
-      return `<div><div class="accounting-bar__meta"><span class="accounting-bar__label">${esc(row.label || 'Unmapped')}</span><span class="accounting-bar__amount">${amount(row.total)} <small class="text-muted">${ratio.toFixed(1)}%</small></span></div><div class="accounting-bar__track"><div class="accounting-bar__fill" style="width:${ratio}%;background:${colors[index % colors.length]}"></div></div></div>`;
+      const ratio = row.percentage_of_collections;
+      const safeRatio = ratio === null || ratio === undefined ? null : Math.max(0, Math.min(100, Number(ratio)));
+      return `<div><div class="accounting-bar__meta"><span class="accounting-bar__label">${esc(row.label || 'Unmapped')}</span><span class="accounting-bar__amount">${amount(row.total)} <small class="text-muted">${safeRatio === null ? 'N/A' : `${safeRatio.toFixed(1)}%`}</small></span></div><div class="accounting-bar__track"><div class="accounting-bar__fill" style="width:${safeRatio === null ? 0 : safeRatio}%;background:${colors[index % colors.length]}"></div></div></div>`;
     }).join('') : '<p class="text-muted mb-0">No eligible allocations for this period.</p>';
-    const sum = rows.reduce((value, row) => value + Number(row.total || 0), 0);
+    const sum = data.reconciliation?.category_total;
     byId('accountingCategoryFoot').textContent = `Category total ${amount(sum)} · ${data.reconciliation?.categories_match ? 'matches Total Collections' : 'reconciliation requires review'}. Unmapped allocations remain included.`;
   }
 
@@ -105,6 +117,16 @@
   function renderMovement(data) {
     const trend = data.trend || {};
     const current = (trend.current || []).map(Number);
+    const canvas = byId('accountingMovementChart');
+    const chartWrap = byId('accountingMovementWrap');
+    const stateMessage = byId('accountingMovementState');
+    const hasTrend = (trend.labels || []).length > 0;
+    chartWrap.hidden = !hasTrend;
+    stateMessage.hidden = hasTrend;
+    if (!hasTrend) {
+      stateMessage.textContent = data.section_status?.trend === 'error' ? 'Collection movement is unavailable because its source query failed.' : 'No verified collection movement in the selected date range.';
+      return;
+    }
     chart('accountingMovementChart', {
       type: 'line',
       data: { labels: trend.labels || [], datasets: [{ label: 'Verified allocations', data: current, borderColor: colors[0], backgroundColor: 'rgba(23,100,207,.12)', fill: true, tension: .28, pointRadius: 3, pointHoverRadius: 5 }] },
@@ -114,13 +136,13 @@
 
   function renderDonut(data, canvasId, legendId, centerId, rows, centerTitle, centerValue, centerSub) {
     const valid = rows.filter((row) => Number(row.total) > 0);
-    const labels = rows.map((row) => String(row.label));
+    const labels = rows.map((row) => String(row.display_label || row.label));
     chart(canvasId, {
       type: 'doughnut',
       data: { labels, datasets: [{ data: rows.map((row) => Number(row.total || 0)), backgroundColor: rows.map((_, index) => colors[index % colors.length]), borderWidth: 2, borderColor: getComputedStyle(root).getPropertyValue('--acct-panel').trim() || '#fff' }] },
       options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (context) => ` ${context.label}: ${amount(context.raw)}` } } } }
     });
-    byId(legendId).innerHTML = valid.length ? valid.map((row, index) => `<div class="accounting-legend__row"><span class="accounting-legend__dot" style="background:${colors[rows.indexOf(row) % colors.length]}"></span><span class="accounting-legend__label">${esc(row.label)}</span><span class="accounting-legend__amount">${amount(row.total)}</span></div>`).join('') : '<p class="text-muted mb-0">No verified amounts for this period.</p>';
+    byId(legendId).innerHTML = valid.length ? valid.map((row, index) => `<div class="accounting-legend__row"><span class="accounting-legend__dot" style="background:${colors[rows.indexOf(row) % colors.length]}"></span><span class="accounting-legend__label">${esc(row.display_label || row.label)}</span><span class="accounting-legend__amount">${amount(row.total)}</span></div>`).join('') : '<p class="text-muted mb-0">No verified amounts for this period.</p>';
     byId(centerId).innerHTML = `<span>${esc(centerTitle)}</span><strong>${esc(centerValue)}</strong><span>${esc(centerSub)}</span>`;
   }
 
@@ -135,10 +157,11 @@
 
   function renderMethods(data) {
     const methods = data.payment_methods || [];
-    const methodTotalSum = methods.reduce((sum, row) => sum + Number(row.total || 0), 0);
+    const methodTotalSum = data.reconciliation?.payment_method_total;
     const matched = data.reconciliation?.payment_methods_match;
     const available = data.section_status?.payment_methods !== 'error';
-    renderDonut(data, 'accountingMethodsChart', 'accountingMethodsLegend', 'accountingMethodsCenter', available ? methods : [], 'Allocations', available ? amount(methodTotalSum) : 'Unavailable', available ? (matched ? 'reconciled' : 'review needed') : 'evidence unavailable');
+    const displayMethods = available ? methods.map((row) => ({ ...row, display_label: row.percentage_of_collections === null || row.percentage_of_collections === undefined ? row.label : `${row.label} · ${Number(row.percentage_of_collections).toFixed(1)}%` })) : [];
+    renderDonut(data, 'accountingMethodsChart', 'accountingMethodsLegend', 'accountingMethodsCenter', displayMethods, 'Allocations', available ? amount(methodTotalSum) : 'Unavailable', available ? (matched ? 'reconciled' : 'review needed') : 'evidence unavailable');
     byId('accountingMethodsFoot').textContent = data.section_status?.payment_methods === 'error' ? 'Payment-method evidence is unavailable.' : `Payment-method total ${amount(methodTotalSum)} · ${matched ? 'matches Total Collections' : 'does not currently reconcile'}. Unclassified is retained in the total.`;
   }
 

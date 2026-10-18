@@ -80,9 +80,6 @@ renderBreadcrumbs($breadcrumbs);
             <h1 class="h3 payment-page-title"><i class="ti ti-percentage me-2" aria-hidden="true"></i>Payment Fee Policy</h1>
             <p>Set the financial policy used when calculating online payment processing fees.</p>
         </div>
-        <div class="payment-page-actions">
-            <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php', ENT_QUOTES, 'UTF-8') ?>">Accounting Admin Dashboard</a>
-        </div>
     </header>
 
     <?php if (is_string($error) && $error !== ''): ?><div class="alert alert-danger" role="alert"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>

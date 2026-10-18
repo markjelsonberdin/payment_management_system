@@ -238,6 +238,11 @@ try {
     reportCheck($report['reconciliation']['categories_match'] && $report['reconciliation']['payment_methods_match'], 'category and payment method totals reconcile to allocation total');
     reportAmount(735, $report['reconciliation']['category_total'], 'category totals reconcile across split allocations');
     reportAmount(735, $report['reconciliation']['payment_method_total'], 'method totals include Unclassified');
+    $dashboardCategoryPercentages = array_column($report['fee_categories'], 'percentage_of_collections', 'label');
+    reportAmount(59.9, $dashboardCategoryPercentages["{$tag} Tuition"] ?? -1, 'dashboard category percentage is calculated by PHP from eligible allocation totals');
+    $dashboardMethodPercentages = array_column($report['payment_methods'], 'percentage_of_collections', 'label');
+    reportAmount(19.7, $dashboardMethodPercentages['Cash'] ?? -1, 'dashboard method percentage is calculated by PHP from eligible allocation totals');
+    reportCheck(isset($report['dashboard_metrics']['progress']) && $report['dashboard_metrics']['progress']['available'] === false, 'dashboard suppresses progress when current assessment, collections, and balance do not reconcile');
     reportCheck(in_array('Some eligible allocation amounts have missing or conflicting payment-method evidence and are shown as Unclassified.',$report['integrity_warnings'],true),'unclassified method evidence raises an integrity warning');
     reportAmount(100, $report['school_sales']['total'], 'school sales exclude voids and subtract recorded line reversals');
     reportAmount(2, $report['school_sales']['units'], 'school sales unit total subtracts reversed quantity');
@@ -348,7 +353,7 @@ try {
             reportCheck(array_key_exists('integrity_warnings',$result),$label.' preserves integrity metadata');
             if (isset($input['fee_category'])) reportCheck($result['scope']['fee_category_name']===$tag.' Tuition',$label.' selected category heading');
         } elseif ($mode === 'dashboard') {
-            reportCheck(isset($result['trend'],$result['filter_options'],$result['payment_methods'],$result['recent_collections_pagination'],$result['reconciliation'],$result['school_sales'],$result['data_basis']), 'dashboard enrichment remains present');
+            reportCheck(isset($result['trend'],$result['filter_options'],$result['payment_methods'],$result['recent_collections_pagination'],$result['reconciliation'],$result['school_sales'],$result['data_basis'],$result['dashboard_metrics']), 'dashboard enrichment remains present');
         } else {
             reportCheck(isset($result['trend'],$result['filter_options'],$result['payment_methods'],$result['recent_collections_pagination'],$result['reconciliation'],$result['school_sales']), 'dashboard enrichment remains present');
         }

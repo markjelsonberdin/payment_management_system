@@ -549,6 +549,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const notificationFilters = document.querySelectorAll('[data-sms-notification-filter]');
     let notificationFilter = 'all';
     let notificationCache = [];
+    const notificationPollIntervalMs = 30000;
+    let notificationRequestInFlight = false;
+    let lastNotificationRefreshAt = 0;
 
     const esc = function (value) {
         return String(value || '').replace(/[&<>"']/g, function (char) {
@@ -614,8 +617,12 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    const refreshNotifications = async function () {
-        if (!notificationButton) return;
+    const refreshNotifications = async function (force = false) {
+        if (!notificationButton || document.visibilityState !== 'visible' || notificationRequestInFlight) return;
+        const now = Date.now();
+        if (!force && now - lastNotificationRefreshAt < notificationPollIntervalMs) return;
+        notificationRequestInFlight = true;
+        lastNotificationRefreshAt = now;
         try {
             const res = await fetch(notificationEndpoint, {
                 headers: { 'Accept': 'application/json' },
@@ -627,10 +634,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 renderNotifications(data.items || []);
             }
         } catch (error) {
-            return;
+            // Keep the last known notification state visible until the next poll.
+        } finally {
+            notificationRequestInFlight = false;
         }
     };
-    window.SMSRefreshNotifications = refreshNotifications;
+    window.SMSRefreshNotifications = function () { return refreshNotifications(true); };
 
     document.addEventListener('click', function (event) {
         const link = event.target.closest('[data-sms-notification-link]');
@@ -658,8 +667,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }).catch(function () {});
     });
 
-    refreshNotifications();
-    window.setInterval(refreshNotifications, 5000);
+    refreshNotifications(true);
+    window.setInterval(refreshNotifications, notificationPollIntervalMs);
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && Date.now() - lastNotificationRefreshAt >= notificationPollIntervalMs) {
+            refreshNotifications();
+        }
+    });
 
     const logoutLinks = document.querySelectorAll('[data-logout-confirm]');
     const modalEl = document.getElementById('logoutConfirmModal');

@@ -67,7 +67,6 @@ $currentTerm = (string) ($scope['academic_year'] ?? '') . '|' . (string) ($scope
             <h1 class="h3 mb-1">Accounting Financial Overview</h1>
             <p class="text-muted mb-0">Financial Policy &amp; Collection Oversight · <?= htmlspecialchars((string) ($scope['academic_year'] ?? 'Academic year unavailable') . ' · ' . ($scope['semester'] ?? ''), ENT_QUOTES, 'UTF-8') ?> semester</p>
         </div>
-        <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/collection-reporting-integrated.php', ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-chart-bar me-1" aria-hidden="true"></i>Collection &amp; Analytics</a>
     </header>
 
     <?php if ($dashboardError !== null): ?>
@@ -79,7 +78,8 @@ $currentTerm = (string) ($scope['academic_year'] ?? '') . '|' . (string) ($scope
                     <button type="button" class="accounting-period-button<?= ($scope['period'] ?? 'today') === $periodKey ? ' is-active' : '' ?>" data-period="<?= $periodKey ?>" aria-pressed="<?= ($scope['period'] ?? 'today') === $periodKey ? 'true' : 'false' ?>"><?= $periodLabel ?></button>
                 <?php endforeach; ?>
             </div>
-            <label class="accounting-dashboard__filter"><span>Academic year</span><select id="accountingAcademicYear" class="form-select form-select-sm">
+            <label class="accounting-dashboard__filter"><span>Academic year</span><select id="accountingAcademicYear" class="form-select form-select-sm"<?= empty($filters['terms']) ? ' disabled' : '' ?>>
+                <?php if (empty($filters['terms'])): ?><option value="" selected>Academic terms unavailable</option><?php endif; ?>
                 <?php foreach ($filters['terms'] as $term): $termValue = (string) $term['academic_year'] . '|' . (string) $term['semester']; ?>
                     <option value="<?= htmlspecialchars($termValue, ENT_QUOTES, 'UTF-8') ?>" <?= $termValue === $currentTerm ? 'selected' : '' ?>><?= htmlspecialchars((string) $term['academic_year'] . ' · ' . $term['semester'] . ' semester', ENT_QUOTES, 'UTF-8') ?></option>
                 <?php endforeach; ?>
@@ -99,13 +99,13 @@ $currentTerm = (string) ($scope['academic_year'] ?? '') . '|' . (string) ($scope
             <section class="accounting-panel accounting-progress" id="accountingProgress" hidden></section>
             <div class="accounting-dashboard__grid">
                 <section class="accounting-panel" aria-labelledby="feeCategoryTitle"><div class="accounting-panel__heading"><div><h2 id="feeCategoryTitle">Collection by Fee Category</h2><p>Eligible fee allocations by verified category</p></div><i class="ti ti-category-2" aria-hidden="true"></i></div><div id="accountingFeeCategories" class="accounting-bars"></div><p class="accounting-panel__foot" id="accountingCategoryFoot"></p></section>
-                <section class="accounting-panel" aria-labelledby="movementTitle"><div class="accounting-panel__heading"><div><h2 id="movementTitle">Collection Movement</h2><p>Allocation amounts by payment verified date</p></div></div><div class="accounting-chart-wrap"><canvas id="accountingMovementChart" aria-label="Collection movement chart"></canvas></div></section>
+                <section class="accounting-panel" aria-labelledby="movementTitle"><div class="accounting-panel__heading"><div><h2 id="movementTitle">Collection Movement</h2><p>Allocation amounts by payment verified date</p></div></div><div class="accounting-chart-wrap" id="accountingMovementWrap"><canvas id="accountingMovementChart" aria-label="Collection movement chart"></canvas></div><p id="accountingMovementState" class="accounting-panel__foot" hidden></p></section>
                 <section class="accounting-panel" aria-labelledby="salesTitle"><div class="accounting-panel__heading"><div><h2 id="salesTitle">School Sales Catalog</h2><p>Completed merchandise sales by sale date, separate from academic fees</p></div><span class="accounting-panel__total" id="accountingSalesTotal">Unavailable</span></div><div class="accounting-donut-layout"><div class="accounting-donut-wrap"><canvas id="accountingSalesChart" aria-label="School sales categories chart"></canvas><div class="accounting-donut-center" id="accountingSalesCenter"></div></div><div class="accounting-legend" id="accountingSalesLegend"></div></div><p class="accounting-panel__foot" id="accountingSalesDisclosure"></p></section>
                 <section class="accounting-panel" aria-labelledby="methodsTitle"><div class="accounting-panel__heading"><div><h2 id="methodsTitle">Payment Methods Distribution</h2><p>Allocation-level classification; Unclassified remains visible</p></div></div><div class="accounting-donut-layout"><div class="accounting-donut-wrap"><canvas id="accountingMethodsChart" aria-label="Payment methods chart"></canvas><div class="accounting-donut-center" id="accountingMethodsCenter"></div></div><div class="accounting-legend" id="accountingMethodsLegend"></div></div><p class="accounting-panel__foot" id="accountingMethodsFoot"></p></section>
             </div>
             <div class="accounting-dashboard__bottom-grid">
                 <section class="accounting-panel accounting-recent" aria-labelledby="recentTitle"><div class="accounting-panel__heading"><div><h2 id="recentTitle">Recent Verified Collections</h2><p>Academic payment allocations in the selected period</p></div></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Verified</th><th>Student / Payer</th><th>Category</th><th>Method</th><th class="text-end">Amount</th><th>Status</th></tr></thead><tbody id="accountingRecentRows"></tbody></table></div></section>
-                <aside class="accounting-panel accounting-source" aria-labelledby="sourceTitle"><div class="accounting-panel__heading"><div><h2 id="sourceTitle">Data Sources &amp; Freshness</h2><p>Read-only report basis</p></div><i class="ti ti-database" aria-hidden="true"></i></div><dl id="accountingSourceDetails"></dl><a class="accounting-source__link" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/collection-reporting-integrated.php', ENT_QUOTES, 'UTF-8') ?>">Open Collection &amp; Analytics <i class="ti ti-arrow-up-right" aria-hidden="true"></i></a></aside>
+                <aside class="accounting-panel accounting-source" aria-labelledby="sourceTitle"><div class="accounting-panel__heading"><div><h2 id="sourceTitle">Data Sources &amp; Freshness</h2><p>Read-only report basis</p></div><i class="ti ti-database" aria-hidden="true"></i></div><dl id="accountingSourceDetails"></dl></aside>
             </div>
         </div>
     <?php endif; ?>

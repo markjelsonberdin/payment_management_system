@@ -17,7 +17,6 @@ if (!function_exists('smsNavPageIcon')) {
             'accounting/bank-reconciliation' => 'fa-university',
             'accounting/fee-setup-configuration' => 'fa-list-alt',
             'accounting/collection-reporting-analytics' => 'fa-chart-bar',
-            'accounting_admin/managed-bulk-approval' => 'fa-clipboard-check',
             'accounting_admin/school-sales-catalog' => 'fa-store',
             'cashier/payment-collection-portal' => 'fa-wallet',
             'cashier/school-sales' => 'fa-store',

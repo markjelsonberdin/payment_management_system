@@ -90,6 +90,23 @@ $adminGroupStart = strpos($paymentConfig, "'ACCOUNTING ADMIN PORTAL' => [");
 $adminGroupEnd = strpos($paymentConfig, "'CASHIER PORTAL' => [", $adminGroupStart);
 $adminGroup = substr($paymentConfig, $adminGroupStart, $adminGroupEnd - $adminGroupStart);
 roleCheck(!str_contains($adminGroup, "'accounting/discount-scholarship-application'") && !str_contains($adminGroup, "'accounting/payment-concern-portal'"), 'Accounting Admin navigation must not expose Officer operational modules');
+$adminSidebarSlugs = [];
+if (preg_match("/'ACCOUNTING ADMIN PORTAL' => \[(.*?)\]/s", $paymentConfig, $adminSidebarMatch)) {
+    preg_match_all("/'([^']+)'/", $adminSidebarMatch[1], $adminSidebarSlugMatches);
+    $adminSidebarSlugs = $adminSidebarSlugMatches[1];
+}
+roleCheck($adminSidebarSlugs === ['accounting_admin/payment-fee-policy', 'accounting/fee-setup-configuration', 'accounting_admin/school-sales-catalog'], 'Accounting Admin financial module navigation must contain only the three approved configuration destinations');
+$adminSidebarSource = (string) file_get_contents(ROOT_PATH . '/includes/sidebar.php');
+roleCheck(str_contains($adminSidebarSource, "\$showModuleOverview = !(\$navModuleKey === 'payment' && \$paymentRoleKey === 'accounting_admin')") && str_contains($adminSidebarSource, "\$paymentRoleKey !== 'accounting_admin' && \$securitySettingsModule !== ''"), 'Accounting Admin sidebar must avoid duplicate module overview and unrelated security-settings entries');
+foreach ([
+    'accounting_admin/payment-fee-policy' => ['fee.manage', 'accounting_admin/payment-fee-policy.php'],
+    'accounting/fee-setup-configuration' => ['fee.view', 'accounting/fee-setup-configuration.php'],
+    'accounting_admin/school-sales-catalog' => ['school_sales.catalog.view', 'accounting_admin/school-sales-catalog.php'],
+] as $adminSlug => [$adminPermission, $adminRoute]) {
+    roleCheck(str_contains($paymentConfig, "'slug' => '$adminSlug'") && str_contains($paymentConfig, "'permission' => '$adminPermission'"), "$adminSlug must retain its existing navigation permission");
+    $adminRouteSource = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/' . $adminRoute);
+    roleCheck(str_contains($adminRouteSource, "requirePaymentPermission('$adminPermission')"), "$adminSlug destination must enforce its existing server-side permission");
+}
 $reconciliationPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting/bank-reconciliation.php');
 $reconciliationImport = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/import-bank-statement.php');
 $authenticationSource = (string) file_get_contents(ROOT_PATH . '/includes/authentication.php');
@@ -104,8 +121,9 @@ roleCheck((bool)preg_match('/function paymentEffectivePermission.*?if \(!\$pdo\)
 roleCheck(substr_count($reconciliationMigration, "'accounting_officer', 'payment.reconciliation.") === 3 && substr_count($reconciliationMigration, "'accounting_admin', 'payment.reconciliation.") === 2, 'Core migration must map exactly the approved Officer and Admin reconciliation grants');
 roleCheck(str_contains($reconciliationMigration, 'ON DUPLICATE KEY UPDATE') && str_contains($reconciliationRollback, 'DELETE FROM role_permissions'), 'Reconciliation permission migration must be idempotent and include rollback SQL');
 $managedBulkApi = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/managed-billing-runs.php');
-roleCheck(substr_count($managedBulkApi, 'paymentEffectivePermission(') >= 8, 'Managed bulk API must enforce effective operation permissions');
-roleCheck(str_contains($managedBulkApi, "requireAuth();") && str_contains($managedBulkApi, "'billing.bulk.approve'") && str_contains($managedBulkApi, "'billing.bulk.process'"), 'Managed bulk API must preserve authentication and distinct approval/execution boundaries');
+roleCheck(substr_count($managedBulkApi, 'paymentEffectivePermission(') >= 5, 'Managed bulk API must enforce effective operation permissions');
+roleCheck(str_contains($managedBulkApi, "requireAuth();") && str_contains($managedBulkApi, "'billing.bulk.process'") && !str_contains($managedBulkApi, "'approve' =>"), 'Managed bulk API keeps authenticated Officer processing and removes the approval action');
+roleCheck(!file_exists(ROOT_PATH . '/modules/payment/pages/accounting_admin/managed-bulk-approval.php') && !file_exists(ROOT_PATH . '/modules/payment/assets/js/managed-bulk-approval.js') && !str_contains((string)file_get_contents(ROOT_PATH . '/config/config.php'), 'accounting_admin/managed-bulk-approval'), 'Dedicated bulk approval module and route are removed');
 $receiptPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/cashier/print-receipt.php');
 roleCheck(str_contains($receiptPage, "paymentEffectivePermission(\$role, 'ledger.view')") && !str_contains($receiptPage, "\$role === 'superadmin'"), 'Receipt reporting access must require scoped Payment authorization without a Super Admin bypass');
 roleCheck(str_contains($receiptPage, "requireAuth();") && str_contains($receiptPage, "\$receipt['student_user_id'] !== \$viewerId") && str_contains($receiptPage, "\$receipt['cashier_id'] !== \$viewerId"), 'Receipt identifiers must remain constrained by authenticated student and cashier ownership');
@@ -115,11 +133,9 @@ roleCheck(str_contains($billingPage, 'Showing <strong>') && str_contains($billin
 $historyPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting/payment-history-ledger-system.php');
 roleCheck(str_contains($historyPage, 'class="payment-pagination"') && str_contains($historyPage, 'aria-current="page"') && str_contains($historyPage, 'aria-disabled="true"'), 'Payment history pagination must use shared accessible states');
 $cashierHistory = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/cashier/walk-in-transaction-history.php');
-$bulkApprovalPager = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/managed-bulk-approval.js');
 $billingPager = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/billing-invoicing.js');
 $securityPager = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/payment-security-monitoring.js');
 roleCheck(str_contains($cashierHistory, 'class="payment-pagination"') && str_contains($cashierHistory, '‹ Previous') && str_contains($cashierHistory, 'Next ›'), 'Cashier pagination must expose the shared previous/page/next pattern');
-roleCheck(str_contains($bulkApprovalPager, 'class="payment-pagination mt-3"') && str_contains($bulkApprovalPager, 'class="page-link"') && str_contains($bulkApprovalPager, 'aria-current="page"'), 'Managed approval pagination must use shared accessible pagination markup');
 roleCheck(str_contains($billingPager, 'class="payment-pagination"') && str_contains($billingPager, 'registrarCohortPageSize') && str_contains($billingPager, 'cohort_page:page'), 'Billing pagination must be shared and expose its existing server-side cohort pages');
 roleCheck(str_contains($securityPager, 'ti-chevron-left') && str_contains($securityPager, 'ti-chevron-right') && str_contains($securityPager, 'Previous page') && str_contains($securityPager, 'Next page'), 'MIS security pagination must use accessible icon-only previous/next controls');
 $studentHistory = (string) file_get_contents(ROOT_PATH . '/modules/student-portal/pages/payment-history.php');
@@ -139,6 +155,10 @@ $adminDashboard = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages
 roleCheck(str_contains($adminDashboard, "requirePaymentPermission('billing.bulk.approve')"), 'Accounting Admin dashboard must remain outside Officer report access');
 roleCheck(str_contains($adminDashboard, "requirePaymentPermission('report.view')") && str_contains($adminDashboard, 'AccountingReportingPageService'), 'Accounting Admin dashboard must use its authorized canonical reporting service');
 roleCheck(str_contains($adminDashboard, 'window.ACCOUNTING_ADMIN_DASHBOARD_BOOTSTRAP') && str_contains($adminDashboard, 'accountingDashboardContent') && !str_contains($adminDashboard, 'No verified data yet'), 'Accounting Admin dashboard must render the authorized server report bootstrap');
+roleCheck(!str_contains($adminDashboard, 'Collection &amp; Analytics') && !str_contains($adminDashboard, 'collection-reporting-integrated.php'), 'Accounting Admin dashboard must not duplicate the Collection & Analytics sidebar destination as a shortcut');
+$feePolicyPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_admin/payment-fee-policy.php');
+roleCheck(!str_contains($feePolicyPage, '>Accounting Admin Dashboard</a>'), 'Payment Fee Policy page must not show a duplicate dashboard shortcut button');
+roleCheck(!preg_match('/₱\s?(?:842,500|1,428,950|2,646,450|375,000|4,120,800)/', $adminDashboard), 'Accounting Admin dashboard must not embed sample financial figures');
 roleCheck(smsPostLoginRedirectUrl() === BASE_URL . '/dashboard/index.php', 'Post-login helper must use canonical landing dispatcher');
 $loginSource = (string) file_get_contents(ROOT_PATH . '/login/login.php');
 $loginAttemptOffset = strpos($loginSource, '$result = smsLoginAttempt');

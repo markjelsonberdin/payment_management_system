@@ -76,6 +76,8 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 (async () => {
   assert.equal(intervalDelay, 30000, 'polling interval is exactly 30 seconds');
   assert.equal(typeof intervalCallback, 'function', 'visible tab starts polling');
+  assert.match(node('accountingKpis').innerHTML, /Unavailable/, 'missing method evidence is not displayed as a verified zero');
+  assert.match(node('accountingProgress').innerHTML, /progress unavailable/i, 'unreconciled progress has an explicit unavailable state');
 
   document.visibilityState = 'hidden';
   intervalCallback();
@@ -92,9 +94,18 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
   await flush();
   assert.equal(fetchCalls, 2, 'latest changed filter is fetched once after in-flight request settles');
   assert.equal(node('accountingRefreshMessage').textContent.includes('10:01'), false, 'stale filter response does not replace current dashboard content');
-  resolvers.shift().resolve(response(report('2026-10-18T10:02:00+08:00')));
+  const latestReport = report('2026-10-18T10:02:00+08:00');
+  latestReport.kpis = { ...latestReport.kpis, official_academic_collections: 40, term_to_date_collections: 50, net_assessed_amount: 100, outstanding_balance: 50 };
+  latestReport.fee_categories = [{ label: 'Test category', total: 40, percentage_of_collections: 12.3 }];
+  latestReport.payment_methods = [{ label: 'Cash', total: 40, percentage_of_collections: 12.3 }];
+  latestReport.reconciliation = { category_total: 40, payment_method_total: 40, categories_match: true, payment_methods_match: true, status: 'matched' };
+  latestReport.dashboard_metrics = { progress: { available: true, collected_percentage: 50, outstanding_percentage: 50 } };
+  resolvers.shift().resolve(response(latestReport));
   await flush();
   assert.equal(node('accountingRefreshMessage').textContent.includes('10:02'), true, 'latest filter response renders');
+  assert.match(node('accountingFeeCategories').innerHTML, /12\.3%/, 'category percentage is rendered from the server report');
+  assert.match(node('accountingMethodsLegend').innerHTML, /Cash · 12\.3%/, 'method percentage is rendered from the server report');
+  assert.match(node('accountingProgress').innerHTML, /width:50%/, 'collection progress uses server-computed percentages');
 
   buttons[0].listeners.click();
   assert.equal(fetchCalls, 3, 'new refresh starts after the previous request completes');

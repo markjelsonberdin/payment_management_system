@@ -295,13 +295,8 @@ $MODULES = [
                 'accounting/collection-reporting-analytics',
             ],
             'ACCOUNTING ADMIN PORTAL' => [
-                'accounting_admin/dashboard',
                 'accounting_admin/payment-fee-policy',
                 'accounting/fee-setup-configuration',
-                'accounting_admin/managed-bulk-approval',
-                'accounting/payment-history-ledger-system',
-                'accounting/bank-reconciliation',
-                'accounting/collection-reporting-analytics',
                 'accounting_admin/school-sales-catalog',
             ],
             'CASHIER PORTAL' => [
@@ -329,7 +324,6 @@ $MODULES = [
             ['slug' => 'accounting/discount-scholarship-application', 'title' => 'Discount & Scholarship', 'permission' => 'payment.discount'],
             ['slug' => 'accounting/payment-history-ledger-system', 'title' => 'Payment History & Ledger', 'permission' => 'ledger.view'],
             ['slug' => 'accounting/collection-reporting-analytics', 'title' => 'Collection & Analytics', 'permission' => 'report.view'],
-            ['slug' => 'accounting_admin/managed-bulk-approval', 'title' => 'Managed Bulk Run Approval', 'permission' => 'billing.bulk.approve'],
             ['slug' => 'accounting_admin/school-sales-catalog', 'title' => 'School Sales Catalog', 'permission' => 'school_sales.catalog.view'],
             ['slug' => 'accounting/payment-concern-portal', 'title' => 'Payment Concern Review', 'permission' => 'payment.concern.view'],
             ['slug' => 'accounting/bank-reconciliation', 'title' => 'AUB Bank Reconciliation', 'permission' => 'payment.reconciliation.view'],
