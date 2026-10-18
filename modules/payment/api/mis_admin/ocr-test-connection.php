@@ -113,3 +113,4 @@ try {
         'message' => 'The controlled OCR diagnostic is temporarily unavailable.',
     ], 500);
 }
+

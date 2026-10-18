@@ -219,3 +219,4 @@ final class GoogleVisionOcrService implements OcrTextProviderInterface
         return preg_match('/^(?:[A-Za-z]:[\\\\\/]|[\\\\\/]{2}|\/)/', $path) === 1;
     }
 }
+

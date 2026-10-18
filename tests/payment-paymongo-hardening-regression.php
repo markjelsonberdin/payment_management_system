@@ -116,6 +116,7 @@ checkPayMongo(str_contains($page, "\$_SESSION['paymongo_config_saved'] = true") 
 checkPayMongo(str_contains($page, 'const gatewayMessage = data.gateway.message;') && !str_contains($page, 'Last verified '), 'restored readiness is shown without a timestamp in the status banner');
 checkPayMongo(str_contains($page, 'let providerStatusChecked = false') && str_contains($page, 'const renderProviderStatus = providerCheck || !providerStatusChecked') && str_contains($page, 'requestSequence < latestProviderCheckSequence') && str_contains($page, 'requestSequence < latestProviderCheckSequence || providerStatusChecked'), 'local polls and stale success or error responses cannot overwrite the latest explicit provider status');
 checkPayMongo(str_contains($page, "gatewaySelect.addEventListener('change'") && str_contains($page, 'fetchChannelsStatus(); // Re-fetch capabilities for the new mode'), 'mode changes refresh local channel settings without invoking provider diagnostics');
+checkPayMongo(str_contains($page, "const policyAllowed = mode !== 'live' || c === 'qrph';") && str_contains($page, "container.style.display = policyAllowed ? '' : 'none';") && str_contains($page, 'if (policyAllowed && div)'), 'live mode keeps non-QR methods hidden during capability checks and failures');
 checkPayMongo(!str_contains($channels, 'getChannelStatuses(') && !str_contains($channels, 'new PayMongoService'), 'channel page-load status uses local settings without provider calls');
 checkPayMongo(str_contains($page, "statusData.status === 'TEST_ONLY_UNVERIFIED'") && str_contains($page, "statusData.status === 'UNVERIFIED'"), 'test channels are labeled test-only and live missing evidence stays visible as unverified');
 checkPayMongo(strpos($test, 'CatalogCorrelationId::assertValid($correlationId)') < strpos($test, '(new PayMongoService())->testConnection()'), 'correlation ID is validated before provider client construction and request');
@@ -145,3 +146,4 @@ foreach ([$status, $test, $channels] as $source) {
 }
 
 echo "PayMongo MIS-5A regression checks passed: {$checks}\n";
+
