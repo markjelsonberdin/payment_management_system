@@ -10,7 +10,13 @@
 **/credentials/
 **/*.pem
 !vendor/grpc/grpc/etc/roots.pem
-/vendor/firebase/php-jwt/README.md
+# Composer packages may ship development documentation and standalone tooling
+# that is not loaded by the production autoloader. Keep package licenses and
+# the gRPC TLS roots, but do not copy these non-runtime files into the image.
+/vendor/**/*.md
+/vendor/**/docs/
+/vendor/**/.github/
+/vendor/google/grpc-gcp/cloudprober/
 **/*.key
 **/*.p12
 **/*.pfx
@@ -33,5 +39,7 @@ storage/keys/*
 !storage/keys/.htaccess
 storage/backups/*
 !storage/backups/.htaccess
+storage/uploads/*
+!storage/uploads/.htaccess
 uploads/receipts/*
 !uploads/receipts/.htaccess

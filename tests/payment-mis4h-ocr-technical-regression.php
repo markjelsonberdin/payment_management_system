@@ -28,7 +28,7 @@ $assert(str_contains($endpoint, "integration.ocr.manage"), 'Diagnostic must enfo
 $assert(str_contains($endpoint, 'requireActiveMisActor'), 'Diagnostic must revalidate active MIS authority.');
 $assert(str_contains($endpoint, 'CatalogCorrelationId::assertValid($correlationId)'), 'Correlation ID must be validated before provider authentication.');
 $assert(str_contains($endpoint, 'nonBillableAuthenticationStatus'), 'Diagnostic must use non-billable authentication.');
-$assert(strpos($endpoint, 'CatalogCorrelationId::assertValid($correlationId)') < strpos($endpoint, 'nonBillableAuthenticationStatus()'), 'Invalid correlation IDs must be rejected before OAuth network access.');
+$assert(strpos($endpoint, 'CatalogCorrelationId::assertValid($correlationId)') < strpos($endpoint, 'nonBillableAuthenticationStatus($correlationId)'), 'Invalid correlation IDs must be rejected before OAuth network access.');
 $assert(str_contains($endpoint, "'correlation_id' => \$record['correlation_id']") && str_contains($endpoint, "'recorded' => true"), 'Successful response must identify a committed diagnostic record.');
 $assert(str_contains($endpoint, "hash_equals(\$correlationId, \$record['correlation_id'])") && str_contains($endpoint, "\$recordedResult['checked_at']"), 'Response reference and timestamp must come from the matching persisted audit result.');
 $assert(strpos($endpoint, '$service->recordDiagnostic($correlationId') < strpos($endpoint, "'correlation_id' => \$record['correlation_id']"), 'Response correlation reference is emitted only after the audit workflow.');

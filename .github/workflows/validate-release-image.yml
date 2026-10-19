@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - codex/payment-stabilization-production
+      - codex/hostforge-image-optimization
     paths:
       - Dockerfile
       - .dockerignore
@@ -100,11 +101,36 @@ jobs:
         id: image
         env:
           IMAGE: sms2-release-validation:${{ github.run_id }}
-        run: >-
-          docker buildx build --pull --load --tag "$IMAGE"
-          --cache-from type=gha
-          --cache-to type=gha,mode=max
-          .
+        shell: bash
+        run: |
+          started_at=$(date +%s)
+          docker buildx build --pull --load --tag "$IMAGE" \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            .
+          finished_at=$(date +%s)
+          echo "duration_seconds=$((finished_at - started_at))" >> "$GITHUB_OUTPUT"
+
+      - name: Record image size and layer contributions
+        id: measurements
+        env:
+          IMAGE: sms2-release-validation:${{ github.run_id }}
+        shell: bash
+        run: |
+          image_bytes=$(docker image inspect --format '{{.Size}}' "$IMAGE")
+          image_mib=$(awk -v bytes="$image_bytes" 'BEGIN { printf "%.2f", bytes / 1048576 }')
+          echo "image_bytes=$image_bytes" >> "$GITHUB_OUTPUT"
+          echo "image_mib=$image_mib" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Docker image measurements"
+            echo "- Build duration: ${{ steps.image.outputs.duration_seconds }} seconds"
+            echo "- Image size: ${image_bytes} bytes (${image_mib} MiB)"
+            echo
+            echo '| Layer size | Instruction |'
+            echo '| ---: | --- |'
+            docker history --no-trunc --format '{{.Size}}|{{.CreatedBy}}' "$IMAGE" \
+              | awk -F'|' '{ instruction=$2; gsub(/\|/, "\\|", instruction); if (length(instruction) > 180) instruction=substr(instruction,1,177) "..."; printf "| %s | `%s` |\n", $1, instruction }'
+          } | tee image-measurements.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify runtime dependencies, OCR defaults, and retired legacy calls
         id: runtime
@@ -179,12 +205,16 @@ jobs:
           test ! -e "$root/database/seed_accounts.php" || fail unsafe_seed_script
           test ! -e "$root/database/seed_panel_members.php" || fail unsafe_seed_script
           test ! -e "$root/vendor/firebase/php-jwt/README.md" || fail vendor_sample_private_key_documentation
+          test ! -e "$root/vendor/google/grpc-gcp/cloudprober" || fail grpc_development_tool
+          if find "$root/vendor" -type f -name '*.md' -print -quit | grep -q .; then fail vendor_documentation; fi
+          if find "$root/vendor" -type d \( -name docs -o -name .github \) -print -quit | grep -q .; then fail vendor_development_directory; fi
           if find "$root" -type d -name credentials -print -quit | grep -q .; then fail credentials_directory; fi
           if find "$root" -type f \( -name ".env" -o -name "*.env" -o -name "*.key" -o -name "*.p12" -o -name "*.pfx" -o -name "*service-account*.json" -o -name "*-payment-management-system-*.json" -o -name "*.log" -o -name "*dump.sql" -o -name "*export.sql" -o -name "*backup.sql" -o -name "payment_db_production.sql" -o -name "payment_db.sql" \) -print -quit | grep -q .; then fail file; fi
           if find "$root" -type f -name "*.pem" ! -path "$root/vendor/grpc/grpc/etc/roots.pem" -print -quit | grep -q .; then fail private_pem; fi
           if find "$root" -type f -name "*.json" -exec grep -lE '"private_key"[[:space:]]*:[[:space:]]*"-----BEGIN (EC |RSA )?PRIVATE KEY-----' {} + | grep -q .; then fail service_account_json; fi
           if find "$root/uploads/receipts" -type f ! -name .htaccess -print -quit | grep -q .; then fail receipt_upload; fi
           if find "$root/storage/backups" -type f ! -name .htaccess -print -quit | grep -q .; then fail backup; fi
+          if find "$root/storage/uploads" -type f ! -name .htaccess -print -quit | grep -q .; then fail runtime_upload; fi
           if grep -RIlE --exclude=roots.pem -- "BEGIN (EC |RSA |OPENSSH )?PRIVATE KEY" "$root" >/dev/null 2>&1; then fail private_key_content; fi
           echo "PASS: no credentials, private keys, dumps, logs, scratch reports, or receipt uploads in image."
           SH
@@ -215,6 +245,7 @@ jobs:
         env:
           DOCKER_OUTCOME: ${{ steps.docker.outcome }}
           IMAGE_OUTCOME: ${{ steps.image.outcome }}
+          MEASUREMENTS_OUTCOME: ${{ steps.measurements.outcome }}
           RUNTIME_OUTCOME: ${{ steps.runtime.outcome }}
           SCAN_OUTCOME: ${{ steps.scan.outcome }}
           HEALTH_OUTCOME: ${{ steps.health.outcome }}
@@ -235,12 +266,13 @@ jobs:
             echo "Candidate: \`${CANDIDATE_SHA:-unavailable}\`"
             echo "- Docker runner: $docker_status"
             echo "- Image build: $(status "$IMAGE_OUTCOME")"
+            echo "- Image measurements: $(status "$MEASUREMENTS_OUTCOME")"
             echo "- Dependencies/CA/OCR guardrails: $(status "$RUNTIME_OUTCOME")"
             echo "- Sensitive artifact scan: $(status "$SCAN_OUTCOME")"
             echo "- Apache and /health.php: $(status "$HEALTH_OUTCOME")"
             echo "- PayMongo source regressions: $(status "$PAYMONGO_OUTCOME")"
             echo "No image push, deployment, production database write, or Vision OCR request is performed by this workflow."
           } >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$DOCKER_OUTCOME" != success || "$IMAGE_OUTCOME" != success || "$RUNTIME_OUTCOME" != success || "$SCAN_OUTCOME" != success || "$HEALTH_OUTCOME" != success || "$PAYMONGO_OUTCOME" != success ]]; then
+          if [[ "$DOCKER_OUTCOME" != success || "$IMAGE_OUTCOME" != success || "$MEASUREMENTS_OUTCOME" != success || "$RUNTIME_OUTCOME" != success || "$SCAN_OUTCOME" != success || "$HEALTH_OUTCOME" != success || "$PAYMONGO_OUTCOME" != success ]]; then
             exit 1
           fi

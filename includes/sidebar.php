@@ -362,21 +362,20 @@ $researchDirectorNavGroups = [
             <?php else: ?>
                 <?php $paymentRoleKey = smsNormalizeRoleKey($roleKey); ?>
                 <li class="nav-item sidebar-group-label">
-                    <span class="nav-link sidebar-group-heading"><?= $paymentRoleKey === 'mis_admin' ? 'Dashboard' : 'Dashboard' ?></span>
+                    <span class="nav-link sidebar-group-heading">Dashboard</span>
                 </li>
                 <li class="nav-item">
                     <?php
                     $isPaymentDashboardPage = $activeModule === 'payment' && in_array((string) $activePage, ['accounting/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true);
                     $dashboardOverviewUrl = BASE_URL . '/dashboard/index.php';
-                    $isPaymentModuleOverview = $activeModule === 'payment' && $paymentRoleKey === 'accounting_admin' && (string) $activePage === '';
                     if ($paymentRoleKey === 'accounting_officer') {
                         $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting/dashboard.php';
                     } elseif ($paymentRoleKey === 'accounting_admin') {
-                        $dashboardOverviewUrl = BASE_URL . '/modules/payment/index.php';
+                        $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php';
                     }
                     ?>
                     <?php $dashboardLabel = $paymentRoleKey === 'mis_admin' ? 'Dashboard' : 'Overview'; ?>
-                    <a class="nav-link sidebar-sub <?= ($activeModule === 'dashboard' || ($paymentRoleKey === 'accounting_admin' ? $isPaymentModuleOverview : $isPaymentDashboardPage)) ? 'active' : '' ?>"
+                    <a class="nav-link sidebar-sub <?= ($activeModule === 'dashboard' || $isPaymentDashboardPage) ? 'active' : '' ?>"
                        href="<?= htmlspecialchars($dashboardOverviewUrl) ?>"
                        data-title="<?= htmlspecialchars($dashboardLabel) ?>"
                        title="<?= htmlspecialchars($dashboardLabel) ?>">
