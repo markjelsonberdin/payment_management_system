@@ -62,13 +62,13 @@ $policyLabels = [
     'pass_to_student' => 'Pass the processing fee to the student',
     'absorb_by_school' => 'Absorb the processing fee by the school',
 ];
-$pageTitle = 'Payment Fee Policy';
+$pageTitle = 'Fee Policies';
 $activeModule = 'payment';
 $activePage = 'accounting_admin/payment-fee-policy';
 $breadcrumbs = [
-    ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
+    ['label' => 'Accounting Admin', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Accounting Admin Dashboard', 'url' => BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php'],
-    ['label' => 'Payment Fee Policy', 'url' => null],
+    ['label' => 'Fee Policies', 'url' => null],
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
@@ -77,7 +77,7 @@ renderBreadcrumbs($breadcrumbs);
 <main class="container-fluid payment-page py-4" id="paymentFeePolicyPage">
     <header class="payment-page-header">
         <div class="payment-page-header-text">
-            <h1 class="h3 payment-page-title"><i class="ti ti-percentage me-2" aria-hidden="true"></i>Payment Fee Policy</h1>
+            <h1 class="h3 payment-page-title"><i class="ti ti-percentage me-2" aria-hidden="true"></i>Fee Policies</h1>
             <p>Set the financial policy used when calculating online payment processing fees.</p>
         </div>
     </header>

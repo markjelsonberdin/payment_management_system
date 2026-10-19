@@ -374,7 +374,7 @@ $researchDirectorNavGroups = [
                         $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php';
                     }
                     ?>
-                    <?php $dashboardLabel = $paymentRoleKey === 'mis_admin' ? 'Dashboard' : 'Overview'; ?>
+                    <?php $dashboardLabel = in_array($paymentRoleKey, ['accounting_officer', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview'; ?>
                     <a class="nav-link sidebar-sub <?= ($activeModule === 'dashboard' || $isPaymentDashboardPage) ? 'active' : '' ?>"
                        href="<?= htmlspecialchars($dashboardOverviewUrl) ?>"
                        data-title="<?= htmlspecialchars($dashboardLabel) ?>"
@@ -393,12 +393,15 @@ $researchDirectorNavGroups = [
                     if ($isMisOverview) {
                         $overviewUrl = BASE_URL . '/modules/payment/pages/mis_admin/overview.php';
                     }
+                    $moduleLabel = ($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_admin')
+                        ? 'Accounting Admin'
+                        : (string) ($module['label'] ?? '');
                     $moduleInMaint = smsIsModuleInMaintenance((string) $navModuleKey);
                     ?>
                     <?php if (!$isMisOverview || $paymentRoleKey === 'mis_admin'): ?>
                     <li class="nav-item sidebar-group-label">
                         <span class="nav-link sidebar-group-heading">
-                            <?= htmlspecialchars($module['label']) ?>
+                            <?= htmlspecialchars($moduleLabel) ?>
                             <?php if ($moduleInMaint): ?>
                                 <span class="badge text-bg-warning ms-1" style="font-size:0.62rem;">Maint</span>
                             <?php endif; ?>
@@ -406,7 +409,7 @@ $researchDirectorNavGroups = [
                     </li>
                     <?php endif; ?>
                     <?php $hasCanonicalPaymentDashboard = $navModuleKey === 'payment' && in_array(smsNormalizeRoleKey($roleKey), ['accounting_officer', 'accounting_admin', 'mis_admin', 'cashier'], true); ?>
-                    <?php $showModuleOverview = !($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_admin'); ?>
+                    <?php $showModuleOverview = true; ?>
                     <?php if (!empty($module['overview_group_label'])): ?>
                         <li class="nav-item sidebar-group-label">
                             <span class="nav-link sidebar-group-heading"><?= htmlspecialchars((string) $module['overview_group_label']) ?></span>

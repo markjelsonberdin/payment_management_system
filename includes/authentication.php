@@ -799,11 +799,24 @@ function smsClearLockIfExpired(array $user): void
 
 function smsLockoutSeconds(): int
 {
-    $sec = (int) smsSetting('lockout_seconds', '0');
-    if ($sec > 0) {
-        return max(1, $sec);
+    $unit = strtolower(trim(smsSetting('lockout_unit', '')));
+    $value = (int) smsSetting('lockout_value', '0');
+    if ($value > 0 && in_array($unit, ['minute', 'minutes', 'hour', 'hours', 'second', 'seconds'], true)) {
+        $multiplier = match ($unit) {
+            'minute', 'minutes' => 60,
+            'hour', 'hours' => 3600,
+            default => 1,
+        };
+        return max(1, $value * $multiplier);
     }
-    return max(1, (int) smsSetting('lockout_minutes', '5')) * 60;
+
+    // Prefer the canonical minutes setting when present. Older versions used
+    // lockout_seconds as a compatibility field and could leave it stale.
+    $minutes = (int) smsSetting('lockout_minutes', '0');
+    if ($minutes > 0) {
+        return $minutes * 60;
+    }
+    return max(1, (int) smsSetting('lockout_seconds', '300'));
 }
 
 function smsFormatDuration(int $seconds): string
@@ -852,7 +865,9 @@ function smsLoginThrottleKey(string $loginInput = ''): string
     if ($norm === '') {
         return hash('sha256', 'ip|' . $ip);
     }
-    return hash('sha256', 'login|' . $norm . '|' . $ip);
+    // Failed-attempt limits follow the account/login identifier across IPs;
+    // the separate empty-input key remains IP-wide for anonymous spam control.
+    return hash('sha256', 'login|' . $norm);
 }
 
 function smsEnsureLoginThrottleTables(): void

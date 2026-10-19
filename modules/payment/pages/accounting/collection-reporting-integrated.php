@@ -8,12 +8,12 @@ requireAuth();
 requirePaymentPermission('report.view');
 $canExportReport = paymentEffectivePermission(getCurrentUserRoleKey(), 'report.export');
 
-$pageTitle = 'Collection Report';
+$pageTitle = 'Reports';
 $activeModule = 'payment';
 $activePage = 'accounting/collection-reporting-analytics';
 $breadcrumbs = [
-    ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
-    ['label' => 'Collection Report', 'url' => null],
+    ['label' => 'Accounting Portal', 'url' => BASE_URL . '/modules/payment/index.php'],
+    ['label' => 'Reports', 'url' => null],
 ];
 $report = null;
 $reportError = null;
@@ -41,7 +41,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 <main class="container-fluid payment-page py-4">
   <header class="payment-page-header">
     <div class="payment-page-header-text">
-      <h1 class="h3 payment-page-title"><i class="ti ti-chart-pie me-2" aria-hidden="true"></i>Collection Report</h1>
+      <h1 class="h3 payment-page-title"><i class="ti ti-chart-pie me-2" aria-hidden="true"></i>Reports</h1>
       <p>Detailed official collections and allocation-backed reporting.</p>
     </div>
     <?php if ($report !== null): ?>

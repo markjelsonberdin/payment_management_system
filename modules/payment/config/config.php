@@ -27,7 +27,7 @@ if (!in_array($current_role, $allowed_roles)) {
 // 3. MODULE-SPECIFIC SETTINGS
 // ==========================================
 // Mga variables na gagamitin mo sa buong Fee Setup pages
-define('MODULE_TITLE', 'Fee Setup & Configuration');
+define('MODULE_TITLE', 'Fee Setup');
 define('MODULE_ICON', 'fas fa-money-check-alt');
 define('FEE_TABLE', 'fees');
 

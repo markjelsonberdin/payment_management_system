@@ -139,11 +139,11 @@ $exportQuery = http_build_query(array_merge($queryBase, ['sort' => $sort, 'dir' 
 $canExportHistory = $cashierHistoryMode || paymentEffectivePermission(getCurrentUserRoleKey(), 'ledger.export');
 $exportUrl = BASE_URL . '/modules/payment/api/' . ($cashierHistoryMode ? 'export-cashier-history.php' : 'export-history.php') . ($exportQuery !== '' ? '?' . $exportQuery : '');
 
-$pageTitle    = $cashierHistoryMode ? 'My Walk-in Transactions' : 'Payment History & Ledger System';
+$pageTitle    = $cashierHistoryMode ? 'My Walk-in Transactions' : 'Ledger';
 $activeModule = 'payment';
 $activePage   = $cashierHistoryMode ? 'cashier/walk-in-transaction-history' : 'accounting/payment-history-ledger-system';
 $breadcrumbs  = [
-    ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
+    ['label' => 'Accounting Portal', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => $pageTitle, 'url' => null],
 ];
 

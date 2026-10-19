@@ -98,7 +98,16 @@ if (preg_match("/'ACCOUNTING ADMIN PORTAL' => \[(.*?)\]/s", $paymentConfig, $adm
 }
 roleCheck($adminSidebarSlugs === ['accounting_admin/payment-fee-policy', 'accounting/fee-setup-configuration', 'accounting_admin/school-sales-catalog'], 'Accounting Admin financial module navigation must contain only the three approved configuration destinations');
 $adminSidebarSource = (string) file_get_contents(ROOT_PATH . '/includes/sidebar.php');
-roleCheck(str_contains($adminSidebarSource, "\$paymentRoleKey === 'accounting_admin'") && str_contains($adminSidebarSource, "BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php'") && str_contains($adminSidebarSource, "\$paymentRoleKey !== 'accounting_admin' && \$securitySettingsModule !== ''"), 'Accounting Admin Overview must open its portal dashboard without adding unrelated security settings');
+roleCheck(str_contains($adminSidebarSource, "\$paymentRoleKey === 'accounting_admin'") && str_contains($adminSidebarSource, "BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php'") && str_contains($adminSidebarSource, "\$dashboardLabel = in_array(\$paymentRoleKey, ['accounting_officer', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview';") && str_contains($adminSidebarSource, "? 'Accounting Admin'") && str_contains($adminSidebarSource, "\$showModuleOverview = true;") && str_contains($adminSidebarSource, "\$paymentRoleKey !== 'accounting_admin' && \$securitySettingsModule !== ''"), 'Accounting Admin sidebar must separate the Dashboard route from the module Overview shortcuts');
+foreach ([
+    'accounting/payment-history-ledger-system' => 'Ledger',
+    'accounting/collection-reporting-analytics' => 'Reports',
+    'accounting_admin/payment-fee-policy' => 'Fee Policies',
+    'accounting/fee-setup-configuration' => 'Fee Setup',
+    'accounting_admin/school-sales-catalog' => 'Sales Catalog',
+] as $slug => $label) {
+    roleCheck(str_contains($paymentConfig, "'slug' => '$slug', 'title' => '$label'") && str_contains((string) file_get_contents(ROOT_PATH . '/modules/payment/index.php'), "'$slug' => '$label'"), "$slug must use the clear role-appropriate label '$label' in sidebar and shortcut cards");
+}
 foreach ([
     'accounting_admin/payment-fee-policy' => ['fee.manage', 'accounting_admin/payment-fee-policy.php'],
     'accounting/fee-setup-configuration' => ['fee.view', 'accounting/fee-setup-configuration.php'],
@@ -169,6 +178,10 @@ $loginRenderOffset = strpos($loginSource, "\$pageTitle = 'Login';", $loginAttemp
 $loginFailureFlow = $loginAttemptOffset !== false && $loginRenderOffset !== false ? substr($loginSource, $loginAttemptOffset, $loginRenderOffset - $loginAttemptOffset) : '';
 roleCheck($loginFailureFlow !== '' && str_contains($loginFailureFlow, "header('Location: ' . \$loginSelfUrl)") && str_contains($loginFailureFlow, 'exit;'), 'Failed login must return to the login page and stop protected-route processing');
 roleCheck(str_contains($loginFailureFlow, "\$_SESSION['flash_login_error']") && str_contains($loginFailureFlow, 'smsLoginGateSet') && str_contains($loginSource, 'smsCaptchaVerifyRequest()'), 'Failed-login handling must preserve safe feedback, lockout, and CAPTCHA controls');
+$authenticationSource = (string) file_get_contents(ROOT_PATH . '/includes/authentication.php');
+roleCheck(str_contains($authenticationSource, "hash('sha256', 'login|' . \$norm)") && !str_contains($authenticationSource, "hash('sha256', 'login|' . \$norm . '|' . \$ip)"), 'Per-login failed attempt limits must not reset when the client IP changes');
+roleCheck(str_contains($loginSource, "smsGetLoginThrottle(\$throttleLoginInput)") && str_contains($loginSource, "\$_SESSION['flash_login_username']"), 'Login page must re-check the same account throttle after a failed-password redirect');
+roleCheck(str_contains($authenticationSource, "smsSetting('lockout_value'") && str_contains($authenticationSource, "smsSetting('lockout_unit'") && str_contains($authenticationSource, "smsSetting('lockout_minutes', '0')"), 'Lockout duration must honor the configured value/unit and canonical minutes before stale seconds');
 $api = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/mis_admin/payment-users.php');
 $service = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/PaymentPersonnelService.php');
 roleCheck(str_contains($service, "['accounting_admin', 'accounting_officer', 'cashier']"), 'MIS personnel service must whitelist only permitted Payment roles');

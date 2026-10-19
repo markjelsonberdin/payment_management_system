@@ -66,8 +66,10 @@ if ($gate) {
     $lockUntilTs = (int) ($gate['until'] ?? 0);
 }
 
-// Also re-check IP throttle on every page load
-$throttleNow = smsGetLoginThrottle('');
+// Re-check the same per-login counter used by password verification. The
+// empty-input key is reserved for anonymous/IP-wide abuse protection.
+$throttleLoginInput = trim((string) ($_GET['username'] ?? $_SESSION['flash_login_username'] ?? ''));
+$throttleNow = smsGetLoginThrottle($throttleLoginInput);
 if (!$loginLocked && !empty($throttleNow['locked'])) {
     $secs = (int) ($throttleNow['lock_seconds'] ?? smsLockoutSeconds());
     $untilTs = 0;

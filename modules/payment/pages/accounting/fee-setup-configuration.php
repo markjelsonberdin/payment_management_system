@@ -27,12 +27,12 @@ try {
     $feeSetupBootstrapError = 'Fee Setup data is temporarily unavailable.';
 }
 
-$pageTitle = 'Fee Setup & Configuration';
+$pageTitle = 'Fee Setup';
 $activeModule = 'payment';
 $activePage = 'accounting/fee-setup-configuration';
 $breadcrumbs = [
-    ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
-    ['label' => 'Fee Setup & Configuration', 'url' => null],
+    ['label' => 'Accounting Admin', 'url' => BASE_URL . '/modules/payment/index.php'],
+    ['label' => 'Fee Setup', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
 paymentUiUseSharedCss(['css/fee-setup.css?v=3']);

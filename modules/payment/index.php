@@ -32,6 +32,13 @@ foreach ($paymentMeta['pages'] as $page) {
 $routeOverrides = [
     'accounting/collection-reporting-analytics' => 'accounting/collection-reporting-integrated.php',
 ];
+$roleTitles = [
+    'accounting/collection-reporting-analytics' => 'Reports',
+    'accounting/payment-history-ledger-system' => 'Ledger',
+    'accounting_admin/payment-fee-policy' => 'Fee Policies',
+    'accounting/fee-setup-configuration' => 'Fee Setup',
+    'accounting_admin/school-sales-catalog' => 'Sales Catalog',
+];
 $pageDescriptions = [
     'accounting/dashboard' => 'Billing workload and operational exceptions.',
     'accounting_admin/dashboard' => 'Verified collections and financial oversight.',
@@ -71,7 +78,7 @@ renderBreadcrumbs($breadcrumbs);
 ?>
 <main class="container-fluid payment-page py-4">
     <div class="page-header">
-        <h1><i class="fas fa-credit-card text-sms-primary me-2" aria-hidden="true"></i>Payment Management</h1>
+        <h1><i class="fas fa-credit-card text-sms-primary me-2" aria-hidden="true"></i><?= htmlspecialchars($role === 'accounting_admin' ? 'Accounting Admin' : 'Payment Management', ENT_QUOTES, 'UTF-8') ?></h1>
         <p>Select a payment module to get started.</p>
     </div>
 
@@ -79,6 +86,7 @@ renderBreadcrumbs($breadcrumbs);
         <?php foreach ($overviewCards as $page): ?>
             <?php
             $slug = $page['slug'];
+            $cardTitle = $roleTitles[$slug] ?? $page['title'];
             $path = $routeOverrides[$slug] ?? ($slug . '.php');
             $href = BASE_URL . '/modules/payment/pages/' . $path;
             ?>
@@ -88,7 +96,7 @@ renderBreadcrumbs($breadcrumbs);
                         <div class="card-body d-flex align-items-center gap-3">
                             <div class="card-icon"><i class="fas <?= htmlspecialchars(smsNavPageIcon($slug), ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i></div>
                             <div class="min-w-0">
-                                <h6 class="mb-0 fw-semibold"><?= htmlspecialchars($page['title'], ENT_QUOTES, 'UTF-8') ?></h6>
+                                <h6 class="mb-0 fw-semibold"><?= htmlspecialchars($cardTitle, ENT_QUOTES, 'UTF-8') ?></h6>
                                 <small class="text-muted"><?= htmlspecialchars($pageDescriptions[$slug] ?? 'Open this Payment module', ENT_QUOTES, 'UTF-8') ?></small>
                             </div>
                         </div>
