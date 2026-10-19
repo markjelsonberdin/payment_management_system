@@ -97,7 +97,7 @@ if (preg_match("/'ACCOUNTING ADMIN PORTAL' => \[(.*?)\]/s", $paymentConfig, $adm
 }
 roleCheck($adminSidebarSlugs === ['accounting_admin/payment-fee-policy', 'accounting/fee-setup-configuration', 'accounting_admin/school-sales-catalog'], 'Accounting Admin financial module navigation must contain only the three approved configuration destinations');
 $adminSidebarSource = (string) file_get_contents(ROOT_PATH . '/includes/sidebar.php');
-roleCheck(str_contains($adminSidebarSource, "\$showModuleOverview = !(\$navModuleKey === 'payment' && \$paymentRoleKey === 'accounting_admin')") && str_contains($adminSidebarSource, "\$paymentRoleKey !== 'accounting_admin' && \$securitySettingsModule !== ''"), 'Accounting Admin sidebar must avoid duplicate module overview and unrelated security-settings entries');
+roleCheck(str_contains($adminSidebarSource, "\$isPaymentModuleOverview = \$activeModule === 'payment' && \$paymentRoleKey === 'accounting_admin'") && str_contains($adminSidebarSource, "BASE_URL . '/modules/payment/index.php'") && str_contains($adminSidebarSource, "\$paymentRoleKey !== 'accounting_admin' && \$securitySettingsModule !== ''"), 'Accounting Admin Overview shortcut must open module cards without adding unrelated security settings');
 foreach ([
     'accounting_admin/payment-fee-policy' => ['fee.manage', 'accounting_admin/payment-fee-policy.php'],
     'accounting/fee-setup-configuration' => ['fee.view', 'accounting/fee-setup-configuration.php'],

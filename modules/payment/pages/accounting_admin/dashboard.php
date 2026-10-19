@@ -45,7 +45,7 @@ $pageTitle = 'Accounting Admin Dashboard';
 $activeModule = 'payment';
 $activePage = 'accounting_admin/dashboard';
 $loadChartJs = true;
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=1'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=3'];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Accounting Admin Dashboard', 'url' => null],

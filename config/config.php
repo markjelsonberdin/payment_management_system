@@ -323,7 +323,7 @@ $MODULES = [
             ...(paymentSchoolSalesSellingEnabled() ? [['slug' => 'cashier/school-sales', 'title' => 'School Sales', 'permission' => 'payment.school_sales']] : []),
             ['slug' => 'accounting/discount-scholarship-application', 'title' => 'Discount & Scholarship', 'permission' => 'payment.discount'],
             ['slug' => 'accounting/payment-history-ledger-system', 'title' => 'Payment History & Ledger', 'permission' => 'ledger.view'],
-            ['slug' => 'accounting/collection-reporting-analytics', 'title' => 'Collection & Analytics', 'permission' => 'report.view'],
+            ['slug' => 'accounting/collection-reporting-analytics', 'title' => 'Collection Report', 'permission' => 'report.view'],
             ['slug' => 'accounting_admin/school-sales-catalog', 'title' => 'School Sales Catalog', 'permission' => 'school_sales.catalog.view'],
             ['slug' => 'accounting/payment-concern-portal', 'title' => 'Payment Concern Review', 'permission' => 'payment.concern.view'],
             ['slug' => 'accounting/bank-reconciliation', 'title' => 'AUB Bank Reconciliation', 'permission' => 'payment.reconciliation.view'],
