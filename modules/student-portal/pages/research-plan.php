@@ -52,8 +52,7 @@ $studentUserId = (int) ($_SESSION['user_id'] ?? 0);
 $researchGroup = rpGetRegisteredResearchGroup($crad, $studentId, $studentUserId);
 
 if (!$researchGroup) {
-    echo '<div class="alert alert-info">'
-        . smsIcon('info-circle', ['class' => 'me-2'])
+    echo '<div class="py-3 text-muted">'
         . '<strong>Research Development is not yet available.</strong><br>'
         . 'Your research group must be officially registered in the Capstone Group/Student Registry before you can access this section.'
         . ' Please ensure your title approval is fully signed and your adviser and coordinator assignments are in place.'

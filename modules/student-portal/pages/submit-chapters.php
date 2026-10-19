@@ -60,7 +60,7 @@ renderBreadcrumbs($breadcrumbs);
 ?>
 
 <div class="glass-dashboard" data-chapter-live="student" data-live-endpoint="<?= BASE_URL ?>/modules/crad/api/chapter-live.php?mode=student" data-document-base="<?= BASE_URL ?>/modules/crad/api/chapter-document.php?id=" data-latest-update="<?= e($latest ? max(array_map(static fn($r) => (string) ($r['updated_at'] ?? ''), $latest)) : '') ?>" data-eligibility-update="<?= e($chapterEligibility ? max(array_map(static fn($r) => (string) ($r['approval']['approved_at'] ?? ''), $chapterEligibility)) : '') ?>" data-registry-available="<?= $group ? '1' : '0' ?>">
-    <?php if ($message): ?><div class="alert alert-success"><?= e($message) ?></div><?php endif; ?>
+    <?php if ($message): ?><p class="small text-success mb-3" role="status"><?= e($message) ?></p><?php endif; ?>
     <?php if ($error): ?><div class="alert alert-danger"><?= e($error) ?></div><?php endif; ?>
 
     <?php if (!$group): ?>

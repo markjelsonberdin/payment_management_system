@@ -613,7 +613,7 @@ renderBreadcrumbs($breadcrumbs);
 ?>
 
 <?php if ($success): ?>
-    <div class="alert alert-success"><i class="fas fa-check-circle me-2"></i><?= e($success) ?></div>
+    <p class="small text-success mb-3" role="status"><i class="fas fa-check-circle me-2"></i><?= e($success) ?></p>
 <?php endif; ?>
 <?php if ($error): ?>
     <div class="alert alert-danger"><i class="fas fa-exclamation-circle me-2"></i><?= e($error) ?></div>
@@ -931,7 +931,7 @@ renderBreadcrumbs($breadcrumbs);
                                             'minlength' => $minLen,
                                         ]) ?>
                                     </div>
-                                    <div class="col-12"><div class="alert alert-info mb-0">The user must change this password at the next login.</div></div>
+                                    <div class="col-12"><p class="small text-muted mb-0" role="status">The user must change this password at the next login.</p></div>
                                     <div class="col-12">
                                         <button type="submit" class="btn btn-sms-primary" <?= !$resetUsers ? 'disabled' : '' ?>>
                                             <i class="fas fa-key me-1"></i>Reset password

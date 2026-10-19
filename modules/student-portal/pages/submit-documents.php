@@ -663,9 +663,9 @@ require_once ROOT_PATH . '/includes/layout-start.php';
         </div>
     <?php endif; ?>
     <?php if ($submitted): ?>
-        <div class="alert alert-success student-process-alert" role="alert">
+        <p class="small text-success mb-3" role="status">
             <i class="ti ti-circle-check me-2"></i>Document packet has been submitted securely to the CRD Document Vault for review.
-        </div>
+        </p>
     <?php endif; ?>
 
     <?php if ($showDrafts): ?>

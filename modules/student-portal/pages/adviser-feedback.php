@@ -49,8 +49,7 @@ $studentUserId = (int) ($_SESSION['user_id'] ?? 0);
 $researchGroup = rpGetRegisteredResearchGroup($crad, $studentId, $studentUserId);
 
 if (!$researchGroup) {
-    echo '<div class="alert alert-info">
-        <i class="ti ti-info-circle me-2"></i>
+    echo '<div class="py-3 text-muted">
         <strong>Research Development is not yet available.</strong><br>
         Your research group must be officially registered in the
         Capstone Group/Student Registry before you can access this section.
@@ -208,10 +207,9 @@ foreach ($feedbackList as $feedback) {
 
                                     <!-- Status Change -->
                                     <?php if ($feedback['new_milestone_status']): ?>
-                                        <div class="student-feedback-status alert alert-info mb-0" style="font-size:0.85rem;padding:0.5rem 1rem;">
-                                            <i class="ti ti-info-circle me-2"></i>
+                                        <p class="student-feedback-status small text-muted mb-0">
                                             <strong>Status Updated:</strong> <?= htmlspecialchars($feedback['new_milestone_status']) ?>
-                                        </div>
+                                        </p>
                                     <?php endif; ?>
                                 </div>
                             </div>

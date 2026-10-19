@@ -300,7 +300,7 @@ renderBreadcrumbs($breadcrumbs);
 </div>
 
 <?php if ($flashSuccess || $saved === 'security' || $saved === 'notifications'): ?>
-    <div class="alert alert-success"><?= e($flashSuccess !== '' ? $flashSuccess : ($saved === 'notifications' ? 'Notification settings saved.' : 'Login security settings saved.')) ?></div>
+    <p class="small text-success mb-3" role="status"><?= e($flashSuccess !== '' ? $flashSuccess : ($saved === 'notifications' ? 'Notification settings saved.' : 'Login security settings saved.')) ?></p>
 <?php endif; ?>
 <?php if ($flashError): ?>
     <div class="alert alert-danger"><?= e($flashError) ?></div>

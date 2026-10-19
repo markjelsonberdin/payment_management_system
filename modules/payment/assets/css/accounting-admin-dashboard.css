@@ -9,7 +9,7 @@
   --acct-soft: var(--sms-surface-muted, color-mix(in srgb, var(--bs-primary, #1764cf) 7%, var(--bs-body-bg, #fff)));
   color: var(--acct-ink);
 }
-.accounting-dashboard__heading,.accounting-dashboard__filters,.accounting-dashboard__periods,.accounting-dashboard__filter,.accounting-dashboard__basis,.accounting-dashboard__refresh,.accounting-panel__heading,.accounting-donut-layout { display:flex; }
+.accounting-dashboard__heading,.accounting-dashboard__filters,.accounting-dashboard__periods,.accounting-dashboard__filter,.accounting-dashboard__refresh,.accounting-panel__heading,.accounting-donut-layout { display:flex; }
 .accounting-dashboard__heading { align-items:flex-end; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
 .accounting-dashboard__eyebrow { color:var(--acct-blue); font-size:.72rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; margin:0 0 .3rem; }
 .accounting-dashboard__heading h1 { color:var(--acct-ink); font-weight:750; letter-spacing:-.025em; }
@@ -21,8 +21,6 @@
 .accounting-dashboard__filter select,.accounting-dashboard__filter input { color:var(--acct-ink); text-transform:none; }
 .accounting-dashboard__custom-range { flex-direction:row; gap:.5rem; }
 .accounting-dashboard__custom-range label { display:grid; gap:.25rem; color:var(--acct-muted); font-size:.68rem; font-weight:750; text-transform:uppercase; }
-.accounting-dashboard__basis { align-items:flex-start; gap:.55rem; flex:1 1 320px; padding:.65rem .8rem; border:1px solid color-mix(in srgb, var(--acct-blue) 16%, var(--acct-border)); border-radius:.65rem; color:var(--acct-muted); background:var(--acct-soft); font-size:.76rem; line-height:1.45; }
-.accounting-dashboard__basis i { color:var(--acct-blue); font-size:1rem; }
 .accounting-dashboard__refresh { align-items:center; gap:.5rem; min-height:1.8rem; margin:.25rem 0 .8rem; color:var(--acct-muted); font-size:.76rem; }
 .accounting-dashboard__refresh-button { display:inline-flex; align-items:center; gap:.35rem; margin-left:auto; padding:.3rem .65rem; border:1px solid var(--acct-border); border-radius:.5rem; color:var(--acct-navy); background:var(--acct-panel); font:inherit; font-weight:600; cursor:pointer; transition:background-color .16s ease,color .16s ease,opacity .16s ease; }
 .accounting-dashboard__refresh-button:hover:not(:disabled) { color:var(--acct-panel); background:var(--acct-navy); }

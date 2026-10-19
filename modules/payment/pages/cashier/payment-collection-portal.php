@@ -326,13 +326,12 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     <?php else: ?>
     <!-- Alerts -->
     <?php if (isset($_GET['success'])): ?>
-        <div class="alert alert-success alert-dismissible shadow-sm">
+        <p class="small text-success mb-3" role="status">
             <i class="ti ti-circle-check me-2"></i> Payment successfully processed! Receipt <strong>#<?= htmlspecialchars($_GET['or'] ?? '') ?></strong> generated.
             <?php if ((int) ($_GET['payment_id'] ?? 0) > 0): ?>
                 <a class="btn btn-sm btn-success ms-3" target="_blank" href="print-receipt.php?payment_id=<?= (int) $_GET['payment_id'] ?>"><i class="ti ti-printer me-1"></i>Print Student Copy</a>
             <?php endif; ?>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
+        </p>
     <?php endif; ?>
     <?php if (isset($_GET['error'])): ?>
         <div class="alert alert-danger alert-dismissible shadow-sm">

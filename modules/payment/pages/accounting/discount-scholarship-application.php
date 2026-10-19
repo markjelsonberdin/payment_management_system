@@ -74,7 +74,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
 
     <!-- Alerts -->
     <?php if (isset($_GET['success'])): ?>
-        <div class="alert alert-success alert-dismissible shadow-sm"><i class="ti ti-circle-check me-2"></i> Discount successfully applied! <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        <p class="small text-success mb-3" role="status"><i class="ti ti-circle-check me-2"></i> Discount successfully applied.</p>
     <?php endif; ?>
     <?php if (isset($_GET['error'])): ?>
         <div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars($_GET['error']) ?> <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
@@ -96,7 +96,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                     
                     <!-- Dito lalabas ang result ng student at billing -->
                     <div id="billingDetailsContainer" class="d-none mt-4">
-                        <div class="alert alert-info border-0 bg-light">
+                        <div class="border rounded p-3 bg-light">
                             <h6 class="fw-bold text-dark mb-1" id="dispStudentName">---</h6>
                             <p class="text-muted small mb-0" id="dispStudentNumber">---</p>
                         </div>

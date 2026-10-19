@@ -119,7 +119,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     </header>
 
     <?php if (isset($_GET['success'])): ?>
-        <div class="alert alert-success alert-dismissible shadow-sm"><i class="ti ti-circle-check me-2"></i> Payment concern successfully updated! <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        <p class="small text-success mb-3" role="status"><i class="ti ti-circle-check me-2"></i> Payment concern successfully updated.</p>
     <?php endif; ?>
     <?php if (isset($_GET['error'])): ?>
         <div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars($_GET['error']) ?> <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
@@ -304,9 +304,9 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                         </div>
                                     </div>
                                     <?php endif; ?><?php if ($row['verification_status'] === 'On Hold'): ?>
-                                        <div class="alert alert-info py-2"><strong>On hold:</strong> <?= htmlspecialchars($row['hold_reason'] ?? '') ?></div>
+                                        <p class="small text-warning-emphasis mb-2"><strong>On hold:</strong> <?= htmlspecialchars($row['hold_reason'] ?? '') ?></p>
                                     <?php endif; ?>
-                                    <?php if ($canConcernEvidence): ?><div class="alert alert-info py-2 d-none" id="ocr_scan_notice_<?= (int)$row['concern_id'] ?>" role="status" aria-live="polite"></div><?php endif; ?>
+                                    <?php if ($canConcernEvidence): ?><div class="small text-muted py-2 d-none" id="ocr_scan_notice_<?= (int)$row['concern_id'] ?>" role="status" aria-live="polite"></div><?php endif; ?>
 
                                     <hr class="my-3">
                                     <h6 class="fw-bold text-primary mb-2"><i class="ti ti-edit me-2"></i>Accounting verified values</h6>
@@ -385,7 +385,7 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
     const originalText = btnElement.innerHTML;
     const notice = document.getElementById('ocr_scan_notice_' + concernId);
     if (notice) {
-        notice.className = 'alert alert-info py-2';
+        notice.className = 'small text-muted py-2';
         notice.textContent = 'Scanning the receipt. Extracted values will appear here for review.';
     }
     btnElement.innerHTML = '<i class="ti ti-loader me-2"></i> Scanning...';
@@ -436,7 +436,7 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
             }
             btnElement.innerHTML = '<i class="ti ti-circle-check me-2"></i> OCR Scan Complete';
             if (notice) {
-                notice.className = 'alert alert-success py-2';
+                notice.className = 'small text-success py-2';
                 notice.textContent = 'OCR evidence loaded. Compare every extracted value with the original receipt; OCR does not approve or reject payment.';
             }
         } else {

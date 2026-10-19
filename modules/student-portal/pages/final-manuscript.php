@@ -63,7 +63,7 @@ require_once ROOT_PATH . '/includes/layout-start.php'; renderBreadcrumbs($breadc
 ?>
 <div class="glass-dashboard"><div class="glass-board"><div class="glass-panel"><div class="glass-panel-body">
 <h5 class="glass-panel-title">Final Chapter 1-5 Manuscript</h5><p class="glass-panel-sub">Submit the consolidated manuscript after adviser recommendation.</p>
-<?php if ($message): ?><div class="alert alert-success"><?= e($message) ?></div><?php endif; ?><?php if ($error): ?><div class="alert alert-danger"><?= e($error) ?></div><?php endif; ?>
+<?php if ($message): ?><p class="small text-success mb-3" role="status"><?= e($message) ?></p><?php endif; ?><?php if ($error): ?><div class="alert alert-danger"><?= e($error) ?></div><?php endif; ?>
 <div data-final-manuscript-eligibility><?php renderFinalManuscriptEligibilityBlock($isFinalManuscriptEligible); ?></div>
 <?php if ($submissions): ?><hr><h6>Submission History</h6><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Version</th><th>File</th><th>Status</th><th>Submitted</th><th>Notes</th></tr></thead><tbody><?php foreach ($submissions as $row): ?><tr><td>v<?= (int) $row['version_number'] ?></td><td><?= e((string) $row['original_name']) ?></td><td><?= e((string) $row['status']) ?></td><td><?= e((string) $row['submitted_at']) ?></td><td><?= e((string) ($row['submission_notes'] ?? '')) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 </div></div></div></div>

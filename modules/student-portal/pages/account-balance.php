@@ -200,21 +200,9 @@ require_once ROOT_PATH . '/includes/layout-start.php';
     <!-- Statistics Cards -->
     
     <?php if (isset($_GET['payment']) && $_GET['payment'] === 'success'): ?>
-        <div class="alert alert-success border-0 shadow-sm rounded-3 mb-4 d-flex align-items-center">
-            <i class="ti ti-circle-check fs-4 me-3"></i>
-            <div>
-                <strong>Payment Successful!</strong><br>
-                Your transaction has been processed. It may take a few moments to reflect in your account balance below.
-            </div>
-        </div>
+        <p class="small text-success mb-3" role="status"><i class="ti ti-circle-check me-2"></i><strong>Payment Successful!</strong> Your transaction has been processed. It may take a few moments to reflect in your account balance below.</p>
     <?php elseif (isset($_GET['payment']) && $_GET['payment'] === 'cancelled'): ?>
-        <div class="alert alert-warning border-0 shadow-sm rounded-3 mb-4 d-flex align-items-center">
-            <i class="ti ti-alert-triangle fs-4 me-3"></i>
-            <div>
-                <strong>Payment Cancelled</strong><br>
-                You cancelled the checkout process. No charges were made.
-            </div>
-        </div>
+        <p class="small text-warning-emphasis mb-3" role="status"><i class="ti ti-alert-triangle me-2"></i><strong>Payment Cancelled.</strong> You cancelled the checkout process. No charges were made.</p>
     <?php endif; ?>
 
     <div class="row g-3 mb-3 dashboard-stats">
@@ -342,9 +330,9 @@ require_once ROOT_PATH . '/includes/layout-start.php';
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="alert alert-info border-0 shadow-sm mb-3 small">
+                <p class="text-muted mb-3 small">
                     <i class="ti ti-info-circle me-1"></i> Tuition fees cannot be paid online. Please select a valid fee category below to pay.
-                </div>
+                </p>
                 
                 <label class="form-label fw-bold text-dark small mb-2">Select Fee to Pay:</label>
                 <select id="paymongoCategorySelect" class="form-select mb-3 shadow-sm" onchange="updatePaymongoAmount()">

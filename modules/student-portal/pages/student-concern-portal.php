@@ -129,7 +129,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
     </div>
 
     <?php if (!empty($successMsg)): ?>
-        <div class="alert alert-success shadow-sm border-0"><i class="ti ti-circle-check me-2"></i> <?= htmlspecialchars($successMsg) ?></div>
+        <p class="small text-success mb-3" role="status"><i class="ti ti-circle-check me-2"></i> <?= htmlspecialchars($successMsg) ?></p>
     <?php endif; ?>
     <?php if (!empty($errorMsg)): ?>
         <div class="alert alert-danger shadow-sm border-0"><i class="ti ti-alert-triangle me-2"></i> <?= htmlspecialchars($errorMsg) ?></div>

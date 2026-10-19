@@ -242,9 +242,9 @@ require_once __DIR__ . '/../../includes/layout-start.php';
 
 <div class="student-portal">
     <?php if ($processMessage !== ''): ?>
-        <div class="alert alert-success student-process-alert" role="alert">
+        <p class="small text-success mb-3" role="status">
             <?= smsIcon('check-circle', ['class' => 'me-2']) ?><?= htmlspecialchars($processMessage) ?>
-        </div>
+        </p>
     <?php endif; ?>
 
     <?php if (!empty($_GET['notice']) && $_GET['notice'] === 'research-forum-required'): ?>

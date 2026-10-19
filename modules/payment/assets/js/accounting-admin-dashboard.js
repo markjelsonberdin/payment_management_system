@@ -49,7 +49,6 @@
     if (data.section_status?.payment_methods === 'error') warnings.push('Payment method evidence could not be loaded; the method chart is unavailable.');
     if (data.section_status?.school_sales === 'unavailable') warnings.push(data.school_sales?.disclosure || 'School sales data is unavailable.');
     if (data.section_status?.outstanding_balance === 'error') warnings.push('Current outstanding balance could not be verified.');
-    if (data.reconciliation?.status === 'matched') warnings.push('Allocation breakdowns reconcile to Total Collections.');
     byId('accountingWarnings').innerHTML = warnings.map((warning) => `<div class="accounting-dashboard__warning">${esc(warning)}</div>`).join('');
   }
 

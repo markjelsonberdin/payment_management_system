@@ -106,7 +106,7 @@ renderBreadcrumbs($breadcrumbs);
         <?php endforeach; ?>
         <?php if ($overviewCards === []): ?>
             <div class="col-12">
-                <div class="alert alert-info mb-0" role="status">No Payment shortcuts are available for this role.</div>
+                <p class="small text-muted mb-0" role="status">No Payment shortcuts are available for this role.</p>
             </div>
         <?php endif; ?>
     </div>

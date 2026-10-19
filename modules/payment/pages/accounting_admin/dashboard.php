@@ -85,7 +85,6 @@ $currentTerm = (string) ($scope['academic_year'] ?? '') . '|' . (string) ($scope
                 <?php endforeach; ?>
             </select></label>
             <div class="accounting-dashboard__filter accounting-dashboard__custom-range"<?= ($scope['period'] ?? '') !== 'custom' ? ' hidden' : '' ?>><label><span>From</span><input type="date" id="accountingStartDate" class="form-control form-control-sm" value="<?= htmlspecialchars(substr((string) ($scope['start_at'] ?? ''), 0, 10), ENT_QUOTES, 'UTF-8') ?>"></label><label><span>To</span><input type="date" id="accountingEndDate" class="form-control form-control-sm" value="<?= htmlspecialchars(substr((string) (($scope['end_exclusive'] ?? '') ? date('Y-m-d', strtotime((string) $scope['end_exclusive'] . ' -1 day')) : ''), 0, 10), ENT_QUOTES, 'UTF-8') ?>"></label></div>
-            <div class="accounting-dashboard__basis"><i class="ti ti-info-circle" aria-hidden="true"></i><span><strong>Accounting basis:</strong> gross eligible posted allocations; voided and non-live online attempts are excluded. Processing/convenience fees are not treated as merchant settlement fees or net payout.</span></div>
         </section>
 
         <div class="accounting-dashboard__refresh" id="accountingRefreshStatus" role="status" aria-live="polite">
