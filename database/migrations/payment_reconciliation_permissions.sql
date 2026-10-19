@@ -7,12 +7,12 @@ VALUES
  ('accounting_officer', 'payment.reconciliation.view', 1),
  ('accounting_officer', 'payment.reconciliation.process', 1),
  ('accounting_officer', 'payment.reconciliation.import', 1),
- ('accounting_admin', 'payment.reconciliation.view', 1),
  ('accounting_admin', 'payment.reconciliation.exception.approve', 1)
 -- Preserve any explicit revocation already recorded for an existing row.
 ON DUPLICATE KEY UPDATE module_key = VALUES(module_key);
 
--- Validation (read only): expect exactly the five rows above, all granted = 1.
+-- Validation (read only): expect the four grants above. If an old Admin view
+-- row already exists, run payment_reconciliation_admin_view_revocation.sql.
 SELECT role_key, module_key, granted
 FROM role_permissions
 WHERE module_key IN (

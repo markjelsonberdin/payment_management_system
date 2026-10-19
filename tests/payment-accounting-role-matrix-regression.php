@@ -30,7 +30,8 @@ roleCheck(smsNormalizeRoleKey('ACCOUNTING_OFFICER') === 'accounting_officer', 'A
 allowRole('accounting_officer', ['billing.individual.process','billing.individual.review','billing.bulk.preview','billing.bulk.create','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','ar.view','payment.discount','ledger.view','payment.concern.view','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view']);
 denyRole('accounting_officer', ['payment.verify','payment.reconciliation.exception.approve','ar.manage']);
 denyRole('accounting_officer', ['fee.activate','billing.bulk.approve','report.export','payment_users.view','integration.paymongo.manage','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
-allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','billing.bulk.approve','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.view','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
+allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','billing.bulk.approve','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
+denyRole('accounting_admin', ['payment.reconciliation.view']);
 denyRole('accounting_admin', ['payment.concern.view','payment.discount']);
 denyRole('accounting_admin', ['billing.individual.process','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','payment.reconciliation.process','payment.reconciliation.import','payment_users.view','integration.paymongo.manage']);
 allowRole('cashier', ['payment.collection','payment.walkin_history','payment.cashier_dashboard','billing.individual.review']);
@@ -89,7 +90,7 @@ roleCheck(!str_contains($officerGroup, "'accounting_admin/managed-bulk-approval'
 $adminGroupStart = strpos($paymentConfig, "'ACCOUNTING ADMIN PORTAL' => [");
 $adminGroupEnd = strpos($paymentConfig, "'CASHIER PORTAL' => [", $adminGroupStart);
 $adminGroup = substr($paymentConfig, $adminGroupStart, $adminGroupEnd - $adminGroupStart);
-roleCheck(!str_contains($adminGroup, "'accounting/discount-scholarship-application'") && !str_contains($adminGroup, "'accounting/payment-concern-portal'"), 'Accounting Admin navigation must not expose Officer operational modules');
+roleCheck(!str_contains($adminGroup, "'accounting/discount-scholarship-application'") && !str_contains($adminGroup, "'accounting/payment-concern-portal'") && !str_contains($adminGroup, "'accounting/bank-reconciliation'"), 'Accounting Admin navigation must not expose Officer operational modules');
 $adminSidebarSlugs = [];
 if (preg_match("/'ACCOUNTING ADMIN PORTAL' => \[(.*?)\]/s", $paymentConfig, $adminSidebarMatch)) {
     preg_match_all("/'([^']+)'/", $adminSidebarMatch[1], $adminSidebarSlugMatches);
@@ -111,6 +112,7 @@ $reconciliationPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/p
 $reconciliationImport = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/import-bank-statement.php');
 $authenticationSource = (string) file_get_contents(ROOT_PATH . '/includes/authentication.php');
 $reconciliationMigration = (string) file_get_contents(ROOT_PATH . '/database/migrations/payment_reconciliation_permissions.sql');
+$reconciliationAdminRevocation = (string) file_get_contents(ROOT_PATH . '/database/migrations/payment_reconciliation_admin_view_revocation.sql');
 $reconciliationRollback = (string) file_get_contents(ROOT_PATH . '/database/migrations/payment_reconciliation_permissions_rollback.sql');
 roleCheck(str_contains($reconciliationPage, "requireAuth();") && str_contains($reconciliationPage, "requirePaymentPermission('payment.reconciliation.view')"), 'Direct reconciliation page access must require authentication and exact view permission');
 roleCheck(str_contains($reconciliationPage, "paymentEffectivePermission(") && str_contains($reconciliationPage, "'payment.reconciliation.import'") && str_contains($reconciliationPage, 'if ($canImportStatements)'), 'Reconciliation portal must hide import controls from read-only viewers');
@@ -118,7 +120,8 @@ roleCheck(str_contains($reconciliationImport, "requireAuth();") && str_contains(
 roleCheck(str_contains($reconciliationImport, "ensurePaymentAccess(\$userId, \$role, 'payment.reconciliation.import'") && str_contains($reconciliationImport, "verifyCsrfToken("), 'Reconciliation import API must preserve scoped authorization and CSRF enforcement');
 roleCheck(str_contains($reconciliationImport, "logActivity('import_aub_statement'") && str_contains($reconciliationImport, '(int)$uploaderId'), 'Successful imports must retain authenticated actor attribution in the audit log');
 roleCheck((bool)preg_match('/function paymentEffectivePermission.*?if \(!\$pdo\)\s*\{\s*return false;/s', $authenticationSource) && str_contains($authenticationSource, 'catch (Throwable $e)'), 'Effective Payment authorization must fail closed when Core RBAC lookup is unavailable');
-roleCheck(substr_count($reconciliationMigration, "'accounting_officer', 'payment.reconciliation.") === 3 && substr_count($reconciliationMigration, "'accounting_admin', 'payment.reconciliation.") === 2, 'Core migration must map exactly the approved Officer and Admin reconciliation grants');
+roleCheck(substr_count($reconciliationMigration, "'accounting_officer', 'payment.reconciliation.") === 3 && !str_contains($reconciliationMigration, "'accounting_admin', 'payment.reconciliation.view'") && substr_count($reconciliationMigration, "'accounting_admin', 'payment.reconciliation.") === 1, 'Core migration must grant reconciliation page access only to Officers and retain the reserved Admin exception ceiling');
+roleCheck(str_contains($reconciliationAdminRevocation, "role_key = 'accounting_admin'") && str_contains($reconciliationAdminRevocation, "module_key = 'payment.reconciliation.view'") && str_contains($reconciliationAdminRevocation, 'SET granted = 0'), 'Core revocation migration must disable any existing Accounting Admin reconciliation view grant');
 roleCheck(str_contains($reconciliationMigration, 'ON DUPLICATE KEY UPDATE') && str_contains($reconciliationRollback, 'DELETE FROM role_permissions'), 'Reconciliation permission migration must be idempotent and include rollback SQL');
 $managedBulkApi = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/managed-billing-runs.php');
 roleCheck(substr_count($managedBulkApi, 'paymentEffectivePermission(') >= 5, 'Managed bulk API must enforce effective operation permissions');

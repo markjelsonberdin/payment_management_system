@@ -124,7 +124,6 @@ $permRows = [
     ],
     'accounting_admin' => [
         'payment',
-        'payment.reconciliation.view',
         'payment.reconciliation.exception.approve',
         'fee.activate',
         'report.export',

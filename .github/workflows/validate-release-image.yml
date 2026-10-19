@@ -85,6 +85,9 @@ jobs:
             exit 1
           fi
 
+      - name: Set up cached BuildKit builder
+        uses: docker/setup-buildx-action@v3
+
       - name: Run focused PayMongo source regression checks
         id: paymongo
         env:
@@ -97,7 +100,11 @@ jobs:
         id: image
         env:
           IMAGE: sms2-release-validation:${{ github.run_id }}
-        run: docker build --pull --tag "$IMAGE" .
+        run: >-
+          docker buildx build --pull --load --tag "$IMAGE"
+          --cache-from type=gha
+          --cache-to type=gha,mode=max
+          .
 
       - name: Verify runtime dependencies, OCR defaults, and retired legacy calls
         id: runtime
