@@ -99,14 +99,18 @@ if (preg_match("/'ACCOUNTING ADMIN PORTAL' => \[(.*?)\]/s", $paymentConfig, $adm
 roleCheck($adminSidebarSlugs === ['accounting_admin/payment-fee-policy', 'accounting/fee-setup-configuration', 'accounting_admin/school-sales-catalog'], 'Accounting Admin financial module navigation must contain only the three approved configuration destinations');
 $adminSidebarSource = (string) file_get_contents(ROOT_PATH . '/includes/sidebar.php');
 roleCheck(str_contains($adminSidebarSource, "\$paymentRoleKey === 'accounting_admin'") && str_contains($adminSidebarSource, "BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php'") && str_contains($adminSidebarSource, "\$dashboardLabel = in_array(\$paymentRoleKey, ['accounting_officer', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview';") && str_contains($adminSidebarSource, "? 'Accounting Admin'") && str_contains($adminSidebarSource, "\$showModuleOverview = true;") && str_contains($adminSidebarSource, "\$paymentRoleKey !== 'accounting_admin' && \$securitySettingsModule !== ''"), 'Accounting Admin sidebar must separate the Dashboard route from the module Overview shortcuts');
+$paymentOverviewSource = (string) file_get_contents(ROOT_PATH . '/modules/payment/index.php');
+roleCheck(str_contains($paymentOverviewSource, "'accounting_admin' => ['ACCOUNTING PORTAL', 'ACCOUNTING ADMIN PORTAL']"), 'Accounting Admin overview shortcuts must include transaction and configuration groups');
+roleCheck(str_contains($adminSidebarSource, "'ACCOUNTING PORTAL' => 'TRANSACTIONS'") && str_contains($adminSidebarSource, "'ACCOUNTING ADMIN PORTAL' => 'CONFIGURATIONS'"), 'Accounting Admin sidebar must show role-specific Transactions and Configurations headings');
+roleCheck(str_contains($adminSidebarSource, "'ACCOUNTING PORTAL' => 'ACCOUNTING PORTAL'"), 'Accounting Officer keeps its own Accounting Portal heading');
 foreach ([
-    'accounting/payment-history-ledger-system' => 'Ledger',
+    'accounting/payment-history-ledger-system' => 'History',
     'accounting/collection-reporting-analytics' => 'Reports',
     'accounting_admin/payment-fee-policy' => 'Fee Policies',
-    'accounting/fee-setup-configuration' => 'Fee Setup',
-    'accounting_admin/school-sales-catalog' => 'Sales Catalog',
+    'accounting/fee-setup-configuration' => 'Fee Setup Configuration',
+    'accounting_admin/school-sales-catalog' => 'School Item Configuration',
 ] as $slug => $label) {
-    roleCheck(str_contains($paymentConfig, "'slug' => '$slug', 'title' => '$label'") && str_contains((string) file_get_contents(ROOT_PATH . '/modules/payment/index.php'), "'$slug' => '$label'"), "$slug must use the clear role-appropriate label '$label' in sidebar and shortcut cards");
+    roleCheck(str_contains($paymentConfig, "'slug' => '$slug', 'title' => '$label'") && str_contains($paymentOverviewSource, "'$slug' => '$label'"), "$slug must use the configured label '$label' in sidebar and shortcut cards");
 }
 foreach ([
     'accounting_admin/payment-fee-policy' => ['fee.manage', 'accounting_admin/payment-fee-policy.php'],

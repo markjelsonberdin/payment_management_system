@@ -10,7 +10,7 @@ $breadcrumbs = [['label' => 'Payment Management', 'url' => null]];
 $role = smsNormalizeRoleKey(getCurrentUserRoleKey());
 $groupByRole = [
     'accounting_officer' => 'ACCOUNTING PORTAL',
-    'accounting_admin' => 'ACCOUNTING ADMIN PORTAL',
+    'accounting_admin' => ['ACCOUNTING PORTAL', 'ACCOUNTING ADMIN PORTAL'],
     'cashier' => 'CASHIER PORTAL',
     'mis_admin' => ['MIS ADMIN', 'Integrations', 'Security'],
 ];
@@ -34,10 +34,10 @@ $routeOverrides = [
 ];
 $roleTitles = [
     'accounting/collection-reporting-analytics' => 'Reports',
-    'accounting/payment-history-ledger-system' => 'Ledger',
+    'accounting/payment-history-ledger-system' => 'History',
     'accounting_admin/payment-fee-policy' => 'Fee Policies',
-    'accounting/fee-setup-configuration' => 'Fee Setup',
-    'accounting_admin/school-sales-catalog' => 'Sales Catalog',
+    'accounting/fee-setup-configuration' => 'Fee Setup Configuration',
+    'accounting_admin/school-sales-catalog' => 'School Item Configuration',
 ];
 $pageDescriptions = [
     'accounting/dashboard' => 'Billing workload and operational exceptions.',

@@ -360,7 +360,18 @@ $researchDirectorNavGroups = [
                 <?php endforeach; ?>
 
             <?php else: ?>
-                <?php $paymentRoleKey = smsNormalizeRoleKey($roleKey); ?>
+                <?php
+                $paymentRoleKey = smsNormalizeRoleKey($roleKey);
+                $paymentGroupLabelsByRole = [
+                    'accounting_admin' => [
+                        'ACCOUNTING PORTAL' => 'TRANSACTIONS',
+                        'ACCOUNTING ADMIN PORTAL' => 'CONFIGURATIONS',
+                    ],
+                    'accounting_officer' => [
+                        'ACCOUNTING PORTAL' => 'ACCOUNTING PORTAL',
+                    ],
+                ];
+                ?>
                 <li class="nav-item sidebar-group-label">
                     <span class="nav-link sidebar-group-heading">Dashboard</span>
                 </li>
@@ -438,6 +449,9 @@ $researchDirectorNavGroups = [
                             }
                         }
                         foreach ($module['groups'] as $groupLabel => $groupSlugs):
+                            $displayGroupLabel = $navModuleKey === 'payment'
+                                ? ($paymentGroupLabelsByRole[$paymentRoleKey][$groupLabel] ?? $groupLabel)
+                                : $groupLabel;
                             // Filter slugs by permission
                             $allowedSlugs = [];
                             foreach ($groupSlugs as $slug) {
@@ -450,7 +464,7 @@ $researchDirectorNavGroups = [
                             if (empty($allowedSlugs)) { continue; }
                     ?>
                         <li class="nav-item sidebar-group-label">
-                            <span class="nav-link sidebar-group-heading"><?= htmlspecialchars($groupLabel) ?></span>
+                            <span class="nav-link sidebar-group-heading"><?= htmlspecialchars($displayGroupLabel) ?></span>
                         </li>
                         <?php foreach ($allowedSlugs as $slug): ?>
                             <?php
