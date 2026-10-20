@@ -9,6 +9,15 @@
   --acct-soft: var(--sms-surface-muted, color-mix(in srgb, var(--bs-primary, #1764cf) 7%, var(--bs-body-bg, #fff)));
   color: var(--acct-ink);
 }
+[data-theme="dark"] .accounting-dashboard {
+  --acct-ink: var(--sms-text-strong, #f1f5f9);
+  --acct-muted: var(--sms-text-muted, #94a3b8);
+}
+:root:not([data-theme="dark"]) .accounting-dashboard,
+[data-theme="light"] .accounting-dashboard {
+  --acct-ink: var(--sms-text-strong, #172b4d);
+  --acct-muted: var(--sms-text-muted, #667085);
+}
 .accounting-dashboard__heading,.accounting-dashboard__filters,.accounting-dashboard__periods,.accounting-dashboard__filter,.accounting-dashboard__refresh,.accounting-panel__heading,.accounting-donut-layout { display:flex; }
 .accounting-dashboard__heading { align-items:flex-end; justify-content:space-between; gap:1rem; margin-bottom:1.25rem; }
 .accounting-dashboard__eyebrow { color:var(--acct-blue); font-size:.72rem; font-weight:800; letter-spacing:.1em; text-transform:uppercase; margin:0 0 .3rem; }
