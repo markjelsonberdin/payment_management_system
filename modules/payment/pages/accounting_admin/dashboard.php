@@ -65,7 +65,6 @@ $currentTerm = (string) ($scope['academic_year'] ?? '') . '|' . (string) ($scope
         <div>
             <p class="accounting-dashboard__eyebrow">Financial Dashboard &amp; Analytics</p>
             <h1 class="h3 mb-1">Accounting Financial Overview</h1>
-            <p class="text-muted mb-0">Financial Policy &amp; Collection Oversight · <?= htmlspecialchars((string) ($scope['academic_year'] ?? 'Academic year unavailable') . ' · ' . ($scope['semester'] ?? ''), ENT_QUOTES, 'UTF-8') ?> semester</p>
         </div>
     </header>
 
