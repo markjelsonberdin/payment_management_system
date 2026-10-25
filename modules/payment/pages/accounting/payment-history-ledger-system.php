@@ -6,8 +6,10 @@
 require_once __DIR__ . '/../../../../config/config.php';
 require_once __DIR__ . '/../../../../includes/authentication.php';
 require_once __DIR__ . '/../../../../includes/audit.php';
+if (!defined('PAYMENT_DB_SAFE_FAILURE')) define('PAYMENT_DB_SAFE_FAILURE', true);
 require_once __DIR__ . '/../../database/db_connect.php';
 require_once __DIR__ . '/../../includes/PaymentHistoryService.php';
+require_once __DIR__ . '/../../includes/SimpleXlsxWriter.php';
 
 requireAuth();
 $cashierHistoryMode = !empty($cashierHistoryMode);
@@ -26,11 +28,18 @@ function paymentHistoryIsOnline(array $pay): bool
 
 function paymentHistoryAmounts(array $pay): array
 {
-    $applied = (float) $pay['applied_amount'];
+    $applied = $pay['applied_amount'] === null ? null : (float) $pay['applied_amount'];
     $isOnline = paymentHistoryIsOnline($pay);
-    $fee = $isOnline ? (float) ($pay['processing_fee'] ?? 0) : 0;
-    $total = $isOnline ? (float) ($pay['checkout_total'] ?? $pay['amount']) : (float) $pay['amount'];
+    $fee = $isOnline && $pay['processing_fee'] !== null ? (float) $pay['processing_fee'] : null;
+    $total = $isOnline && ($pay['payment_status'] ?? '') === 'Verified' && $pay['checkout_total'] !== null
+        ? (float) $pay['checkout_total']
+        : null;
     return [$applied, $fee, $total];
+}
+
+function paymentHistoryMoney(?float $amount): string
+{
+    return $amount === null ? '—' : '₱ ' . number_format($amount, 2);
 }
 
 function paymentHistoryStatusClass(string $status): string
@@ -39,7 +48,7 @@ function paymentHistoryStatusClass(string $status): string
         'Verified' => 'bg-success',
         'Pending' => 'bg-warning text-dark',
         'Rejected' => 'bg-danger',
-        'Failed' => 'bg-secondary',
+        'Failed', 'Cancelled', 'Expired' => 'bg-secondary',
         default => 'bg-secondary',
     };
 }
@@ -51,6 +60,8 @@ function paymentHistoryStatusBadge(string $status): string
         'Pending' => '<span class="badge rounded-pill bg-warning-subtle text-warning border border-warning-subtle px-3 py-1 fw-semibold"><i class="ti ti-clock me-1"></i>Pending</span>',
         'Rejected' => '<span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-3 py-1 fw-semibold"><i class="ti ti-circle-x me-1"></i>Rejected</span>',
         'Failed' => '<span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1 fw-semibold"><i class="ti ti-alert-circle me-1"></i>Failed</span>',
+        'Cancelled' => '<span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1 fw-semibold"><i class="ti ti-ban me-1"></i>Cancelled</span>',
+        'Expired' => '<span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1 fw-semibold"><i class="ti ti-clock-off me-1"></i>Expired</span>',
         default => '<span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1 fw-semibold">' . htmlspecialchars($status) . '</span>',
     };
 }
@@ -95,6 +106,9 @@ $todayCollections = 0;
 $totalRows = 0;
 $totalPages = 1;
 $offset = 0;
+$dataLoaded = false;
+$detailError = false;
+$historyService = null;
 
 try {
     $historyService = new PaymentHistoryService($pdo, $cashierHistoryMode ? (int) getCurrentUserId() : null);
@@ -114,12 +128,27 @@ try {
     $offset = ($currentPage - 1) * $perPage;
 
     $paymentList = $historyService->getPaginatedPayments($filters, $sort, $dir, $perPage, $offset);
-    $paymentIds = array_column($paymentList, 'payment_id');
-    $billingIds = array_column($paymentList, 'billing_id');
-    $allocationsByPayment = $historyService->getAllocationsByPaymentIds($paymentIds);
-    $ledgerByBilling = $historyService->getLedgerSummariesByBillingIds($billingIds);
-} catch (Exception $e) {
-    $dbError = $e->getMessage();
+    $dataLoaded = true;
+} catch (Throwable $e) {
+    error_log('Payment history page: ' . $e->getMessage());
+    $dbError = 'Unable to load payment history. Please try again.';
+    $totalCollections = $totalTransactions = $pendingTransactions = $todayCollections = 0;
+    $totalRows = 0;
+    $paymentList = [];
+}
+
+if ($dataLoaded && $paymentList) {
+    try {
+        $paymentIds = array_column($paymentList, 'payment_id');
+        $billingIds = array_column($paymentList, 'billing_id');
+        $allocationsByPayment = $historyService->getAllocationsByPaymentIds($paymentIds);
+        $ledgerByBilling = $historyService->getLedgerSummariesByBillingIds($billingIds);
+    } catch (Throwable $e) {
+        error_log('Payment ledger detail: ' . $e->getMessage());
+        $detailError = true;
+        $allocationsByPayment = [];
+        $ledgerByBilling = [];
+    }
 }
 
 $queryBase = array_filter([
@@ -134,12 +163,17 @@ $queryBase = array_filter([
 ], static function ($value) {
     return $value !== '' && $value !== null;
 });
+$activeFilterLabels = [];
+if (($filters['search'] ?? '') !== '') $activeFilterLabels[] = 'Search: ' . $filters['search'];
+if (($filters['date_range'] ?? '') !== '') $activeFilterLabels[] = 'Date: ' . ucfirst($filters['date_range']);
+if (($filters['channel'] ?? '') !== '') $activeFilterLabels[] = 'Channel: ' . $filters['channel'];
+if (($filters['status'] ?? '') !== '') $activeFilterLabels[] = 'Status: ' . $filters['status'];
 
 $exportQuery = http_build_query(array_merge($queryBase, ['sort' => $sort, 'dir' => $dir]));
 $canExportHistory = $cashierHistoryMode || paymentEffectivePermission(getCurrentUserRoleKey(), 'ledger.export');
 $exportUrl = BASE_URL . '/modules/payment/api/' . ($cashierHistoryMode ? 'export-cashier-history.php' : 'export-history.php') . ($exportQuery !== '' ? '?' . $exportQuery : '');
 
-$pageTitle    = $cashierHistoryMode ? 'My Walk-in Transactions' : 'Ledger';
+$pageTitle    = $cashierHistoryMode ? 'My Walk-in Transactions' : 'Payment History & Ledger';
 $activeModule = 'payment';
 $activePage   = $cashierHistoryMode ? 'cashier/walk-in-transaction-history' : 'accounting/payment-history-ledger-system';
 $breadcrumbs  = [
@@ -149,7 +183,7 @@ $breadcrumbs  = [
 
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/accounting/payment-history.css?v=2'], true);
+paymentUiUseSharedCss(['css/accounting/payment-history.css?v=7'], true);
 require_once __DIR__ . '/../../../../includes/layout-start.php';
 
 $fromRow = $totalRows === 0 ? 0 : $offset + 1;
@@ -161,27 +195,31 @@ $toRow = min($offset + count($paymentList), $totalRows);
 <div class="container-fluid py-4 ph-ledger payment-page">
     <div class="payment-page-header">
         <div class="payment-page-header-text">
-            <h2 class="payment-page-title"><i class="ti ti-history me-2" aria-hidden="true"></i><?= htmlspecialchars($pageTitle) ?></h2>
-            <p class="payment-page-lede"><?= $cashierHistoryMode ? 'Review walk-in transactions processed by your account.' : 'Audit walk-in and online collections, official receipts, and student ledger balances.' ?></p>
+            <h1 class="payment-page-title"><i class="ti ti-history me-2" aria-hidden="true"></i><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
+            <p class="payment-page-lede"><?= $cashierHistoryMode ? 'Review walk-in transactions processed by your account.' : 'Search payment transactions, review official receipts, and inspect student ledger allocations.' ?></p>
         </div>
         <div class="payment-page-actions">
-            <?php if ($canExportHistory): ?><a href="<?= htmlspecialchars($exportUrl) ?>" class="btn btn-outline-primary fw-bold shadow-sm" id="btnExportHistory">
-                <i class="ti ti-file-spreadsheet me-1"></i> Export Excel
-            </a><?php endif; ?>
+            <?php if ($canExportHistory && $dataLoaded): ?>
+                <?php if ($totalRows + 7 <= \SimpleXlsxWriter::MAX_WORKSHEET_ROWS): ?><a href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary fw-bold shadow-sm" id="btnExportHistory"><i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i><?= $totalRows > 10000 ? 'Export all ' . number_format($totalRows) : 'Export Excel' ?></a>
+                <?php else: ?><button type="button" class="btn btn-outline-secondary fw-bold shadow-sm" id="btnExportHistory" disabled aria-describedby="exportScopeNote"><i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i>Too many rows for one sheet</button><?php endif; ?>
+            <?php endif; ?>
         </div>
     </div>
 
     <?php if (isset($dbError)): ?>
-        <div class="alert alert-danger shadow-sm"><i class="ti ti-alert-triangle me-2"></i> <?= htmlspecialchars($dbError) ?></div>
+        <div class="alert alert-danger shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+            <span><i class="ti ti-alert-triangle me-2" aria-hidden="true"></i><?= htmlspecialchars($dbError, ENT_QUOTES, 'UTF-8') ?></span>
+            <a class="btn btn-sm btn-outline-danger" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $currentPage]), ENT_QUOTES, 'UTF-8') ?>">Retry</a>
+        </div>
     <?php endif; ?>
 
     <div class="row g-3 mb-4">
         <div class="col-md-6 col-xl-3">
             <div class="card payment-stat-card is-success h-100">
                 <div class="card-body">
-                    <p class="payment-stat-card-label">Total Collections</p>
-                    <h3 class="fw-bolder mb-0 text-success">₱ <?= number_format($totalCollections, 2) ?></h3>
-                    <small class="text-muted">Verified amounts applied</small>
+                    <p class="payment-stat-card-label">Verified Collections</p>
+                    <h3 class="fw-bolder mb-0 text-success"><?= $dataLoaded ? paymentHistoryMoney((float) $totalCollections) : 'Unavailable' ?></h3>
+                    <small class="text-muted">Applied allocations · active filters</small>
                 </div>
             </div>
         </div>
@@ -189,8 +227,8 @@ $toRow = min($offset + count($paymentList), $totalRows);
             <div class="card payment-stat-card h-100">
                 <div class="card-body">
                     <p class="payment-stat-card-label">Total Transactions</p>
-                    <h3 class="fw-bolder mb-0 text-dark"><?= number_format($totalTransactions) ?></h3>
-                    <small class="text-muted">All recorded payments</small>
+                    <h3 class="fw-bolder mb-0 text-dark"><?= $dataLoaded ? number_format($totalTransactions) : 'Unavailable' ?></h3>
+                    <small class="text-muted">Matching payment records</small>
                 </div>
             </div>
         </div>
@@ -198,17 +236,17 @@ $toRow = min($offset + count($paymentList), $totalRows);
             <div class="card payment-stat-card is-warning h-100">
                 <div class="card-body">
                     <p class="payment-stat-card-label">Pending Transactions</p>
-                    <h3 class="fw-bolder mb-0 text-warning"><?= number_format($pendingTransactions) ?></h3>
-                    <small class="text-muted">Awaiting verification</small>
+                    <h3 class="fw-bolder mb-0 text-warning"><?= $dataLoaded ? number_format($pendingTransactions) : 'Unavailable' ?></h3>
+                    <small class="text-muted">Awaiting verification · excluded from collections</small>
                 </div>
             </div>
         </div>
         <div class="col-md-6 col-xl-3">
             <div class="card payment-stat-card is-info h-100">
                 <div class="card-body">
-                    <p class="payment-stat-card-label">Today's Collections</p>
-                    <h3 class="fw-bolder mb-0 text-info">₱ <?= number_format($todayCollections, 2) ?></h3>
-                    <small class="text-muted">Verified today</small>
+                    <p class="payment-stat-card-label">Today's Verified Collections (PHT)</p>
+                    <h3 class="fw-bolder mb-0 text-info"><?= $dataLoaded ? paymentHistoryMoney((float) $todayCollections) : 'Unavailable' ?></h3>
+                    <small class="text-muted">Today, within active filters</small>
                 </div>
             </div>
         </div>
@@ -218,15 +256,15 @@ $toRow = min($offset + count($paymentList), $totalRows);
         <div class="card-body p-3">
             <div class="row g-2 align-items-end">
                 <div class="col-lg-3">
-                    <label class="form-label small fw-bold text-muted mb-1">Search</label>
+                    <label for="historySearch" class="form-label small fw-bold text-muted mb-1">Search student, OR, or reference</label>
                     <div class="input-group">
                         <span class="input-group-text bg-white"><i class="ti ti-search text-muted"></i></span>
-                        <input type="text" name="search" value="<?= htmlspecialchars($filters['search'] ?? '') ?>" class="form-control" placeholder="Student, OR, or reference no.">
+                        <input type="text" id="historySearch" name="search" value="<?= htmlspecialchars($filters['search'] ?? '', ENT_QUOTES, 'UTF-8') ?>" class="form-control" placeholder="Name, student no., OR or reference" autocomplete="off">
                     </div>
                 </div>
                 <div class="col-sm-6 col-lg-2">
-                    <label class="form-label small fw-bold text-muted mb-1">Date Range</label>
-                    <select name="date_range" class="form-select">
+                        <label for="historyDateRange" class="form-label small fw-bold text-muted mb-1">Date Range (PHT)</label>
+                        <select id="historyDateRange" name="date_range" class="form-select">
                         <option value="">All dates</option>
                         <option value="today" <?= ($filters['date_range'] ?? '') === 'today' ? 'selected' : '' ?>>Today</option>
                         <option value="week" <?= ($filters['date_range'] ?? '') === 'week' ? 'selected' : '' ?>>This Week</option>
@@ -235,8 +273,8 @@ $toRow = min($offset + count($paymentList), $totalRows);
                     </select>
                 </div>
                 <div class="col-sm-6 col-lg-2">
-                    <label class="form-label small fw-bold text-muted mb-1">Payment Channel</label>
-                    <select name="channel" class="form-select">
+                        <label for="historyChannel" class="form-label small fw-bold text-muted mb-1">Payment Channel</label>
+                        <select id="historyChannel" name="channel" class="form-select">
                         <option value="">All channels</option>
                         <?php foreach (PaymentHistoryService::CHANNELS as $channel): ?>
                             <option value="<?= htmlspecialchars($channel) ?>" <?= ($filters['channel'] ?? '') === $channel ? 'selected' : '' ?>><?= htmlspecialchars($channel) ?></option>
@@ -244,8 +282,8 @@ $toRow = min($offset + count($paymentList), $totalRows);
                     </select>
                 </div>
                 <div class="col-sm-6 col-lg-2">
-                    <label class="form-label small fw-bold text-muted mb-1">Status</label>
-                    <select name="status" class="form-select">
+                        <label for="historyStatus" class="form-label small fw-bold text-muted mb-1">Transaction Status</label>
+                        <select id="historyStatus" name="status" class="form-select">
                         <option value="">All statuses</option>
                         <?php foreach (PaymentHistoryService::STATUSES as $status): ?>
                             <option value="<?= htmlspecialchars($status) ?>" <?= ($filters['status'] ?? '') === $status ? 'selected' : '' ?>><?= htmlspecialchars($status) ?></option>
@@ -253,17 +291,26 @@ $toRow = min($offset + count($paymentList), $totalRows);
                     </select>
                 </div>
                 <div class="col-sm-6 col-lg-3 d-flex gap-2">
-                    <input type="hidden" name="sort" value="<?= htmlspecialchars($sort) ?>">
-                    <input type="hidden" name="dir" value="<?= htmlspecialchars($dir) ?>">
+                    <input type="hidden" name="sort" value="<?= htmlspecialchars($sort, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="dir" value="<?= htmlspecialchars($dir, ENT_QUOTES, 'UTF-8') ?>">
                     <button type="submit" class="btn btn-primary fw-bold flex-grow-1">Apply Filters</button>
-                    <a href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE) ?>" class="btn btn-outline-secondary">Reset</a>
+                    <a href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary">Clear Filters</a>
                 </div>
             </div>
         </div>
     </form>
 
+    <?php if ($activeFilterLabels): ?><div class="ph-active-filters mb-3" aria-label="Active filters"><span class="small fw-semibold text-muted">Active filters:</span><?php foreach ($activeFilterLabels as $activeFilter): ?><span class="badge text-bg-light border"><?= htmlspecialchars($activeFilter, ENT_QUOTES, 'UTF-8') ?></span><?php endforeach; ?><a class="small" href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE, ENT_QUOTES, 'UTF-8') ?>">Clear all</a></div><?php endif; ?>
     <div id="historyLoadingState" class="small text-muted mb-2 d-none" role="status" aria-live="polite"></div>
-    <div class="card shadow-sm border-0 rounded-4 overflow-hidden payment-operational-table">
+    <?php if ($canExportHistory && $dataLoaded): ?>
+        <p class="ph-export-scope small text-muted mb-3" id="exportScopeNote" role="status">
+            <?php if ($totalRows + 7 > \SimpleXlsxWriter::MAX_WORKSHEET_ROWS): ?>The matching set exceeds Excel's per-sheet row limit; narrow the filters and export separate ranges.<?php else: ?><?= number_format($totalRows) ?> matching records will be included in a consistent read-only snapshot export.<?php endif; ?>
+        </p>
+    <?php endif; ?>
+
+    <div class="row g-3 align-items-start ph-history-layout">
+    <div class="col-12 col-xl-8">
+    <div class="card shadow-sm border-0 rounded-4 overflow-hidden payment-operational-table" id="historyTableCard" aria-busy="false">
         <div class="d-none" aria-hidden="true">
             <div class="text-center">
                 <div class="spinner-border text-primary mb-2" role="status"></div>
@@ -273,6 +320,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover table-sm align-middle mb-0 text-nowrap" id="historyTable">
+                    <caption class="visually-hidden">Payment transactions matching the active filters</caption>
                     <thead class="bg-light text-uppercase text-secondary">
                         <tr>
                             <?php
@@ -297,14 +345,18 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                 }
                                 $thClass = trim($extraClass . ($key === 'reference' ? ' ps-4 py-2' : ' py-2'));
                                 ?>
-                                <th class="<?= htmlspecialchars($thClass) ?>">
-                                    <a class="text-secondary text-decoration-none" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['sort' => $key, 'dir' => $nextDir, 'page' => 1])) ?>">
+                                <th class="<?= htmlspecialchars($thClass, ENT_QUOTES, 'UTF-8') ?>" aria-sort="<?= $sort === $key ? ($dir === 'ASC' ? 'ascending' : 'descending') : 'none' ?>">
+                                    <a class="text-secondary text-decoration-none" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['sort' => $key, 'dir' => $nextDir, 'page' => 1]), ENT_QUOTES, 'UTF-8') ?>">
                                         <?= htmlspecialchars($label) ?> <i class="fas <?= $icon ?> ms-1"></i>
                                     </a>
                                 </th>
                             <?php endforeach; ?>
                             <th class="py-2 text-end">Processing Fee</th>
                             <?php foreach ($headersAfterFee as $key => [$label, $extraClass]): ?>
+                                <?php if ($key === 'total'): ?>
+                                    <th class="<?= htmlspecialchars(trim($extraClass . ' py-2'), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></th>
+                                    <?php continue; ?>
+                                <?php endif; ?>
                                 <?php
                                 $nextDir = ($sort === $key && $dir === 'ASC') ? 'DESC' : 'ASC';
                                 $icon = 'fa-sort';
@@ -313,8 +365,8 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                 }
                                 $thClass = trim($extraClass . ' py-2');
                                 ?>
-                                <th class="<?= htmlspecialchars($thClass) ?>">
-                                    <a class="text-secondary text-decoration-none" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['sort' => $key, 'dir' => $nextDir, 'page' => 1])) ?>">
+                                <th class="<?= htmlspecialchars($thClass, ENT_QUOTES, 'UTF-8') ?>" aria-sort="<?= $sort === $key ? ($dir === 'ASC' ? 'ascending' : 'descending') : 'none' ?>">
+                                    <a class="text-secondary text-decoration-none" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['sort' => $key, 'dir' => $nextDir, 'page' => 1]), ENT_QUOTES, 'UTF-8') ?>">
                                         <?= htmlspecialchars($label) ?> <i class="fas <?= $icon ?> ms-1"></i>
                                     </a>
                                 </th>
@@ -323,17 +375,31 @@ $toRow = min($offset + count($paymentList), $totalRows);
                         </tr>
                     </thead>
                     <tbody class="border-top-0">
-                        <?php if (count($paymentList) > 0): ?>
+                        <?php if (isset($dbError)): ?>
+                            <tr><td colspan="9" class="text-center py-5 text-danger">Unable to load matching transactions. Use Retry above.</td></tr>
+                        <?php elseif (count($paymentList) > 0): ?>
                             <?php foreach ($paymentList as $pay): ?>
                                 <?php
                                 [$amtApplied, $procFee, $chkTotal] = paymentHistoryAmounts($pay);
                                 $statusBadge = paymentHistoryStatusBadge((string) $pay['payment_status']);
                                 $statusClass = paymentHistoryStatusClass((string) $pay['payment_status']);
-                                $alloc = $allocationsByPayment[(int) $pay['payment_id']] ?? [];
+                                // Show allocations only when the payment satisfies the same
+                                // official predicate used by the collection and ledger totals.
+                                $storedAllocations = $allocationsByPayment[(int) $pay['payment_id']] ?? [];
+                                $allocationReviewCount = !$cashierHistoryMode && $amtApplied === null ? count($storedAllocations) : 0;
+                                $alloc = $amtApplied === null ? [] : $storedAllocations;
+                                $receiptLabel = (string) (($pay['receipt_number'] ?? '') ?: (($pay['reference_number'] ?? '') ?: 'N/A'));
+                                $secondaryReference = !empty($pay['reference_number']) && $pay['reference_number'] !== $pay['receipt_number']
+                                    ? (string) $pay['reference_number']
+                                    : '';
                                 $ledger = $ledgerByBilling[(int) ($pay['billing_id'] ?? 0)] ?? [
-                                    'opening_balance' => 0,
-                                    'payments_total' => 0,
-                                    'closing_balance' => (float) ($pay['remaining_balance'] ?? 0),
+                                    'assessed_amount' => null,
+                                    'discount_amount' => null,
+                                    'opening_balance' => null,
+                                    'payments_total' => null,
+                                    'closing_balance' => null,
+                                    'is_cashier_scoped' => $cashierHistoryMode,
+                                    'available' => false,
                                 ];
                                 $modalPayload = [
                                     'payment_id' => (int) $pay['payment_id'],
@@ -351,8 +417,11 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                     'gateway_environment' => $pay['gateway_environment'] ?? 'Unknown',
                                     'processing_fee' => $procFee,
                                     'checkout_total' => $chkTotal,
+                                    'cash_received' => ($pay['payment_status'] ?? '') === 'Verified' && $pay['cash_received'] !== null ? (float) $pay['cash_received'] : null,
+                                    'change_amount' => ($pay['payment_status'] ?? '') === 'Verified' && $pay['change_amount'] !== null ? (float) $pay['change_amount'] : null,
                                     'payment_date' => $pay['payment_date'] ?? '',
                                     'created_at' => $pay['created_at'] ?? '',
+                                    'recorded_at' => $pay['recorded_at'] ?? null,
                                     'verified_at' => $pay['verified_at'] ?? '',
                                     'verified_by' => $pay['verified_by'] ?? '',
                                     'remarks' => $pay['remarks'] ?? '',
@@ -360,26 +429,34 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                     'academic_year' => $pay['academic_year'] ?? '',
                                     'semester' => $pay['semester'] ?? '',
                                     'allocations' => $alloc,
+                                    'allocation_review_count' => $allocationReviewCount,
                                     'ledger' => $ledger,
+                                    'detail_error' => $detailError,
+                                    'receipt_url' => $cashierHistoryMode && ($pay['transaction_type'] ?? '') === 'Walk-in' && strtolower((string) ($pay['payment_channel'] ?? '')) === 'cash' && ($pay['payment_status'] ?? '') === 'Verified'
+                                        ? BASE_URL . '/modules/payment/pages/cashier/print-receipt.php?payment_id=' . (int) $pay['payment_id']
+                                        : null,
                                 ];
                                 ?>
                                 <tr>
-                                    <td class="ps-4 fw-bold text-primary">#<?= htmlspecialchars($pay['reference_number'] ?? 'N/A') ?></td>
-                                    <td>
-                                        <div class="payment-table-primary"><?= htmlspecialchars($pay['full_name']) ?></div>
-                                        <small class="payment-table-secondary"><?= htmlspecialchars($pay['student_number']) ?> (<?= htmlspecialchars($pay['course'] ?? '') ?>)</small>
+                                    <td class="ps-4" title="<?= htmlspecialchars($receiptLabel . ($secondaryReference !== '' ? ' · Ref: ' . $secondaryReference : ''), ENT_QUOTES, 'UTF-8') ?>">
+                                        <span class="fw-bold text-primary">#<?= htmlspecialchars($receiptLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                                        <?php if ($secondaryReference !== ''): ?><small class="payment-table-secondary d-block">Ref: <?= htmlspecialchars($secondaryReference, ENT_QUOTES, 'UTF-8') ?></small><?php endif; ?>
                                     </td>
                                     <td>
-                                        <span class="badge bg-light text-dark border px-2 py-1"><?= htmlspecialchars($pay['payment_channel'] ?? $pay['payment_method']) ?></span>
+                                        <div class="payment-table-primary"><?= htmlspecialchars((string) $pay['full_name'], ENT_QUOTES, 'UTF-8') ?></div>
+                                        <small class="payment-table-secondary"><?= htmlspecialchars((string) $pay['student_number'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars((string) ($pay['course'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)</small>
                                     </td>
-                                    <td class="payment-table-money text-dark">₱ <?= number_format($amtApplied, 2) ?></td>
-                                    <td class="payment-table-money text-muted">₱ <?= number_format($procFee, 2) ?></td>
-                                    <td class="payment-table-money text-primary">₱ <?= number_format($chkTotal, 2) ?></td>
+                                    <td>
+                                        <span class="badge bg-light text-dark border px-2 py-1"><?= htmlspecialchars((string) ($pay['payment_channel'] ?? $pay['payment_method']), ENT_QUOTES, 'UTF-8') ?></span>
+                                    </td>
+                                    <td class="payment-table-money text-dark"><?= $amtApplied === null ? '<span class="text-muted" title="Not posted to the student balance">Not posted</span>' : paymentHistoryMoney($amtApplied) ?></td>
+                                    <td class="payment-table-money text-muted" title="<?= $procFee === null ? 'Not recorded or not applicable' : 'Processing fee recorded for this payment' ?>"><?= paymentHistoryMoney($procFee) ?></td>
+                                    <td class="payment-table-money text-primary" title="<?= $chkTotal === null ? 'No checkout total is recorded for this payment' : 'Recorded payer checkout amount' ?>"><?= paymentHistoryMoney($chkTotal) ?></td>
                                     <td class="text-center">
                                         <?= $statusBadge ?>
                                     </td>
                                     <td>
-                                        <div class="text-dark"><?= !empty($pay['recorded_at']) ? date('M d, Y', strtotime($pay['recorded_at'])) : '—' ?></div>
+                                        <div class="text-dark"><?= !empty($pay['recorded_at']) ? htmlspecialchars(date('M d, Y', strtotime($pay['recorded_at'])), ENT_QUOTES, 'UTF-8') : '—' ?></div>
                                         <small class="text-muted"><?= !empty($pay['recorded_at']) ? date('h:i A', strtotime($pay['recorded_at'])) : '' ?></small>
                                     </td>
                                     <td class="text-end pe-4"><div class="payment-table-actions">
@@ -388,8 +465,10 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                         <?php endif; ?>
                                         <button type="button"
                                             class="btn btn-sm btn-light text-primary border shadow-sm js-view-ledger text-nowrap"
-                                            data-ledger="<?= htmlspecialchars(json_encode($modalPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT), ENT_QUOTES) ?>">
-                                            <i class="ti ti-eye me-1"></i> View Ledger
+                                            aria-label="View payment details for <?= htmlspecialchars((string) ($pay['full_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>, reference <?= htmlspecialchars((string) ($pay['reference_number'] ?? 'unavailable'), ENT_QUOTES, 'UTF-8') ?>"
+                                            aria-controls="ledgerDetailPanel" aria-expanded="false"
+                                            data-ledger="<?= htmlspecialchars(json_encode($modalPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8') ?>">
+                                            <i class="ti ti-eye me-1" aria-hidden="true"></i> View
                                         </button></div>
                                     </td>
                                 </tr>
@@ -402,7 +481,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                         <h5 class="fw-bold text-dark">No payment history found</h5>
                                         <p class="text-muted mb-3">Try adjusting your search term, payment channel, status, or date range.</p>
                                         <?php if (!empty($filters['search']) || !empty($filters['status']) || !empty($filters['channel']) || !empty($filters['date_range'])): ?>
-                                            <a href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE) ?>" class="btn btn-sm btn-outline-primary fw-semibold">
+                                            <a href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-primary fw-semibold">
                                                 <i class="ti ti-arrow-back-up me-1"></i> Clear all filters
                                             </a>
                                         <?php endif; ?>
@@ -422,9 +501,9 @@ $toRow = min($offset + count($paymentList), $totalRows);
                 <nav class="payment-pagination" aria-label="Payment history pages">
                     <ul class="pagination pagination-sm mb-0">
                         <?php if ($currentPage > 1): ?>
-                            <li class="page-item"><a class="page-link" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $currentPage - 1])) ?>" aria-label="Previous page">‹ Previous</a></li>
+                            <li class="page-item"><a class="page-link" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $currentPage - 1])) ?>" aria-label="Previous page">‹</a></li>
                         <?php else: ?>
-                            <li class="page-item disabled"><span class="page-link" aria-disabled="true">‹ Previous</span></li>
+                            <li class="page-item disabled"><span class="page-link" aria-disabled="true"><span aria-hidden="true">‹</span><span class="visually-hidden">Previous page</span></span></li>
                         <?php endif; ?>
                         <?php
                         $windowStart = max(1, $currentPage - 2);
@@ -444,31 +523,30 @@ $toRow = min($offset + count($paymentList), $totalRows);
                             <li class="page-item"><a class="page-link" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $totalPages])) ?>"><?= $totalPages ?></a></li>
                         <?php endif; ?>
                         <?php if ($currentPage < $totalPages): ?>
-                            <li class="page-item"><a class="page-link" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $currentPage + 1])) ?>" aria-label="Next page">Next ›</a></li>
+                            <li class="page-item"><a class="page-link" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $currentPage + 1])) ?>" aria-label="Next page">›</a></li>
                         <?php else: ?>
-                            <li class="page-item disabled"><span class="page-link" aria-disabled="true">Next ›</span></li>
+                            <li class="page-item disabled"><span class="page-link" aria-disabled="true"><span aria-hidden="true">›</span><span class="visually-hidden">Next page</span></span></li>
                         <?php endif; ?>
                     </ul>
                 </nav>
                 <?php endif; ?>
             </div>
     </div>
-</div>
-
-<div class="modal fade payment-modal" id="ledgerModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content shadow-lg">
-            <div class="modal-header bg-primary text-white border-bottom-0 p-4">
-                <h5 class="modal-title fw-bolder mb-0"><i class="ti ti-file-invoice me-2 opacity-75"></i>Ledger & Transaction Details</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+    </div>
+    <aside class="col-12 col-xl-4 ph-detail-panel d-none" id="ledgerDetailPanel" aria-labelledby="ledgerDetailTitle" aria-hidden="true" tabindex="-1">
+        <div class="card border-0 shadow-sm ph-detail-card">
+            <div class="card-header bg-white d-flex align-items-start justify-content-between gap-2">
+                <div><h2 class="h5 mb-1" id="ledgerDetailTitle">Transaction &amp; Ledger Details</h2><p class="small text-muted mb-0" id="ledgerDetailReference">Select a payment to view its details.</p></div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="ledgerDetailClose" aria-label="Close payment details"><i class="ti ti-x" aria-hidden="true"></i></button>
             </div>
-            <div class="modal-body p-4 bg-light" id="ledgerModalBody"></div>
-            <div class="modal-footer bg-white border-top-0 px-4 py-3">
-                <button type="button" class="btn btn-secondary px-4 fw-semibold" data-bs-dismiss="modal">Close</button>
+            <div class="card-body ph-detail-body" id="ledgerDetailBody" aria-live="polite">
+                <div class="payment-empty-state"><i class="ti ti-receipt" aria-hidden="true"></i>Select <strong>View</strong> on a transaction to inspect its details.</div>
             </div>
         </div>
+    </aside>
     </div>
+    <div class="ph-detail-backdrop" id="ledgerDetailBackdrop" aria-hidden="true"></div>
 </div>
 
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=2"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=8"></script>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

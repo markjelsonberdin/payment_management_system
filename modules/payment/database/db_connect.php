@@ -23,6 +23,11 @@ try {
     $pdo->exec("SET time_zone = '+08:00'");
     
 } catch(PDOException $e) {
+    error_log('Payment database connection failed: ' . $e->getMessage());
+    if (defined('PAYMENT_DB_SAFE_FAILURE') && PAYMENT_DB_SAFE_FAILURE) {
+        $pdo = null;
+        return;
+    }
     die("Database Connection failed: " . $e->getMessage());
 }
 ?>

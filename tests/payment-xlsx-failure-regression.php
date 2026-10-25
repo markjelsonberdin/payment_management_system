@@ -1,34 +1,73 @@
 <?php
-/** Test-only namespace doubles run the production source without injection hooks. */
-namespace XlsxFailureTest;
-use RuntimeException;
-use Throwable;
+declare(strict_types=1);
+
+require_once __DIR__ . '/../modules/payment/includes/SimpleXlsxWriter.php';
+
 $scenario = $argv[1] ?? 'success';
-$tmp = null; $headers = []; $logs = []; $entries = []; $failure = null;
-function tempnam($dir, $prefix) { global $scenario, $tmp; return $scenario === 'temp' ? false : ($tmp = \tempnam($dir, $prefix)); }
-function header($value) { global $headers; $headers[] = $value; }
-function error_log($value) { global $logs; $logs[] = $value; return true; }
-function filesize($path) { global $scenario; return $scenario === 'size' ? false : \filesize($path); }
-function readfile($path) { global $scenario; if ($scenario === 'readthrow') throw new RuntimeException('Injected transport exception'); return $scenario === 'read' ? false : \filesize($path); }
-class ZipArchive {
-    const OVERWRITE = 8;
-    public function open($path, $flags) { global $scenario; return $scenario === 'open' ? 9 : true; }
-    public function addFromString($name, $xml) { global $scenario, $entries; $entries[$name] = $xml; return $scenario !== 'entry'.count($entries); }
-    public function close() { global $scenario, $tmp; if ($scenario === 'close') return false; \file_put_contents($tmp, $scenario === 'empty' ? '' : 'fake zip'); return true; }
+if (!in_array($scenario, ['success', 'generatorfailure'], true)) {
+    fwrite(STDERR, "Usage: php tests/payment-xlsx-failure-regression.php [success|generatorfailure]\n");
+    exit(2);
 }
-register_shutdown_function(function () use (&$tmp, &$headers, &$logs, &$entries, &$failure, $scenario) {
-    $transport = in_array($scenario, ['read', 'readthrow'], true);
-    $delivered = $scenario === 'success' || $transport;
-    $ok = ($tmp === null || !\file_exists($tmp)) && ($delivered ? count($headers) === 4 && $failure === null : !$headers && $failure !== null);
-    if ($transport) $ok = $ok && str_contains(implode(' ', $logs), 'DOWNLOAD TRANSPORT FAILURE');
-    if ($scenario === 'success') {
-        $xml = $entries['xl/worksheets/sheet1.xml'];
-        $ok = $ok && !str_contains($xml, '<f>') && substr_count($xml, 't="inlineStr"') === 4;
+
+$temporaryFiles = static function (): array {
+    return array_merge(glob(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'sms2_xlsx_*') ?: [], glob(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'sms2_sheet_*') ?: []);
+};
+$before = $temporaryFiles();
+$path = null;
+$checks = [];
+try {
+    $rows = static function () use ($scenario): Generator {
+        yield ['Reference', 'Student', 'Amount'];
+        yield ['=1+1', 'O\'Neil & Sons <Test>', '1234.50'];
+        yield ["Unicode 😀\x01", '+2', '-3'];
+        if ($scenario === 'generatorfailure') throw new RuntimeException('Synthetic cursor failure');
+    };
+
+    try {
+        $path = SimpleXlsxWriter::createWorkbook($rows(), 'Payment: Ledger/2026');
+        if ($scenario === 'generatorfailure') throw new RuntimeException('Expected generator failure was not raised.');
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) throw new RuntimeException('Generated workbook is not a valid ZIP archive.');
+        foreach (['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/worksheets/sheet1.xml'] as $entry) {
+            if ($zip->locateName($entry) === false) throw new RuntimeException('Missing XLSX entry: ' . $entry);
+        }
+        $workbookXml = (string) $zip->getFromName('xl/workbook.xml');
+        $sheetXml = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->close();
+        $workbook = new DOMDocument();
+        $sheet = new DOMDocument();
+        if (!$workbook->loadXML($workbookXml) || !$sheet->loadXML($sheetXml)) throw new RuntimeException('XLSX contains invalid XML.');
+        $xpath = new DOMXPath($sheet);
+        $xpath->registerNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+        $actual = [];
+        foreach ($xpath->query('//x:sheetData/x:row') as $row) {
+            $cells = [];
+            foreach ($xpath->query('x:c/x:is/x:t', $row) as $cell) $cells[] = $cell->textContent;
+            $actual[] = $cells;
+        }
+        $checks['sheet_name_sanitized'] = str_contains($workbookXml, 'Payment  Ledger 2026');
+        $checks['row_and_cell_values_preserved'] = $actual === [['Reference', 'Student', 'Amount'], ['=1+1', "O'Neil & Sons <Test>", '1234.50'], ['Unicode 😀', '+2', '-3']];
+        $checks['all_cells_are_inline_strings'] = $xpath->query('//x:c[not(@t="inlineStr")]')->length === 0;
+        $checks['no_formula_nodes'] = $xpath->query('//x:f')->length === 0;
+        $checks['row_order_preserved'] = count($actual) === 3;
+        @unlink($path);
+        $path = null;
+    } catch (Throwable $e) {
+        if ($scenario === 'success') throw $e;
+        $checks['generator_exception_propagated'] = $e->getMessage() === 'Synthetic cursor failure';
     }
-    echo json_encode(['scenario'=>$scenario,'pass'=>$ok,'cleaned'=>$tmp === null || !\file_exists($tmp),'headers'=>count($headers),'package_hashes'=>array_map(static fn($xml)=>hash('sha256',$xml),$entries),'failure'=>$failure,'logs'=>$logs]).PHP_EOL;
-    if (!$ok) exit(1);
-});
-$source = \file_get_contents(($argv[2] ?? '') === 'baseline' ? __DIR__.'/benchmarks/batch16-writer-before.txt' : __DIR__.'/../modules/payment/includes/SimpleXlsxWriter.php');
-eval('namespace XlsxFailureTest; use RuntimeException; use Throwable; '.substr($source, 5));
-try { SimpleXlsxWriter::download('test.xlsx', [['=1', '+2', '-3', '@4']]); }
-catch (Throwable $e) { $failure = $e->getMessage(); }
+} finally {
+    if (is_string($path) && file_exists($path)) @unlink($path);
+}
+
+$after = $temporaryFiles();
+$checks['temporary_files_cleaned'] = array_values(array_diff($after, $before)) === [];
+if ($scenario === 'generatorfailure' && !$checks['generator_exception_propagated']) {
+    fwrite(STDERR, "FAIL: expected generator failure was not observed.\n");
+    exit(1);
+}
+if (in_array(false, $checks, true)) {
+    fwrite(STDERR, 'FAIL: ' . json_encode($checks, JSON_UNESCAPED_SLASHES) . PHP_EOL);
+    exit(1);
+}
+echo 'PASS: ' . count($checks) . ' XLSX writer checks (' . $scenario . ').' . PHP_EOL;

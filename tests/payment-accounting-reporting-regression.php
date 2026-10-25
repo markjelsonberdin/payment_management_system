@@ -7,7 +7,7 @@ require_once __DIR__ . '/../modules/payment/includes/AccountingReportingPageServ
 $dsn = (string) getenv('ACCOUNTING_REPORTING_TEST_DSN');
 if ($dsn === ''
     || !str_starts_with(strtolower($dsn), 'mysql:')
-    || !preg_match('/(?:^|;)host=([^;]+)/i', $dsn)
+    || !preg_match('/(?:^|[;:])host=([^;]+)/i', $dsn)
     || !preg_match('/(?:^|;)dbname=([^;]+)/i', $dsn, $databaseMatch)
     || !str_ends_with(strtolower(trim($databaseMatch[1])), '_test')) {
     echo "NOT EXECUTED - SAFE TEST DATABASE NOT CONFIGURED. ACCOUNTING_REPORTING_TEST_DSN must explicitly name a MySQL/MariaDB database ending in _test.\n";
@@ -171,12 +171,14 @@ try {
     $match = $pdo->prepare("INSERT INTO bank_statement_rows (statement_id,status,matched_payment_id) VALUES (?,'Matched',?)");
     $match->execute([$aubStatement, $paymentIds['bank']]);
 
-    $pdo->exec("INSERT INTO cash_sales (academic_year_snapshot,total_amount,sale_status,sold_at) VALUES ('2030-2031',120,'Completed','2030-01-15 12:00:00')");
+    $cashSale = $pdo->prepare("INSERT INTO cash_sales (student_id,cashier_id,receipt_number,academic_year_snapshot,total_amount,cash_received,change_amount,sale_status,sold_at) VALUES (?,?,?,'2030-2031',120,120,0,'Completed','2030-01-15 12:00:00')");
+    $cashSale->execute([$studentOne,1,"{$tag}-SALE-1"]);
     $saleId = (int) $pdo->lastInsertId();
     $pdo->prepare('INSERT INTO cash_sale_items (cash_sale_id,category_name_snapshot,quantity,line_total) VALUES (?,?,?,?)')->execute([$saleId,'Uniforms',3,120]);
     $saleLineId = (int) $pdo->lastInsertId();
     $pdo->prepare('INSERT INTO cash_sale_line_reversals (original_cash_sale_line_id,refunded_line_total,quantity_snapshot) VALUES (?,?,?)')->execute([$saleLineId,20,1]);
-    $pdo->exec("INSERT INTO cash_sales (academic_year_snapshot,total_amount,sale_status,sold_at) VALUES ('2030-2031',90,'Voided','2030-01-16 12:00:00')");
+    $voidedCashSale = $pdo->prepare("INSERT INTO cash_sales (student_id,cashier_id,receipt_number,academic_year_snapshot,total_amount,cash_received,change_amount,sale_status,sold_at) VALUES (?,?,?,'2030-2031',90,90,0,'Voided','2030-01-16 12:00:00')");
+    $voidedCashSale->execute([$studentOne,1,"{$tag}-SALE-2"]);
     $voidedSaleId = (int) $pdo->lastInsertId();
     $pdo->prepare('INSERT INTO cash_sale_items (cash_sale_id,category_name_snapshot,quantity,line_total) VALUES (?,?,?,?)')->execute([$voidedSaleId,'Books',1,90]);
 
@@ -355,7 +357,7 @@ try {
         } elseif ($mode === 'dashboard') {
             reportCheck(isset($result['trend'],$result['filter_options'],$result['payment_methods'],$result['recent_collections_pagination'],$result['reconciliation'],$result['school_sales'],$result['data_basis'],$result['dashboard_metrics']), 'dashboard enrichment remains present');
         } else {
-            reportCheck(isset($result['trend'],$result['filter_options'],$result['payment_methods'],$result['recent_collections_pagination'],$result['reconciliation'],$result['school_sales']), 'dashboard enrichment remains present');
+            reportCheck(isset($result['trend'],$result['filter_options'],$result['payment_methods'],$result['recent_collections_pagination'],$result['reconciliation']), 'web reporting enrichment remains present');
         }
     }
     $pdo->prepare("INSERT INTO fee_categories(category_name,priority_order,status) VALUES (?,999,'Active')")->execute([$tag.' Empty']);

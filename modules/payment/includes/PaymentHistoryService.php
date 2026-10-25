@@ -95,11 +95,11 @@ class PaymentHistoryService {
 
         $query = "
             SELECT
-                CASE WHEN {$official} THEN COALESCE(a.applied_amount,0) ELSE 0 END AS applied_amount,
+                CASE WHEN {$official} THEN COALESCE(a.applied_amount,0) ELSE NULL END AS applied_amount,
                 CASE WHEN {$official} THEN p.verified_at ELSE p.created_at END AS recorded_at,
                 p.gateway_environment,
                 p.payment_id, p.billing_id, p.verified_by, p.verified_at, p.receipt_number, p.remarks,
-                p.reference_number, p.amount, p.processing_fee, p.checkout_total, p.category_id,
+                p.reference_number, p.amount, p.processing_fee, p.checkout_total, p.cash_received, p.change_amount, p.category_id,
                 p.checkout_session_id, p.payment_method, p.payment_status, p.payment_date,
                 p.created_at, p.payment_channel, p.transaction_type,
                 s.student_number, s.full_name, s.course,
@@ -119,6 +119,38 @@ class PaymentHistoryService {
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /** Prepare a complete, deterministically ordered export cursor. */
+    public function getExportCursor(array $filters, string $sortColumn = 'date', string $sortDir = 'DESC'): PDOStatement {
+        $filters = $this->normalizeFilters($filters);
+        [$whereSql, $params] = $this->buildFilterClause($filters);
+        $orderBy = self::SORT_COLUMNS[$sortColumn] ?? self::SORT_COLUMNS['date'];
+        $dir = strtoupper($sortDir) === 'ASC' ? 'ASC' : 'DESC';
+        $official = PaymentReportingScope::officialCondition('p');
+        $allocationJoin = $this->allocationJoin($filters);
+        $sql = "
+            SELECT
+                CASE WHEN {$official} THEN COALESCE(a.applied_amount,0) ELSE NULL END AS applied_amount,
+                CASE WHEN {$official} THEN p.verified_at ELSE p.created_at END AS recorded_at,
+                p.gateway_environment,
+                p.payment_id, p.billing_id, p.verified_by, p.verified_at, p.receipt_number, p.remarks,
+                p.reference_number, p.amount, p.processing_fee, p.checkout_total, p.cash_received, p.change_amount, p.category_id,
+                p.checkout_session_id, p.payment_method, p.payment_status, p.payment_date,
+                p.created_at, p.payment_channel, p.transaction_type,
+                s.student_number, s.full_name, s.course,
+                b.total_amount, b.discount_amount, b.remaining_balance, b.billing_status,
+                b.billing_type, b.academic_year, b.semester
+            FROM payments p
+            JOIN students s ON p.student_id = s.student_id
+            LEFT JOIN billing b ON p.billing_id = b.billing_id
+            {$allocationJoin}
+            WHERE {$whereSql}
+            ORDER BY {$orderBy} {$dir}, p.payment_id {$dir}
+        ";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt;
+    }
+
     public function getTotalPaymentsCount(array $filters): int {
         $filters = $this->normalizeFilters($filters);
         [$whereSql, $params] = $this->buildFilterClause($filters);
@@ -132,13 +164,6 @@ class PaymentHistoryService {
         ");
         $stmt->execute($params);
         return (int) $stmt->fetchColumn();
-    }
-
-    /**
-     * Full filtered dataset for CSV export (capped).
-     */
-    public function getExportPayments(array $filters, string $sortColumn = 'date', string $sortDir = 'DESC', int $maxRows = 10000): array {
-        return $this->getPaginatedPayments($filters, $sortColumn, $sortDir, $maxRows, 0);
     }
 
     /**
@@ -191,9 +216,13 @@ class PaymentHistoryService {
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $opening = (float) $row['total_amount'] - (float) $row['discount_amount'];
             $ledgers[(int) $row['billing_id']] = [
+                'assessed_amount' => (float) $row['total_amount'],
+                'discount_amount' => (float) $row['discount_amount'],
                 'opening_balance' => $opening,
                 'payments_total' => 0.0,
                 'closing_balance' => (float) $row['remaining_balance'],
+                'is_cashier_scoped' => $this->walkInCashierId !== null,
+                'available' => true,
             ];
         }
 
