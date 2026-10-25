@@ -43,17 +43,37 @@ $mode = in_array(($config['env'] ?? ''), ['test', 'live'], true) ? $config['env'
 if ($mode === null) payMongoStatusRespond(['error' => 'PAYMONGO_CONFIG_INVALID'], 503);
 $isLive = $mode === 'live';
 $expectedWebhookUrl = rtrim((string) BASE_URL, '/') . '/modules/payment/api/paymongo/webhook.php';
-$secretConfigured = (string) ($config['secret_key'] ?? '') !== '';
+$publicKey = trim((string) ($config['public_key'] ?? ''));
+$secretKey = trim((string) ($config['secret_key'] ?? ''));
+$publicKeyExpectedPrefix = $isLive ? 'pk_live_' : 'pk_test_';
+$secretKeyExpectedPrefix = $isLive ? 'sk_live_' : 'sk_test_';
+$publicKeyConfigured = $publicKey !== '';
+$secretConfigured = $secretKey !== '';
+$publicKeyFormatValid = $publicKeyConfigured && str_starts_with($publicKey, $publicKeyExpectedPrefix);
+$secretKeyFormatValid = $secretConfigured && str_starts_with($secretKey, $secretKeyExpectedPrefix);
+$apiCredentialsFormatValid = $publicKeyFormatValid && $secretKeyFormatValid;
 $webhookSecretConfigured = (string) ($config['webhook_secret'] ?? '') !== '';
+$apiConfigurationMessage = !$secretConfigured
+    ? 'The selected environment secret key is not configured.'
+    : (!$publicKeyConfigured
+        ? 'The selected environment public key is not configured.'
+        : (!$apiCredentialsFormatValid
+            ? 'A selected environment API key has the wrong key type. Check the PAYMONGO_PK and PAYMONGO_SK variables for this mode.'
+            : 'Provider authentication has not been checked in this session.'));
 $response = [
     'provider_check' => $providerCheckRequested,
     'environment' => $mode,
     'credentials' => [
-        'public_key' => (string) ($config['public_key'] ?? '') !== '' ? 'CONFIGURED' : 'NOT_CONFIGURED',
-        'secret_key' => $secretConfigured ? 'CONFIGURED' : 'NOT_CONFIGURED',
+        'public_key' => !$publicKeyConfigured ? 'NOT_CONFIGURED' : ($publicKeyFormatValid ? 'CONFIGURED' : 'INVALID_FORMAT'),
+        'secret_key' => !$secretConfigured ? 'NOT_CONFIGURED' : ($secretKeyFormatValid ? 'CONFIGURED' : 'INVALID_FORMAT'),
         'webhook_secret' => $webhookSecretConfigured ? 'CONFIGURED' : 'NOT_CONFIGURED',
     ],
-    'api' => ['configured' => $secretConfigured, 'connected' => false, 'status' => $secretConfigured ? 'NOT_CHECKED' : 'CONFIGURATION_ERROR', 'message' => $secretConfigured ? 'Provider authentication has not been checked in this session.' : 'API credentials are not configured.'],
+    'api' => [
+        'configured' => $apiCredentialsFormatValid,
+        'connected' => false,
+        'status' => !$secretConfigured || !$publicKeyConfigured ? 'CONFIGURATION_ERROR' : (!$apiCredentialsFormatValid ? 'CREDENTIAL_FORMAT_INVALID' : 'NOT_CHECKED'),
+        'message' => $apiConfigurationMessage,
+    ],
     'webhook' => [
         'configured' => $webhookSecretConfigured, 'registered' => false, 'enabled' => false,
         'correct_environment' => false, 'correct_event' => false, 'url_status' => 'UNVERIFIED',
@@ -116,7 +136,7 @@ $providerCheckedAt = null;
 $providerCheckFailed = false;
 $capabilityCheckSucceeded = false;
 $capabilities = [];
-if ($providerCheckRequested && $secretConfigured) {
+if ($providerCheckRequested && $apiCredentialsFormatValid) {
     $providerCheckedAt = gmdate('c');
     try {
         $service = new PayMongoService();
@@ -171,7 +191,7 @@ if ($providerCheckRequested && $secretConfigured) {
     } catch (PayMongoProviderException $e) {
         $providerCheckFailed = true;
         $response['api']['status'] = $e->category;
-        $response['api']['message'] = payMongoSafeStatusMessage($e->category);
+        $response['api']['message'] = payMongoSafeStatusMessage($e->category, $mode);
     } catch (Throwable $e) {
         $providerCheckFailed = true;
         error_log('PayMongo provider status failed: ' . get_class($e));
@@ -187,11 +207,11 @@ $apiOk = $response['api']['connected'];
 $webhookReady = $response['webhook']['status'] === 'ready';
 $httpsReady = str_starts_with($expectedWebhookUrl, 'https://');
 if ($mode === 'test') {
-    $response['gateway'] = $apiOk && $webhookReady
+    $response['gateway'] = $apiOk && $apiCredentialsFormatValid && $webhookReady
         ? ['active' => true, 'status' => 'TEST READY', 'message' => 'PayMongo authentication and webhook checks passed in test mode.']
         : ['active' => false, 'status' => 'TEST NOT READY', 'message' => 'Test integration configuration is incomplete or has not passed provider checks.'];
 } else {
-    $response['gateway'] = $apiOk && $webhookReady && $httpsReady && $webhookSecretConfigured
+    $response['gateway'] = $apiOk && $apiCredentialsFormatValid && $webhookReady && $httpsReady && $webhookSecretConfigured
         ? ['active' => false, 'status' => 'LIVE READY', 'message' => 'Technical checks passed; activation remains a controlled manual decision.']
         : ['active' => false, 'status' => 'LIVE NOT READY', 'message' => 'Live integration configuration is incomplete.'];
 }
@@ -224,7 +244,7 @@ try {
             $policyAllowed = $mode !== 'live' || $code === 'qrph';
             $providerActive = $providerStatuses[$code]['provider_active'];
             $configured = !empty($adminSettings[$code]);
-            $liveReady = $mode === 'live' && $apiOk && $webhookReady && $httpsReady && $webhookSecretConfigured;
+            $liveReady = $mode === 'live' && $apiOk && $apiCredentialsFormatValid && $webhookReady && $httpsReady && $webhookSecretConfigured;
             $available = $mode === 'test'
                 ? ($configured && $policyAllowed)
                 : ($configured && $providerActive === true && $policyAllowed && $liveReady && !$providerCheckFailed);
@@ -287,10 +307,10 @@ if ($providerCheckRequested && !$providerCheckFailed) {
 }
 payMongoStatusRespond($response);
 
-function payMongoSafeStatusMessage(string $category): string
+function payMongoSafeStatusMessage(string $category, ?string $mode = null): string
 {
     return match ($category) {
-        'AUTHENTICATION_FAILED' => 'PayMongo rejected the configured credentials.',
+        'AUTHENTICATION_FAILED' => 'PayMongo rejected the configured ' . ($mode === 'live' ? 'live' : 'test') . ' secret key. Confirm the active PAYMONGO_SK variable in HostForge and restart the app after updating it.',
         'CONFIGURATION_ERROR' => 'Required PayMongo configuration is missing or invalid.',
         'NETWORK_ERROR' => 'The server could not reach PayMongo.',
         'TIMEOUT' => 'The PayMongo request timed out.',

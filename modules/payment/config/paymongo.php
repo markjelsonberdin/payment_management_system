@@ -25,10 +25,14 @@ try {
 }
 
 $isLive = ($gatewayMode === 'live');
+$readPaymentEnv = static function (string $name): string {
+    $value = getenv($name);
+    return is_string($value) ? trim($value) : '';
+};
 
 return [
     'env'            => $gatewayMode,
-    'public_key'     => $isLive ? getenv('PAYMONGO_PK_LIVE') : getenv('PAYMONGO_PK_TEST'),
-    'secret_key'     => $isLive ? getenv('PAYMONGO_SK_LIVE') : getenv('PAYMONGO_SK_TEST'),
-    'webhook_secret' => $isLive ? getenv('PAYMONGO_WHSEC_LIVE') : getenv('PAYMONGO_WHSEC_TEST'),
+    'public_key'     => $isLive ? $readPaymentEnv('PAYMONGO_PK_LIVE') : $readPaymentEnv('PAYMONGO_PK_TEST'),
+    'secret_key'     => $isLive ? $readPaymentEnv('PAYMONGO_SK_LIVE') : $readPaymentEnv('PAYMONGO_SK_TEST'),
+    'webhook_secret' => $isLive ? $readPaymentEnv('PAYMONGO_WHSEC_LIVE') : $readPaymentEnv('PAYMONGO_WHSEC_TEST'),
 ];

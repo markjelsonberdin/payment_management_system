@@ -73,16 +73,34 @@ try {
 // ==========================================
 require_once __DIR__ . '/../../config/env_loader.php';
 payment_load_env(__DIR__ . '/../../.env');
+$credentialMatchesPrefix = static function (string $name, string $expectedPrefix): bool {
+    $value = getenv($name);
+    return is_string($value) && str_starts_with(trim($value), $expectedPrefix);
+};
+$credentialIsPresent = static function (string $name): bool {
+    $value = getenv($name);
+    return is_string($value) && trim($value) !== '';
+};
 $credentialStatus = [
     'test' => [
-        'public' => (string) getenv('PAYMONGO_PK_TEST') !== '',
-        'secret' => (string) getenv('PAYMONGO_SK_TEST') !== '',
-        'webhook' => (string) getenv('PAYMONGO_WHSEC_TEST') !== '',
+        'public' => $credentialIsPresent('PAYMONGO_PK_TEST'),
+        'secret' => $credentialIsPresent('PAYMONGO_SK_TEST'),
+        'webhook' => $credentialIsPresent('PAYMONGO_WHSEC_TEST'),
     ],
     'live' => [
-        'public' => (string) getenv('PAYMONGO_PK_LIVE') !== '',
-        'secret' => (string) getenv('PAYMONGO_SK_LIVE') !== '',
-        'webhook' => (string) getenv('PAYMONGO_WHSEC_LIVE') !== '',
+        'public' => $credentialIsPresent('PAYMONGO_PK_LIVE'),
+        'secret' => $credentialIsPresent('PAYMONGO_SK_LIVE'),
+        'webhook' => $credentialIsPresent('PAYMONGO_WHSEC_LIVE'),
+    ],
+];
+$credentialFormatValid = [
+    'test' => [
+        'public' => $credentialMatchesPrefix('PAYMONGO_PK_TEST', 'pk_test_'),
+        'secret' => $credentialMatchesPrefix('PAYMONGO_SK_TEST', 'sk_test_'),
+    ],
+    'live' => [
+        'public' => $credentialMatchesPrefix('PAYMONGO_PK_LIVE', 'pk_live_'),
+        'secret' => $credentialMatchesPrefix('PAYMONGO_SK_LIVE', 'sk_live_'),
     ],
 ];
 $formCorrelationId = CatalogCorrelationId::generate();
@@ -254,13 +272,18 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                     <div><h3><?= e($credentialMeta[0]) ?></h3><span><?= e($credentialMeta[1]) ?></span></div>
                                 </div>
                                 <?php foreach (['public' => 'Public Key', 'secret' => 'Secret Key', 'webhook' => 'Webhook Signing Secret'] as $credentialKey => $credentialLabel): ?>
+                                    <?php
+                                    $credentialPresent = $credentialStatus[$modeKey][$credentialKey];
+                                    $credentialValid = $credentialKey === 'webhook' || $credentialFormatValid[$modeKey][$credentialKey];
+                                    $credentialStatusLabel = !$credentialPresent ? 'Not configured' : (!$credentialValid ? 'Wrong key type' : 'Configured');
+                                    ?>
                                     <div class="paymongo-credential-row" data-mode="<?= e($modeKey) ?>" data-credential="<?= e($credentialKey) ?>" data-configured="<?= $credentialStatus[$modeKey][$credentialKey] ? '1' : '0' ?>">
                                         <div class="paymongo-credential-meta">
                                             <span><?= e($credentialLabel) ?></span>
-                                            <strong><?= $credentialStatus[$modeKey][$credentialKey] ? 'Configured' : 'Not configured' ?></strong>
+                                            <strong><?= e($credentialStatusLabel) ?></strong>
                                         </div>
                                         <div class="paymongo-credential-value-wrap">
-                                            <code class="paymongo-mask" aria-live="polite" aria-label="<?= e($credentialLabel . ' is ' . ($credentialStatus[$modeKey][$credentialKey] ? 'configured' : 'not configured')) ?>"><?= $credentialStatus[$modeKey][$credentialKey] ? '••••••••••••••••' : '—' ?></code>
+                                            <code class="paymongo-mask" aria-live="polite" aria-label="<?= e($credentialLabel . ' is ' . $credentialStatusLabel) ?>"><?= $credentialPresent ? '••••••••••••••••' : '—' ?></code>
                                             <button class="paymongo-key-action paymongo-key-view" type="button" <?= $credentialStatus[$modeKey][$credentialKey] ? '' : 'disabled' ?> aria-label="Show <?= e($credentialLabel) ?>" title="Show key"><i class="ti ti-eye" aria-hidden="true"></i></button>
                                             <button class="paymongo-key-action paymongo-key-copy" type="button" <?= $credentialStatus[$modeKey][$credentialKey] ? '' : 'disabled' ?> aria-label="Copy <?= e($credentialLabel) ?>" title="Copy key"><i class="ti ti-copy" aria-hidden="true"></i></button>
                                         </div>
@@ -513,6 +536,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     const apiLabels = {
                         AUTHENTICATION_FAILED: 'Auth Failed',
                         CONFIGURATION_ERROR: 'Configuration Error',
+                        CREDENTIAL_FORMAT_INVALID: 'Wrong Key Type',
                         NETWORK_ERROR: 'Network Error',
                         TIMEOUT: 'Timed Out',
                         PROVIDER_ERROR: 'Provider Error',
@@ -520,8 +544,8 @@ document.addEventListener("DOMContentLoaded", function () {
                             ? 'Last Test: ' + data.last_test.status.replaceAll('_', ' ')
                             : 'Not Checked',
                     };
-                    const apiColors = { AUTHENTICATION_FAILED: 'danger', CONFIGURATION_ERROR: 'warning', NETWORK_ERROR: 'danger', TIMEOUT: 'danger', PROVIDER_ERROR: 'danger' };
-                    const apiIcons = { AUTHENTICATION_FAILED: 'ti ti-circle-x', CONFIGURATION_ERROR: 'ti ti-settings-exclamation', NETWORK_ERROR: 'ti ti-wifi-off', TIMEOUT: 'ti ti-clock-exclamation', PROVIDER_ERROR: 'ti ti-alert-triangle' };
+                    const apiColors = { AUTHENTICATION_FAILED: 'danger', CONFIGURATION_ERROR: 'warning', CREDENTIAL_FORMAT_INVALID: 'warning', NETWORK_ERROR: 'danger', TIMEOUT: 'danger', PROVIDER_ERROR: 'danger' };
+                    const apiIcons = { AUTHENTICATION_FAILED: 'ti ti-circle-x', CONFIGURATION_ERROR: 'ti ti-settings-exclamation', CREDENTIAL_FORMAT_INVALID: 'ti ti-key-off', NETWORK_ERROR: 'ti ti-wifi-off', TIMEOUT: 'ti ti-clock-exclamation', PROVIDER_ERROR: 'ti ti-alert-triangle' };
                     const category = data.api.status || 'PROVIDER_ERROR';
                     setCardState(ui.api, apiLabels[category] || 'Unavailable', apiColors[category] || 'secondary', apiIcons[category] || 'ti ti-plug', data.api.message || 'Provider status is unavailable.');
                 }

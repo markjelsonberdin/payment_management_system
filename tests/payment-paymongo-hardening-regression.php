@@ -105,10 +105,10 @@ checkPayMongo(str_contains(file_get_contents($root . '/modules/payment/includes/
 checkPayMongo(str_contains($credentialApi, 'PAYMONGO_CREDENTIAL_ACCESSED'), 'credential access is audited');
 checkPayMongo(str_contains($credentialApi, 'CREDENTIAL_ACCESS_UNAVAILABLE') && !str_contains($credentialApi, 'getMessage()'), 'credential API errors do not return underlying values or exception messages');
 checkPayMongo(!str_contains($page, 'Payment gateway settings updated successfully.'), 'successful save has no passive green update banner');
-checkPayMongo(!str_contains($page, 'sk_test_') && !str_contains($page, 'sk_live_') && !str_contains($page, 'whsec_'), 'HTML source contains no PayMongo key fragments');
+checkPayMongo(!preg_match('/(?:pk|sk)_(?:live|test)_[A-Za-z0-9_-]{12,}|whsec_[A-Za-z0-9_-]{12,}/', $page), 'HTML source contains no PayMongo credential values (mode prefixes are allowed)');
 checkPayMongo(str_contains($test, 'REQUEST_METHOD') && str_contains($test, "!== 'POST'") && str_contains($test, 'verifyCsrfToken'), 'connection test requires POST and CSRF');
 checkPayMongo(str_contains($status, 'PayMongoIntegrationSecurity::requireActiveMisActor') && str_contains($channels, 'PayMongoIntegrationSecurity::requireActiveMisActor'), 'MIS status endpoints enforce current active actor');
-checkPayMongo(str_contains($status, "'provider_check' => \$providerCheckRequested") && str_contains($status, 'if ($providerCheckRequested && $secretConfigured)'), 'provider diagnostic runs only when explicitly requested');
+checkPayMongo(str_contains($status, "'provider_check' => \$providerCheckRequested") && str_contains($status, 'if ($providerCheckRequested && $apiCredentialsFormatValid)'), 'provider diagnostic runs only when explicitly requested with mode-matched credentials');
 checkPayMongo(str_contains($status, "'source' => 'cached_provider_check'") && str_contains($status, "'configuration_fingerprint'") && str_contains($status, 'hash_equals'), 'same-configuration page loads preserve original provider verification time and identify cache source');
 checkPayMongo(str_contains($status, "'paymongo_last_config_update'") && str_contains($status, "'configuration_fingerprint' => \$configurationFingerprint"), 'saved configuration changes invalidate the cached provider result');
 checkPayMongo(str_contains($page, 'fetchStatus(false, true);') && str_contains($page, 'fetchStatus(true, true)'), 'page entry restores or automatically checks provider status; explicit refresh forces a fresh check');
