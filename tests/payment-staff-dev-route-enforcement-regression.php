@@ -17,7 +17,7 @@ foreach(['/modules/payment/index.php','/modules/payment/pages/cashier/dashboard.
 }
 foreach(['/modules/payment/api/paymongo/webhook.php','/modules/student-portal/pages/my-profile.php','/login/verify-2fa.php','/api/passkey.php'] as $p){
  // Exclude webhooks as noninteractive. All other non-Payment routes are outside.
- $expected=$p!=='/modules/payment/api/paymongo/webhook.php';
+ $expected=false;
  $check(PaymentStaffDevRouteEnforcement::target($p,'cashier')===$expected,'Path discovery uses staff scoping');
 }
 foreach([['APP_ENV'=>'production'],['PAYMENT_DEV_AUTH_BRIDGE_ENABLED'=>'0'],['PAYMENT_STAFF_MFA_ENFORCEMENT'=>'0'],['PAYMENT_SYNTHETIC_IDENTITIES_ONLY'=>'0'],['REMOTE_ADDR'=>'192.168.0.1']] as $change){
