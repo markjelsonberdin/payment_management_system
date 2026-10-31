@@ -44,6 +44,8 @@ foreach (['student', 'superadmin', 'finance', 'payment_admin', ''] as $role) {
 }
 $denied = [
     [$make(null), $session, 'IDENTITY_UNAVAILABLE'],
+    [$make($actor), array_replace($session, ['pending_2fa' => ['user_id' => 47]]), 'MFA_PENDING'],
+    [$make($actor), array_replace($session, ['must_change_password' => 1]), 'PASSWORD_CHANGE_REQUIRED'],
     [$make(array_replace($actor, ['id' => 48])), $session, 'ACTOR_ID_MISMATCH'],
     [$make($actor), array_replace($session, ['user_role_key' => 'mis_admin']), 'STALE_ROLE'],
     [$make(array_replace($actor, ['status' => 'suspended'])), $session, 'INACTIVE_ACCOUNT'],
