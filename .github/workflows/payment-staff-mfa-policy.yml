@@ -6,6 +6,8 @@ on:
     paths:
       - 'modules/payment/includes/PaymentStaffMfaGate.php'
       - 'tests/payment-staff-mfa-gate-regression.php'
+      - 'modules/payment/includes/PaymentStaffObjectScopePolicy.php'
+      - 'tests/payment-staff-object-scope-regression.php'
       - '.github/workflows/payment-staff-mfa-policy.yml'
 permissions:
   contents: read
@@ -31,3 +33,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'MFA test syntax failed' }
           php tests/payment-staff-mfa-gate-regression.php
           if ($LASTEXITCODE -ne 0) { throw 'MFA regression failed' }
+          php -l modules/payment/includes/PaymentStaffObjectScopePolicy.php
+          if ($LASTEXITCODE -ne 0) { throw 'Scope policy syntax failed' }
+          php -l tests/payment-staff-object-scope-regression.php
+          if ($LASTEXITCODE -ne 0) { throw 'Scope test syntax failed' }
+          php tests/payment-staff-object-scope-regression.php
+          if ($LASTEXITCODE -ne 0) { throw 'Object scope regression failed' }
