@@ -1,0 +1,57 @@
+name: Integrated Payment Security Regression
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  isolated-integration:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: none
+          extensions: openssl,pdo_sqlite,sqlite3
+          coverage: none
+      - name: Syntax and security regression
+        shell: pwsh
+        run: |
+          $files = @(
+            'includes/authentication.php',
+            'includes/crypto.php',
+            'login/verify-2fa.php',
+            'api/passkey.php',
+            'modules/payment/includes/PaymentStaffAccessPolicy.php',
+            'modules/payment/includes/PaymentStaffIdentityAdapter.php',
+            'modules/payment/includes/PaymentStaffAuthAssurance.php',
+            'modules/payment/includes/PaymentStaffDevCoreLoginBridge.php',
+            'modules/payment/includes/PaymentStaffMfaGate.php',
+            'modules/payment/includes/PaymentStaffObjectScopePolicy.php'
+          )
+          foreach ($file in $files) {
+            php -l $file
+            if ($LASTEXITCODE -ne 0) { throw "Syntax failed: $file" }
+          }
+          $tests = @(
+            'tests/core-auth-crypto-hardening-regression.php',
+            'tests/payment-staff-access-policy-regression.php',
+            'tests/payment-staff-identity-adapter-regression.php',
+            'tests/payment-staff-dev-routing-gate-regression.php',
+            'tests/payment-staff-auth-assurance-regression.php',
+            'tests/payment-staff-dev-login-handoff-regression.php',
+            'tests/payment-staff-dev-core-login-bridge-regression.php',
+            'tests/payment-staff-core-pdo-regression.php',
+            'tests/payment-staff-mfa-gate-regression.php',
+            'tests/payment-staff-object-scope-regression.php',
+            'tests/payment-staff-http-regression.php'
+          )
+          foreach ($test in $tests) {
+            php $test
+            if ($LASTEXITCODE -ne 0) { throw "Security regression failed: $test" }
+          }
