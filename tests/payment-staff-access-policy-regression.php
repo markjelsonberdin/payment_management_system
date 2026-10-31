@@ -23,6 +23,8 @@ foreach (['student', 'superadmin', 'admin', 'finance', '', 'payment_admin'] as $
 }
 $cases = [
     [$run(['user_id' => null]), 'AUTHENTICATION_REQUIRED'],
+    [$run(['pending_2fa' => ['user_id' => 19]]), 'MFA_PENDING'],
+    [$run(['must_change_password' => 1]), 'PASSWORD_CHANGE_REQUIRED'],
     [$run([], null, true), 'IDENTITY_UNAVAILABLE'],
     [$run([], array_replace($baseActor, ['id' => 20])), 'ACTOR_ID_MISMATCH'],
     [$run(['user_role_key' => 'mis_admin']), 'STALE_ROLE'],
