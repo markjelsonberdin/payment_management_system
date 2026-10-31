@@ -45,6 +45,10 @@ $r = $run([], static function (string $r, string $p): never {
 $check($r['reason'] === 'PERMISSION_UNAVAILABLE', 'Permission lookup errors denied');
 $r = $run([], null, array_replace($session, ['user_kick_epoch' => 1]));
 $check($r['reason'] === 'SESSION_REVOKED_OR_UNVERIFIED', 'Revocation verified');
+$r = $run([], null, array_replace($session, ['pending_2fa' => ['user_id' => 5]]));
+$check($r['reason'] === 'MFA_PENDING', 'Pending MFA cannot reach Payment portal');
+$r = $run([], null, array_replace($session, ['must_change_password' => 1]));
+$check($r['reason'] === 'PASSWORD_CHANGE_REQUIRED', 'Mandatory password change prevents portal routing');
 $r = $run([], null, array_replace($session, ['user_id' => null]));
 $check($r['reason'] === 'AUTHENTICATION_REQUIRED', 'Anonymous users denied');
 echo "Payment staff dev routing gate: {$tests} assertions passed.\n";
