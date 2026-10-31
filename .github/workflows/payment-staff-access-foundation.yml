@@ -7,7 +7,14 @@ on:
     paths:
       - '.github/workflows/payment-staff-access-foundation.yml'
       - 'modules/payment/includes/PaymentStaffAccessPolicy.php'
+      - 'modules/payment/includes/PaymentStaffIdentityAdapter.php'
       - 'tests/payment-staff-access-policy-regression.php'
+      - 'tests/payment-staff-identity-adapter-regression.php'
+      - 'tests/payment-staff-core-pdo-regression.php'
+      - 'includes/authentication.php'
+      - 'includes/module-controls.php'
+      - 'config/session.php'
+      - 'login/**'
 
 permissions:
   contents: read
@@ -24,13 +31,27 @@ jobs:
         with:
           php-version: '8.2'
           tools: none
+          extensions: pdo_sqlite, sqlite3
           coverage: none
-      - name: Lint and exercise policy with synthetic identities
+      - name: Lint and exercise synthetic four-role identity boundary
         shell: pwsh
         run: |
-          php -l modules/payment/includes/PaymentStaffAccessPolicy.php
-          if ($LASTEXITCODE -ne 0) { throw 'Policy syntax failed' }
-          php -l tests/payment-staff-access-policy-regression.php
-          if ($LASTEXITCODE -ne 0) { throw 'Test syntax failed' }
-          php tests/payment-staff-access-policy-regression.php
-          if ($LASTEXITCODE -ne 0) { throw 'Payment staff policy regression failed' }
+          $paths = @(
+            'modules/payment/includes/PaymentStaffAccessPolicy.php',
+            'modules/payment/includes/PaymentStaffIdentityAdapter.php',
+            'tests/payment-staff-access-policy-regression.php',
+            'tests/payment-staff-identity-adapter-regression.php',
+            'tests/payment-staff-core-pdo-regression.php'
+          )
+          foreach ($path in $paths) {
+            php -l $path
+            if ($LASTEXITCODE -ne 0) { throw "PHP syntax failed: $path" }
+          }
+          foreach ($test in @(
+            'tests/payment-staff-access-policy-regression.php',
+            'tests/payment-staff-identity-adapter-regression.php',
+            'tests/payment-staff-core-pdo-regression.php'
+          )) {
+            php $test
+            if ($LASTEXITCODE -ne 0) { throw "Security regression failed: $test" }
+          }
