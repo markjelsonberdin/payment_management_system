@@ -1,0 +1,180 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Real HTTP/PHP-SAPI smoke test for synthetic staff session lifecycle.
+ * Spawns ephemeral loopback PHP built-in server; creates NO real staff accounts.
+ * The fixture mimics successful Core factors; it does not verify actual TOTP
+ * or WebAuthn assertions and is not a complete browser/authentication E2E test.
+ */
+$router = __DIR__ . '/fixtures/payment-staff-http-router.php';
+$root = dirname(__DIR__);
+$checks = 0;
+$check = static function (bool $condition, string $label) use (&$checks): void {
+    if (!$condition) {
+        throw new RuntimeException('FAIL: ' . $label);
+    }
+    ++$checks;
+};
+$socket = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+if ($socket === false) {
+    throw new RuntimeException('Cannot allocate local test port: ' . $errstr);
+}
+$endpoint = stream_socket_get_name($socket, false);
+fclose($socket);
+$port = (int) substr($endpoint, strrpos($endpoint, ':') + 1);
+$base = 'http://127.0.0.1:' . $port;
+$token = bin2hex(random_bytes(24));
+$sessionDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'payment-http-' . bin2hex(random_bytes(8));
+if (!mkdir($sessionDir, 0700)) {
+    throw new RuntimeException('Cannot make disposable session directory');
+}
+$logFile = $sessionDir . DIRECTORY_SEPARATOR . 'server.log';
+$env = getenv();
+if (!is_array($env)) {
+    $env = [];
+}
+$env['APP_ENV'] = 'development';
+$env['PAYMENT_DEV_ROUTING_ENABLED'] = '1';
+$env['PAYMENT_SYNTHETIC_IDENTITIES_ONLY'] = '1';
+$env['PAYMENT_HTTP_FIXTURE_ENABLED'] = '1';
+$env['PAYMENT_HTTP_FIXTURE_TOKEN'] = $token;
+$command = [
+    PHP_BINARY, '-d', 'session.save_path=' . $sessionDir,
+    '-S', '127.0.0.1:' . $port, $router
+];
+$proc = proc_open($command, [
+    0 => ['pipe', 'r'],
+    1 => ['file', $logFile, 'a'],
+    2 => ['file', $logFile, 'a'],
+], $pipes, $root, $env);
+if (!is_resource($proc)) {
+    throw new RuntimeException('Failed to launch isolated PHP HTTP fixture');
+}
+fclose($pipes[0]);
+
+/** @return array{status:int,body:array,headers:list<string>} */
+$request = static function (
+    string $method, string $path, array $body, string &$cookie, bool $withToken = true
+) use ($base, $token): array {
+    $headers = "Content-Type: application/json\r\nConnection: close\r\n";
+    if ($withToken) {
+        $headers .= 'X-Payment-Fixture-Token: ' . $token . "\r\n";
+    }
+    if ($cookie !== '') {
+        $headers .= 'Cookie: SMS2SESSID=' . $cookie . "\r\n";
+    }
+    $options = ['method' => $method, 'header' => $headers,
+        'ignore_errors' => true, 'timeout' => 3, 'follow_location' => 0];
+    if ($method === 'POST') {
+        $options['content'] = json_encode($body, JSON_THROW_ON_ERROR);
+    }
+    $context = stream_context_create(['http' => $options]);
+    $raw = @file_get_contents($base . $path, false, $context);
+    if ($raw === false) {
+        throw new RuntimeException('HTTP request failed: ' . $method . ' ' . $path);
+    }
+    $responseHeaders = $http_response_header ?? [];
+    if (!preg_match('/HTTP\/\S+\s+(\d{3})/', (string) ($responseHeaders[0] ?? ''), $match)) {
+        throw new RuntimeException('Missing HTTP status on ' . $path);
+    }
+    foreach ($responseHeaders as $line) {
+        if (preg_match('/^Set-Cookie:\s*SMS2SESSID=([^;\s]*)/i', $line, $cookieMatch)) {
+            $cookie = $cookieMatch[1];
+        }
+    }
+    $payload = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
+    return ['status' => (int) $match[1],
+        'body' => is_array($payload) ? $payload : [], 'headers' => $responseHeaders];
+};
+
+try {
+    $ready = false;
+    for ($try = 0; $try < 40; ++$try) {
+        try {
+            $healthCookie = '';
+            $health = $request('GET', '/health', [], $healthCookie);
+            if ($health['status'] === 200) {
+                $ready = true;
+                break;
+            }
+        } catch (Throwable) {
+            usleep(100000);
+        }
+    }
+    $check($ready, 'PHP HTTP fixture started on loopback');
+    $unknown = '';
+    $r = $request('GET', '/portal', [], $unknown, false);
+    $check($r['status'] === 403 && $r['body']['error'] === 'FIXTURE_TOKEN_REQUIRED',
+        'Test-only endpoint denies callers without runner secret');
+    $r = $request('GET', '/portal', [], $unknown);
+    $check($r['status'] === 403 && !$r['body']['allowed'],
+        'Anonymous session cannot enter Payment');
+    $paths = [
+        'mis_admin' => '/modules/payment/pages/mis_admin/overview.php',
+        'accounting_admin' => '/modules/payment/pages/accounting_admin/dashboard.php',
+        'accounting_officer' => '/modules/payment/pages/accounting/dashboard.php',
+        'cashier' => '/modules/payment/pages/cashier/dashboard.php',
+    ];
+    foreach ($paths as $role => $path) {
+        foreach (['totp', 'passkey'] as $factor) {
+            $cookie = '';
+            $a = $request('POST', '/simulate/password', ['role' => $role], $cookie);
+            $check($a['status'] === 202 && !empty($a['body']['needs_2fa']),
+                "{$role}/{$factor}: pending Core challenge");
+            $firstCookie = $cookie;
+            $b = $request('GET', '/portal', [], $cookie);
+            $check($b['status'] === 403 && !$b['body']['allowed'],
+                "{$role}/{$factor}: password-only session denied");
+            $c = $request('POST', '/simulate/verified-factor', ['factor' => $factor], $cookie);
+            $check($c['status'] === 200 && $c['body']['portal_path'] === $path,
+                "{$role}/{$factor}: token-controlled synthetic factor routes correctly");
+            $check($cookie !== '' && $firstCookie !== $cookie,
+                "{$role}/{$factor}: PHP session ID rotated");
+            $oldCookie = $firstCookie;
+            $old = $request('GET', '/portal', [], $oldCookie);
+            $check($old['status'] === 403, "{$role}/{$factor}: previous session ID invalidated");
+            $d = $request('GET', '/portal', [], $cookie);
+            $check($d['status'] === 200 && $d['body']['portal_path'] === $path,
+                "{$role}/{$factor}: authenticated PHP cookie grants only intended portal");
+            $e = $request('POST', '/logout', [], $cookie);
+            $check($e['status'] === 200, "{$role}/{$factor}: logout accepted");
+            $f = $request('GET', '/portal', [], $cookie);
+            $check($f['status'] === 403, "{$role}/{$factor}: logout invalidates cookie");
+        }
+    }
+    $cookie = '';
+    $r = $request('POST', '/simulate/password', ['role' => 'student'], $cookie);
+    $check($r['status'] === 422, 'Student role cannot create a Payment staff challenge');
+
+    foreach ([
+        ['/simulate/revoke', 'SESSION_REVOKED_OR_UNVERIFIED'],
+        ['/simulate/deny-permission', 'PERMISSION_DENIED'],
+        ['/simulate/pending-mfa', 'MFA_ASSURANCE_REQUIRED'],
+        ['/simulate/expire', 'SESSION_IDLE_EXPIRED'],
+    ] as [$mutation, $expected]) {
+        $cookie = '';
+        $request('POST', '/simulate/password', ['role' => 'cashier'], $cookie);
+        $request('POST', '/simulate/verified-factor', ['factor' => 'totp'], $cookie);
+        $request('POST', $mutation, [], $cookie);
+        $r = $request('GET', '/portal', [], $cookie);
+        $check($r['status'] === 403 && $r['body']['reason'] === $expected,
+            'Live PHP session mutation denied: ' . $expected);
+    }
+
+    $cookie = '';
+    $request('POST', '/simulate/password', ['role' => 'mis_admin'], $cookie);
+    $r = $request('POST', '/simulate/verified-factor', ['factor' => 'password'], $cookie);
+    $check($r['status'] === 403 && $r['body']['reason'] === 'MFA_ASSURANCE_REQUIRED',
+        'Password cannot claim MFA assurance');
+    echo "Payment staff PHP HTTP session regression: {$checks} assertions passed.\n";
+} finally {
+    proc_terminate($proc);
+    proc_close($proc);
+    foreach (glob($sessionDir . DIRECTORY_SEPARATOR . '*') ?: [] as $entry) {
+        if (is_file($entry)) {
+            @unlink($entry);
+        }
+    }
+    @rmdir($sessionDir);
+}
