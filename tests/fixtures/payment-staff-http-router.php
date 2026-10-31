@@ -101,7 +101,7 @@ if ($uri === '/simulate/password' && $method === 'POST') {
 if ($uri === '/simulate/verified-factor' && $method === 'POST') {
     $pending = $_SESSION['pending_2fa'] ?? null;
     if (!is_array($pending) || ($pending['at'] ?? 0) + 300 < $now) {
-        fixtureReply(409, ['ok' => false, 'error' => 'NO_ACTIVE_CHALLENGE']);
+        fixtureReply(409, ['ok' => false, 'error' => 'NO_ACTIVE_CHALLENGE', 'session_pending' => is_array($pending), 'cookie_present' => isset($_SERVER['HTTP_COOKIE']), 'session_save_path_writable' => is_writable(session_save_path())]);
     }
     $role = (string) ($pending['role'] ?? '');
     $actor = $actors[$role] ?? null;
