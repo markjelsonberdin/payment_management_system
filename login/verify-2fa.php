@@ -174,6 +174,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: ' . BASE_URL . '/modules/student-portal/pages/my-profile.php');
             exit;
         }
+        // Development-only Payment staff bridge; Core TOTP has already verified.
+        // Email OTP is deliberately not treated as a TOTP assurance factor.
+        if ($activeMethod === 'authenticator') {
+            require_once ROOT_PATH . '/modules/payment/includes/PaymentStaffDevCoreLoginBridge.php';
+            $paymentRoute = PaymentStaffDevCoreLoginBridge::afterVerifiedTotp();
+            if ($paymentRoute !== null) {
+                if (!$paymentRoute['allowed']) {
+                    logout();
+                    $_SESSION['flash_login_error'] = 'Your Payment staff session could not be verified. Sign in again.';
+                    header('Location: ' . BASE_URL . '/login/login.php');
+                    exit;
+                }
+                header('Location: ' . BASE_URL . $paymentRoute['portal_path']);
+                exit;
+            }
+        }
         header('Location: ' . BASE_URL . '/dashboard/index.php');
         exit;
     }
