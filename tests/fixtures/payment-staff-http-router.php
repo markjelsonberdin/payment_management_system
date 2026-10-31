@@ -148,7 +148,12 @@ if ($uri === '/simulate/deny-permission' && $method === 'POST') {
     fixtureReply(200, ['ok' => true]);
 }
 if ($uri === '/simulate/expire' && $method === 'POST') {
+    // Time-travel all related synthetic fields consistently, preserving
+    // proof binding so we are testing *idle expiry*, not a malformed session.
+    $_SESSION['login_at'] = $now - 2000;
     $_SESSION['last_activity'] = $now - 1801;
+    $_SESSION[PaymentStaffAuthAssurance::SESSION_KEY]['login_at'] = $now - 2000;
+    $_SESSION[PaymentStaffAuthAssurance::SESSION_KEY]['verified_at'] = $now - 1999;
     fixtureReply(200, ['ok' => true]);
 }
 if ($uri === '/simulate/pending-mfa' && $method === 'POST') {
