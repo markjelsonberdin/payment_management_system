@@ -123,7 +123,8 @@ try {
             $check($a['status'] === 202 && !empty($a['body']['needs_2fa']),
                 "{$role}/{$factor}: pending Core challenge");
             $firstCookie = $cookie;
-            $b = $request('GET', '/portal', [], $cookie);
+            $portalCookie = $cookie;
+            $b = $request('GET', '/portal', [], $portalCookie);
             $check($b['status'] === 403 && !$b['body']['allowed'],
                 "{$role}/{$factor}: password-only session denied");
             $beforeFactorCookie = $cookie;
@@ -133,7 +134,8 @@ try {
                     'status' => $c['status'], 'body' => $c['body'],
                     'password_status' => $a['status'], 'portal_status' => $b['status'],
                     'password_cookie_issued' => $firstCookie !== '',
-                    'cookie_survived_portal' => $firstCookie === $beforeFactorCookie,
+                    'cookie_survived_portal' => $firstCookie === $portalCookie,
+                    'portal_reason' => $b['body']['reason'] ?? null,
                 ]));
             $check($cookie !== '' && $firstCookie !== $cookie,
                 "{$role}/{$factor}: PHP session ID rotated");
