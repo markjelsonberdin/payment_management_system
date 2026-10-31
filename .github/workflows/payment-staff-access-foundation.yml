@@ -16,6 +16,8 @@ on:
       - 'tests/payment-staff-dev-routing-gate-regression.php'
       - 'tests/payment-staff-auth-assurance-regression.php'
       - 'tests/payment-staff-dev-login-handoff-regression.php'
+      - 'tests/payment-staff-http-regression.php'
+      - 'tests/fixtures/payment-staff-http-router.php'
       - 'tests/payment-staff-core-pdo-regression.php'
       - 'includes/authentication.php'
       - 'includes/module-controls.php'
@@ -53,6 +55,8 @@ jobs:
             'tests/payment-staff-dev-routing-gate-regression.php',
             'tests/payment-staff-auth-assurance-regression.php',
             'tests/payment-staff-dev-login-handoff-regression.php',
+            'tests/payment-staff-http-regression.php',
+            'tests/fixtures/payment-staff-http-router.php',
             'tests/payment-staff-core-pdo-regression.php'
           )
           foreach ($path in $paths) {
@@ -65,8 +69,16 @@ jobs:
             'tests/payment-staff-dev-routing-gate-regression.php',
             'tests/payment-staff-auth-assurance-regression.php',
             'tests/payment-staff-dev-login-handoff-regression.php',
+            'tests/payment-staff-http-regression.php',
+            'tests/fixtures/payment-staff-http-router.php',
             'tests/payment-staff-core-pdo-regression.php'
           )) {
             php $test
             if ($LASTEXITCODE -ne 0) { throw "Security regression failed: $test" }
           }
+
+      - name: Exercise real PHP HTTP sessions on Windows (synthetic fixture only)
+        shell: pwsh
+        run: |
+          php tests/payment-staff-http-regression.php
+          if ($LASTEXITCODE -ne 0) { throw 'PHP HTTP session regression failed' }
