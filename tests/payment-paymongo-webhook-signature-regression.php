@@ -74,7 +74,8 @@ try {
         'Missing timestamp', 'Missing signature timestamp rejected.');
     $expectReject(static fn() => $testVerifier->verifySignature('', $payload),
         'Missing Paymongo-Signature', 'Missing signature header rejected.');
-    $future = (string)(time() + 301);
+    // Stay well beyond the 300-second rejection limit despite scheduling delay.
+    $future = (string)(time() + 3600);
     $futureSig = $sign($testSecret, $future, $payload);
     $expectReject(static fn() => $testVerifier->verifySignature("t={$future},te={$futureSig}", $payload),
         'Invalid webhook timestamp', 'Excessive future timestamp rejected.');

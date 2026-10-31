@@ -13,6 +13,8 @@ on:
       - 'modules/payment/includes/PaymentAdminReportingService.php'
       - 'modules/payment/includes/paymongo/PayMongoWebhookSecurityService.php'
       - 'modules/payment/config/env_loader.php'
+      - 'modules/payment/pages/cashier/payment-collection-portal.php'
+      - 'modules/payment/includes/PaymentConcernService.php'
       - 'modules/payment/api/paymongo/**'
       - 'tests/payment-allocation-integrity-regression.php'
       - 'tests/payment-paymongo-webhook-signature-regression.php'
