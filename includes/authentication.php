@@ -1340,27 +1340,9 @@ function smsLoginAttempt(string $username, string $password): array
     }
 
     if (!password_verify($password, (string) $user['password_hash'])) {
-        $recoveryPassword = (string) sms2_env('SMS2_RECOVERY_PASSWORD', '');
-        $recoveryEnabled = $recoveryPassword !== ''
-            && in_array((string) ($user['status'] ?? ''), ['active', 'locked'], true)
-            && hash_equals($recoveryPassword, $password);
-
-        if ($recoveryEnabled) {
-            $pdo = db();
-            if ($pdo) {
-                $pdo->prepare(
-                    'UPDATE users
-                     SET password_hash = ?,
-                         failed_login_attempts = 0,
-                         locked_until = NULL,
-                         must_change_password = 1,
-                         status = CASE WHEN status = \'locked\' THEN \'active\' ELSE status END
-                     WHERE id = ?'
-                )->execute([password_hash($password, PASSWORD_DEFAULT), (int) $user['id']]);
-            }
-            $user['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
-            $user['must_change_password'] = 1;
-        } else {
+        // Account recovery must follow a verified, audited reset flow. A shared
+        // environment password must never authenticate or change another
+        // person's password hash, even when an old env value remains configured.
         $userFail = smsRegisterFailedLogin($user);
         $ipFail = smsRegisterLoginThrottleFailure($username);
         // Use the stricter of the two
@@ -1411,7 +1393,6 @@ function smsLoginAttempt(string $username, string $password): array
             $isLocked,
             $failInfo['locked_until'] ?? null
         );
-        }
     }
 
     // Rehash if algorithm upgraded
