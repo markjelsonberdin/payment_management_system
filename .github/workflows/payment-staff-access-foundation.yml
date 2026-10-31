@@ -1,0 +1,36 @@
+name: Payment staff access foundation
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/payment-staff-access-foundation.yml'
+      - 'modules/payment/includes/PaymentStaffAccessPolicy.php'
+      - 'tests/payment-staff-access-policy-regression.php'
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-policy:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: none
+          coverage: none
+      - name: Lint and exercise policy with synthetic identities
+        shell: pwsh
+        run: |
+          php -l modules/payment/includes/PaymentStaffAccessPolicy.php
+          if ($LASTEXITCODE -ne 0) { throw 'Policy syntax failed' }
+          php -l tests/payment-staff-access-policy-regression.php
+          if ($LASTEXITCODE -ne 0) { throw 'Test syntax failed' }
+          php tests/payment-staff-access-policy-regression.php
+          if ($LASTEXITCODE -ne 0) { throw 'Payment staff policy regression failed' }
