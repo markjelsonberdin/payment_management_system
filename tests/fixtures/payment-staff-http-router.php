@@ -22,6 +22,12 @@ if (strlen($fixtureSecret) < 32) {
     exit;
 }
 
+$sessionPath = (string) getenv('PAYMENT_HTTP_FIXTURE_SESSION_DIR');
+if ($sessionPath === '' || !is_dir($sessionPath) || !is_writable($sessionPath)) {
+    http_response_code(503);
+    exit;
+}
+ini_set('session.save_path', $sessionPath);
 require_once dirname(__DIR__, 2) . '/config/session.php';
 require_once dirname(__DIR__, 2) . '/modules/payment/includes/PaymentStaffDevLoginHandoff.php';
 
