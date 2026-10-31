@@ -27,6 +27,7 @@ final class PaymentStaffDevRouteEnforcement
     {
         if (!in_array($role, self::STAFF_ROLES, true)) return false;
         $path = str_replace('\\', '/', $script);
+        if (preg_match('~(?:^|/)modules/payment/api/paymongo/webhook\\.php$~D', $path)) return false;
         return (bool) preg_match('~(?:^|/)modules/payment/(?:pages/[^?]+\\.php|api/[^?]+\\.php|index\\.php)$~D', $path);
     }
 
