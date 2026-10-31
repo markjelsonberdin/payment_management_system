@@ -24,6 +24,15 @@ final class PaymentStaffAccessPolicy
         if ($sessionId === false || $sessionId < 1) {
             return $deny('AUTHENTICATION_REQUIRED');
         }
+        // A Core session must not authorize Payment staff while a second-factor
+        // challenge or mandatory password change remains outstanding.
+        // Presence of a legacy authenticated session must not override these gates.
+        if (!empty($session['pending_2fa'])) {
+            return $deny('MFA_PENDING');
+        }
+        if (!empty($session['must_change_password'])) {
+            return $deny('PASSWORD_CHANGE_REQUIRED');
+        }
         if ($coreActor === null) {
             return $deny('IDENTITY_UNAVAILABLE');
         }
