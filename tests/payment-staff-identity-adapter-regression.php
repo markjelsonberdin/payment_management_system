@@ -51,7 +51,7 @@ $denied = [
     [$make($actor, '9'), $session, 'IDENTITY_UNAVAILABLE'],
     [$make($actor, null), $session, 'IDENTITY_UNAVAILABLE'],
     [$make($actor, -1), $session, 'IDENTITY_UNAVAILABLE'],
-    [$make($actor), array_replace($session, ['last_activity' => $now - 1800]), 'SESSION_IDLE_EXPIRED'],
+    [$make($actor), array_replace($session, ['login_at' => $now - 2000, 'last_activity' => $now - 1800]), 'SESSION_IDLE_EXPIRED'],
     [$make($actor), array_replace($session, ['login_at' => $now - 28800]), 'SESSION_ABSOLUTE_EXPIRED'],
     [$make($actor), array_replace($session, ['user_id' => null]), 'AUTHENTICATION_REQUIRED'],
     [$make($actor), array_replace($session, ['user_id' => 'hello']), 'AUTHENTICATION_REQUIRED'],
