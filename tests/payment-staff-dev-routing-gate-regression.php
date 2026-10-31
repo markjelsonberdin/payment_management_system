@@ -4,6 +4,8 @@ require_once dirname(__DIR__) . '/modules/payment/includes/PaymentStaffDevRoutin
 $now = 1800000000;
 $session = ['user_id' => 5, 'user_role_key' => 'mis_admin', 'login_at' => $now - 120,
     'last_activity' => $now - 10, 'user_kick_epoch' => 2];
+$noProofSession = $session;
+PaymentStaffAuthAssurance::stamp($session, 'totp', $now - 10);
 $identity = new PaymentStaffIdentityAdapter(
     static fn(int $id): array => ['id' => $id, 'role_key' => 'mis_admin', 'status' => 'active'],
     static fn(int $id): int => 2
@@ -20,6 +22,8 @@ $check = static function (bool $value, string $label) use (&$tests): void {
 $run = static fn(array $envChange, ?callable $permission = null, ?array $sess = null): array =>
     PaymentStaffDevRoutingGate::evaluate($identity, $sess ?? $session,
         array_replace($env, $envChange), $permission ?? $okPermissions, $now);
+$r = $run([], null, $noProofSession);
+$check($r['reason'] === 'MFA_ASSURANCE_REQUIRED', 'Password-only login cannot enter Payment portal');
 $r = $run([]);
 $check($r['allowed'] && $r['portal_path'] === '/modules/payment/pages/mis_admin/overview.php',
     'Development-only authorized portal decision');
