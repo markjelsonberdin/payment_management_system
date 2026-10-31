@@ -1,0 +1,162 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * TEST-ONLY PHP HTTP router for disposable Windows CI.
+ * Not a Core login implementation: synthetic factor success is injected by the
+ * test harness, and requires a random runner-only token. No live DB/providers.
+ * Refuse Apache/FPM and all non-loopback or non-development executions.
+ */
+if (PHP_SAPI !== 'cli-server'
+    || getenv('PAYMENT_HTTP_FIXTURE_ENABLED') !== '1'
+    || getenv('APP_ENV') !== 'development'
+    || getenv('PAYMENT_SYNTHETIC_IDENTITIES_ONLY') !== '1'
+    || getenv('PAYMENT_DEV_ROUTING_ENABLED') !== '1'
+    || !in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
+    http_response_code(404);
+    exit;
+}
+$fixtureSecret = (string) getenv('PAYMENT_HTTP_FIXTURE_TOKEN');
+if (strlen($fixtureSecret) < 32) {
+    http_response_code(404);
+    exit;
+}
+
+require_once dirname(__DIR__, 2) . '/config/session.php';
+require_once dirname(__DIR__, 2) . '/modules/payment/includes/PaymentStaffDevLoginHandoff.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+function fixtureReply(int $status, array $body): never
+{
+    http_response_code($status);
+    echo json_encode($body, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+
+$uri = parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+$method = (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET');
+if ($uri === '/health' && $method === 'GET') {
+    fixtureReply(200, ['ok' => true, 'mode' => 'synthetic']);
+}
+
+$sentSecret = (string) ($_SERVER['HTTP_X_PAYMENT_FIXTURE_TOKEN'] ?? '');
+if ($sentSecret === '' || !hash_equals($fixtureSecret, $sentSecret)) {
+    fixtureReply(403, ['ok' => false, 'error' => 'FIXTURE_TOKEN_REQUIRED']);
+}
+$raw = (string) file_get_contents('php://input');
+try {
+    $input = $raw === '' ? [] : json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
+} catch (JsonException) {
+    fixtureReply(400, ['ok' => false, 'error' => 'INVALID_JSON']);
+}
+if (!is_array($input)) {
+    fixtureReply(400, ['ok' => false, 'error' => 'INVALID_BODY']);
+}
+
+// These are deliberately synthetic Core actors, not rows from Payment/Core DB.
+$actors = [
+    'mis_admin' => ['id' => 101, 'role_key' => 'mis_admin', 'status' => 'active'],
+    'accounting_admin' => ['id' => 102, 'role_key' => 'accounting_admin', 'status' => 'active'],
+    'accounting_officer' => ['id' => 103, 'role_key' => 'accounting_officer', 'status' => 'active'],
+    'cashier' => ['id' => 104, 'role_key' => 'cashier', 'status' => 'active'],
+];
+$permissions = [
+    'mis_admin' => 'payment.mis_overview',
+    'accounting_admin' => 'report.view',
+    'accounting_officer' => 'billing.individual.process',
+    'cashier' => 'payment.cashier_dashboard',
+];
+$identity = new PaymentStaffIdentityAdapter(
+    static function (int $id) use ($actors): ?array {
+        foreach ($actors as $actor) {
+            if ($actor['id'] === $id) {
+                return $actor;
+            }
+        }
+        return null;
+    },
+    static fn(int $id): int => 7
+);
+$authorize = static fn(string $role, string $permission): bool =>
+    ($permissions[$role] ?? null) === $permission && empty($_SESSION['fixture_permission_denied']);
+$environment = [
+    'APP_ENV' => 'development',
+    'PAYMENT_DEV_ROUTING_ENABLED' => '1',
+    'PAYMENT_SYNTHETIC_IDENTITIES_ONLY' => '1',
+    'REMOTE_ADDR' => (string) $_SERVER['REMOTE_ADDR'],
+];
+$now = time();
+
+if ($uri === '/simulate/password' && $method === 'POST') {
+    $role = $input['role'] ?? null;
+    if (!is_string($role) || !isset($actors[$role])) {
+        fixtureReply(422, ['ok' => false, 'error' => 'UNSUPPORTED_ROLE']);
+    }
+    // Mimic Core's pending second factor: no authenticated staff session yet.
+    $_SESSION = ['pending_2fa' => ['user_id' => $actors[$role]['id'], 'role' => $role, 'at' => $now]];
+    fixtureReply(202, ['ok' => false, 'needs_2fa' => true]);
+}
+if ($uri === '/simulate/verified-factor' && $method === 'POST') {
+    $pending = $_SESSION['pending_2fa'] ?? null;
+    if (!is_array($pending) || ($pending['at'] ?? 0) + 300 < $now) {
+        fixtureReply(409, ['ok' => false, 'error' => 'NO_ACTIVE_CHALLENGE']);
+    }
+    $role = (string) ($pending['role'] ?? '');
+    $actor = $actors[$role] ?? null;
+    if ($actor === null || ($pending['user_id'] ?? null) !== $actor['id']) {
+        fixtureReply(409, ['ok' => false, 'error' => 'INVALID_CHALLENGE']);
+    }
+    $factor = $input['factor'] ?? null;
+    if (!is_string($factor)) {
+        fixtureReply(400, ['ok' => false, 'error' => 'INVALID_FACTOR']);
+    }
+    // Synthetic trusted success event supplied by token-protected CI ONLY.
+    // This does NOT validate a real OTP or WebAuthn assertion.
+    unset($_SESSION['pending_2fa']);
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = $actor['id'];
+    $_SESSION['user_role_key'] = $role;
+    $_SESSION['login_at'] = $now;
+    $_SESSION['last_activity'] = $now;
+    $_SESSION['user_kick_epoch'] = 7;
+    $_SESSION['must_change_password'] = 0;
+    $decision = PaymentStaffDevLoginHandoff::fromVerifiedCoreFactor(
+        $_SESSION, $factor, $identity, $environment, $authorize, $now
+    );
+    fixtureReply($decision['allowed'] ? 200 : 403, $decision);
+}
+if ($uri === '/portal' && $method === 'GET') {
+    $decision = PaymentStaffDevRoutingGate::evaluate(
+        $identity, $_SESSION, $environment, $authorize, $now
+    );
+    fixtureReply($decision['allowed'] ? 200 : 403, $decision);
+}
+if ($uri === '/simulate/revoke' && $method === 'POST') {
+    $_SESSION['user_kick_epoch'] = 6;
+    fixtureReply(200, ['ok' => true]);
+}
+if ($uri === '/simulate/deny-permission' && $method === 'POST') {
+    $_SESSION['fixture_permission_denied'] = true;
+    fixtureReply(200, ['ok' => true]);
+}
+if ($uri === '/simulate/expire' && $method === 'POST') {
+    $_SESSION['last_activity'] = $now - 1801;
+    fixtureReply(200, ['ok' => true]);
+}
+if ($uri === '/simulate/pending-mfa' && $method === 'POST') {
+    $_SESSION['pending_2fa'] = ['user_id' => $_SESSION['user_id'] ?? 0, 'at' => $now];
+    fixtureReply(200, ['ok' => true]);
+}
+if ($uri === '/logout' && $method === 'POST') {
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000, $params['path'],
+            $params['domain'] ?? '', (bool) $params['secure'], (bool) $params['httponly']);
+    }
+    session_destroy();
+    fixtureReply(200, ['ok' => true]);
+}
+fixtureReply(404, ['ok' => false, 'error' => 'NOT_FOUND']);
