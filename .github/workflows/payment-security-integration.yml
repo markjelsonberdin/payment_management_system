@@ -32,7 +32,8 @@ jobs:
             'modules/payment/includes/PaymentStaffAuthAssurance.php',
             'modules/payment/includes/PaymentStaffDevCoreLoginBridge.php',
             'modules/payment/includes/PaymentStaffMfaGate.php',
-            'modules/payment/includes/PaymentStaffObjectScopePolicy.php'
+            'modules/payment/includes/PaymentStaffObjectScopePolicy.php',
+            'modules/payment/includes/PaymentStaffDevRouteEnforcement.php'
           )
           foreach ($file in $files) {
             php -l $file
@@ -49,7 +50,8 @@ jobs:
             'tests/payment-staff-core-pdo-regression.php',
             'tests/payment-staff-mfa-gate-regression.php',
             'tests/payment-staff-object-scope-regression.php',
-            'tests/payment-staff-http-regression.php'
+            'tests/payment-staff-http-regression.php',
+            'tests/payment-staff-dev-route-enforcement-regression.php'
           )
           foreach ($test in $tests) {
             php $test
