@@ -54,6 +54,7 @@ jobs:
           foreach ($test in @(
             'tests/payment-staff-access-policy-regression.php',
             'tests/payment-staff-identity-adapter-regression.php',
+            'tests/payment-staff-dev-routing-gate-regression.php',
             'tests/payment-staff-core-pdo-regression.php'
           )) {
             php $test
