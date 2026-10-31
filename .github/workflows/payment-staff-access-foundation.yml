@@ -20,6 +20,7 @@ on:
       - 'tests/payment-staff-dev-core-login-bridge-regression.php'
       - 'tests/payment-staff-http-regression.php'
       - 'tests/fixtures/payment-staff-http-router.php'
+      - 'tests/payment-staff-browser.synthetic.cjs'
       - 'tests/payment-staff-core-pdo-regression.php'
       - 'includes/authentication.php'
       - 'includes/module-controls.php'
@@ -88,3 +89,36 @@ jobs:
         run: |
           php tests/payment-staff-http-regression.php
           if ($LASTEXITCODE -ne 0) { throw 'PHP HTTP session regression failed' }
+
+      - name: Synthetic Chromium browser login/portal checks
+        shell: pwsh
+        run: |
+          npm install --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright installation failed' }
+          npx playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed' }
+          $sessionDir = Join-Path $env:RUNNER_TEMP ('payment-browser-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $sessionDir | Out-Null
+          $env:PAYMENT_HTTP_FIXTURE_SESSION_DIR = $sessionDir.Replace('\', '/')
+          $env:PAYMENT_HTTP_FIXTURE_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+          $env:PAYMENT_HTTP_FIXTURE_ENABLED = '1'
+          $env:PAYMENT_SYNTHETIC_IDENTITIES_ONLY = '1'
+          $env:PAYMENT_DEV_ROUTING_ENABLED = '1'
+          $env:APP_ENV = 'development'
+          $port = 18766
+          $env:PAYMENT_BROWSER_BASE_URL = "http://127.0.0.1:$port"
+          $server = Start-Process -FilePath 'php' -ArgumentList @('-S',"127.0.0.1:$port",'tests/fixtures/payment-staff-http-router.php') -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $sessionDir 'stdout.log') -RedirectStandardError (Join-Path $sessionDir 'stderr.log')
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 40; $i++) {
+              try { $response = Invoke-WebRequest -Uri "$env:PAYMENT_BROWSER_BASE_URL/health" -TimeoutSec 2
+                if ($response.StatusCode -eq 200) { $ready = $true; break }
+              } catch { Start-Sleep -Milliseconds 150 }
+            }
+            if (-not $ready) { throw 'Synthetic PHP fixture did not start' }
+            node tests/payment-staff-browser.synthetic.cjs
+            if ($LASTEXITCODE -ne 0) { throw 'Synthetic browser assertions failed' }
+          } finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $sessionDir -Recurse -Force -ErrorAction SilentlyContinue
+          }
