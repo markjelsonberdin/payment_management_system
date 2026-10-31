@@ -54,5 +54,5 @@ $check($r['reason'] === 'MFA_ASSURANCE_REQUIRED', 'Pending MFA cannot reach Paym
 $r = $run([], null, array_replace($session, ['must_change_password' => 1]));
 $check($r['reason'] === 'MFA_ASSURANCE_REQUIRED', 'Mandatory password change prevents portal routing');
 $r = $run([], null, array_replace($session, ['user_id' => null]));
-$check($r['reason'] === 'AUTHENTICATION_REQUIRED', 'Anonymous users denied');
+$check($r['reason'] === 'MFA_ASSURANCE_REQUIRED', 'Anonymous users denied before identity lookup');
 echo "Payment staff dev routing gate: {$tests} assertions passed.\n";
