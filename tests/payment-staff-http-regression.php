@@ -39,9 +39,9 @@ $env['PAYMENT_DEV_ROUTING_ENABLED'] = '1';
 $env['PAYMENT_SYNTHETIC_IDENTITIES_ONLY'] = '1';
 $env['PAYMENT_HTTP_FIXTURE_ENABLED'] = '1';
 $env['PAYMENT_HTTP_FIXTURE_TOKEN'] = $token;
+$env['PAYMENT_HTTP_FIXTURE_SESSION_DIR'] = str_replace('\\\\', '/', $sessionDir);
 $command = [
-    PHP_BINARY, '-d', 'session.save_path=' . $sessionDir,
-    '-S', '127.0.0.1:' . $port, $router
+    PHP_BINARY, '-S', '127.0.0.1:' . $port, $router
 ];
 $proc = proc_open($command, [
     0 => ['pipe', 'r'],
