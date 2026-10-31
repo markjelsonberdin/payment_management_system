@@ -1,0 +1,69 @@
+name: Payment foundation - Windows offline regressions
+
+# Non-deployment, no database servers, production credentials, or provider calls.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/payment-foundation-windows.yml'
+      - 'modules/payment/includes/PaymentAllocationService.php'
+      - 'modules/payment/includes/PaymentReportingScope.php'
+      - 'modules/payment/includes/paymongo/PayMongoWebhookSecurityService.php'
+      - 'tests/payment-allocation-integrity-regression.php'
+      - 'tests/payment-paymongo-webhook-signature-regression.php'
+      - 'tests/payment-reporting-boundary-regression.php'
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-regression:
+    name: Isolated PHP financial-boundary checks
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up PHP CLI and SQLite (no MariaDB, no services)
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: none
+          extensions: pdo_sqlite, sqlite3
+          coverage: none
+      - name: Check PHP environment
+        shell: pwsh
+        run: |
+          php -v
+          php -r "if (!extension_loaded('pdo_sqlite')) { exit(1); }"
+          if ($LASTEXITCODE -ne 0) { throw 'pdo_sqlite not available' }
+      - name: PHP syntax - payment boundary files
+        shell: pwsh
+        run: |
+          $files = @(
+            'modules/payment/includes/PaymentAllocationService.php',
+            'modules/payment/includes/PaymentReportingScope.php',
+            'modules/payment/includes/paymongo/PayMongoWebhookSecurityService.php',
+            'tests/payment-allocation-integrity-regression.php',
+            'tests/payment-paymongo-webhook-signature-regression.php',
+            'tests/payment-reporting-boundary-regression.php'
+          )
+          foreach ($file in $files) {
+            php -l $file
+            if ($LASTEXITCODE -ne 0) { throw "PHP syntax failed: $file" }
+          }
+      - name: Run isolated financial and security regressions
+        shell: pwsh
+        run: |
+          $tests = @(
+            'tests/payment-reporting-boundary-regression.php',
+            'tests/payment-paymongo-webhook-signature-regression.php',
+            'tests/payment-allocation-integrity-regression.php'
+          )
+          foreach ($test in $tests) {
+            Write-Host "RUN $test"
+            php $test
+            if ($LASTEXITCODE -ne 0) { throw "Regression failed: $test" }
+          }
