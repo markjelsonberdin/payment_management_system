@@ -10,10 +10,12 @@ on:
       - 'modules/payment/includes/PaymentStaffIdentityAdapter.php'
       - 'modules/payment/includes/PaymentStaffDevRoutingGate.php'
       - 'modules/payment/includes/PaymentStaffAuthAssurance.php'
+      - 'modules/payment/includes/PaymentStaffDevLoginHandoff.php'
       - 'tests/payment-staff-access-policy-regression.php'
       - 'tests/payment-staff-identity-adapter-regression.php'
       - 'tests/payment-staff-dev-routing-gate-regression.php'
       - 'tests/payment-staff-auth-assurance-regression.php'
+      - 'tests/payment-staff-dev-login-handoff-regression.php'
       - 'tests/payment-staff-core-pdo-regression.php'
       - 'includes/authentication.php'
       - 'includes/module-controls.php'
@@ -45,10 +47,12 @@ jobs:
             'modules/payment/includes/PaymentStaffIdentityAdapter.php',
             'modules/payment/includes/PaymentStaffDevRoutingGate.php',
             'modules/payment/includes/PaymentStaffAuthAssurance.php',
+            'modules/payment/includes/PaymentStaffDevLoginHandoff.php',
             'tests/payment-staff-access-policy-regression.php',
             'tests/payment-staff-identity-adapter-regression.php',
             'tests/payment-staff-dev-routing-gate-regression.php',
             'tests/payment-staff-auth-assurance-regression.php',
+            'tests/payment-staff-dev-login-handoff-regression.php',
             'tests/payment-staff-core-pdo-regression.php'
           )
           foreach ($path in $paths) {
@@ -60,6 +64,7 @@ jobs:
             'tests/payment-staff-identity-adapter-regression.php',
             'tests/payment-staff-dev-routing-gate-regression.php',
             'tests/payment-staff-auth-assurance-regression.php',
+            'tests/payment-staff-dev-login-handoff-regression.php',
             'tests/payment-staff-core-pdo-regression.php'
           )) {
             php $test
