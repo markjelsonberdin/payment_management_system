@@ -8,8 +8,10 @@ on:
       - '.github/workflows/payment-staff-access-foundation.yml'
       - 'modules/payment/includes/PaymentStaffAccessPolicy.php'
       - 'modules/payment/includes/PaymentStaffIdentityAdapter.php'
+      - 'modules/payment/includes/PaymentStaffDevRoutingGate.php'
       - 'tests/payment-staff-access-policy-regression.php'
       - 'tests/payment-staff-identity-adapter-regression.php'
+      - 'tests/payment-staff-dev-routing-gate-regression.php'
       - 'tests/payment-staff-core-pdo-regression.php'
       - 'includes/authentication.php'
       - 'includes/module-controls.php'
@@ -39,8 +41,10 @@ jobs:
           $paths = @(
             'modules/payment/includes/PaymentStaffAccessPolicy.php',
             'modules/payment/includes/PaymentStaffIdentityAdapter.php',
+            'modules/payment/includes/PaymentStaffDevRoutingGate.php',
             'tests/payment-staff-access-policy-regression.php',
             'tests/payment-staff-identity-adapter-regression.php',
+            'tests/payment-staff-dev-routing-gate-regression.php',
             'tests/payment-staff-core-pdo-regression.php'
           )
           foreach ($path in $paths) {
