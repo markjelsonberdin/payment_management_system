@@ -126,9 +126,15 @@ try {
             $b = $request('GET', '/portal', [], $cookie);
             $check($b['status'] === 403 && !$b['body']['allowed'],
                 "{$role}/{$factor}: password-only session denied");
+            $beforeFactorCookie = $cookie;
             $c = $request('POST', '/simulate/verified-factor', ['factor' => $factor], $cookie);
             $check($c['status'] === 200 && $c['body']['portal_path'] === $path,
-                "{$role}/{$factor}: token-controlled synthetic factor routes correctly " . json_encode($c));
+                "{$role}/{$factor}: handoff response " . json_encode([
+                    'status' => $c['status'], 'body' => $c['body'],
+                    'password_status' => $a['status'], 'portal_status' => $b['status'],
+                    'password_cookie_issued' => $firstCookie !== '',
+                    'cookie_survived_portal' => $firstCookie === $beforeFactorCookie,
+                ]));
             $check($cookie !== '' && $firstCookie !== $cookie,
                 "{$role}/{$factor}: PHP session ID rotated");
             $oldCookie = $firstCookie;
