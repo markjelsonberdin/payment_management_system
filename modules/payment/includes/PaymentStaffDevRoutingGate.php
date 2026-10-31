@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/PaymentStaffIdentityAdapter.php';
+require_once __DIR__ . '/PaymentStaffAuthAssurance.php';
 
 /**
  * Offline/isolated routing decision only, NOT an HTTP endpoint.
@@ -38,6 +39,9 @@ final class PaymentStaffDevRoutingGate
         // Neither loopback nor a DB name alone establishes isolation.
         if (!in_array(($environment['REMOTE_ADDR'] ?? ''), ['127.0.0.1', '::1'], true)) {
             return $deny('LOCAL_REQUEST_REQUIRED');
+        }
+        if (!PaymentStaffAuthAssurance::verified($session, $now)) {
+            return $deny('MFA_ASSURANCE_REQUIRED');
         }
         $decision = $identity->evaluate($session, $now);
         if (!$decision['allowed']) {
