@@ -1,6 +1,6 @@
 name: Payment foundation - Windows offline regressions
 
-# Non-deployment, no database servers, production credentials, or provider calls.
+# No deployment, database servers, production credentials, external providers, or network-dependent tests.
 on:
   workflow_dispatch:
   pull_request:
@@ -9,7 +9,11 @@ on:
       - '.github/workflows/payment-foundation-windows.yml'
       - 'modules/payment/includes/PaymentAllocationService.php'
       - 'modules/payment/includes/PaymentReportingScope.php'
+      - 'modules/payment/includes/AccountingReportingService.php'
+      - 'modules/payment/includes/PaymentAdminReportingService.php'
       - 'modules/payment/includes/paymongo/PayMongoWebhookSecurityService.php'
+      - 'modules/payment/config/env_loader.php'
+      - 'modules/payment/api/paymongo/**'
       - 'tests/payment-allocation-integrity-regression.php'
       - 'tests/payment-paymongo-webhook-signature-regression.php'
       - 'tests/payment-reporting-boundary-regression.php'
