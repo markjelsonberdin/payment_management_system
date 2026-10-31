@@ -212,6 +212,19 @@ try {
         } elseif (getCurrentUserRoleKey() === 'student') {
             $redirect = BASE_URL . '/modules/student-portal/pages/my-profile.php';
         }
+        // WebAuthn verification and the normal SMS2 session completion succeeded.
+        // Only the default-off synthetic development bridge may override routing.
+        require_once ROOT_PATH . '/modules/payment/includes/PaymentStaffDevCoreLoginBridge.php';
+        $paymentRoute = PaymentStaffDevCoreLoginBridge::afterVerifiedPasskey();
+        if ($paymentRoute !== null) {
+            if (!$paymentRoute['allowed']) {
+                logout();
+                smsPasskeyJson(['ok' => false,
+                    'error' => 'Your Payment staff session could not be verified. Sign in again.',
+                    'redirect' => BASE_URL . '/login/login.php'], 403);
+            }
+            $redirect = BASE_URL . $paymentRoute['portal_path'];
+        }
         smsPasskeyJson(['ok' => true, 'redirect' => $redirect]);
     }
 
