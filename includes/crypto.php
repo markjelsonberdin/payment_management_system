@@ -46,9 +46,7 @@ function smsCryptoAppKey(): string
     $written = @file_put_contents($path, base64_encode($generated), LOCK_EX);
     if ($written === false) {
         error_log('SMS2: could not write encryption key to ' . $path);
-        // Ephemeral fallback for this request only (not ideal — log loudly)
-        $key = $generated;
-        return $key;
+        throw new RuntimeException('Encryption key is unavailable.');
     }
     @chmod($path, 0600);
     $key = $generated;
@@ -72,8 +70,7 @@ function smsSecretEncrypt(string $plaintext): string
         return $plaintext;
     }
     if (!function_exists('openssl_encrypt')) {
-        error_log('SMS2: openssl_encrypt unavailable — storing secret in plaintext');
-        return $plaintext;
+        throw new RuntimeException('Secret encryption requires OpenSSL.');
     }
 
     $iv = random_bytes(12);
@@ -89,8 +86,7 @@ function smsSecretEncrypt(string $plaintext): string
         16
     );
     if ($cipher === false || $tag === '') {
-        error_log('SMS2: encryption failed');
-        return $plaintext;
+        throw new RuntimeException('Secret encryption failed.');
     }
 
     return 'sms2enc1.' . base64_encode($iv . $tag . $cipher);
