@@ -128,7 +128,7 @@ try {
                 "{$role}/{$factor}: password-only session denied");
             $c = $request('POST', '/simulate/verified-factor', ['factor' => $factor], $cookie);
             $check($c['status'] === 200 && $c['body']['portal_path'] === $path,
-                "{$role}/{$factor}: token-controlled synthetic factor routes correctly");
+                "{$role}/{$factor}: token-controlled synthetic factor routes correctly " . json_encode($c));
             $check($cookie !== '' && $firstCookie !== $cookie,
                 "{$role}/{$factor}: PHP session ID rotated");
             $oldCookie = $firstCookie;
