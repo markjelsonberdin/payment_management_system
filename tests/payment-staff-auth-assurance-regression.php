@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
+require __DIR__ . '/fixtures/payment-policy-session.php';
 require_once dirname(__DIR__) . '/modules/payment/includes/PaymentStaffAuthAssurance.php';
 
 $now = 1800000000;
 $baseline = [
     'user_id' => 51, 'user_role_key' => 'cashier', 'login_at' => $now - 90,
-    'last_activity' => $now - 5, 'must_change_password' => 0,
+    'last_activity' => $now - 5, 'must_change_password' => 0, 'user_kick_epoch' => 7,
 ];
 $checks = 0;
 $check = static function (bool $ok, string $label) use (&$checks): void {

@@ -2,7 +2,7 @@ name: Integrated Payment Security Regression
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, integration/security-auth-mfa-rbac-20261031]
 permissions:
   contents: read
 jobs:
@@ -33,27 +33,19 @@ jobs:
             'modules/payment/includes/PaymentStaffDevCoreLoginBridge.php',
             'modules/payment/includes/PaymentStaffMfaGate.php',
             'modules/payment/includes/PaymentStaffObjectScopePolicy.php',
-            'modules/payment/includes/PaymentStaffDevRouteEnforcement.php'
+            'modules/payment/includes/PaymentStaffDevRouteEnforcement.php',
+            'modules/payment/includes/PaymentSecurityService.php',
+            'tests/fixtures/payment-policy-session.php',
+            'tests/payment-security-phase2-regression.php',
+            'tests/payment-security-service-scope-regression.php',
+            'tests/payment-security-core-boundary-regression.php'
           )
           foreach ($file in $files) {
             php -l $file
             if ($LASTEXITCODE -ne 0) { throw "Syntax failed: $file" }
           }
-          $tests = @(
-            'tests/core-auth-crypto-hardening-regression.php',
-            'tests/payment-staff-access-policy-regression.php',
-            'tests/payment-staff-identity-adapter-regression.php',
-            'tests/payment-staff-dev-routing-gate-regression.php',
-            'tests/payment-staff-auth-assurance-regression.php',
-            'tests/payment-staff-dev-login-handoff-regression.php',
-            'tests/payment-staff-dev-core-login-bridge-regression.php',
-            'tests/payment-staff-core-pdo-regression.php',
-            'tests/payment-staff-mfa-gate-regression.php',
-            'tests/payment-staff-object-scope-regression.php',
-            'tests/payment-staff-http-regression.php',
-            'tests/payment-staff-dev-route-enforcement-regression.php'
-          )
-          foreach ($test in $tests) {
-            php $test
-            if ($LASTEXITCODE -ne 0) { throw "Security regression failed: $test" }
-          }
+      - name: Isolated Phase 2 execution
+        shell: pwsh
+        run: |
+          & ./tests/Run-PaymentSecurityPhase2.ps1 -Php (Get-Command php).Source
+          if ($LASTEXITCODE -ne 0) { throw 'Phase 2 isolation regression failed.' }

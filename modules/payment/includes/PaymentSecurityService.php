@@ -11,12 +11,17 @@ declare(strict_types=1);
 
 require_once ROOT_PATH . '/includes/security.php';
 require_once ROOT_PATH . '/includes/authentication.php';
+require_once __DIR__ . '/PaymentStaffDevRouteEnforcement.php';
+require_once __DIR__ . '/PaymentStaffObjectScopePolicy.php';
 
 class PaymentSecurityService {
     private $pdo;
+    private ?Closure $staffScope;
 
-    public function __construct(PDO $pdo) {
+    /** Scope resolver is trusted server code, never request input. No default grant. */
+    public function __construct(PDO $pdo, ?callable $staffScope = null) {
         $this->pdo = $pdo;
+        $this->staffScope = $staffScope === null ? null : Closure::fromCallable($staffScope);
     }
 
     /**
@@ -30,6 +35,23 @@ class PaymentSecurityService {
      * @return bool True if authorized, throws Exception if not.
      */
     public function ensurePaymentAccess(int $userId, string $role, string $permission, int $objectId, string $objectType): bool {
+        if ($role !== 'student' && PaymentStaffDevRouteEnforcement::enabled(
+            PaymentStaffDevRouteEnforcement::currentEnvironment()
+        )) {
+            $session = is_array($_SESSION ?? null) ? $_SESSION : [];
+            $bound = ($session['user_id'] ?? null) === $userId
+                && ($session['user_role_key'] ?? null) === $role
+                && PaymentStaffAuthAssurance::verified($session, time());
+            $decision = PaymentStaffObjectScopePolicy::evaluate(
+                $userId, $role, $permission, $objectType, $objectId,
+                static fn(string $r, string $p): bool => $bound && paymentEffectivePermission($r, $p),
+                $this->staffScope ?? static fn(): bool => false
+            );
+            if (!$decision['allowed']) {
+                throw new Exception('Access Denied: Payment record scope could not be verified.');
+            }
+            return true;
+        }
         // 1. Enforce global permission (Admin/Accounting/Cashier must have the granular permission)
         if ($role !== 'student') {
             if (!paymentRoleAllowsPermission($role, $permission) || !userCanAccessModule($permission)) {

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require __DIR__ . '/fixtures/payment-policy-session.php';
 require_once dirname(__DIR__) . '/modules/payment/includes/PaymentStaffDevLoginHandoff.php';
 
 $now = 1800000000;

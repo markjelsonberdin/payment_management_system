@@ -150,7 +150,7 @@ $identity = new PaymentStaffIdentityAdapter(
         }
         return null;
     },
-    static fn(int $id): int => 7
+    static fn(int $id): int => !empty($_SESSION['fixture_core_revoked']) ? 8 : 7
 );
 $authorize = static fn(string $role, string $permission): bool =>
     ($permissions[$role] ?? null) === $permission && empty($_SESSION['fixture_permission_denied']);
@@ -223,7 +223,8 @@ if ($uri === '/portal' && $method === 'GET') {
     fixtureReply($decision['allowed'] ? 200 : 403, $decision);
 }
 if ($uri === '/simulate/revoke' && $method === 'POST') {
-    $_SESSION['user_kick_epoch'] = 6;
+    // Simulate a changed authoritative generation, not a tampered proof.
+    $_SESSION['fixture_core_revoked'] = true;
     fixtureReply(200, ['ok' => true]);
 }
 if ($uri === '/simulate/deny-permission' && $method === 'POST') {

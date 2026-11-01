@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require __DIR__ . '/fixtures/payment-policy-session.php';
 require_once dirname(__DIR__).'/modules/payment/includes/PaymentStaffDevRouteEnforcement.php';
 $now=1800000000;$n=0;$check=static function(bool $v,string $s)use(&$n):void{if(!$v)throw new RuntimeException($s);++$n;};
 $env=['APP_ENV'=>'development','PAYMENT_DEV_AUTH_BRIDGE_ENABLED'=>'1','PAYMENT_DEV_ROUTING_ENABLED'=>'1','PAYMENT_STAFF_MFA_ENFORCEMENT'=>'1','PAYMENT_SYNTHETIC_IDENTITIES_ONLY'=>'1','REMOTE_ADDR'=>'127.0.0.1'];
@@ -25,7 +26,7 @@ foreach([['APP_ENV'=>'production'],['PAYMENT_DEV_AUTH_BRIDGE_ENABLED'=>'0'],['PA
  $d=PaymentStaffDevRouteEnforcement::evaluate($session,'/modules/payment/pages/cashier/dashboard.php',array_replace($env,$change),null,null,$now);
  $check($d['allowed']&&$d['reason']==='NOT_IN_SCOPE','Disabled mode leaves existing auth unchanged');
 }
-$check(!PaymentStaffDevRouteEnforcement::target('/modules/payment/pages/cashier/dashboard.php','student'),'Student not staff');
+$check(PaymentStaffDevRouteEnforcement::target('/modules/payment/pages/cashier/dashboard.php','student'),'Staff route cannot be skipped by changing session role');
 $check(!PaymentStaffDevRouteEnforcement::target('/login/login.php','cashier'),'Core login not gated');
 $check(!PaymentStaffDevRouteEnforcement::target('/modules/student-portal/pages/my-profile.php','cashier'),'Student portal excluded');
 echo "Payment development route security: {$n} assertions passed.\n";

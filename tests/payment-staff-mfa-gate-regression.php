@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require __DIR__ . '/fixtures/payment-policy-session.php';
 require_once dirname(__DIR__).'/modules/payment/includes/PaymentStaffMfaGate.php';
 $n=0;
 $ok=static function(bool $result,string $label)use(&$n):void{if(!$result)throw new RuntimeException($label);++$n;};

@@ -12,6 +12,10 @@ require_once __DIR__ . '/audit.php';
 require_once __DIR__ . '/security-workflow.php';
 require_once __DIR__ . '/csrf.php';
 
+// Check the original session state before Core refreshes last_activity.
+// Default OFF; independent student/webhook paths are excluded by the gate.
+require_once __DIR__ . '/../modules/payment/includes/PaymentStaffDevRouteEnforcement.php';
+PaymentStaffDevRouteEnforcement::enforceCurrentRequest();
 smsEnforceSessionTimeout();
 
 /**
@@ -150,9 +154,6 @@ function requireAuth(): void
         header('Location: ' . BASE_URL . '/login/login.php');
         exit;
     }
-    // Extra Payment-only development gate. No effect outside isolated synthetic DEV.
-    require_once __DIR__ . '/../modules/payment/includes/PaymentStaffDevRouteEnforcement.php';
-    PaymentStaffDevRouteEnforcement::enforceCurrentRequest();
     // Mark online first so status stays accurate even if we redirect next
     smsTouchUserPresence();
     require_once __DIR__ . '/module-controls.php';

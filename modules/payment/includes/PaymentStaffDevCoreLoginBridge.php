@@ -56,7 +56,7 @@ final class PaymentStaffDevCoreLoginBridge
                 $_SESSION,
                 $env,
                 $core instanceof PDO ? $core : null,
-                static fn(int $id): int => smsUserKickEpoch($id),
+                static fn(int $id): int => PaymentStaffIdentityAdapter::readCoreGeneration($core, $id),
                 static fn(string $role, string $capability): bool =>
                     paymentEffectivePermission($role, $capability),
                 time()

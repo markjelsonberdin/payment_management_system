@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require __DIR__ . '/fixtures/payment-policy-session.php';
 require_once dirname(__DIR__) . '/modules/payment/includes/PaymentStaffDevCoreLoginBridge.php';
 $checks=0;
 $assert=static function(bool $ok,string $why)use(&$checks):void{if(!$ok)throw new RuntimeException($why);$checks++;};

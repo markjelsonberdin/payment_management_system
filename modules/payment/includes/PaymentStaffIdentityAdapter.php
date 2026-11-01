@@ -16,6 +16,21 @@ require_once __DIR__ . '/PaymentStaffAccessPolicy.php';
  */
 final class PaymentStaffIdentityAdapter
 {
+    /** Read Core's generation without treating an unreadable settings table as zero. */
+    public static function readCoreGeneration(PDO $core, int $actorId): int
+    {
+        if ($actorId < 1) throw new InvalidArgumentException('Invalid Core actor');
+        $query = $core->prepare('SELECT setting_value FROM system_settings WHERE setting_key = ? LIMIT 1');
+        $query->execute(['user_kick_epoch_' . $actorId]);
+        $value = $query->fetchColumn();
+        if ($value === false) return 0; // Core's untouched initial generation.
+        if (!is_string($value) || !preg_match('/^(?:0|[1-9][0-9]*)$/D', $value)) {
+            throw new RuntimeException('Core generation unavailable');
+        }
+        $generation = filter_var($value, FILTER_VALIDATE_INT);
+        if ($generation === false || $generation < 0) throw new RuntimeException('Core generation unavailable');
+        return $generation;
+    }
     private const PORTALS = [
         'mis_admin' => '/modules/payment/pages/mis_admin/overview.php',
         'accounting_admin' => '/modules/payment/pages/accounting_admin/dashboard.php',

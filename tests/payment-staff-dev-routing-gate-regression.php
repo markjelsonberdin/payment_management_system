@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require __DIR__ . '/fixtures/payment-policy-session.php';
 require_once dirname(__DIR__) . '/modules/payment/includes/PaymentStaffDevRoutingGate.php';
 $now = 1800000000;
 $session = ['user_id' => 5, 'user_role_key' => 'mis_admin', 'login_at' => $now - 120,
@@ -48,7 +49,13 @@ $r = $run([], static function (string $r, string $p): never {
 });
 $check($r['reason'] === 'PERMISSION_UNAVAILABLE', 'Permission lookup errors denied');
 $r = $run([], null, array_replace($session, ['user_kick_epoch' => 1]));
-$check($r['reason'] === 'SESSION_REVOKED_OR_UNVERIFIED', 'Revocation verified');
+$check($r['reason'] === 'MFA_ASSURANCE_REQUIRED', 'Changed session epoch invalidates its assurance first');
+$revokedIdentity = new PaymentStaffIdentityAdapter(
+    static fn(int $id): array => ['id'=>$id,'role_key'=>'mis_admin','status'=>'active'],
+    static fn(int $id): int => 3
+);
+$r = PaymentStaffDevRoutingGate::evaluate($revokedIdentity, $session, $env, $okPermissions, $now);
+$check($r['reason'] === 'SESSION_REVOKED_OR_UNVERIFIED', 'Authoritative generation change revokes an intact proof');
 $r = $run([], null, array_replace($session, ['pending_2fa' => ['user_id' => 5]]));
 $check($r['reason'] === 'MFA_ASSURANCE_REQUIRED', 'Pending MFA cannot reach Payment portal');
 $r = $run([], null, array_replace($session, ['must_change_password' => 1]));

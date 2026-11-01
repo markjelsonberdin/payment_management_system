@@ -30,9 +30,11 @@ if (!mkdir($sessionDir, 0700)) {
     throw new RuntimeException('Cannot make disposable session directory');
 }
 $logFile = $sessionDir . DIRECTORY_SEPARATOR . 'server.log';
-$env = getenv();
-if (!is_array($env)) {
-    $env = [];
+// Do not inherit database/provider credentials from the developer's shell.
+$env = [];
+foreach (['SystemRoot', 'WINDIR', 'SystemDrive', 'COMSPEC', 'TEMP', 'TMP'] as $key) {
+    $value = getenv($key);
+    if ($value !== false) $env[$key] = $value;
 }
 $env['APP_ENV'] = 'development';
 $env['PAYMENT_DEV_ROUTING_ENABLED'] = '1';
@@ -41,7 +43,11 @@ $env['PAYMENT_HTTP_FIXTURE_ENABLED'] = '1';
 $env['PAYMENT_HTTP_FIXTURE_TOKEN'] = $token;
 $env['PAYMENT_HTTP_FIXTURE_SESSION_DIR'] = str_replace('\\', '/', $sessionDir);
 $command = [
-    PHP_BINARY, '-S', '127.0.0.1:' . $port, $router
+    PHP_BINARY, '-n', '-d', 'allow_url_fopen=0',
+    '-d', 'open_basedir="' . $root . PATH_SEPARATOR . $sessionDir . '"',
+    '-d', 'disable_functions=fsockopen,pfsockopen,stream_socket_client,stream_socket_server,curl_exec,curl_multi_exec,exec,shell_exec,system,passthru,popen,proc_open',
+    '-d', 'display_errors=0', '-d', 'log_errors=1',
+    '-S', '127.0.0.1:' . $port, $router
 ];
 $proc = proc_open($command, [
     0 => ['pipe', 'r'],
@@ -175,7 +181,6 @@ try {
     $r = $request('POST', '/simulate/verified-factor', ['factor' => 'password'], $cookie);
     $check($r['status'] === 403 && $r['body']['reason'] === 'MFA_ASSURANCE_REQUIRED',
         'Password cannot claim MFA assurance');
-    echo "Payment staff PHP HTTP session regression: {$checks} assertions passed.\n";
 } finally {
     proc_terminate($proc);
     proc_close($proc);
@@ -186,3 +191,8 @@ try {
     }
     @rmdir($sessionDir);
 }
+$probe = @stream_socket_client('tcp://127.0.0.1:' . $port, $errno, $error, 0.2);
+if (is_resource($probe)) fclose($probe);
+$check($probe === false, 'Test-owned HTTP listener closed');
+$check(!is_dir($sessionDir), 'Test-owned sessions and logs removed');
+echo "Payment staff PHP HTTP session regression: {$checks} assertions passed.\n";

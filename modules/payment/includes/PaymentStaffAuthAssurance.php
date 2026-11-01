@@ -18,7 +18,7 @@ final class PaymentStaffAuthAssurance
     /** @param array<string,mixed> $session */
     public static function clear(array &$session): void
     {
-        unset($session[self::SESSION_KEY]);
+        unset($session[self::SESSION_KEY], $session['payment_staff_verified_factor']);
     }
 
     /**
@@ -30,7 +30,9 @@ final class PaymentStaffAuthAssurance
     public static function stamp(array &$session, string $verifiedMethod, int $now): bool
     {
         self::clear($session);
-        if (!in_array($verifiedMethod, self::VERIFIED_METHODS, true)
+        if (self::sessionBinding() === null
+            || !is_int($session['user_kick_epoch'] ?? null) || $session['user_kick_epoch'] < 0
+            || !in_array($verifiedMethod, self::VERIFIED_METHODS, true)
             || !empty($session['pending_2fa']) || !empty($session['must_change_password'])) {
             return false;
         }
@@ -50,6 +52,8 @@ final class PaymentStaffAuthAssurance
             'login_at' => $loginAt,
             'verified_at' => $now,
             'method' => $verifiedMethod,
+            'session_binding' => self::sessionBinding(),
+            'kick_epoch' => $session['user_kick_epoch'],
         ];
         return true;
     }
@@ -58,7 +62,12 @@ final class PaymentStaffAuthAssurance
     public static function verified(array $session, int $now): bool
     {
         $proof = $session[self::SESSION_KEY] ?? null;
-        if (!is_array($proof)
+        $binding = self::sessionBinding();
+        if ($binding === null || !is_array($proof)
+            || !is_string($proof['session_binding'] ?? null)
+            || !hash_equals($binding, $proof['session_binding'])
+            || !is_int($session['user_kick_epoch'] ?? null) || $session['user_kick_epoch'] < 0
+            || ($proof['kick_epoch'] ?? null) !== $session['user_kick_epoch']
             || !in_array($proof['method'] ?? null, self::VERIFIED_METHODS, true)
             || !is_string($proof['role'] ?? null)
             || !is_string($session['user_role_key'] ?? null)
@@ -90,5 +99,14 @@ final class PaymentStaffAuthAssurance
             return null;
         }
         return $value;
+    }
+
+    private static function sessionBinding(): ?string
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE || session_id() === '') {
+            return null;
+        }
+        // Server-side only: a rotated/new session must complete MFA again.
+        return hash('sha256', session_id());
     }
 }

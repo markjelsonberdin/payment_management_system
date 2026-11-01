@@ -10,8 +10,6 @@ require_once __DIR__ . '/PaymentStaffAuthAssurance.php';
  */
 final class PaymentStaffDevRouteEnforcement
 {
-    private const STAFF_ROLES = ['mis_admin','accounting_admin','accounting_officer','cashier'];
-
     /** @param array<string,string> $environment */
     public static function enabled(array $environment): bool
     {
@@ -25,9 +23,12 @@ final class PaymentStaffDevRouteEnforcement
 
     public static function target(string $script, string $role): bool
     {
-        if (!in_array($role, self::STAFF_ROLES, true)) return false;
+        // Classify the endpoint, not the untrusted/stale session role. Student
+        // and machine endpoints keep their own independent authentication.
         $path = str_replace('\\', '/', $script);
-        if (preg_match('~(?:^|/)modules/payment/api/paymongo/webhook\\.php$~D', $path)) return false;
+        if (preg_match('~(?:^|/)modules/payment/api/paymongo/(?:webhook|create-qr-payment|create-checkout|available-channels)\\.php$~D', $path)) return false;
+        // These existing shared viewers enforce student ownership internally.
+        if ($role === 'student' && preg_match('~(?:^|/)modules/payment/(?:pages/cashier/print-receipt|api/accounting/view-receipt)\\.php$~D', $path)) return false;
         return (bool) preg_match('~(?:^|/)modules/payment/(?:pages/[^?]+\\.php|api/[^?]+\\.php|index\\.php)$~D', $path);
     }
 
@@ -64,14 +65,7 @@ final class PaymentStaffDevRouteEnforcement
         $session = is_array($_SESSION ?? null) ? $_SESSION : [];
         $script = (string)($_SERVER['SCRIPT_NAME'] ?? '');
         $role = (string)($session['user_role_key'] ?? '');
-        $env = [
-            'APP_ENV' => (string)(getenv('APP_ENV') ?: ''),
-            'PAYMENT_DEV_AUTH_BRIDGE_ENABLED' => (string)(getenv('PAYMENT_DEV_AUTH_BRIDGE_ENABLED') ?: ''),
-            'PAYMENT_DEV_ROUTING_ENABLED' => (string)(getenv('PAYMENT_DEV_ROUTING_ENABLED') ?: ''),
-            'PAYMENT_STAFF_MFA_ENFORCEMENT' => (string)(getenv('PAYMENT_STAFF_MFA_ENFORCEMENT') ?: ''),
-            'PAYMENT_SYNTHETIC_IDENTITIES_ONLY' => (string)(getenv('PAYMENT_SYNTHETIC_IDENTITIES_ONLY') ?: ''),
-            'REMOTE_ADDR' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
-        ];
+        $env = self::currentEnvironment();
         if (!self::enabled($env) || !self::target($script, $role)) return;
         $actor = null;
         $generation = null;
@@ -84,9 +78,7 @@ final class PaymentStaffDevRouteEnforcement
                     $query->execute([$userId]);
                     $row = $query->fetch(PDO::FETCH_ASSOC);
                     $actor = is_array($row) ? $row : null;
-                    if (function_exists('smsUserKickEpoch')) {
-                        $generation = smsUserKickEpoch($userId);
-                    }
+                    $generation = PaymentStaffIdentityAdapter::readCoreGeneration($core, $userId);
                 }
             }
         } catch (Throwable) {
@@ -99,5 +91,18 @@ final class PaymentStaffDevRouteEnforcement
             header('Content-Type: text/plain; charset=utf-8');
             exit('403 Forbidden: Payment staff security verification required.');
         }
+    }
+
+    /** Trusted process configuration only; never request flags. */
+    public static function currentEnvironment(): array
+    {
+        return [
+            'APP_ENV' => (string)(getenv('APP_ENV') ?: ''),
+            'PAYMENT_DEV_AUTH_BRIDGE_ENABLED' => (string)(getenv('PAYMENT_DEV_AUTH_BRIDGE_ENABLED') ?: ''),
+            'PAYMENT_DEV_ROUTING_ENABLED' => (string)(getenv('PAYMENT_DEV_ROUTING_ENABLED') ?: ''),
+            'PAYMENT_STAFF_MFA_ENFORCEMENT' => (string)(getenv('PAYMENT_STAFF_MFA_ENFORCEMENT') ?: ''),
+            'PAYMENT_SYNTHETIC_IDENTITIES_ONLY' => (string)(getenv('PAYMENT_SYNTHETIC_IDENTITIES_ONLY') ?: ''),
+            'REMOTE_ADDR' => (string)($_SERVER['REMOTE_ADDR'] ?? ''),
+        ];
     }
 }
