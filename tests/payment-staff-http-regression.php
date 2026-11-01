@@ -38,12 +38,15 @@ foreach (['SystemRoot', 'WINDIR', 'SystemDrive', 'COMSPEC', 'TEMP', 'TMP'] as $k
 }
 $env['APP_ENV'] = 'development';
 $env['PAYMENT_DEV_ROUTING_ENABLED'] = '1';
+$env['PAYMENT_DEV_AUTH_BRIDGE_ENABLED'] = '1';
+$env['PAYMENT_STAFF_MFA_ENFORCEMENT'] = '1';
 $env['PAYMENT_SYNTHETIC_IDENTITIES_ONLY'] = '1';
 $env['PAYMENT_HTTP_FIXTURE_ENABLED'] = '1';
 $env['PAYMENT_HTTP_FIXTURE_TOKEN'] = $token;
 $env['PAYMENT_HTTP_FIXTURE_SESSION_DIR'] = str_replace('\\', '/', $sessionDir);
 $command = [
-    PHP_BINARY, '-n', '-d', 'allow_url_fopen=0',
+    PHP_BINARY, '-n', '-d', 'extension_dir=' . dirname(PHP_BINARY) . DIRECTORY_SEPARATOR . 'ext',
+    '-d', 'extension=pdo_sqlite', '-d', 'allow_url_fopen=0',
     '-d', 'open_basedir="' . $root . PATH_SEPARATOR . $sessionDir . '"',
     '-d', 'disable_functions=fsockopen,pfsockopen,stream_socket_client,stream_socket_server,curl_exec,curl_multi_exec,exec,shell_exec,system,passthru,popen,proc_open',
     '-d', 'display_errors=0', '-d', 'log_errors=1',
@@ -89,7 +92,9 @@ $request = static function (
             $cookie = $cookieMatch[1];
         }
     }
-    $payload = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
+    // The real guard intentionally responds with plain-text 403. Keep only
+    // status and parsed synthetic JSON; never retain protected response text.
+    $payload = json_decode($raw, true, 8);
     return ['status' => (int) $match[1],
         'body' => is_array($payload) ? $payload : [], 'headers' => $responseHeaders];
 };
@@ -133,6 +138,8 @@ try {
             $b = $request('GET', '/portal', [], $portalCookie);
             $check($b['status'] === 403 && !$b['body']['allowed'],
                 "{$role}/{$factor}: password-only session denied");
+            $directBefore = $request('GET', '/direct/page', [], $portalCookie);
+            $check($directBefore['status'] === 403, "{$role}/{$factor}: direct staff page denied before MFA");
             $beforeFactorCookie = $cookie;
             $c = $request('POST', '/simulate/verified-factor', ['factor' => $factor], $cookie);
             $check($c['status'] === 200 && $c['body']['portal_path'] === $path,
@@ -151,10 +158,18 @@ try {
             $d = $request('GET', '/portal', [], $cookie);
             $check($d['status'] === 200 && $d['body']['portal_path'] === $path,
                 "{$role}/{$factor}: authenticated PHP cookie grants only intended portal");
+            $directPage = $request('GET', '/direct/page', [], $cookie);
+            $check($directPage['status'] === 200 && ($directPage['body']['guard'] ?? '') === 'passed',
+                "{$role}/{$factor}: real development route guard accepts staff page");
+            $directApi = $request('GET', '/direct/api', [], $cookie);
+            $check($directApi['status'] === 200 && ($directApi['body']['guard'] ?? '') === 'passed',
+                "{$role}/{$factor}: real development route guard accepts API entry");
             $e = $request('POST', '/logout', [], $cookie);
             $check($e['status'] === 200, "{$role}/{$factor}: logout accepted");
             $f = $request('GET', '/portal', [], $cookie);
             $check($f['status'] === 403, "{$role}/{$factor}: logout invalidates cookie");
+            $check($request('GET','/direct/api',[],$cookie)['status'] === 403,
+                "{$role}/{$factor}: direct API denied after logout");
         }
     }
     $cookie = '';
@@ -174,6 +189,19 @@ try {
         $r = $request('GET', '/portal', [], $cookie);
         $check($r['status'] === 403 && $r['body']['reason'] === $expected,
             'Live PHP session mutation denied: ' . $expected);
+        if ($mutation !== '/simulate/deny-permission') {
+            $check($request('GET','/direct/api',[],$cookie)['status']===403,
+                'Real route guard denies mutated Core/session state');
+        }
+    }
+
+    foreach (['/simulate/role-change','/simulate/inactive','/simulate/core-outage'] as $mutation) {
+        $cookie='';
+        $request('POST','/simulate/password',['role'=>'mis_admin'],$cookie);
+        $request('POST','/simulate/verified-factor',['factor'=>'totp'],$cookie);
+        $request('POST',$mutation,[],$cookie);
+        $check($request('GET','/direct/page',[],$cookie)['status']===403,
+            'Real route guard rejects stale or unavailable Core actor');
     }
 
     $cookie = '';

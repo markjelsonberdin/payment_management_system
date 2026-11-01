@@ -8,7 +8,7 @@ The source checkout is based on PR #13 integration SHA `f42b3d35318d1d497d82d918
 
 ## Evidence and limits
 
-See `PAYMENT_SECURITY_PHASE2_ROUTE_MATRIX.md`, `PAYMENT_SECURITY_PHASE2_FINDINGS.md`, and `PAYMENT_SECURITY_PHASE2_UAT.md`. Local Windows runner `tests/Run-PaymentSecurityPhase2.ps1` reported 849 checks. Existing PR #13 CI succeeded before these changes; new-branch CI status must be checked separately. Individual live route effects, Core password/TOTP and real WebAuthn, object assignment, CSRF/Origin across unsafe handlers and student/browser interoperability are not established by the synthetic suites.
+See `PAYMENT_SECURITY_PHASE2_ROUTE_MATRIX.md`, `PAYMENT_SECURITY_PHASE2_FINDINGS.md`, and `PAYMENT_SECURITY_PHASE2_UAT.md`. Local Windows runner `tests/Run-PaymentSecurityPhase2.ps1` reported 887 checks. Existing PR #13 CI succeeded before these changes; new-branch CI status must be checked separately. Individual live route effects, Core password/TOTP and real WebAuthn, object assignment, CSRF/Origin across unsafe handlers and student/browser interoperability are not established by the synthetic suites.
 
 ## Next authorized isolated work
 

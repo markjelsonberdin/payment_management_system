@@ -30,6 +30,7 @@ if ($sessionPath === '' || !is_dir($sessionPath) || !is_writable($sessionPath)) 
 ini_set('session.save_path', $sessionPath);
 require_once dirname(__DIR__, 2) . '/config/session.php';
 require_once dirname(__DIR__, 2) . '/modules/payment/includes/PaymentStaffDevLoginHandoff.php';
+function db(): ?PDO { return $GLOBALS['fixtureCore'] ?? null; }
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -162,6 +163,39 @@ $environment = [
 ];
 $now = time();
 
+// Exercise the actual route enforcement against a disposable Core-shaped
+// SQLite reader. This is still not the real SMS2 login or Payment endpoint.
+if (($uri === '/direct/page' || $uri === '/direct/api') && $method === 'GET') {
+    $fixtureCore = new PDO('sqlite::memory:');
+    $fixtureCore->exec('CREATE TABLE users(id INTEGER PRIMARY KEY,role_key TEXT,status TEXT)');
+    if (empty($_SESSION['fixture_core_outage'])) {
+        $fixtureCore->exec('CREATE TABLE system_settings(setting_key TEXT PRIMARY KEY,setting_value TEXT)');
+    }
+    $currentId = $_SESSION['user_id'] ?? null;
+    if (is_int($currentId) && $currentId > 0) {
+        foreach ($actors as $known) {
+            if ($known['id'] !== $currentId) continue;
+            $role = !empty($_SESSION['fixture_actor_role_change']) ? 'cashier' : $known['role_key'];
+            $status = !empty($_SESSION['fixture_actor_inactive']) ? 'inactive' : 'active';
+            $stmt = $fixtureCore->prepare('INSERT INTO users VALUES(?,?,?)');
+            $stmt->execute([$currentId,$role,$status]);
+            break;
+        }
+        if (empty($_SESSION['fixture_core_outage'])) {
+            $stmt=$fixtureCore->prepare('INSERT INTO system_settings VALUES(?,?)');
+            $stmt->execute(['user_kick_epoch_'.$currentId,
+                !empty($_SESSION['fixture_core_revoked']) ? '8' : '7']);
+        }
+    }
+    $GLOBALS['fixtureCore'] = $fixtureCore;
+    $_SERVER['SCRIPT_NAME'] = $uri === '/direct/api'
+        ? '/modules/payment/api/accounting/officer-dashboard.php'
+        : '/modules/payment/pages/mis_admin/overview.php';
+    require_once dirname(__DIR__, 2) . '/modules/payment/includes/PaymentStaffDevRouteEnforcement.php';
+    PaymentStaffDevRouteEnforcement::enforceCurrentRequest();
+    fixtureReply(200, ['guard'=>'passed']);
+}
+
 if ($uri === '/simulate/password' && $method === 'POST') {
     $role = $input['role'] ?? null;
     if (!is_string($role) || !isset($actors[$role])) {
@@ -226,6 +260,15 @@ if ($uri === '/simulate/revoke' && $method === 'POST') {
     // Simulate a changed authoritative generation, not a tampered proof.
     $_SESSION['fixture_core_revoked'] = true;
     fixtureReply(200, ['ok' => true]);
+}
+if ($method === 'POST' && in_array($uri,
+    ['/simulate/role-change','/simulate/inactive','/simulate/core-outage'],true)) {
+    $_SESSION['fixture_'.match($uri){
+        '/simulate/role-change'=>'actor_role_change',
+        '/simulate/inactive'=>'actor_inactive',
+        default=>'core_outage',
+    }] = true;
+    fixtureReply(200,['ok'=>true]);
 }
 if ($uri === '/simulate/deny-permission' && $method === 'POST') {
     $_SESSION['fixture_permission_denied'] = true;
