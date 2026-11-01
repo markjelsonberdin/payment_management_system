@@ -16,3 +16,16 @@ All rules below are **PROPOSED / PENDING INSTITUTIONAL APPROVAL**. Project-owner
 `PaymentStaffRecordScopeReader` defines a trusted server-side assignment-reader contract. `PaymentStaffRecordScopeResolver` composes that reader with the existing permission-and-object policy. Missing reader, denied permission, invalid object, unapproved record type or reader outage deny access. A synthetic reader proves cross-record denial in isolated tests. Neither class is wired to application routes; no real assignment table or institutional policy was invented.
 
 Approval must specify record ownership source, reassignment lifecycle, supervisor override, maker/checker constraints, export scope, student ownership, audit requirements, and negative tests for each route before a concrete reader is implemented. In particular, `ledger` and `export` are not accepted object types by the current policy; this is a review item, not a silent grant. G0 remains NO-GO.
+
+## Phase 2C decision details and enforcement boundary
+
+| Decision | Required source and owner | Current implementation / required negative case |
+| --- | --- | --- |
+| Cashier shift and receipt | Accounting shift register, cashier-to-transaction provenance; Accounting + Security | `pages/cashier/print-receipt.php` checks `verified_by` or `cashier_id` against viewer. Shift validity and cross-shift export remain unapproved; reject other cashier, other shift and missing shift. |
+| Officer billing/SOA | Authorized portfolio/assignment feed; Accounting + MIS | `pages/accounting/view-soa.php` checks `billing.individual.review` but lacks a confirmed record assignment check; reject another portfolio and missing assignment. |
+| Officer concern/receipt | Concern assignment and payment-to-receipt relationship; Accounting + Security | `api/accounting/view-receipt.php` invokes `ensurePaymentAccess` on concern. Missing reader denies in development mode; reject mismatched concern and missing link. |
+| Accounting Admin approval | Billing maker/approver actor provenance and approval state; Accounting + Security | `billing.bulk.approve` is a capability, not an object assignment or separation-of-duties proof; reject self-approval and stale assignment. |
+| MIS technical exception | Authorized incident ticket and audit event; MIS + Security + Accounting | No blanket financial object scope; reject direct billing, payment, ledger and export absent an approved exception. |
+| Ledger and export | Explicit report scope, filters and export policy; Accounting + Security | Current object policy accepts only student/billing/payment/concern. Phase 2C tests prove ledger/export/receipt/shift cannot pass even with a permissive synthetic reader; do not extend accepted types until policy and data source are approved. |
+
+These are owner **decisions pending**, not grants. `PaymentSecurityService` still uses the optional trusted callback and default-denies when missing in explicitly enabled development mode. The legacy disabled branch remains broader and is a separate migration blocker. No handler or role policy changed in Phase 2C.
