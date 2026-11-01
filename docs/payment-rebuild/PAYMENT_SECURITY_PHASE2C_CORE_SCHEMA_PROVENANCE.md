@@ -15,3 +15,9 @@
 The snapshot contains standalone **Payment-owned** identity migrations; they do not substitute for the authoritative SMS2 Core `users` schema. The QA compatibility note reports an alternate `sms2_*`-prefixed local generation and historical unprefixed DDL. Neither naming generation is adopted here without an owner-certified schema-only export, version/commit, trigger/index inventory, and read-only comparison against the approved isolated Core target. No real login or factor acceptance is claimed.
 
 **Disposition:** source query and runtime DDL contracts VERIFIED; deployed Core schema, approved role/status semantics, fixture authority and isolated DB identity PENDING EXTERNAL EVIDENCE. G0 NO-GO.
+
+## Phase 2D local evidence search
+
+Read-only filename searches covered `D:\Payment-Rebuild-Lab`, `D:\Payment-Test-VMs\PAYMENT-TEST-VM`, `C:\Users\Jay\Documents\ChatGPT`, and `C:\Users\Jay\Downloads`, including the PR #16 checkout and isolated snapshot. Neither `sms2_core_test_schema.proposed.sql` nor `sms2_core_uat_roles_seed.proposed.sql` was present. Their paths, SHA-256 hashes, contents and schema version therefore remain **UNVERIFIED**, not presumed from IDE tab titles or the older QA narrative. No VM or database was accessed.
+
+The available [QA compatibility note](../qa/sms2_core_schema_compatibility.md) is at `docs/qa/sms2_core_schema_compatibility.md`, SHA-256 `4E1EFC625379B375E1AB0F51FDD1C8D996F65A81A986ECA10B0B854770DE42C6`. It identifies its schema as proposed and unapproved and references historical unprefixed and alternate prefixed generations. This document is useful source analysis, not deployed-schema attestation. Core Identity/DBA must supply a versioned authoritative schema-only artifact and certify its relationship to the isolated target before fixture installation.
