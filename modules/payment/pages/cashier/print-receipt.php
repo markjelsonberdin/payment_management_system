@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/audit.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentReadOnlyEndpointRequest.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentReceiptRequestIntent.php';
 require_once __DIR__ . '/../../database/db_connect.php';
 
 requireAuth();
@@ -48,6 +49,14 @@ if (!$receipt || ($paymentId > 0 && $receipt['payment_status'] !== 'Verified') |
 if ($isStudent && (int) $receipt['student_user_id'] !== $viewerId) { http_response_code(403); exit('You may only open your own receipt.'); }
 if ($isCashier && (int) $receipt['cashier_id'] !== $viewerId) { http_response_code(403); exit('You may only open receipts you processed.'); }
 if (!$isStudent && !$isCashier && !$canReport) { http_response_code(403); exit('Receipt access denied.'); }
+
+// Browser prefetch/prerender is not an intentional render or print action.
+// Keep the existing original/reprint rule for ordinary receipt navigation.
+if (PaymentReceiptRequestIntent::isSpeculative($_SERVER)) {
+    header('Cache-Control: private, no-store, max-age=0');
+    http_response_code(204);
+    exit;
+}
 
 $cashierName = 'Cashier #' . (int) $receipt['cashier_id'];
 try { $core = db(); if ($core) { $cashierStmt = $core->prepare('SELECT full_name FROM users WHERE id=? LIMIT 1'); $cashierStmt->execute([(int) $receipt['cashier_id']]); $cashierName = $cashierStmt->fetchColumn() ?: $cashierName; } } catch (Throwable $ignored) {}

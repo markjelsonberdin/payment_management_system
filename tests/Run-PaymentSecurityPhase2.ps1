@@ -34,6 +34,7 @@ $tests = @(
     'payment-security-phase2c-regression.php',
     'payment-readonly-endpoint-regression.php',
     'payment-bank-import-error-regression.php',
+    'payment-receipt-intent-regression.php',
     'payment-staff-dev-route-enforcement-regression.php',
     'payment-security-phase2-regression.php',
     'payment-security-service-scope-regression.php',
@@ -68,6 +69,75 @@ try {
         }
         $summary | ForEach-Object { Write-Output $_ }
     }
+    # Run the unmodified cashier receipt handler in a disposable overlay with
+    # synthetic bootstrap functions and memory-only SQLite. This is handler
+    # execution, not real Core authentication or a network HTTP request.
+    $receiptCases = @(
+        @{ scenario='normal'; status=200; events=1; audits=1; html=$true; reprint=$false },
+        @{ scenario='refresh'; status=200; events=2; audits=1; html=$true; reprint=$true },
+        @{ scenario='prefetch'; status=204; events=0; audits=0; html=$false; reprint=$false },
+        @{ scenario='prefetch_existing'; status=204; events=1; audits=0; html=$false; reprint=$false },
+        @{ scenario='unauth'; status=401; events=0; audits=0; html=$false; reprint=$false },
+        @{ scenario='method_post'; status=405; events=0; audits=0; html=$false; reprint=$false },
+        @{ scenario='bad_id'; status=422; events=0; audits=0; html=$false; reprint=$false },
+        @{ scenario='cashier_other'; status=403; events=0; audits=0; html=$false; reprint=$false },
+        @{ scenario='student_own'; status=200; events=1; audits=1; html=$true; reprint=$false },
+        @{ scenario='student_other'; status=403; events=0; audits=0; html=$false; reprint=$false },
+        @{ scenario='staff_denied'; status=403; events=0; audits=0; html=$false; reprint=$false }
+    )
+    $receiptAssertions = 0
+    foreach ($case in $receiptCases) {
+        $ErrorActionPreference = 'Continue'
+        try { $output = @(& $phpPath @common @offline (Join-Path $PSScriptRoot 'payment-receipt-handler-synthetic.php') $case.scenario 2>&1) }
+        finally { $ErrorActionPreference = 'Stop' }
+        if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1) { throw "Receipt handler scenario failed: $($case.scenario)" }
+        try { $actual = [string]$output[0] | ConvertFrom-Json -ErrorAction Stop }
+        catch { throw "Receipt handler returned invalid evidence: $($case.scenario)" }
+        if ($actual.scenario -ne $case.scenario -or [int]$actual.status -ne $case.status -or
+            [int]$actual.events -ne $case.events -or [int]$actual.audits -ne $case.audits -or
+            [bool]$actual.receipt_html -ne $case.html -or [bool]$actual.reprint -ne $case.reprint -or
+            [bool]$actual.cleanup -ne $true) { throw "Receipt handler assertion failed: $($case.scenario)" }
+        $receiptAssertions += 7
+    }
+    Write-Output "Payment cashier receipt handler: $receiptAssertions assertions passed."
+    $endpointCases = @(
+        @{ scenario='viewer_allowed'; status=200; payload=$true },
+        @{ scenario='viewer_post'; status=405; payload=$false },
+        @{ scenario='viewer_bad_id'; status=422; payload=$false },
+        @{ scenario='viewer_unauth'; status=401; payload=$false },
+        @{ scenario='viewer_denied'; status=403; payload=$false },
+        @{ scenario='viewer_missing'; status=404; payload=$false },
+        @{ scenario='viewer_storage_down'; status=503; payload=$false },
+        @{ scenario='history_post'; status=405; payload=$false },
+        @{ scenario='history_unauth'; status=401; payload=$false },
+        @{ scenario='history_denied'; status=403; payload=$false },
+        @{ scenario='cashier_export_post'; status=405; payload=$false },
+        @{ scenario='cashier_export_unauth'; status=401; payload=$false },
+        @{ scenario='cashier_export_denied'; status=403; payload=$false },
+        @{ scenario='accounting_export_post'; status=405; payload=$false },
+        @{ scenario='accounting_export_unauth'; status=401; payload=$false },
+        @{ scenario='accounting_export_denied'; status=403; payload=$false },
+        @{ scenario='bank_method'; status=405; payload=$false },
+        @{ scenario='bank_no_csrf'; status=403; payload=$false },
+        @{ scenario='bank_no_file'; status=400; payload=$false },
+        @{ scenario='bank_unauth'; status=401; payload=$false },
+        @{ scenario='bank_denied'; status=403; payload=$false }
+    )
+    $endpointAssertions = 0
+    foreach ($case in $endpointCases) {
+        $ErrorActionPreference = 'Continue'
+        try { $output = @(& $phpPath @common @offline (Join-Path $PSScriptRoot 'payment-endpoint-handler-synthetic.php') $case.scenario 2>&1) }
+        finally { $ErrorActionPreference = 'Stop' }
+        if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1) { throw "Payment endpoint scenario failed: $($case.scenario)" }
+        try { $actual = [string]$output[0] | ConvertFrom-Json -ErrorAction Stop }
+        catch { throw "Payment endpoint returned invalid evidence: $($case.scenario)" }
+        if ($actual.scenario -ne $case.scenario -or [int]$actual.status -ne $case.status -or
+            [int]$actual.events -ne 0 -or [int]$actual.audits -ne 0 -or
+            [bool]$actual.receipt_payload -ne $case.payload -or [bool]$actual.safe_response -ne $true -or
+            [bool]$actual.cleanup -ne $true) { throw "Payment endpoint assertion failed: $($case.scenario)" }
+        $endpointAssertions += 7
+    }
+    Write-Output "Payment endpoint handler negative paths: $endpointAssertions assertions passed."
     if (!$SkipHttp) {
         # This reviewed runner has fixed loopback targets and a credential-free,
         # network-disabled child process. It never boots the real application.
