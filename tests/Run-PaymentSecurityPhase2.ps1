@@ -30,6 +30,7 @@ $tests = @(
     'payment-staff-core-pdo-regression.php',
     'payment-staff-mfa-gate-regression.php',
     'payment-staff-object-scope-regression.php',
+    'payment-security-phase2b-regression.php',
     'payment-staff-dev-route-enforcement-regression.php',
     'payment-security-phase2-regression.php',
     'payment-security-service-scope-regression.php',

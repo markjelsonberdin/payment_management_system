@@ -2,7 +2,7 @@ name: Integrated Payment Security Regression
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main, integration/security-auth-mfa-rbac-20261031]
+    branches: [main, integration/security-auth-mfa-rbac-20261031, codex/security-phase2-20261101]
 permissions:
   contents: read
 jobs:
@@ -33,12 +33,16 @@ jobs:
             'modules/payment/includes/PaymentStaffDevCoreLoginBridge.php',
             'modules/payment/includes/PaymentStaffMfaGate.php',
             'modules/payment/includes/PaymentStaffObjectScopePolicy.php',
+            'modules/payment/includes/PaymentStaffRecordScopeReader.php',
+            'modules/payment/includes/PaymentStaffRecordScopeResolver.php',
             'modules/payment/includes/PaymentStaffDevRouteEnforcement.php',
             'modules/payment/includes/PaymentSecurityService.php',
             'tests/fixtures/payment-policy-session.php',
             'tests/payment-security-phase2-regression.php',
             'tests/payment-security-service-scope-regression.php',
-            'tests/payment-security-core-boundary-regression.php'
+            'tests/payment-security-core-boundary-regression.php',
+            'tests/fixtures/PaymentSyntheticCoreActorContract.php',
+            'tests/payment-security-phase2b-regression.php'
           )
           foreach ($file in $files) {
             php -l $file
