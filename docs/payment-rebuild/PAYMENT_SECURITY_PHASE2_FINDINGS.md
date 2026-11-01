@@ -18,3 +18,12 @@ Status describes the isolated integration checkout only. The existing SMS2 Core 
 Phase 2C update: `PAYMENT_SECURITY_PHASE2C_CORE_SCHEMA_PROVENANCE.md` confirms source query/runtime-DDL contracts but no authoritative deployed Core schema. The proposed QA schema files referenced by the compatibility note are absent from this checkout; no DB-backed fixture may be installed. The offline fixture evidence gate and additional negative object-type tests do not close P2-03, P2-04, P2-05, P2-06 or P2-09. Owners and closure criteria above remain unchanged.
 
 All implementation claims in this file refer to the default-OFF development feature only. PR #13 baseline was clean at `f42b3d35318d1d497d82d9185999eab4f6c2d64f` and its pre-existing CI was green; those prior results are historical evidence, not Phase 2 execution.
+
+## Phase 2E endpoint hardening (isolated checkout)
+
+- `api/accounting/view-receipt.php` and `pages/cashier/print-receipt.php` now accept GET only and reject malformed or noncanonical record IDs before database lookup. The receipt page also disables browser caching and content sniffing. Existing receipt authorization and UI links are retained.
+- Three existing history/collection XLSX exports now reject non-GET methods. Their existing authentication and permission gates remain; the XLSX writer already uses `no-store` headers.
+- `api/accounting/import-bank-statement.php` no longer sends arbitrary exception messages to callers. The AUB import service tags its seven existing user-correctable CSV/duplicate errors; other failures return a generic 503 and only the exception class is logged. POST, CSRF, permission and audit behavior remain.
+- Focused tests cover malformed IDs, methods, known validation errors, a real AUB service import on memory-only SQLite, duplicate/rollback, and a simulated database failure. These are **not** real Core authentication or deployed Payment-handler HTTP tests.
+- P2-05 and P2-08 remain **PARTIAL**: complete handler-level record scope, method/CSRF/Origin and audit behavior is not established for all routes. The cashier receipt GET still writes a print event and audit entry; changing that workflow needs a reviewed design and real handler test. No unapproved staff assignment rule was added.
+- Core deployed schema, authorized Core fixture, genuine TOTP/passkey login, institutional record-scope decisions, and production deployment remain **BLOCKED**. G0 remains NO-GO.

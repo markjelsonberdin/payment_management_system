@@ -10,6 +10,7 @@ require_once ROOT_PATH . '/includes/audit.php';
 require_once ROOT_PATH . '/modules/payment/database/db_connect.php';
 require_once ROOT_PATH . '/modules/payment/includes/bank_recon/BankReconciliationService.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentSecurityService.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentBankImportError.php';
 
 header('Content-Type: application/json');
 
@@ -71,8 +72,10 @@ try {
     
     echo json_encode($result);
 
-} catch (Exception $e) {
-    http_response_code(400); // Bad Request for duplicate hash or parsing error
-    echo json_encode(['success' => false, 'error' => 'IMPORT_FAILED', 'message' => $e->getMessage()]);
+} catch (Throwable $e) {
+    [$status, $message] = PaymentBankImportError::response($e);
+    error_log('Bank statement import failed: ' . get_class($e));
+    http_response_code($status);
+    echo json_encode(['success' => false, 'error' => 'IMPORT_FAILED', 'message' => $message]);
 }
 

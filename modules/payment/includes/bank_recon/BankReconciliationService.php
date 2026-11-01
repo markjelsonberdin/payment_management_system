@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/BankStatementValidationException.php';
 /**
  * Bank Reconciliation Service
  * Handles AUB CSV imports and OCR matching logic.
@@ -15,7 +16,7 @@ class BankReconciliationService {
      */
     public function importAUBStatement($filePath, $uploaderId, $originalFilename) {
         if (!file_exists($filePath)) {
-            throw new Exception("File not found.");
+            throw new BankStatementValidationException("File not found.");
         }
 
         $fileHash = hash_file('sha256', $filePath);
@@ -24,7 +25,7 @@ class BankReconciliationService {
         $stmt = $this->pdo->prepare("SELECT id FROM bank_statements WHERE file_hash = ?");
         $stmt->execute([$fileHash]);
         if ($stmt->fetch()) {
-            throw new Exception("This bank statement has already been uploaded.");
+            throw new BankStatementValidationException("This bank statement has already been uploaded.");
         }
 
         $handle = null;
@@ -37,7 +38,7 @@ class BankReconciliationService {
 
             $handle = fopen($filePath, "r");
             if ($handle === false) {
-                throw new Exception("Could not read CSV file.");
+                throw new BankStatementValidationException("Could not read CSV file.");
             }
 
             // Only the repository's documented five-column import shape is
@@ -47,7 +48,7 @@ class BankReconciliationService {
                 return strtolower(trim(preg_replace('/^\xEF\xBB\xBF/', '', (string)$value)));
             }, $header);
             if (array_slice($columns, 0, 5) !== ['date', 'time', 'reference', 'description', 'amount']) {
-                throw new Exception('Unsupported AUB CSV columns. Expected Date, Time, Reference, Description, Amount. Import was rolled back.');
+                throw new BankStatementValidationException('Unsupported AUB CSV columns. Expected Date, Time, Reference, Description, Amount. Import was rolled back.');
             }
             $rowCount = 0;
             
@@ -78,7 +79,7 @@ class BankReconciliationService {
                     $desc = trim($data[3]);
                     $amount = trim(str_replace(',', '', (string)$data[4]));
                     if ($dateTimestamp === false || $timeTimestamp === false || $ref === '' || self::amountInCents($amount) === null || self::amountInCents($amount) <= 0) {
-                        throw new Exception('AUB CSV contains an invalid date, time, reference or amount. Import was rolled back.');
+                        throw new BankStatementValidationException('AUB CSV contains an invalid date, time, reference or amount. Import was rolled back.');
                     }
                     $date = date('Y-m-d', $dateTimestamp);
                     $time = date('H:i:s', $timeTimestamp);
@@ -100,11 +101,11 @@ class BankReconciliationService {
                     ]);
                     $rowCount++;
                 } elseif (count(array_filter($data, static fn($value) => trim((string)$value) !== '')) > 0) {
-                    throw new Exception('AUB CSV contains an incomplete transaction row. Import was rolled back.');
+                    throw new BankStatementValidationException('AUB CSV contains an incomplete transaction row. Import was rolled back.');
                 }
             }
             if ($rowCount === 0) {
-                throw new Exception('No new AUB transactions were found in the CSV. Import was rolled back.');
+                throw new BankStatementValidationException('No new AUB transactions were found in the CSV. Import was rolled back.');
             }
 
             $this->pdo->prepare("UPDATE bank_statements SET status = 'Processed', row_count = ? WHERE id = ?")->execute([$rowCount, $statementId]);

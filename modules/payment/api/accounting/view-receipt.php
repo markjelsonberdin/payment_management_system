@@ -7,12 +7,19 @@ require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/modules/payment/database/db_connect.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentSecurityService.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentReadOnlyEndpointRequest.php';
 require_once ROOT_PATH . '/modules/payment/includes/ocr/PrivateReceiptStorageService.php';
 
 // Authentication
 requireAuth();
 $userId = getCurrentUserId();
 $role = getCurrentUserRoleKey();
+if (!PaymentReadOnlyEndpointRequest::isGet((string) ($_SERVER['REQUEST_METHOD'] ?? ''))) {
+    header('Allow: GET');
+    http_response_code(405);
+    echo 'Method not allowed.';
+    exit;
+}
 
 if (!isset($_GET['concern_id'])) {
     http_response_code(400);
@@ -20,7 +27,13 @@ if (!isset($_GET['concern_id'])) {
     exit;
 }
 
-$concernId = (int)$_GET['concern_id'];
+try {
+    $concernId = PaymentReadOnlyEndpointRequest::optionalPositiveId($_GET['concern_id']);
+} catch (InvalidArgumentException) {
+    http_response_code(422);
+    echo 'Invalid concern_id.';
+    exit;
+}
 
 try {
     global $pdo;

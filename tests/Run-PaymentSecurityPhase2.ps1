@@ -15,7 +15,7 @@ $oldTemp = $env:TEMP; $oldTmp = $env:TMP
 $env:TEMP = $tempRoot; $env:TMP = $tempRoot
 $common = @('-n','-d',"extension_dir=$extensionDir",'-d','extension=openssl','-d','extension=pdo_sqlite','-d','extension=sqlite3',
     '-d','extension=mbstring',
-    '-d',('open_basedir="' + $root + ';' + $tempRoot + '"'),'-d','log_errors=0','-d','display_errors=stdout',
+    '-d',("open_basedir='" + $root + ';' + $tempRoot + "'"),'-d','log_errors=0','-d','display_errors=stdout',
     '-d','zend.exception_ignore_args=1',
     '-d',"session.save_path=$tempRoot")
 $offline = @('-d','allow_url_fopen=0','-d','disable_functions=fsockopen,pfsockopen,stream_socket_client,stream_socket_server,curl_exec,curl_multi_exec,exec,shell_exec,system,passthru,popen,proc_open')
@@ -32,6 +32,8 @@ $tests = @(
     'payment-staff-object-scope-regression.php',
     'payment-security-phase2b-regression.php',
     'payment-security-phase2c-regression.php',
+    'payment-readonly-endpoint-regression.php',
+    'payment-bank-import-error-regression.php',
     'payment-staff-dev-route-enforcement-regression.php',
     'payment-security-phase2-regression.php',
     'payment-security-service-scope-regression.php',
@@ -46,13 +48,22 @@ $tests = @(
 Push-Location $root
 try {
     # No MySQL driver or inherited php.ini; memory-only SQLite in these tests.
-    & $phpPath @common @offline -r 'if(PDO::getAvailableDrivers()!==["sqlite"] || ini_get("allow_url_fopen") || function_exists("stream_socket_client")){exit(1);} echo "Isolation: SQLite-only; offline transports disabled.\n";'
+    & $phpPath @common @offline -r "if(PDO::getAvailableDrivers()!==['sqlite'] || ini_get('allow_url_fopen') || function_exists('stream_socket_client')){exit(1);} echo 'Isolation: SQLite-only; offline transports disabled.', PHP_EOL;"
     if ($LASTEXITCODE -ne 0) { throw 'PHP isolation preflight failed.' }
     foreach ($test in $tests) {
-        $testOutput = @(& $phpPath @common @offline (Join-Path $PSScriptRoot $test) 2>&1)
+        # Windows PowerShell 5.1 wraps native stderr as ErrorRecord. Capture it
+        # for inspection without turning an expected fail-closed log into a
+        # terminating PowerShell error before the PHP exit code is checked.
+        $ErrorActionPreference = 'Continue'
+        try { $testOutput = @(& $phpPath @common @offline (Join-Path $PSScriptRoot $test) 2>&1) }
+        finally { $ErrorActionPreference = 'Stop' }
         $code = $LASTEXITCODE
         $summary = @($testOutput | Where-Object { $_ -match '^(PASS:|Payment .*passed\.|PayMongo .*passed\.|Core .*passed\.|Batch .*passed\.|SESSION CLEANUP: PASS)' })
-        if ($code -ne 0 -or !$summary -or @($testOutput | Where-Object { $_ -match '(?i)fatal|unexpected system error|warning:|uncaught|exception:' }).Count -gt 0) {
+        $unexpected = @($testOutput | ForEach-Object { [string]$_ } | Where-Object {
+            $_ -notmatch '^(PASS:|Payment .*passed\.|PayMongo .*passed\.|Core .*passed\.|Batch .*passed\.|SESSION CLEANUP: PASS)' -and
+            !($test -eq 'payment-mis-role-permissions-regression.php' -and $_ -eq 'Payment permission matrix Core lookup unavailable: PDOException')
+        })
+        if ($code -ne 0 -or !$summary -or $unexpected.Count -gt 0) {
             throw "Security regression failed or gave no trustworthy success result: $test"
         }
         $summary | ForEach-Object { Write-Output $_ }

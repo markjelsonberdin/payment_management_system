@@ -5,9 +5,13 @@ require_once __DIR__ . '/../database/db_connect.php';
 require_once __DIR__ . '/../includes/CashierHistoryExportService.php';
 require_once __DIR__ . '/../includes/PaymentExportSnapshot.php';
 require_once __DIR__ . '/../includes/SimpleXlsxWriter.php';
+require_once __DIR__ . '/../includes/PaymentReadOnlyEndpointRequest.php';
 
 requireAuth();
 requirePaymentPermission('payment.walkin_history');
+if (!PaymentReadOnlyEndpointRequest::isGet((string) ($_SERVER['REQUEST_METHOD'] ?? ''))) {
+    header('Allow: GET'); http_response_code(405); exit('Method not allowed.');
+}
 $cashierId = (int) getCurrentUserId();
 $filters = [
     'date_range' => (string) ($_GET['date_range'] ?? ''),

@@ -2,7 +2,7 @@ name: Integrated Payment Security Regression
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main, integration/security-auth-mfa-rbac-20261031, codex/security-phase2-20261101, codex/security-phase2b-20261101]
+    branches: [main, integration/security-auth-mfa-rbac-20261031, codex/security-phase2-20261101, codex/security-phase2b-20261101, codex/security-phase2d-20261101, codex/security-phase2e-20261101]
 permissions:
   contents: read
 jobs:
@@ -37,6 +37,18 @@ jobs:
             'modules/payment/includes/PaymentStaffRecordScopeResolver.php',
             'modules/payment/includes/PaymentStaffDevRouteEnforcement.php',
             'modules/payment/includes/PaymentSecurityService.php',
+            'modules/payment/includes/PaymentReadOnlyEndpointRequest.php',
+            'modules/payment/includes/PaymentBankImportError.php',
+            'modules/payment/includes/bank_recon/BankStatementValidationException.php',
+            'modules/payment/includes/bank_recon/BankReconciliationService.php',
+            'modules/payment/api/accounting/view-receipt.php',
+            'modules/payment/api/accounting/import-bank-statement.php',
+            'modules/payment/api/export-accounting-collections.php',
+            'modules/payment/api/export-cashier-history.php',
+            'modules/payment/api/export-history.php',
+            'modules/payment/pages/cashier/print-receipt.php',
+            'tests/payment-readonly-endpoint-regression.php',
+            'tests/payment-bank-import-error-regression.php',
             'tests/fixtures/payment-policy-session.php',
             'tests/payment-security-phase2-regression.php',
             'tests/payment-security-service-scope-regression.php',

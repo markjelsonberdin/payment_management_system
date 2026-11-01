@@ -3,11 +3,19 @@
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/audit.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentReadOnlyEndpointRequest.php';
 require_once __DIR__ . '/../../database/db_connect.php';
 
 requireAuth();
-$paymentId = (int) ($_GET['payment_id'] ?? 0);
-$saleId = (int) ($_GET['cash_sale_id'] ?? 0);
+if (!PaymentReadOnlyEndpointRequest::isGet((string) ($_SERVER['REQUEST_METHOD'] ?? ''))) {
+    header('Allow: GET'); http_response_code(405); exit('Method not allowed.');
+}
+try {
+    $paymentId = PaymentReadOnlyEndpointRequest::optionalPositiveId($_GET['payment_id'] ?? null) ?? 0;
+    $saleId = PaymentReadOnlyEndpointRequest::optionalPositiveId($_GET['cash_sale_id'] ?? null) ?? 0;
+} catch (InvalidArgumentException) {
+    http_response_code(422); exit('Invalid receipt record.');
+}
 if (($paymentId > 0) === ($saleId > 0)) {
     http_response_code(422); exit('Choose exactly one receipt record.');
 }
@@ -58,6 +66,9 @@ logActivity('render_cashier_receipt', sprintf('Rendered %s receipt %s%s.', $reco
 $receiptNumber = $receipt['receipt_number'] ?: $receipt['reference_number'];
 $autoPrint = $isCashier && (string) ($_GET['autoprint'] ?? '') === '1';
 $backUrl = BASE_URL . ($saleId > 0 ? '/modules/payment/pages/cashier/payment-collection-portal.php?view=school-items' : '/modules/payment/pages/cashier/payment-collection-portal.php');
+header('Cache-Control: private, no-store, max-age=0');
+header('Pragma: no-cache');
+header('X-Content-Type-Options: nosniff');
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cashier Payment Receipt - <?= htmlspecialchars($receiptNumber) ?></title>
 <style>

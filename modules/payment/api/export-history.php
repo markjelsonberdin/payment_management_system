@@ -7,10 +7,14 @@ require_once __DIR__ . '/../database/db_connect.php';
 require_once __DIR__ . '/../includes/PaymentHistoryService.php';
 require_once __DIR__ . '/../includes/PaymentExportSnapshot.php';
 require_once __DIR__ . '/../includes/SimpleXlsxWriter.php';
+require_once __DIR__ . '/../includes/PaymentReadOnlyEndpointRequest.php';
 
 requireAuth();
 $cashierHistoryMode = getCurrentUserRoleKey() === 'cashier';
 requirePaymentPermission($cashierHistoryMode ? 'payment.walkin_history' : 'ledger.export');
+if (!PaymentReadOnlyEndpointRequest::isGet((string) ($_SERVER['REQUEST_METHOD'] ?? ''))) {
+    header('Allow: GET'); http_response_code(405); exit('Method not allowed.');
+}
 
 $filters = [
     'search' => trim((string) ($_GET['search'] ?? '')),
