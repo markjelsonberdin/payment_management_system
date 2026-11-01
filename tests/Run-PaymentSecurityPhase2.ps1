@@ -35,6 +35,7 @@ $tests = @(
     'payment-readonly-endpoint-regression.php',
     'payment-bank-import-error-regression.php',
     'payment-receipt-intent-regression.php',
+    'payment-paymongo-status-request-regression.php',
     'payment-staff-dev-route-enforcement-regression.php',
     'payment-security-phase2-regression.php',
     'payment-security-service-scope-regression.php',

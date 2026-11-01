@@ -67,6 +67,7 @@ renderBreadcrumbs($breadcrumbs);
 window.MIS_OVERVIEW_API = <?= json_encode(BASE_URL . '/modules/payment/api/mis_admin/overview.php') ?>;
 window.MIS_SECURITY_API = <?= json_encode(BASE_URL . '/modules/payment/api/mis_admin/security-monitoring.php') ?>;
 window.MIS_PAYMONGO_STATUS_API = <?= json_encode(BASE_URL . '/modules/payment/api/paymongo/status.php') ?>;
+window.MIS_CSRF_TOKEN = <?= json_encode(csrfToken()) ?>;
 window.MIS_OVERVIEW_LINKS = <?= json_encode(['users' => BASE_URL . '/modules/payment/pages/mis_admin/payment-user-management.php', 'security' => BASE_URL . '/modules/payment/pages/mis_admin/security-monitoring.php', 'paymongo' => BASE_URL . '/modules/payment/pages/mis_admin/online-payment-integration.php', 'ocr' => BASE_URL . '/modules/payment/pages/mis_admin/google-ocr-integration.php']) ?>;
 </script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-admin-dashboard.js?v=11"></script>

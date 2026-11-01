@@ -504,11 +504,25 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         const query = new URLSearchParams();
-        if (force) query.set('force', '1');
-        if (providerCheck) query.set('provider_check', '1');
+        const body = new URLSearchParams();
+        if (providerCheck) {
+            body.set('provider_check', '1');
+            body.set('csrf_token', csrfToken);
+            if (force) body.set('force', '1');
+        } else if (force) {
+            query.set('force', '1');
+        }
         const url = '../../api/paymongo/status.php' + (query.size ? '?' + query.toString() : '');
 
-        fetch(url)
+        fetch(url, {
+            method: providerCheck ? 'POST' : 'GET',
+            credentials: 'same-origin',
+            headers: providerCheck ? {
+                'Accept': 'application/json',
+                'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+            } : {'Accept': 'application/json'},
+            body: providerCheck ? body.toString() : undefined
+        })
             .then(res => res.json())
             .then(data => {
                 if (data.error) throw new Error(data.error);

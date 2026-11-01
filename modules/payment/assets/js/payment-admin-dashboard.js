@@ -176,10 +176,12 @@
     if (paymongoStatusInFlight || !window.MIS_PAYMONGO_STATUS_API || (document.visibilityState !== 'visible' && !force)) return;
     paymongoStatusInFlight = true;
     try {
-      const query = new URLSearchParams({provider_check: '1'});
-      if (force) query.set('force', '1');
-      const response = await fetch(window.MIS_PAYMONGO_STATUS_API + '?' + query.toString(), {
-        credentials: 'same-origin', cache: 'no-store', headers: {Accept: 'application/json'}
+      const requestBody = new URLSearchParams({provider_check: '1', csrf_token: window.MIS_CSRF_TOKEN || ''});
+      if (force) requestBody.set('force', '1');
+      const response = await fetch(window.MIS_PAYMONGO_STATUS_API, {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: {Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'},
+        body: requestBody.toString()
       });
       const body = await response.json();
       if (!response.ok || body.error || !body.gateway || !body.api || !body.webhook) {

@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/modules/payment/includes/PayMongoIntegrationSecurity.php';
 require_once ROOT_PATH . '/modules/payment/includes/PayMongoConfigurationService.php';
+require_once ROOT_PATH . '/modules/payment/includes/PayMongoStatusRequest.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -30,13 +31,24 @@ try {
     payMongoStatusRespond(['error' => 'STATUS_UNAVAILABLE'], 503);
 }
 
+$request = PayMongoStatusRequest::evaluate(
+    (string) ($_SERVER['REQUEST_METHOD'] ?? ''),
+    $_GET,
+    $_POST,
+    static fn(string $token): bool => verifyCsrfToken($token)
+);
+if (!$request['allowed']) {
+    if ($request['status'] === 405) header('Allow: GET, POST');
+    payMongoStatusRespond(['error' => $request['status'] === 403 ? 'CSRF_INVALID' : 'METHOD_NOT_ALLOWED'], $request['status']);
+}
+
 require_once ROOT_PATH . '/modules/payment/database/db_connect.php';
 require_once ROOT_PATH . '/modules/payment/includes/paymongo/PayMongoService.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentChannelService.php';
 global $pdo;
 
-$forceRefresh = ($_GET['force'] ?? '') === '1';
-$providerCheckRequested = ($_GET['provider_check'] ?? '') === '1';
+$forceRefresh = $request['force'];
+$providerCheckRequested = $request['provider_check'];
 
 $config = require ROOT_PATH . '/modules/payment/config/paymongo.php';
 $mode = in_array(($config['env'] ?? ''), ['test', 'live'], true) ? $config['env'] : null;

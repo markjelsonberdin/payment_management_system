@@ -2,7 +2,7 @@ name: Integrated Payment Security Regression
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main, integration/security-auth-mfa-rbac-20261031, codex/security-phase2-20261101, codex/security-phase2b-20261101, codex/security-phase2d-20261101, codex/security-phase2e-20261101]
+    branches: [main, integration/security-auth-mfa-rbac-20261031, codex/security-phase2-20261101, codex/security-phase2b-20261101, codex/security-phase2d-20261101, codex/security-phase2e-20261101, codex/security-phase2f-20261101]
 permissions:
   contents: read
 jobs:
@@ -39,6 +39,10 @@ jobs:
             'modules/payment/includes/PaymentSecurityService.php',
             'modules/payment/includes/PaymentReadOnlyEndpointRequest.php',
             'modules/payment/includes/PaymentReceiptRequestIntent.php',
+            'modules/payment/includes/PayMongoStatusRequest.php',
+            'modules/payment/api/paymongo/status.php',
+            'modules/payment/pages/mis_admin/dashboard.php',
+            'modules/payment/pages/mis_admin/online-payment-integration.php',
             'modules/payment/includes/PaymentBankImportError.php',
             'modules/payment/includes/bank_recon/BankStatementValidationException.php',
             'modules/payment/includes/bank_recon/BankReconciliationService.php',
@@ -51,6 +55,7 @@ jobs:
             'tests/payment-readonly-endpoint-regression.php',
             'tests/payment-bank-import-error-regression.php',
             'tests/payment-receipt-intent-regression.php',
+            'tests/payment-paymongo-status-request-regression.php',
             'tests/payment-receipt-handler-synthetic.php',
             'tests/payment-endpoint-handler-synthetic.php',
             'tests/fixtures/payment-policy-session.php',
