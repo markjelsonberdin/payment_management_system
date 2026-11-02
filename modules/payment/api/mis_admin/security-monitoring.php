@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    define('SMS_PASSIVE_REQUEST', true);
+}
+
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentSecurityMonitoringService.php';

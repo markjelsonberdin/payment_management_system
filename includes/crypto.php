@@ -22,6 +22,16 @@ function smsCryptoAppKey(): string
         return $key;
     }
 
+    $envKey = getenv('SMS2_APP_KEY');
+    if (is_string($envKey) && $envKey !== '') {
+        $decoded = base64_decode(trim($envKey), true);
+        if (is_string($decoded) && strlen($decoded) === 32) {
+            $key = $decoded;
+            return $key;
+        }
+        error_log('SMS2: SMS2_APP_KEY must be base64 of 32 bytes; ignoring it');
+    }
+
     $path = smsCryptoKeyPath();
     $dir = dirname($path);
     if (!is_dir($dir)) {
@@ -124,7 +134,11 @@ function smsSecretDecrypt(string $stored): string
         $iv,
         $tag
     );
-    return is_string($plain) ? $plain : '';
+    if (!is_string($plain)) {
+        error_log('SMS2: a stored secret could not be decrypted; the encryption key may have changed');
+        return '';
+    }
+    return $plain;
 }
 
 /** Setting keys stored encrypted at rest. */

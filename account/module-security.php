@@ -250,6 +250,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
                              failed_login_attempts = 0, locked_until = NULL WHERE id = ?'
                         )->execute([$pending['hash'], $userId]);
+                        require_once ROOT_PATH . '/includes/module-controls.php';
+                        smsKeepCurrentSessionAfterRevoke($userId, smsBumpUserKickEpoch($pdo, $userId));
+                        smsNotifyPasswordChanged($userId);
                         unset($_SESSION['pending_pw_change']);
                         logActivity('password_change', 'Password changed with OTP verification', $moduleKey);
                         $_SESSION['flash_sec_success'] = 'Password updated successfully.';

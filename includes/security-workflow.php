@@ -235,19 +235,76 @@ function smsCodeGateSessionKey(int $userId, string $purpose): string
 }
 
 /**
+ * Wrong-code counts live in the database: a new session must not reset them.
+ * Falls back to the session only when the database cannot record them.
+ *
+ * @return array{attempts:int,locked_until:int}
+ */
+function smsCodeGateRead(string $key): array
+{
+    $pdo = db();
+    if ($pdo) {
+        try {
+            smsEnsureSecurityTables();
+            $stmt = $pdo->prepare(
+                'SELECT attempts, UNIX_TIMESTAMP(locked_until) AS locked_ts FROM login_throttles WHERE throttle_key = ? LIMIT 1'
+            );
+            $stmt->execute([hash('sha256', 'code|' . $key)]);
+            $row = $stmt->fetch();
+            return ['attempts' => (int) ($row['attempts'] ?? 0), 'locked_until' => (int) ($row['locked_ts'] ?? 0)];
+        } catch (Throwable $e) {
+            error_log('SMS2: code gate read failed: ' . $e->getMessage());
+        }
+    }
+    $row = $_SESSION['sms_code_gates'][$key] ?? null;
+    return ['attempts' => (int) ($row['attempts'] ?? 0), 'locked_until' => (int) ($row['locked_until'] ?? 0)];
+}
+
+function smsCodeGateWrite(string $key, int $attempts, int $lockedUntil): void
+{
+    $pdo = db();
+    if ($pdo) {
+        try {
+            $pdo->prepare(
+                'INSERT INTO login_throttles (throttle_key, ip_address, attempts, locked_until)
+                 VALUES (?, ?, ?, IF(? > 0, FROM_UNIXTIME(?), NULL))
+                 ON DUPLICATE KEY UPDATE attempts = VALUES(attempts), locked_until = VALUES(locked_until)'
+            )->execute([hash('sha256', 'code|' . $key), smsClientIp(), $attempts, $lockedUntil, $lockedUntil]);
+            return;
+        } catch (Throwable $e) {
+            error_log('SMS2: code gate write failed: ' . $e->getMessage());
+        }
+    }
+    $_SESSION['sms_code_gates'][$key] = ['attempts' => $attempts, 'locked_until' => $lockedUntil];
+}
+
+function smsCodeGateClearRow(string $key): void
+{
+    unset($_SESSION['sms_code_gates'][$key]);
+    $pdo = db();
+    if ($pdo) {
+        try {
+            $pdo->prepare('DELETE FROM login_throttles WHERE throttle_key = ?')->execute([hash('sha256', 'code|' . $key)]);
+        } catch (Throwable $e) {
+            error_log('SMS2: code gate clear failed: ' . $e->getMessage());
+        }
+    }
+}
+
+/**
  * @return array{attempts:int,max:int,remaining:int,locked:bool,wait_seconds:int,message:string}
  */
 function smsGetCodeGate(int $userId, string $purpose): array
 {
     $max = smsCodeChallengeMaxAttempts();
     $key = smsCodeGateSessionKey($userId, $purpose);
-    $row = $_SESSION['sms_code_gates'][$key] ?? null;
-    $attempts = is_array($row) ? max(0, (int) ($row['attempts'] ?? 0)) : 0;
-    $lockedUntil = is_array($row) ? (int) ($row['locked_until'] ?? 0) : 0;
+    $row = smsCodeGateRead($key);
+    $attempts = max(0, (int) ($row['attempts'] ?? 0));
+    $lockedUntil = (int) ($row['locked_until'] ?? 0);
     $now = time();
 
     if ($lockedUntil > 0 && $lockedUntil <= $now) {
-        unset($_SESSION['sms_code_gates'][$key]);
+        smsCodeGateClearRow($key);
         $attempts = 0;
         $lockedUntil = 0;
     }
@@ -295,10 +352,7 @@ function smsRegisterCodeFailure(int $userId, string $purpose): array
         $attempts = $max;
     }
 
-    $_SESSION['sms_code_gates'][$key] = [
-        'attempts' => $attempts,
-        'locked_until' => $lockedUntil,
-    ];
+    smsCodeGateWrite($key, $attempts, $lockedUntil);
 
     return smsGetCodeGate($userId, $purpose);
 }
@@ -306,7 +360,8 @@ function smsRegisterCodeFailure(int $userId, string $purpose): array
 function smsClearCodeGate(int $userId, string $purpose): void
 {
     $key = smsCodeGateSessionKey($userId, $purpose);
-    unset($_SESSION['sms_code_gates'][$key], $_SESSION['sms_otp_resend'][$key]);
+    smsCodeGateClearRow($key);
+    unset($_SESSION['sms_otp_resend'][$key]);
 }
 
 /**
@@ -470,12 +525,24 @@ function smsIssueOtpToEmail(
         ];
     }
 
+    $pdo = db();
+    if ($pdo) {
+        // The resend limits above are per session. This cap holds across sessions.
+        $sent = $pdo->prepare(
+            'SELECT COUNT(*) FROM security_otps
+             WHERE user_id = ? AND purpose = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)'
+        );
+        $sent->execute([$userId, $purpose]);
+        if ((int) $sent->fetchColumn() >= 6) {
+            return ['error' => 'Too many codes were requested. Please try again later.'] + $empty;
+        }
+    }
+
     $code = smsCreateOtp($userId, $purpose, $moduleKey, $ttlMinutes);
     if (!$code) {
         return $empty;
     }
 
-    $pdo = db();
     $user = [
         'id' => $userId,
         'full_name' => '',
@@ -491,7 +558,9 @@ function smsIssueOtpToEmail(
     }
 
     $sent = smsSendOtpEmail($user, $code, $purposeLabel, $ttlMinutes);
-    $showLocal = empty($sent['ok']) && smsSetting('mail_show_link_on_failure', '0') === '1';
+    $showLocal = empty($sent['ok'])
+        && getenv('APP_ENV') === 'local'
+        && smsSetting('mail_show_link_on_failure', '0') === '1';
     // Never surface OTP on public login 2FA (anti-leak)
     if (strtolower(trim($purpose)) === 'login_2fa') {
         $showLocal = false;
@@ -519,7 +588,8 @@ function smsPasswordPolicy(): array
     // PMS personnel accounts use one consistent policy.  The settings value
     // may raise the minimum, but may never weaken the 12-character baseline.
     $min = max(12, (int) smsSetting('min_password_length', '12'));
-    $max = 128;
+    // bcrypt ignores everything past 72 bytes, so longer passwords would be silently cut.
+    $max = 72;
     return [
         'min' => $min,
         'max' => $max,
@@ -752,6 +822,37 @@ function smsRolesForModule(string $moduleKey): array
 }
 
 /**
+ * Tell the account owner their password changed. Never blocks the change itself.
+ */
+function smsNotifyPasswordChanged(int $userId): void
+{
+    try {
+        $pdo = db();
+        if (!$pdo || $userId <= 0) {
+            return;
+        }
+        $stmt = $pdo->prepare('SELECT email FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([$userId]);
+        $email = trim((string) $stmt->fetchColumn());
+        if ($email === '') {
+            return;
+        }
+        require_once __DIR__ . '/mail.php';
+        $when = date('M j, Y g:i A');
+        smsSendMail(
+            $email,
+            APP_SHORT_NAME . ' password changed',
+            '<p>Your ' . htmlspecialchars(APP_SHORT_NAME, ENT_QUOTES, 'UTF-8') . ' password was changed on ' . $when
+                . '.</p><p>If this was not you, contact your administrator right away.</p>',
+            'Your ' . APP_SHORT_NAME . ' password was changed on ' . $when
+                . ". If this was not you, contact your administrator right away.\n"
+        );
+    } catch (Throwable $e) {
+        error_log('SMS2: password change notice failed: ' . $e->getMessage());
+    }
+}
+
+/**
  * Staff/student requests Super Admin to set a chosen new password.
  */
 function smsCreatePasswordResetRequest(
@@ -880,6 +981,10 @@ function smsApprovePasswordRequest(int $requestId, int $adminId): array
              requested_password_hash = NULL
          WHERE id = ?'
     )->execute([$adminId, $requestId]);
+
+    require_once __DIR__ . '/module-controls.php';
+    smsBumpUserKickEpoch($pdo, (int) $req['user_id']);
+    smsNotifyPasswordChanged((int) $req['user_id']);
 
     logActivity(
         'password_reset',

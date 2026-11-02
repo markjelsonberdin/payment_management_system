@@ -52,6 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (smsSetUserPassword((int) $userId, $password, false)) {
             $_SESSION['must_change_password'] = 0;
             logActivity('password_change', 'Password changed by user', 'System');
+            smsNotifyPasswordChanged((int) $userId);
             if (getCurrentUserRoleKey() === 'student') {
                 header('Location: ' . BASE_URL . '/modules/student-portal/pages/account-balance.php');
             } else {

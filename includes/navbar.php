@@ -282,6 +282,7 @@ $navNotificationUnreadCount = count(array_filter($navNotifications, static fn(ar
                            data-logout-confirm>
                             <i class="fas fa-sign-out-alt me-2"></i>Logout
                         </a>
+                        <form method="post" action="<?= BASE_URL ?>/login/logout.php" id="smsLogoutForm" class="d-none"><?= csrfField() ?></form>
                     </li>
                 </ul>
             </div>
@@ -711,7 +712,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 loading.classList.remove('d-none');
             }
             
-            window.location.assign('<?= BASE_URL ?>/login/logout.php');
+            document.getElementById('smsLogoutForm').submit();
         }
     });
 });
