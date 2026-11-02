@@ -26,6 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     exit;
 }
 
+// Polled while a QR code is open, and must not block the student's navigation.
+smsReleaseSessionLock();
+
 require_once __DIR__ . '/../../payment/database/db_connect.php';
 
 $paymentIntentId = $_GET['payment_intent_id'] ?? '';

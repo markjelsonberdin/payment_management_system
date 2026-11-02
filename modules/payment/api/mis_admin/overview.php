@@ -29,6 +29,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
     echo json_encode(['ok' => false, 'message' => 'Use GET.']);
     exit;
 }
+smsReleaseSessionLock();
 require_once __DIR__ . '/../../includes/MisOverviewService.php';
 try {
     $core = db();

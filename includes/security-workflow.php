@@ -660,10 +660,15 @@ function smsRolesForModule(string $moduleKey): array
     $pdo = db();
     if ($pdo) {
         try {
-            $stmt = $pdo->prepare(
-                'SELECT DISTINCT role_key FROM role_permissions WHERE module_key = ? AND granted = 1'
-            );
-            $stmt->execute([$moduleKey]);
+            // One read per request: the navigation asks about every module on each page.
+            if (!isset($GLOBALS['__sms_granted_roles_by_module'])) {
+                $byModule = [];
+                $rows = $pdo->query('SELECT DISTINCT module_key, role_key FROM role_permissions WHERE granted = 1');
+                foreach ($rows->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                    $byModule[smsPermissionKeyFold((string) $row['module_key'])][] = (string) $row['role_key'];
+                }
+                $GLOBALS['__sms_granted_roles_by_module'] = $byModule;
+            }
             $roles = array_map(
                 static function ($role): string {
                     $roleKey = (string) $role;
@@ -672,7 +677,7 @@ function smsRolesForModule(string $moduleKey): array
                     }
                     return $roleKey === 'crad' ? 'crad_officer' : $roleKey;
                 },
-                $stmt->fetchAll(PDO::FETCH_COLUMN) ?: []
+                $GLOBALS['__sms_granted_roles_by_module'][smsPermissionKeyFold($moduleKey)] ?? []
             );
             if ($roles !== []) {
                 return array_values(array_unique($roles));

@@ -215,24 +215,65 @@ function smsDefaultModulesForRole(string $roleKey): array
 }
 
 /**
+ * The role_permissions rows for a set of role keys, read once per request.
+ *
+ * Failed reads throw and are not kept, so callers still fail closed. Nothing
+ * outlives the request, so a revoked grant applies on the next request.
+ *
+ * @param list<string> $lookupKeys
+ * @return list<array{module_key:string,granted:int|string}>
+ */
+function smsRolePermissionRows(PDO $pdo, array $lookupKeys): array
+{
+    $cacheKey = implode('|', $lookupKeys);
+    if (isset($GLOBALS['__sms_role_permission_rows'][$cacheKey])) {
+        return $GLOBALS['__sms_role_permission_rows'][$cacheKey];
+    }
+    $placeholders = implode(',', array_fill(0, count($lookupKeys), '?'));
+    $stmt = $pdo->prepare(
+        "SELECT module_key, granted FROM role_permissions WHERE role_key IN ($placeholders)"
+    );
+    $stmt->execute($lookupKeys);
+    return $GLOBALS['__sms_role_permission_rows'][$cacheKey] = $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * The lowest grant among rows matching any of the keys, so a deny always wins;
+ * null when no row matches.
+ *
+ * @param list<array{module_key:string,granted:int|string}> $rows
+ * @param list<string> $permissionKeys
+ */
+function smsLowestGrantFromRows(array $rows, array $permissionKeys): ?int
+{
+    $wanted = array_flip(array_map('smsPermissionKeyFold', $permissionKeys));
+    $lowest = null;
+    foreach ($rows as $row) {
+        if (isset($wanted[smsPermissionKeyFold((string) $row['module_key'])])) {
+            $grant = (int) $row['granted'];
+            $lowest = $lowest === null ? $grant : min($lowest, $grant);
+        }
+    }
+    return $lowest;
+}
+
+/**
  * Load granted modules for a role from DB (+ JSON file legacy overrides).
  */
 function smsAllowedModuleKeysForRole(string $roleKey): array
 {
     $roleKey = smsNormalizeRoleKey($roleKey);
 
+    if (isset($GLOBALS['__sms_allowed_modules'][$roleKey])) {
+        return $GLOBALS['__sms_allowed_modules'][$roleKey];
+    }
+
     $allowed = [];
 
     $pdo = db();
     if ($pdo) {
         try {
-            $lookupKeys = smsRolePermissionLookupKeys($roleKey);
-            $placeholders = implode(',', array_fill(0, count($lookupKeys), '?'));
-            $stmt = $pdo->prepare(
-                "SELECT module_key, granted FROM role_permissions WHERE role_key IN ($placeholders)"
-            );
-            $stmt->execute($lookupKeys);
-            $rows = $stmt->fetchAll();
+            $rows = smsRolePermissionRows($pdo, smsRolePermissionLookupKeys($roleKey));
 
             if ($rows) {
                 foreach ($rows as $row) {
@@ -281,7 +322,7 @@ function smsAllowedModuleKeysForRole(string $roleKey): array
         ));
     }
 
-    return $allowed;
+    return $GLOBALS['__sms_allowed_modules'][$roleKey] = $allowed;
 }
 
 /**
@@ -347,19 +388,11 @@ function paymentEffectivePermission(string $role, string $permission): bool
     }
 
     try {
-        $lookupKeys = smsRolePermissionLookupKeys($role);
-        $rolePlaceholders = implode(',', array_fill(0, count($lookupKeys), '?'));
-        $permissionKeys = paymentEquivalentPermissionKeys($permission);
-        $permissionPlaceholders = implode(',', array_fill(0, count($permissionKeys), '?'));
-        $stmt = $pdo->prepare(
-            "SELECT granted FROM role_permissions
-             WHERE role_key IN ($rolePlaceholders)
-               AND module_key IN ($permissionPlaceholders)
-             ORDER BY granted ASC LIMIT 1"
+        $grant = smsLowestGrantFromRows(
+            smsRolePermissionRows($pdo, smsRolePermissionLookupKeys($role)),
+            paymentEquivalentPermissionKeys($permission)
         );
-        $stmt->execute([...$lookupKeys, ...$permissionKeys]);
-        $grant = $stmt->fetchColumn();
-        return paymentPermissionDecision($role, $permission, $grant === false ? null : (int) $grant === 1);
+        return paymentPermissionDecision($role, $permission, $grant === null ? null : $grant === 1);
     } catch (Throwable $e) {
         return false;
     }
