@@ -28,6 +28,19 @@ function smsModuleSecurityCatalog(): array
                 'Report mismatched ledgers immediately to MIS Admin',
             ],
         ],
+        'student_portal' => [
+            'label'   => 'Student Portal',
+            'icon'    => 'fa-user-graduate',
+            'summary' => 'Students can only view their own balances, payments, and payment concerns.',
+            'checks'  => [
+                'Your account shows only your student data',
+                'Receipt uploads are tied to your student ID',
+            ],
+            'tips' => [
+                'Never share your student login with classmates',
+                'Change password immediately if someone else used your account',
+            ],
+        ],
     ];
 }
 

@@ -181,8 +181,9 @@ CREATE TABLE `payment_rate_limits` (
   KEY `idx_payment_rate_limits_ip` (`ip_address`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Only the Payment staff roles exist in this database.
+-- The Payment staff roles, and students for their own payments.
 INSERT INTO `roles` (`id`, `role_key`, `label`, `description`, `is_system`, `created_at`) VALUES
+(9, 'student', 'Student', 'Student financial pages only', 1, '2026-07-22 22:24:44'),
 (888, 'cashier', 'Cashier', 'Walk-in collection, receipts, and limited payment lookup only', 1, '2026-08-19 09:25:26'),
 (1020, 'accounting_officer', 'Accounting Officer', 'Financial operations: individual billing, managed bulk creation and processing, payment verification, concerns, ledger, and AR monitoring', 1, '2026-09-18 15:46:24'),
 (1107, 'accounting_admin', 'Accounting Admin', 'Financial authority: fee management, bulk approval, financial review, AR oversight, reports, and payment-verification oversight', 1, '2026-09-30 07:18:53'),
@@ -217,7 +218,8 @@ INSERT INTO `role_permissions` (`id`, `role_key`, `module_key`, `granted`, `upda
 (697, 'cashier', 'payment.discount', 0, '2026-09-18 16:21:19'),
 (698, 'cashier', 'payment.ledger', 0, '2026-09-18 16:21:19'),
 (1036, 'cashier', 'payment.walkin_history', 1, '2026-09-18 16:15:59'),
-(1175, 'mis_admin', 'payment', 1, '2026-09-30 09:35:37');
+(1175, 'mis_admin', 'payment', 1, '2026-09-30 09:35:37'),
+(9001, 'student', 'student_portal', 1, '2026-07-22 22:24:44');
 
 -- Login and session rules.
 INSERT INTO `system_settings` (`setting_key`, `setting_value`) VALUES

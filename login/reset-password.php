@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 } elseif ($password !== $confirm) {
                     $error = 'Passwords do not match.';
                 } elseif (!smsResetPasswordWithToken($token, $password)) {
-                    $error = 'This reset link is invalid or has expired.';
+                    $error = 'This reset link is invalid or has expired, or the password contains your username or a common password.';
                 } else {
                     header('Location: ' . BASE_URL . '/login/login.php?reset=1');
                     exit;

@@ -75,6 +75,8 @@ try {
         $release = strpos($code, 'smsReleaseSessionLock()');
         cacheCheck($release !== false && $release > strpos($code, 'requireAuth();'), "$file must release the session lock only after authentication");
     }
+    $statusPoll = $source('modules/student-portal/api/check-payment-status.php');
+    cacheCheck(strpos($statusPoll, 'smsReleaseSessionLock()') > strpos($statusPoll, "userCanAccessModule('student_portal')"), 'The payment status poll must release the session lock only after its access check');
     $notifications = $source('api/notifications.php');
     cacheCheck(strpos($notifications, 'smsReleaseSessionLock()') > strpos($notifications, 'requireCsrf()'), 'Notification POST must keep the session open for its read-state write');
 

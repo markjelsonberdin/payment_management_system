@@ -11,6 +11,7 @@ requireAuth();
 $role = getCurrentUserRoleKey();
 $map = [
     'finance' => 'payment',
+    'student' => 'student_portal',
 ];
 $mod = $map[$role] ?? 'dashboard';
 if ($mod === 'dashboard') {

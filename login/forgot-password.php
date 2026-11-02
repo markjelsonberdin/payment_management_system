@@ -84,9 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (in_array($status, ['active', 'locked'], true) && $sendTo !== '') {
                         $token = smsCreatePasswordResetToken((int) $user['id']);
                         if ($token) {
-                            $resetUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http')
-                                . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')
-                                . BASE_URL . '/login/reset-password.php?token=' . urlencode($token);
+                            $resetUrl = smsAbsoluteUrl('/login/reset-password.php?token=' . urlencode($token));
 
                             $sent = smsSendPasswordResetEmail($user, $resetUrl, $sendTo);
                             logActivity(

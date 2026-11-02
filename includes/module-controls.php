@@ -91,6 +91,9 @@ function smsEnforceSystemMaintenance(): void
 function smsNormalizeModuleControlKey(string $moduleKey): string
 {
     $moduleKey = strtolower(trim($moduleKey));
+    if ($moduleKey === 'student-portal') {
+        $moduleKey = 'student_portal';
+    }
     return preg_replace('/[^a-z0-9_\-]/', '', $moduleKey) ?? '';
 }
 

@@ -27,6 +27,13 @@ function smsEnsureAuthenticatorTable(): void
             CONSTRAINT fk_ua_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    try {
+        if ($pdo->query("SHOW COLUMNS FROM user_authenticators LIKE 'last_totp_step'")->fetchAll() === []) {
+            $pdo->exec('ALTER TABLE user_authenticators ADD COLUMN last_totp_step BIGINT NULL AFTER confirmed_at');
+        }
+    } catch (Throwable $e) {
+        error_log('SMS2: could not add last_totp_step: ' . $e->getMessage());
+    }
     // Widen legacy VARCHAR(64) columns so encrypted secrets fit
     try {
         $pdo->exec('ALTER TABLE user_authenticators MODIFY secret VARCHAR(512) NOT NULL');
@@ -100,17 +107,26 @@ function smsTotpCode(string $secret, ?int $timeSlice = null, int $digits = 6, in
 
 function smsTotpVerify(string $secret, string $code, int $window = 1, int $period = 30): bool
 {
+    return smsTotpMatchedStep($secret, $code, $window, $period) !== null;
+}
+
+/**
+ * The time step a code belongs to, or null. An empty secret never matches: its
+ * codes would be computable by anyone.
+ */
+function smsTotpMatchedStep(string $secret, string $code, int $window = 1, int $period = 30): ?int
+{
     $code = preg_replace('/\D+/', '', $code) ?? '';
-    if (strlen($code) !== 6) {
-        return false;
+    if (strlen($code) !== 6 || trim($secret) === '') {
+        return null;
     }
     $timeSlice = (int) floor(time() / $period);
     for ($i = -$window; $i <= $window; $i++) {
         if (hash_equals(smsTotpCode($secret, $timeSlice + $i, 6, $period), $code)) {
-            return true;
+            return $timeSlice + $i;
         }
     }
-    return false;
+    return null;
 }
 
 function smsTotpOtpAuthUri(string $secret, string $accountName, string $issuer = APP_SHORT_NAME): string
@@ -300,5 +316,24 @@ function smsAuthenticatorVerifyLogin(int $userId, string $code): bool
     if (!$row || empty($row['enabled'])) {
         return false;
     }
-    return smsTotpVerify($row['secret'], $code);
+    $step = smsTotpMatchedStep($row['secret'], $code);
+    if ($step === null) {
+        return false;
+    }
+    $pdo = db();
+    if (!$pdo) {
+        return false;
+    }
+    try {
+        // Atomic, so one code cannot be used twice, even by two requests at once.
+        $claim = $pdo->prepare(
+            'UPDATE user_authenticators SET last_totp_step = ?
+             WHERE user_id = ? AND (last_totp_step IS NULL OR last_totp_step < ?)'
+        );
+        $claim->execute([$step, $userId, $step]);
+        return $claim->rowCount() === 1;
+    } catch (PDOException $e) {
+        error_log('SMS2: TOTP replay check unavailable: ' . $e->getMessage());
+        return true;
+    }
 }

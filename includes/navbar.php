@@ -169,8 +169,13 @@ $navNotificationUnreadCount = count(array_filter($navNotifications, static fn(ar
                     <li><h6 class="dropdown-header"><?= htmlspecialchars(getCurrentUserRole()) ?></h6></li>
                     <?php
                     $navRole = getCurrentUserRoleKey();
-                    $profileHref = BASE_URL . '/dashboard/index.php';
-                    $profileLabel = 'My Profile';
+                    if ($navRole === 'student') {
+                        $profileHref = BASE_URL . '/account/module-security.php?module=student_portal';
+                        $profileLabel = 'Security Settings';
+                    } else {
+                        $profileHref = BASE_URL . '/dashboard/index.php';
+                        $profileLabel = 'My Profile';
+                    }
                     ?>
                     <li>
                         <a class="dropdown-item" href="<?= htmlspecialchars($profileHref) ?>">
@@ -196,6 +201,7 @@ $navNotificationUnreadCount = count(array_filter($navNotifications, static fn(ar
                            data-logout-confirm>
                             <i class="fas fa-sign-out-alt me-2"></i>Logout
                         </a>
+                        <form method="post" action="<?= BASE_URL ?>/login/logout.php" id="smsLogoutForm" class="d-none"><?= csrfField() ?></form>
                     </li>
                 </ul>
             </div>
@@ -625,7 +631,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 loading.classList.remove('d-none');
             }
             
-            window.location.assign('<?= BASE_URL ?>/login/logout.php');
+            document.getElementById('smsLogoutForm').submit();
         }
     });
 });

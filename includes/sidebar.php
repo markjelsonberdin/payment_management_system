@@ -13,6 +13,7 @@ require_once __DIR__ . '/nav-icons.php';
 $activeModule = $activeModule ?? '';
 $activePage   = $activePage ?? '';
 $roleKey = getCurrentUserRoleKey();
+$isStudentPortal = $activeModule === 'student_portal';
 $visibleModules = getVisibleModules($MODULES);
 $securitySettingsModule = '';
 if (!in_array($roleKey, ['superadmin', 'admin'], true)) {
@@ -31,10 +32,56 @@ if ($securitySettingsModule !== '' && isset($visibleModules[$securitySettingsMod
     }
 }
 
+$studentNavGroups = [
+    'Financial' => [
+        ['slug' => 'account-balance',  'href' => BASE_URL . '/modules/student-portal/pages/account-balance.php',  'icon' => 'fa-wallet',  'label' => 'Account Balance',  'locked' => false],
+        ['slug' => 'payment-history',  'href' => BASE_URL . '/modules/student-portal/pages/payment-history.php',  'icon' => 'fa-receipt', 'label' => 'Payment History',  'locked' => false],
+        ['slug' => 'payment-concern',  'href' => BASE_URL . '/modules/student-portal/pages/student-concern-portal.php',  'icon' => 'fa-exclamation-circle', 'label' => 'Payment Concern',  'locked' => false],
+    ],
+    'System' => [
+        ['slug' => 'security-settings', 'href' => BASE_URL . '/account/module-security.php?module=student_portal', 'icon' => 'fa-shield-alt', 'label' => 'Security Settings', 'locked' => false],
+    ],
+];
+
 ?>
 <aside class="sms-sidebar" id="smsSidebar" aria-label="Main navigation">
     <nav class="sidebar-nav" id="smsSidebarAccordion">
         <ul class="nav flex-column">
+            <?php if ($isStudentPortal): ?>
+                <?php foreach ($studentNavGroups as $groupLabel => $groupItems): ?>
+                    <li class="nav-item sidebar-group-label">
+                        <span class="nav-link sidebar-group-heading"><?= htmlspecialchars($groupLabel) ?></span>
+                    </li>
+                    <?php foreach ($groupItems as $item): ?>
+                        <?php
+                        $isLocked  = !empty($item['locked']);
+                        $linkClass = ($activeModule === 'student_portal' && $activePage === $item['slug']) ? 'active' : '';
+                        if ($isLocked) { $linkClass .= ' nav-link-locked'; }
+                        ?>
+                        <li class="nav-item">
+                            <?php if ($isLocked): ?>
+                                <span class="nav-link sidebar-sub <?= $linkClass ?>"
+                                      data-title="<?= htmlspecialchars($item['label']) ?> (Locked)"
+                                      title="<?= htmlspecialchars($item['label']) ?> — Pay Research Forum to unlock"
+                                      style="cursor:not-allowed;opacity:0.5;">
+                                    <i class="fas fa-lock me-1" aria-hidden="true" style="font-size:0.75rem;"></i>
+                                    <i class="fas <?= htmlspecialchars($item['icon']) ?>" aria-hidden="true"></i>
+                                    <span><?= htmlspecialchars($item['label']) ?></span>
+                                </span>
+                            <?php else: ?>
+                                <a class="nav-link sidebar-sub <?= $linkClass ?>"
+                                   href="<?= htmlspecialchars($item['href']) ?>"
+                                   data-title="<?= htmlspecialchars($item['label']) ?>"
+                                   title="<?= htmlspecialchars($item['label']) ?>">
+                                    <i class="fas <?= htmlspecialchars($item['icon']) ?>" aria-hidden="true"></i>
+                                    <span><?= htmlspecialchars($item['label']) ?></span>
+                                </a>
+                            <?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                <?php endforeach; ?>
+
+            <?php else: ?>
                 <?php
                 $paymentRoleKey = smsNormalizeRoleKey($roleKey);
                 $paymentGroupLabelsByRole = [
@@ -73,7 +120,7 @@ if ($securitySettingsModule !== '' && isset($visibleModules[$securitySettingsMod
                 <?php foreach ($visibleModules as $navModuleKey => $module): ?>
                     <?php
                     $isModuleActive = ($activeModule === $navModuleKey);
-                    $moduleFolder = $navModuleKey;
+                    $moduleFolder = $navModuleKey === 'student_portal' ? 'student-portal' : $navModuleKey;
                     $overviewUrl = BASE_URL . '/modules/' . $moduleFolder . '/index.php';
                     $isMisOverview = $navModuleKey === 'payment' && smsNormalizeRoleKey($roleKey) === 'mis_admin';
                     if ($isMisOverview) {
@@ -188,6 +235,7 @@ if ($securitySettingsModule !== '' && isset($visibleModules[$securitySettingsMod
                     </li>
                 <?php endif; ?>
                 <?php unset($navModuleKey, $module, $page, $isModuleActive, $overviewUrl, $pageHref, $isPageActive); ?>
+            <?php endif; ?>
         </ul>
     </nav>
 </aside>

@@ -198,7 +198,7 @@ try {
     if ($channel !== 'qrph') {
         $providerStage = 'create_checkout_session';
         $payMongoType = ['maya' => 'paymaya'][$channel] ?? $channel;
-        $successUrl = BASE_URL . '/modules/payment/pages/student/online-payment-success.php?ref=' . rawurlencode($referenceNumber);
+        $successUrl = BASE_URL . '/modules/student-portal/pages/payment-success.php?ref=' . rawurlencode($referenceNumber);
         $cancelUrl = BASE_URL . '/modules/student-portal/pages/payment-history.php?cancel=1';
         $session = $payMongo->createCheckoutSession(
             $checkoutTotal,

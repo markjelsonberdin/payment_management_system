@@ -154,6 +154,9 @@ $securityPager = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets
 roleCheck(str_contains($cashierHistory, 'class="payment-pagination"') && str_contains($cashierHistory, '‹ Previous') && str_contains($cashierHistory, 'Next ›'), 'Cashier pagination must expose the shared previous/page/next pattern');
 roleCheck(str_contains($billingPager, 'class="payment-pagination"') && str_contains($billingPager, 'registrarCohortPageSize') && str_contains($billingPager, 'cohort_page:page'), 'Billing pagination must be shared and expose its existing server-side cohort pages');
 roleCheck(str_contains($securityPager, 'ti-chevron-left') && str_contains($securityPager, 'ti-chevron-right') && str_contains($securityPager, 'Previous page') && str_contains($securityPager, 'Next page'), 'MIS security pagination must use accessible icon-only previous/next controls');
+$studentHistory = (string) file_get_contents(ROOT_PATH . '/modules/student-portal/pages/payment-history.php');
+roleCheck(str_contains($studentHistory, 'payment-components.css') && str_contains($studentHistory, 'class="payment-status <?= $statusTone ?>"') && str_contains($studentHistory, "'is-success'") && str_contains($studentHistory, "'is-danger'"), 'Student Payment History must use shared semantic status badges');
+roleCheck(str_contains($studentHistory, 'aria-label="Print student copy"') && str_contains($studentHistory, 'aria-label="Receipt not yet available"'), 'Student Payment History icon actions must have accessible labels');
 $paymentComponents = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/css/payment-components.css');
 roleCheck(str_contains($paymentComponents, '.payment-page .badge.bg-success') && str_contains($paymentComponents, '.payment-page .badge.bg-warning') && str_contains($paymentComponents, '.payment-page .badge.bg-danger') && str_contains($paymentComponents, '.payment-page .badge.bg-info'), 'Legacy Payment badges must inherit the shared semantic status palette');
 $paymentHeader = (string) file_get_contents(ROOT_PATH . '/includes/header.php');
@@ -161,8 +164,9 @@ roleCheck(str_contains($paymentHeader, 'payment-components.css?v=4'), 'Payment s
 $cashierDashboard = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/cashier/dashboard.php');
 $cashierHistory = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/cashier/walk-in-transaction-history.php');
 $accountingReport = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting/collection-reporting-integrated.php');
+$studentBalance = (string) file_get_contents(ROOT_PATH . '/modules/student-portal/pages/account-balance.php');
 roleCheck(str_contains($cashierDashboard, "money=v=>'₱'") && str_contains($cashierHistory, 'class="payment-table-money">₱'), 'Cashier monetary displays must use the canonical peso symbol');
-roleCheck(str_contains($accountingReport, '₱<?= number_format'), 'Accounting and student Payment amounts must use the canonical peso symbol');
+roleCheck(str_contains($accountingReport, '₱<?= number_format') && str_contains($studentBalance, '₱<?= number_format'), 'Accounting and student Payment amounts must use the canonical peso symbol');
 $adminDashboard = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_admin/dashboard.php');
 roleCheck(str_contains($adminDashboard, "requirePaymentPermission('billing.bulk.approve')"), 'Accounting Admin dashboard must remain outside Officer report access');
 roleCheck(str_contains($adminDashboard, "requirePaymentPermission('report.view')") && str_contains($adminDashboard, 'AccountingReportingPageService'), 'Accounting Admin dashboard must use its authorized canonical reporting service');

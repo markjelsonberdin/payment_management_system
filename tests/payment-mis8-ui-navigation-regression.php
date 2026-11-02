@@ -30,7 +30,7 @@ foreach ($expectedGroups as $group => $slug) {
     mis8check(str_contains($config, "'{$group}'") && str_contains($config, "'{$slug}'"), "{$group} navigation group");
 }
 mis8check(str_contains($auth, "\$visible['payment']['label'] = 'MIS Admin'"), 'MIS-only module label');
-mis8check(!str_contains($auth, "\$visible['payment']['overview_group_label'] = 'Dashboard'") && str_contains($sidebar, "\$dashboardLabel = \$paymentRoleKey === 'mis_admin' ? 'Dashboard' : 'Overview';") && str_contains($sidebar, "if (!\$isMisOverview || \$paymentRoleKey === 'mis_admin')"), 'Dashboard and MIS Admin Overview use separate configured navigation sections');
+mis8check(!str_contains($auth, "\$visible['payment']['overview_group_label'] = 'Dashboard'") && str_contains($sidebar, "\$dashboardLabel = in_array(\$paymentRoleKey, ['accounting_officer', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview';") && str_contains($sidebar, "if (!\$isMisOverview || \$paymentRoleKey === 'mis_admin')"), 'Dashboard and MIS Admin Overview use separate configured navigation sections');
 mis8check(str_contains($sidebar, "/dashboard/index.php") && str_contains($index, "'mis_admin/dashboard'") && str_contains($config, "'slug' => 'mis_admin/dashboard'"), 'MIS Admin Dashboard route resolves independently');
 mis8check(str_contains($sidebar, "/modules/payment/pages/mis_admin/overview.php") && str_contains($config, "'label' => 'Payment Management'"), 'MIS Admin Overview remains its own module destination');
 mis8check(str_contains($index, "'mis_admin' => ['MIS ADMIN', 'Integrations', 'Security']"), 'Payment index supports MIS group list');

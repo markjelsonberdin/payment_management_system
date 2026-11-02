@@ -13,6 +13,8 @@ $connection = $read('modules/payment/api/paymongo/test-connection.php');
 $checkout = $read('modules/payment/api/paymongo/create-checkout.php');
 $qr = $read('modules/payment/api/paymongo/create-qr-payment.php');
 $page = $read('modules/payment/pages/mis_admin/online-payment-integration.php');
+$student = $read('modules/student-portal/pages/account-balance.php');
+$resume = $read('modules/student-portal/api/resume-payment.php');
 $security = $read('modules/payment/includes/paymongo/PayMongoWebhookSecurityService.php');
 
 $count = 0;
@@ -52,6 +54,9 @@ $check(str_contains($webhook, '$shouldAllocate = ($internalPayment[\'gateway_env
 $check(str_contains($status, "['payment.paid', 'checkout_session.payment.paid']") && str_contains($status, "['payment.paid']"), 'Webhook diagnostics require Checkout and Payment Intent paid events in their respective modes.');
 $check(str_contains($status, "['card' => 'Card / Debit', 'gcash' => 'GCash', 'maya' => 'Maya', 'qrph' => 'QR Ph']"), 'Readiness reports all test channels.');
 $check(str_contains($connection, "!== 'POST'") && str_contains($connection, 'verifyCsrfToken') && str_contains($connection, 'requireActiveMisActor'), 'Diagnostics require POST, CSRF, and active MIS authority.');
+$check(str_contains($student, "const allowedInTest = ['card', 'gcash', 'maya', 'qrph']") && str_contains($student, "channel === 'qrph' ? 'create-qr-payment.php' : 'create-checkout.php'"), 'Student checkout routes supported sandbox methods through Hosted Checkout.');
+$check(str_contains($resume, "\$payMongoStatus !== 'expired'") && str_contains($resume, 'createCheckoutSession('), 'Resume only creates a replacement session after PayMongo confirms expiry.');
+$check(str_contains($resume, "!== 'test'"), 'Hosted Checkout resume is limited to the original sandbox environment.');
 $check(str_contains($qr, 'getCurrentUserId') && str_contains($qr, 'student_id') && str_contains($qr, "!isset(\$paymentChannelLabels[\$channel])"), 'Payment creation derives student identity and validates the requested channel.');
 $check(str_contains($qr, "\$channel === 'qrph'") && str_contains($qr, "':gateway_environment' => \$env"), 'QR attempts retain the local expiry while hosted sessions remain explicitly expirable.');
 $check(str_contains($provider, 'expireCheckoutSession') && str_contains($provider, "'/checkout_sessions/' . rawurlencode(\$sessionId) . '/expire'"), 'Checkout cancellation uses PayMongo session expiration.');

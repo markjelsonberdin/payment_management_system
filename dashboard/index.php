@@ -17,6 +17,7 @@ $paymentDashboardRoutes = [
     'accounting_admin' => '/modules/payment/pages/accounting_admin/dashboard.php',
     'mis_admin' => '/modules/payment/pages/mis_admin/dashboard.php',
     'cashier' => '/modules/payment/pages/cashier/dashboard.php',
+    'student' => '/modules/student-portal/pages/account-balance.php',
 ];
 if (isset($paymentDashboardRoutes[$dashboardRoleKey])) {
     header('Location: ' . BASE_URL . $paymentDashboardRoutes[$dashboardRoleKey]);

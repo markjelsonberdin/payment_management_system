@@ -23,9 +23,12 @@ smsEnsureSecurityTables();
 smsEnsureAuthenticatorTable();
 
 $moduleKey = (string) ($_GET['module'] ?? '');
+if ($moduleKey === 'student-portal') {
+    $moduleKey = 'student_portal';
+}
 
 $info = smsModuleSecurityInfo($moduleKey);
-if ($info === null && !isset($MODULES[$moduleKey])) {
+if ($info === null && !isset($MODULES[$moduleKey]) && $moduleKey !== 'student_portal') {
     header('Location: ' . BASE_URL . '/dashboard/index.php');
     exit;
 }
@@ -43,6 +46,7 @@ if (is_array($info) && !empty($info['icon'])) {
 }
 $securityRoleKey = getCurrentUserRoleKey();
 $accountContext = [
+    'student' => ['module' => 'student_portal', 'label' => 'Student Portal', 'icon' => 'fa-user-graduate'],
     'finance' => ['module' => 'payment', 'label' => 'Finance Account', 'icon' => 'fa-credit-card'],
 ];
 if (isset($accountContext[$securityRoleKey])) {
@@ -211,6 +215,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
                              failed_login_attempts = 0, locked_until = NULL WHERE id = ?'
                         )->execute([$pending['hash'], $userId]);
+                        require_once ROOT_PATH . '/includes/module-controls.php';
+                        smsKeepCurrentSessionAfterRevoke($userId, smsBumpUserKickEpoch($pdo, $userId));
+                        smsNotifyPasswordChanged($userId);
                         unset($_SESSION['pending_pw_change']);
                         logActivity('password_change', 'Password changed with OTP verification', $moduleKey);
                         $_SESSION['flash_sec_success'] = 'Password updated successfully.';
@@ -343,7 +350,9 @@ $activePage   = 'security-settings';
 $breadcrumbs  = [
     [
         'label' => $moduleLabel,
-        'url'   => BASE_URL . '/modules/' . $moduleKey . '/index.php',
+        'url'   => $moduleKey === 'student_portal'
+            ? BASE_URL . '/modules/student-portal/pages/account-balance.php'
+            : BASE_URL . '/modules/' . $moduleKey . '/index.php',
     ],
     ['label' => 'Security Settings', 'url' => null],
 ];
@@ -355,6 +364,9 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 
 // Navbar/sidebar foreach must not overwrite this page's module key.
 $moduleKey = (string) ($_GET['module'] ?? $moduleKey ?? '');
+if ($moduleKey === 'student-portal') {
+    $moduleKey = 'student_portal';
+}
 
 $baseUrl = BASE_URL . '/account/module-security.php?module=' . urlencode($moduleKey);
 $moduleIcon = $moduleIconFallback;

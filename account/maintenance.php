@@ -12,7 +12,11 @@ require_once ROOT_PATH . '/includes/module-controls.php';
 // When maintenance ends, send people back into the system
 if (!smsIsSystemInMaintenance()) {
     if (isAuthenticated()) {
-        header('Location: ' . BASE_URL . '/dashboard/index.php');
+        if (getCurrentUserRoleKey() === 'student') {
+            header('Location: ' . BASE_URL . '/modules/student-portal/pages/account-balance.php');
+        } else {
+            header('Location: ' . BASE_URL . '/dashboard/index.php');
+        }
     } else {
         header('Location: ' . BASE_URL . '/login/login.php');
     }

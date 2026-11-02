@@ -202,7 +202,7 @@ function smsPasskeyRegisterOptions(int $userId): array
         'authenticatorSelection' => [
             // Discoverable when the device supports it (login without typing email)
             'residentKey' => 'preferred',
-            'userVerification' => 'preferred',
+            'userVerification' => 'required',
         ],
     ];
 }
@@ -294,15 +294,15 @@ function smsPasskeyLoginOptions(?string $username = null): array
         'challenge' => smsB64UrlEncode($challenge),
         'timeout' => 180000,
         'rpId' => smsPasskeyRpId(),
-        'userVerification' => 'preferred',
+        'userVerification' => 'required',
     ];
 
     $username = trim((string) $username);
     if ($username !== '') {
         $user = smsFindUserByLogin($username);
+        $allow = [];
         if ($user) {
             $_SESSION['passkey_login_user_id'] = (int) $user['id'];
-            $allow = [];
             foreach (smsPasskeysForUser((int) $user['id']) as $pk) {
                 $allow[] = [
                     'type' => 'public-key',
@@ -310,10 +310,17 @@ function smsPasskeyLoginOptions(?string $username = null): array
                     'transports' => ['internal', 'hybrid', 'usb', 'nfc', 'ble'],
                 ];
             }
-            if ($allow !== []) {
-                $opts['allowCredentials'] = $allow;
-            }
         }
+        // A stable decoy, so this reply does not reveal which accounts exist or have passkeys.
+        if ($allow === []) {
+            require_once __DIR__ . '/crypto.php';
+            $allow[] = [
+                'type' => 'public-key',
+                'id' => smsB64UrlEncode(hash_hmac('sha256', strtolower($username), smsCryptoAppKey(), true)),
+                'transports' => ['internal', 'hybrid', 'usb', 'nfc', 'ble'],
+            ];
+        }
+        $opts['allowCredentials'] = $allow;
     }
 
     // No email / no allowCredentials → browser shows saved passkeys for this site (discoverable).
@@ -336,6 +343,8 @@ function smsPasskeyLoginVerify(array $cred): array
     }
 
     $challenge = (string) $_SESSION['passkey_login_challenge'];
+    // One attempt per challenge, whether it succeeds or not.
+    unset($_SESSION['passkey_login_challenge'], $_SESSION['passkey_login_at']);
     $credId = (string) ($cred['id'] ?? '');
     $clientDataB64 = (string) ($cred['clientDataJSON'] ?? '');
     $authDataB64 = (string) ($cred['authenticatorData'] ?? '');
@@ -381,7 +390,7 @@ function smsPasskeyLoginVerify(array $cred): array
     $rpHash = substr($authData, 0, 32);
     $rpId = smsPasskeyRpId();
     $rpOk = hash_equals(hash('sha256', $rpId, true), $rpHash);
-    if (!$rpOk) {
+    if (!$rpOk && in_array($rpId, ['localhost', '127.0.0.1'], true)) {
         // Allow loopback alias only if hash matches the other name
         foreach (['localhost', '127.0.0.1'] as $alt) {
             if (hash_equals(hash('sha256', $alt, true), $rpHash)) {
@@ -396,6 +405,10 @@ function smsPasskeyLoginVerify(array $cred): array
     $flags = ord($authData[32] ?? "\0");
     if (($flags & 0x01) !== 0x01) { // user present
         return ['ok' => false, 'error' => 'User presence required.'];
+    }
+    // A passkey signs in without a password or TOTP step, so it must prove the user too.
+    if (($flags & 0x04) !== 0x04) {
+        return ['ok' => false, 'error' => 'This passkey must be unlocked with a PIN or biometric.'];
     }
 
     $clientHash = hash('sha256', $clientDataRaw, true);

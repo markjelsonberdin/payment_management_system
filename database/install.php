@@ -89,6 +89,7 @@ out('Roles seeded.');
  */
 $defaults = [
     'finance'      => ['payment'],
+    'student'      => ['student_portal'],
 ];
 
 // Store under actual role_key for crad_officer as 'crad' in permissions table

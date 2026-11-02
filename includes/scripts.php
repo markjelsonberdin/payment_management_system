@@ -13,6 +13,9 @@
 <script src="<?= BASE_URL ?>/assets/js/ph-clock.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/sidebar.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/app.js"></script>
+<?php if (strpos($_SERVER['REQUEST_URI'] ?? '', '/student-portal/') !== false): ?>
+<script>document.body.classList.add('student-portal');</script>
+<?php endif; ?>
 <script src="<?= BASE_URL ?>/assets/js/sms-confirm.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/sms-security-ui.js?v=5"></script>
 <!-- Global Search -->

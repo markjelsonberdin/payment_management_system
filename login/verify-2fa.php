@@ -170,6 +170,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: ' . BASE_URL . '/login/change-password.php');
             exit;
         }
+        if (getCurrentUserRoleKey() === 'student') {
+            header('Location: ' . BASE_URL . '/modules/student-portal/pages/account-balance.php');
+            exit;
+        }
         header('Location: ' . BASE_URL . '/dashboard/index.php');
         exit;
     }
