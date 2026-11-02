@@ -10,6 +10,7 @@ $shortcuts=[
  ['title'=>'PayMongo Integration','description'=>'Configure online payment provider settings.','icon'=>'fa-credit-card','permission'=>'integration.paymongo.manage','href'=>'online-payment-integration.php'],
  ['title'=>'Google OCR Integration','description'=>'Configure receipt OCR processing.','icon'=>'fa-file-image','permission'=>'integration.ocr.manage','href'=>'google-ocr-integration.php'],
  ['title'=>'Security Monitoring','description'=>'Review account security events and status.','icon'=>'fa-fingerprint','permission'=>'payment.security.view','href'=>'security-monitoring.php'],
+ ['title'=>'Staff Activity','description'=>'See what staff did and which behavior needs review.','icon'=>'fa-history','permission'=>'payment.security.view','href'=>'staff-activity.php'],
 ];
 require_once ROOT_PATH.'/includes/breadcrumbs.php'; require_once ROOT_PATH.'/includes/layout-start.php'; renderBreadcrumbs($breadcrumbs);
 ?>

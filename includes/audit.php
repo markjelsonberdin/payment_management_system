@@ -59,3 +59,21 @@ function logActivity(
         error_log('SMS2 audit log failed: ' . $e->getMessage());
     }
 }
+
+/**
+ * Record that a signed-in person was refused. Repeats within a minute are dropped so a
+ * retrying page cannot flood the log, and anonymous requests are not recorded here.
+ */
+function smsLogAccessDenied(string $what, string $action = 'access_denied'): void
+{
+    if (empty($_SESSION['user_id'])) {
+        return;
+    }
+    $key = $action . ':' . $what;
+    if (time() - (int) ($_SESSION['denied_logged'][$key] ?? 0) < 60) {
+        return;
+    }
+    $_SESSION['denied_logged'][$key] = time();
+    $path = (string) strtok((string) ($_SERVER['REQUEST_URI'] ?? ''), '?');
+    logActivity($action, $what . ($path !== '' ? ' at ' . $path : ''), 'payment');
+}

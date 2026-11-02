@@ -605,6 +605,7 @@ function requireModuleAccess(string $moduleKey): void
     }
 
     if (!userCanAccessModule($key) && !userCanAccessModule($moduleKey)) {
+        smsLogAccessDenied('Module ' . $key);
         header('Location: ' . BASE_URL . '/dashboard/index.php');
         exit;
     }
@@ -1311,8 +1312,11 @@ function smsLoginAttempt(string $username, string $password): array
         $msg = smsFailMessageFromThrottle($failInfo, false);
         $isLocked = !empty($failInfo['locked']);
         if ($isLocked) {
-            logActivity('account_locked', 'Login locked after repeated failures', 'System',
-                (int) $user['id'], (string) $user['full_name'], (string) $user['role_key'], false);
+            // A lock on the account itself is already recorded as 'lockout'.
+            if (empty($userFail['locked'])) {
+                logActivity('account_locked', 'Sign-in blocked after repeated failures from this address', 'System',
+                    (int) $user['id'], (string) $user['full_name'], (string) $user['role_key'], false);
+            }
             $until = smsForceLoginThrottleLock(
                 $username,
                 (int) ($failInfo['lock_seconds'] ?? smsLockoutSeconds()),
@@ -1840,6 +1844,7 @@ function paymentRoleAllowsPermission(string $role,string $permission): bool
 function requirePaymentPermission(string $permission): void
 {
     if (!paymentEffectivePermission(getCurrentUserRoleKey(), $permission)) {
+        smsLogAccessDenied('Permission ' . $permission);
         http_response_code(403);
         die('403 Forbidden: You do not have the required permission ('. htmlspecialchars($permission) .') to access this module.');
     }

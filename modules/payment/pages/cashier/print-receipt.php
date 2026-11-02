@@ -37,9 +37,9 @@ try {
 } catch (Throwable $e) { error_log('Cashier receipt query failed: ' . $e->getMessage()); http_response_code(503); exit('Receipt data is temporarily unavailable.'); }
 
 if (!$receipt || ($paymentId > 0 && $receipt['payment_status'] !== 'Verified') || ($saleId > 0 && $receipt['payment_status'] !== 'Completed')) { http_response_code(404); exit('Completed cashier receipt not found.'); }
-if ($isStudent && (int) $receipt['student_user_id'] !== $viewerId) { http_response_code(403); exit('You may only open your own receipt.'); }
-if ($isCashier && (int) $receipt['cashier_id'] !== $viewerId) { http_response_code(403); exit('You may only open receipts you processed.'); }
-if (!$isStudent && !$isCashier && !$canReport) { http_response_code(403); exit('Receipt access denied.'); }
+if ($isStudent && (int) $receipt['student_user_id'] !== $viewerId) { smsLogAccessDenied('Another student receipt'); http_response_code(403); exit('You may only open your own receipt.'); }
+if ($isCashier && (int) $receipt['cashier_id'] !== $viewerId) { smsLogAccessDenied('Another cashier receipt'); http_response_code(403); exit('You may only open receipts you processed.'); }
+if (!$isStudent && !$isCashier && !$canReport) { smsLogAccessDenied('Receipt'); http_response_code(403); exit('Receipt access denied.'); }
 
 $cashierName = 'Cashier #' . (int) $receipt['cashier_id'];
 try { $core = db(); if ($core) { $cashierStmt = $core->prepare('SELECT full_name FROM users WHERE id=? LIMIT 1'); $cashierStmt->execute([(int) $receipt['cashier_id']]); $cashierName = $cashierStmt->fetchColumn() ?: $cashierName; } } catch (Throwable $ignored) {}

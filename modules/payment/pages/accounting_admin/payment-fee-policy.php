@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 requireAuth();
 if (smsNormalizeRoleKey(getCurrentUserRoleKey()) !== 'accounting_admin') {
+    smsLogAccessDenied('Fee policy');
     http_response_code(403);
     exit('This workflow is restricted to Accounting Admin.');
 }

@@ -16,6 +16,7 @@ if (!isAuthenticated()) {
 }
 
 if (!userCanAccessModule('payment.discount')) {
+    smsLogAccessDenied('Unpaid billing lookup');
     http_response_code(403);
     echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Unauthorized access.']);
     exit;

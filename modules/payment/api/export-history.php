@@ -11,6 +11,7 @@ require_once __DIR__ . '/../includes/SimpleXlsxWriter.php';
 requireAuth();
 $cashierHistoryMode = getCurrentUserRoleKey() === 'cashier';
 requirePaymentPermission($cashierHistoryMode ? 'payment.walkin_history' : 'ledger.export');
+logActivity('data_export', 'Exported payment history', 'payment');
 
 $filters = [
     'search' => trim((string) ($_GET['search'] ?? '')),

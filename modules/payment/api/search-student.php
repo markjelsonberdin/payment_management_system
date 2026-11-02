@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/RegistrarStudentClient.php';
 
 header('Content-Type: application/json');
 if (!isAuthenticated() || !userCanAccessModule('billing.individual.process')) {
+    smsLogAccessDenied('Student search');
     http_response_code(403);
     echo json_encode(['success' => false, 'error' => 'FORBIDDEN']);
     exit;

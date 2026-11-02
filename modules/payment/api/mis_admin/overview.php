@@ -22,6 +22,7 @@ if (!isAuthenticated()) {
 }
 if (!paymentRoleAllowsPermission(getCurrentUserRoleKey(), 'payment.mis_overview')
     || !userCanAccessModule('payment.mis_overview')) {
+    smsLogAccessDenied('MIS overview');
     misOverviewRespond(['ok' => false, 'error' => 'NOT_AUTHORIZED',
         'message' => 'You are not authorized to view the MIS Overview.'], 403);
 }

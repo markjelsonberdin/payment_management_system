@@ -45,6 +45,8 @@ try {
     $absolutePath = $resolved['path'];
     $mimeType = $resolved['mime'];
     
+    logActivity('receipt_viewed', 'Opened receipt evidence for concern #' . $concernId, 'payment');
+
     header('Content-Type: ' . $mimeType);
     header('Content-Length: ' . filesize($absolutePath));
     // Provide a random or generic filename to hide actual DB path just in case
@@ -61,6 +63,7 @@ try {
     echo 'Receipt is unavailable.';
     exit;
 } catch (Throwable $e) {
+    smsLogAccessDenied('Receipt evidence for concern #' . $concernId);
     http_response_code(403);
     echo 'Access denied.';
     exit;

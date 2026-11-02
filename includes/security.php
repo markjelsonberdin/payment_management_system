@@ -143,6 +143,9 @@ function csrfVerify(?string $token = null): bool
 function requireCsrf(?string $token = null): void
 {
     if (!csrfVerify($token)) {
+        if (function_exists('smsLogAccessDenied')) {
+            smsLogAccessDenied('Security token rejected', 'csrf_failed');
+        }
         http_response_code(403);
         if (str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json')
             || str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) {

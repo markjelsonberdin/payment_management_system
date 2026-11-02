@@ -25,6 +25,7 @@ if (!isAuthenticated()) {
 }
 if (!paymentRoleAllowsPermission(getCurrentUserRoleKey(), 'payment.security.view')
     || !userCanAccessModule('payment.security.view')) {
+    smsLogAccessDenied('Security monitoring');
     paymentSecurityRespond(['ok' => false, 'error' => 'NOT_AUTHORIZED',
         'message' => 'You are not authorized to view Payment security monitoring.'], 403);
 }

@@ -11,11 +11,18 @@ final class PaymentSecurityMonitoringService
         'login_failed' => ['type' => 'LOGIN_FAILED', 'label' => 'Login failed', 'severity' => 'warning', 'result' => 'DENIED'],
         'login_2fa_failed' => ['type' => 'LOGIN_2FA_FAILED', 'label' => 'Second-factor verification failed', 'severity' => 'warning', 'result' => 'DENIED'],
         'lockout' => ['type' => 'ACCOUNT_LOCKED', 'label' => 'Account locked', 'severity' => 'warning', 'result' => 'LOCKED'],
+        'account_locked' => ['type' => 'ACCOUNT_LOCKED', 'label' => 'Sign-in blocked', 'severity' => 'warning', 'result' => 'LOCKED'],
+        'session_revoked' => ['type' => 'SESSION_REVOKED', 'label' => 'Session ended by the system', 'severity' => 'warning', 'result' => 'DENIED'],
+        'password_reset_request' => ['type' => 'PASSWORD_RESET_REQUESTED', 'label' => 'Password reset requested', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'authenticator_enabled' => ['type' => 'AUTHENTICATOR_ENABLED', 'label' => 'Authenticator enabled', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'authenticator_disabled' => ['type' => 'AUTHENTICATOR_DISABLED', 'label' => 'Authenticator disabled', 'severity' => 'warning', 'result' => 'SUCCESS'],
         'logout' => ['type' => 'LOGOUT', 'label' => 'Signed out', 'severity' => 'info', 'result' => 'SUCCESS'],
         'password_change' => ['type' => 'PASSWORD_CHANGED', 'label' => 'Password changed', 'severity' => 'info', 'result' => 'SUCCESS'],
         'password_reset' => ['type' => 'PASSWORD_RESET', 'label' => 'Password reset', 'severity' => 'info', 'result' => 'SUCCESS'],
         'PASSKEY_ADDED' => ['type' => 'PASSKEY_ADDED', 'label' => 'Passkey added', 'severity' => 'info', 'result' => 'SUCCESS'],
         'PASSKEY_REMOVED' => ['type' => 'PASSKEY_REMOVED', 'label' => 'Passkey removed', 'severity' => 'warning', 'result' => 'SUCCESS'],
+        'PAYMENT_USER_CREATED' => ['type' => 'PAYMENT_USER_CREATED', 'label' => 'Account created', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'PAYMENT_USER_UPDATED' => ['type' => 'PAYMENT_USER_UPDATED', 'label' => 'Account updated', 'severity' => 'info', 'result' => 'SUCCESS'],
         'PAYMENT_USER_UNLOCKED' => ['type' => 'PAYMENT_USER_UNLOCKED', 'label' => 'Account unlocked', 'severity' => 'info', 'result' => 'SUCCESS'],
         'PAYMENT_USER_PASSWORD_RESET' => ['type' => 'PAYMENT_USER_PASSWORD_RESET', 'label' => 'Password reset', 'severity' => 'info', 'result' => 'SUCCESS'],
         'PAYMENT_USER_DEACTIVATED' => ['type' => 'PAYMENT_USER_DEACTIVATED', 'label' => 'Account disabled', 'severity' => 'info', 'result' => 'SUCCESS'],
@@ -72,14 +79,14 @@ final class PaymentSecurityMonitoringService
         $since = $this->now()->modify('-24 hours')->format('Y-m-d H:i:s');
         $stmt = $this->pdo->prepare(
             "SELECT action, COUNT(*) AS event_count FROM activity_logs
-             WHERE action IN ('login_failed','login_2fa_failed','lockout') AND created_at >= ?
+             WHERE action IN ('login_failed','login_2fa_failed','lockout','account_locked') AND created_at >= ?
                AND user_id IN ($userMarks)
              GROUP BY action"
         );
         $stmt->execute(array_merge([$since], array_keys($users)));
         $counts = ['recent_failed_sign_ins_24h' => 0, 'recent_lockouts_24h' => 0];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
-            if ($row['action'] === 'lockout') $counts['recent_lockouts_24h'] = (int) $row['event_count'];
+            if (in_array($row['action'], ['lockout', 'account_locked'], true)) $counts['recent_lockouts_24h'] += (int) $row['event_count'];
             else $counts['recent_failed_sign_ins_24h'] += (int) $row['event_count'];
         }
         return $counts;
@@ -289,6 +296,12 @@ final class PaymentSecurityMonitoringService
             if (!isset($managed[(int) ($row['entity_id'] ?? 0)])) continue;
             if (!empty($this->safeJson((string) ($row['after_state'] ?? ''))['sessions_revoked'])) $count++;
         }
+        if ($managed !== []) {
+            $marks = implode(',', array_fill(0, count($managed), '?'));
+            $system = $this->pdo->prepare("SELECT COUNT(*) FROM activity_logs WHERE action='session_revoked' AND created_at>=? AND user_id IN ($marks)");
+            $system->execute(array_merge([$since], array_keys($managed)));
+            $count += (int) $system->fetchColumn();
+        }
         return $count;
     }
 
@@ -324,7 +337,13 @@ final class PaymentSecurityMonitoringService
             'LOGIN_SUCCESS' => 'The account completed sign-in.',
             'LOGIN_2FA_FAILED' => 'A second-factor code was rejected before sign-in completed.',
             'UNKNOWN_LOGIN_ATTEMPT' => 'A sign-in attempt used an account identifier that does not match a known account; the submitted identifier is not stored here.',
-            'ACCOUNT_LOCKED' => 'The account reached the configured lockout threshold.',
+            'ACCOUNT_LOCKED' => 'Sign-in was blocked after repeated failures.',
+            'SESSION_REVOKED' => 'The session ended because the account status or role changed.',
+            'PASSWORD_RESET_REQUESTED' => 'A password reset was requested.',
+            'AUTHENTICATOR_ENABLED' => 'Authenticator sign-in was turned on for the account.',
+            'AUTHENTICATOR_DISABLED' => 'Authenticator sign-in was turned off for the account.',
+            'PAYMENT_USER_CREATED' => 'A Payment personnel account was created.',
+            'PAYMENT_USER_UPDATED' => 'A Payment personnel profile was updated.',
             'LOGOUT' => 'The signed-in user ended the session.',
             'PASSWORD_CHANGED' => 'The signed-in user changed their password.',
             'PASSWORD_RESET' => 'A password reset was completed or administered.',

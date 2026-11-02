@@ -13,6 +13,7 @@ if (!isAuthenticated()) {
 }
 
 if (!userCanAccessModule('payment.collection')) {
+    smsLogAccessDenied('Collection billing lookup');
     http_response_code(403);
     echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Unauthorized access.']);
     exit;

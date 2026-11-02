@@ -170,6 +170,10 @@ CREATE TABLE `activity_logs` (
   KEY `idx_logs_module_action_created` (`module_key`,`action`,`created_at`),
   CONSTRAINT `fk_logs_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TRIGGER `trg_activity_logs_no_update` BEFORE UPDATE ON `activity_logs`
+FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'activity_logs is append-only';
+CREATE TRIGGER `trg_activity_logs_no_delete` BEFORE DELETE ON `activity_logs`
+FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'activity_logs is append-only';
 CREATE TABLE `payment_rate_limits` (
   `throttle_key` varchar(128) NOT NULL,
   `ip_address` varchar(45) DEFAULT NULL,

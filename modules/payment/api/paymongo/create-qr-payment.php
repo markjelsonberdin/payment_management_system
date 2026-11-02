@@ -191,6 +191,7 @@ try {
     // Release unnecessary lock/transaction scope before calling PayMongo API
     $pdo->commit();
     $dbLocked = false;
+    logActivity('online_payment_created', 'Started online payment ' . $referenceNumber . ' for PHP ' . number_format((float) $amount, 2) . ' by ' . $channel, 'payment');
 
     // 5. Use the existing QR Payment Intent path for QR Ph. Sandbox wallet
     // and card methods use PayMongo Hosted Checkout; live mode is rejected by

@@ -1,0 +1,32 @@
+.staff-activity-page .security-panel + .security-panel,
+.staff-activity-page .security-summary-grid + .staff-activity-health + .security-panel { margin-top: 1rem; }
+
+.staff-activity-health { margin-top: .75rem; }
+.staff-activity-note { display: flex; gap: .45rem; margin: 0 0 .4rem; padding: .55rem .75rem; color: var(--sms-text-strong); background: color-mix(in srgb, var(--sms-warning) 10%, var(--sms-surface-solid)); border: 1px solid color-mix(in srgb, var(--sms-warning) 30%, var(--sms-border)); border-radius: .58rem; font-size: .74rem; }
+
+.staff-activity-filters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+
+.staff-person { display: block; padding: 0; color: inherit; background: none; border: 0; text-align: left; }
+.staff-person strong, .staff-person small { display: block; }
+.staff-person strong { color: var(--sms-primary); font-size: .73rem; }
+.staff-person:hover strong, .staff-person:focus-visible strong { text-decoration: underline; }
+.staff-person small { color: var(--sms-text-muted); font-size: .63rem; }
+
+.staff-count.is-warning, .staff-count.is-danger { padding: .1rem .4rem; border-radius: .35rem; font-weight: 800; }
+.staff-count.is-warning { color: color-mix(in srgb, var(--sms-warning) 70%, var(--sms-text-strong)); background: color-mix(in srgb, var(--sms-warning) 12%, var(--sms-surface-solid)); }
+.staff-count.is-danger { color: color-mix(in srgb, var(--sms-danger) 70%, var(--sms-text-strong)); background: color-mix(in srgb, var(--sms-danger) 12%, var(--sms-surface-solid)); }
+
+.staff-activity-detail { min-width: 14rem; max-width: 26rem; overflow-wrap: anywhere; }
+
+.staff-activity-record { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr); gap: .45rem .9rem; margin: 0; font-size: .78rem; }
+.staff-activity-record dt { color: var(--sms-text-muted); font-weight: 700; }
+.staff-activity-record dd { margin: 0; color: var(--sms-text-strong); overflow-wrap: anywhere; }
+.staff-activity-state { max-height: 14rem; margin: 0; padding: .55rem; overflow: auto; background: var(--sms-surface-muted); border-radius: .45rem; font-size: .7rem; white-space: pre-wrap; }
+
+@media (max-width: 575.98px) {
+    .staff-activity-record { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+    .staff-activity-record dd { margin-bottom: .45rem; }
+}
+
+/* This page refreshes itself, so cards must not replay their entrance on each refresh. */
+.staff-activity-page .security-summary-card { animation: none; opacity: 1; transform: none; }
