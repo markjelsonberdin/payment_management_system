@@ -224,21 +224,9 @@ renderBreadcrumbs($breadcrumbs);
                 <option value="">All Roles</option>
                 <option value="superadmin">Super Admin</option>
                 <option value="sms_admin">Admin</option>
-                <option value="admission">Admission</option>
-                <option value="registrar">Registrar</option>
                 <option value="mis_admin">Payment MIS Admin</option>
                 <option value="accounting_admin">Accounting Admin</option>
                 <option value="cashier">Cashier</option>
-                <option value="hr">Dean</option>
-                <option value="adviser">Adviser</option>
-                <option value="research_director">Research Director</option>
-                <option value="panel">Panel Member</option>
-                <option value="it_office">IT Office</option>
-                <option value="osa">OSA</option>
-                <option value="qa">QA Office</option>
-                <option value="crad">CRAD Officer</option>
-                <option value="research_coordinator">Research Coordinator</option>
-                <option value="research_grant">Research Grant</option>
                 <option value="student">Student</option>
             </select>
             <select id="umStatusFilter" class="form-select form-select-sm">
@@ -438,22 +426,9 @@ renderBreadcrumbs($breadcrumbs);
                                 <option value="">Select role…</option>
                                 <option value="superadmin">Super Admin</option>
                                 <option value="sms_admin">Admin</option>
-                                <option value="admission">Admission</option>
-                                <option value="registrar">Registrar</option>
                                 <option value="mis_admin">Payment MIS Admin</option>
                                 <option value="accounting_admin">Accounting Admin</option>
                                 <option value="cashier">Cashier</option>
-                                <option value="hr">Dean</option>
-                                <option value="adviser">Adviser</option>
-                                <option value="research_director">Research Director</option>
-                                <option value="grammarian">Grammarian</option>
-                                <option value="panel">Panel Member</option>
-                                <option value="it_office">IT Office</option>
-                                <option value="osa">OSA</option>
-                                <option value="qa">QA Office</option>
-                                <option value="crad">CRAD Officer</option>
-                                <option value="research_coordinator">Research Coordinator</option>
-                                <option value="research_grant">Research Grant (CRAD Officer)</option>
                                 <option value="student">Student</option>
                             </select>
                         </div>

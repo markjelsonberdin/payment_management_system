@@ -22,30 +22,13 @@ requireSuperAdmin();
 $roles = [
     'superadmin' => ['label' => 'Super Admin', 'icon' => 'fa-user-shield',      'color' => 'superadmin'],
     'sms_admin'  => ['label' => 'Admin',        'icon' => 'fa-user-cog',         'color' => 'sms_admin'],
-    'admission'  => ['label' => 'Admission',   'icon' => 'fa-user-check',       'color' => 'admission'],
-    'registrar'  => ['label' => 'Registrar',   'icon' => 'fa-folder-open',      'color' => 'registrar'],
     'finance'    => ['label' => 'Finance',      'icon' => 'fa-credit-card',      'color' => 'finance'],
     'accounting_officer' => ['label' => 'Accounting Officer', 'icon' => 'fa-calculator', 'color' => 'accounting_officer'],
-    'hr'         => ['label' => 'Dean',         'icon' => 'fa-user-tie',         'color' => 'hr'],
-    'adviser'    => ['label' => 'Adviser',      'icon' => 'fa-user-graduate',    'color' => 'adviser'],
-    'it_office'  => ['label' => 'IT Office',    'icon' => 'fa-laptop',           'color' => 'it_office'],
-    'osa'        => ['label' => 'OSA',          'icon' => 'fa-users',            'color' => 'osa'],
-    'qa'         => ['label' => 'QA',           'icon' => 'fa-award',            'color' => 'qa'],
-    'crad'       => ['label' => 'CRAD',         'icon' => 'fa-flask',            'color' => 'crad'],
 ];
 
 /* ── Default access matrix ─────────────────────────────────── */
 $defaultMatrix = [
-    'enrollment'      => ['icon'=>'fa-user-graduate',      'label'=>'Enrollment Management',    'admin'=>true,  'registrar'=>false, 'finance'=>false,'hr'=>false, 'adviser'=>false,'panel'=>false,'it_office'=>false,'osa'=>false,'qa'=>false,'crad'=>false],
-    'registrar'       => ['icon'=>'fa-folder-open',        'label'=>'Registrar',                'admin'=>true,  'registrar'=>true,  'finance'=>false,'hr'=>false, 'adviser'=>false,'panel'=>false,'it_office'=>false,'osa'=>false,'qa'=>false,'crad'=>false],
-    'curriculum'      => ['icon'=>'fa-book',               'label'=>'Curriculum & Subjects',    'admin'=>true,  'registrar'=>true,  'finance'=>false,'hr'=>false, 'adviser'=>false,'panel'=>false,'it_office'=>false,'osa'=>false,'qa'=>false,'crad'=>false],
-    'accreditation'   => ['icon'=>'fa-award',              'label'=>'Accreditation Management', 'admin'=>true,  'registrar'=>false, 'finance'=>false,'hr'=>false, 'adviser'=>false,'panel'=>false,'it_office'=>false,'osa'=>false,'qa'=>true, 'crad'=>false],
     'payment'         => ['icon'=>'fa-credit-card',        'label'=>'Payment Management',       'admin'=>true,  'registrar'=>false, 'finance'=>true, 'hr'=>false, 'adviser'=>false,'panel'=>false,'it_office'=>false,'osa'=>false,'qa'=>false,'crad'=>false],
-    'faculty'         => ['icon'=>'fa-chalkboard-teacher', 'label'=>'Faculty Management',       'admin'=>true,  'registrar'=>false, 'finance'=>false,'hr'=>true,  'adviser'=>true, 'panel'=>true, 'it_office'=>false,'osa'=>false,'qa'=>false,'crad'=>false],
-    'scheduling'      => ['icon'=>'fa-calendar-alt',       'label'=>'Class Schedule',           'admin'=>true,  'registrar'=>true,  'finance'=>false,'hr'=>false, 'adviser'=>false,'panel'=>false,'it_office'=>false,'osa'=>false,'qa'=>false,'crad'=>false],
-    'cocurricular'    => ['icon'=>'fa-users',              'label'=>'Co-Curricular',            'admin'=>true,  'registrar'=>false, 'finance'=>false,'hr'=>false, 'adviser'=>false,'panel'=>false,'it_office'=>false,'osa'=>true, 'qa'=>false,'crad'=>false],
-    'lms'             => ['icon'=>'fa-laptop',             'label'=>'Online Learning & LMS',    'admin'=>true,  'registrar'=>false, 'finance'=>false,'hr'=>false, 'adviser'=>false,'panel'=>false,'it_office'=>true, 'osa'=>false,'qa'=>false,'crad'=>false],
-    'crad'            => ['icon'=>'fa-flask',              'label'=>'CRAD',                     'admin'=>true,  'registrar'=>false, 'finance'=>false,'hr'=>false, 'adviser'=>false,'panel'=>false,'it_office'=>false,'osa'=>false,'qa'=>false,'crad'=>true],
 ];
 
 foreach ($defaultMatrix as $modKey => &$modDefaults) {

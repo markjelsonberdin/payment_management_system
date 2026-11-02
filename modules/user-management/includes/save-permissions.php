@@ -48,28 +48,13 @@ if (!$pdo) {
     exit;
 }
 
-$validRoles   = ['superadmin', 'sms_admin', 'admission', 'registrar', 'finance', 'hr', 'adviser', 'research_director', 'grammarian', 'it_office', 'osa', 'qa', 'crad', 'research_coordinator', 'research_grant', 'student'];
-$validModules = [
-    'enrollment', 'registrar', 'curriculum', 'accreditation',
-    'payment', 'faculty', 'scheduling', 'cocurricular', 'lms', 'crad',
-];
+$validRoles   = ['superadmin', 'sms_admin', 'finance', 'student'];
+$validModules = ['payment'];
 
 $defaults = [
     'superadmin'   => ['user-management', 'student_portal'],
-    'sms_admin'    => ['enrollment', 'registrar', 'curriculum', 'accreditation', 'payment', 'faculty', 'scheduling', 'cocurricular', 'lms', 'crad'],
-    'admission'    => ['enrollment'],
-    'registrar'    => ['registrar', 'curriculum', 'scheduling'],
+    'sms_admin'    => ['payment'],
     'finance'      => ['payment'],
-    'hr'           => ['faculty'],
-    'adviser'      => ['faculty'],
-    'research_director' => ['faculty'],
-    'grammarian'   => ['faculty'],
-    'it_office'    => ['lms'],
-    'osa'          => ['cocurricular'],
-    'qa'           => ['accreditation'],
-    'crad_officer' => ['crad'],
-    'research_coordinator' => ['crad'],
-    'research_grant' => ['crad_grant'],
 ];
 
 try {

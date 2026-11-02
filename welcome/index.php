@@ -63,17 +63,13 @@ require_once ROOT_PATH . '/includes/header.php';
                     >
                 </div>
                 <div class="sms-welcome-showcase-copy">
-                    <span class="sms-welcome-tag">Student Management System 2</span>
-                    <h1>One connected space for your academic journey.</h1>
-                    <p>Access enrollment, academic records, student services, and every stage of your research—from group formation to final approval.</p>
+                    <span class="sms-welcome-tag">Payment Management System</span>
+                    <h1>One secure place for school payments.</h1>
+                    <p>View balances, pay online, and track receipts and payment history.</p>
                     <div class="sms-welcome-actions">
                         <a href="<?= BASE_URL ?>/login/login.php" class="sms-welcome-btn sms-welcome-btn-primary" data-auth-transition data-auth-direction="left">
                             <?= smsIcon('login', ['aria-hidden' => 'true']) ?>
-                            Sign in to SMS2
-                        </a>
-                        <a href="<?= BASE_URL ?>/login/student-admission.php" class="sms-welcome-btn sms-welcome-btn-secondary" data-auth-transition data-auth-direction="left">
-                            <?= smsIcon('id', ['aria-hidden' => 'true']) ?>
-                            Student admission
+                            Sign in
                         </a>
                     </div>
                     <div class="sms-welcome-assurance">

@@ -69,15 +69,9 @@ out('Schema applied.');
 /* ── Roles ─────────────────────────────────────────────────── */
 $roles = [
     ['admin', 'Super Admin', 'Full system access'],
-    ['registrar', 'Registrar', 'Enrollment, records, scheduling'],
     ['finance', 'Finance', 'Payments and receivables'],
     ['accounting_officer', 'Accounting Officer', 'Payment billing, financial review, reconciliation, and reporting'],
     ['accounting_admin', 'Accounting Admin', 'Financial authority: fee management, bulk approval, financial review, AR oversight, reports, and payment-verification oversight'],
-    ['hr', 'HR', 'Faculty and HR processes'],
-    ['it_office', 'IT Office', 'LMS and IT modules'],
-    ['osa', 'OSA', 'Student affairs / co-curricular'],
-    ['qa', 'QA Office', 'Accreditation and quality'],
-    ['crad_officer', 'CRAD Officer', 'Research and development'],
     ['student', 'Student', 'Student portal only'],
 ];
 
@@ -94,13 +88,7 @@ out('Roles seeded.');
  * Session role_key remains "crad_officer".
  */
 $defaults = [
-    'registrar'    => ['enrollment', 'registrar', 'curriculum', 'scheduling', 'reports-analytics'],
-    'finance'      => ['payment', 'reports-analytics'],
-    'hr'           => ['faculty', 'reports-analytics'],
-    'it_office'    => ['lms', 'reports-analytics'],
-    'osa'          => ['cocurricular', 'reports-analytics'],
-    'qa'           => ['accreditation', 'reports-analytics'],
-    'crad'         => ['crad', 'reports-analytics'],
+    'finance'      => ['payment'],
     'student'      => ['student_portal'],
 ];
 
@@ -110,7 +98,6 @@ $defaults = [
 // Simplest: store permissions with role_key = crad_officer for CRAD modules.
 
 $permRows = [
-    'registrar'     => ['enrollment', 'registrar', 'curriculum', 'scheduling'],
     'finance'       => ['payment'],
     'accounting_officer' => [
         'payment',
@@ -129,11 +116,6 @@ $permRows = [
         'report.export',
         'ledger.export',
     ],
-    'hr'            => ['faculty'],
-    'it_office'     => ['lms'],
-    'osa'           => ['cocurricular'],
-    'qa'            => ['accreditation'],
-    'crad_officer'  => ['crad'],
     'student'       => ['student_portal'],
 ];
 

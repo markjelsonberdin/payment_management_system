@@ -14,9 +14,6 @@ $moduleKey = strtolower(trim((string) ($_GET['module'] ?? '')));
 if ($moduleKey === 'student-portal') {
     $moduleKey = 'student_portal';
 }
-if (in_array($moduleKey, ['crud', 'crowd'], true)) {
-    $moduleKey = 'crad';
-}
 
 if ($moduleKey === '' || getCurrentUserRoleKey() === 'admin') {
     header('Location: ' . BASE_URL . '/dashboard/index.php');

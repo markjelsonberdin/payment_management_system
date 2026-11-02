@@ -33,9 +33,6 @@ if (in_array(getCurrentUserRoleKey(), ['admin', 'superadmin'], true)) {
     if ($mod === 'student-portal') {
         $mod = 'student_portal';
     }
-    if (in_array(strtolower($mod), ['crud', 'crowd'], true)) {
-        $mod = 'crad';
-    }
     $hub = BASE_URL . '/modules/user-management/pages/module-security.php';
     if ($mod !== '') {
         header('Location: ' . $hub . '?focus=' . rawurlencode($mod));
@@ -70,23 +67,11 @@ if (is_array($info) && !empty($info['icon'])) {
 $securityRoleKey = getCurrentUserRoleKey();
 $accountContext = [
     'student' => ['module' => 'student_portal', 'label' => 'Student Portal', 'icon' => 'fa-user-graduate'],
-    'admission' => ['module' => 'enrollment', 'label' => 'Admission Account', 'icon' => 'fa-user-plus'],
-    'adviser' => ['module' => 'faculty', 'label' => 'Adviser Account', 'icon' => 'fa-user-tie'],
-    'panel' => ['module' => 'faculty', 'label' => 'Panel Account', 'icon' => 'fa-users'],
-    'research_director' => ['module' => 'faculty', 'label' => 'Research Director Account', 'icon' => 'fa-user-shield'],
-    'hr' => ['module' => 'faculty', 'label' => 'HR Account', 'icon' => 'fa-chalkboard-teacher'],
-    'research_coordinator' => ['module' => 'crad', 'label' => 'Research Coordinator', 'icon' => 'fa-microscope'],
-    'crad_officer' => ['module' => 'crad', 'label' => 'CRAD Officer', 'icon' => 'fa-flask'],
-    'research_grant' => ['module' => 'crad_grant', 'label' => 'Research Grant Account', 'icon' => 'fa-hand-holding-usd'],
     'finance' => ['module' => 'payment', 'label' => 'Finance Account', 'icon' => 'fa-credit-card'],
-    'registrar' => ['module' => $moduleKey, 'label' => 'Registrar Account', 'icon' => 'fa-folder-open'],
-    'osa' => ['module' => 'cocurricular', 'label' => 'OSA Account', 'icon' => 'fa-users'],
-    'it_office' => ['module' => 'lms', 'label' => 'IT Office Account', 'icon' => 'fa-laptop'],
-    'qa' => ['module' => 'accreditation', 'label' => 'QA Account', 'icon' => 'fa-award'],
 ];
 if (isset($accountContext[$securityRoleKey])) {
     $context = $accountContext[$securityRoleKey];
-    if (($context['module'] ?? $moduleKey) === $moduleKey || $securityRoleKey === 'registrar') {
+    if (($context['module'] ?? $moduleKey) === $moduleKey) {
         $moduleLabel = (string) $context['label'];
         $moduleIconFallback = (string) $context['icon'];
     }

@@ -10,9 +10,6 @@ requireAuth();
 requireSuperAdmin();
 
 $mod = (string) ($_GET['focus'] ?? $_GET['module'] ?? $_GET['m'] ?? $_GET['sec_mod'] ?? $_GET['mod'] ?? '');
-if (in_array(strtolower($mod), ['crud', 'crowd'], true)) {
-    $mod = 'crad';
-}
 if ($mod === 'student-portal') {
     $mod = 'student_portal';
 }

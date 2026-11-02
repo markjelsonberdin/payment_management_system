@@ -610,12 +610,7 @@ function smsPrimaryModuleForRole(string $roleKey): string
 {
     if (function_exists('smsAllowedModuleKeysForRole')) {
         $allowed = smsAllowedModuleKeysForRole($roleKey);
-        $priority = [
-            'user-management', 'enrollment', 'registrar', 'curriculum',
-            'accreditation', 'payment', 'faculty', 'scheduling',
-            'cocurricular', 'lms', 'crad', 'crad_grant', 'reports-analytics',
-            'student_portal',
-        ];
+        $priority = ['user-management', 'payment', 'student_portal'];
         foreach ($priority as $moduleKey) {
             if (in_array($moduleKey, $allowed, true)) {
                 return $moduleKey;
@@ -625,26 +620,9 @@ function smsPrimaryModuleForRole(string $roleKey): string
 
     $map = [
         'superadmin'   => 'user-management',
-        'sms_admin'    => 'enrollment',
+        'sms_admin'    => 'payment',
         'admin'        => 'user-management',
-        'admission'    => 'enrollment',
-        'registrar'    => 'registrar',
-        'crad_officer' => 'crad',
-        'research_coordinator' => 'crad',
-        'department_chair' => 'crad',
-        'research_office' => 'crad',
-        'research_grant' => 'crad_grant',
-        'review_committee' => 'crad_grant',
         'finance'      => 'payment',
-        'hr'           => 'faculty',
-        'adviser'      => 'faculty',
-        'panel'        => 'faculty',
-        'research_director' => 'faculty',
-        'grammarian'   => 'faculty',
-        'it_office'    => 'lms',
-        'osa'          => 'cocurricular',
-        'qa'           => 'accreditation',
-        'vpaa'         => 'accreditation',
         'student'      => 'student_portal',
     ];
     return $map[$roleKey] ?? 'System';
@@ -683,18 +661,7 @@ function smsRolesForModule(string $moduleKey): array
     }
 
     $map = [
-        'enrollment'         => ['admission', 'registrar', 'superadmin', 'sms_admin', 'admin'],
-        'registrar'          => ['registrar', 'superadmin', 'sms_admin', 'admin'],
-        'curriculum'         => ['registrar', 'superadmin', 'sms_admin', 'admin'],
-        'scheduling'         => ['registrar', 'superadmin', 'sms_admin', 'admin'],
         'payment'            => ['finance', 'superadmin', 'sms_admin', 'admin'],
-        'faculty'            => ['hr', 'adviser', 'panel', 'grammarian', 'superadmin', 'sms_admin', 'admin'],
-        'cocurricular'       => ['osa', 'superadmin', 'sms_admin', 'admin'],
-        'lms'                => ['it_office', 'superadmin', 'sms_admin', 'admin'],
-        'crad'               => ['crad_officer', 'research_coordinator', 'superadmin', 'sms_admin', 'admin'],
-        'crad_grant'         => ['research_grant', 'review_committee', 'superadmin', 'sms_admin', 'admin'],
-        'accreditation'      => ['qa', 'superadmin', 'sms_admin', 'admin'],
-        'reports-analytics'  => ['superadmin', 'sms_admin', 'admin', 'registrar', 'finance', 'hr', 'it_office', 'osa', 'qa', 'crad_officer', 'research_coordinator'],
         'user-management'    => ['superadmin', 'sms_admin', 'admin'],
         'student_portal'     => ['student'],
     ];

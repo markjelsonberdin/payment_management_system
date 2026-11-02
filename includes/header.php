@@ -100,7 +100,6 @@ $bodyClass = $bodyClass ?? '';
     <link href="<?= BASE_URL ?>/assets/css/navbar-components.css?v=7" rel="stylesheet">
     <link href="<?= BASE_URL ?>/assets/css/icons.css?v=1" rel="stylesheet">
     <link href="<?= BASE_URL ?>/assets/css/responsive.css" rel="stylesheet">
-    <link href="<?= BASE_URL ?>/assets/css/dashboard-glass.css" rel="stylesheet">
     <link href="<?= BASE_URL ?>/assets/css/sms-security-ui.css?v=19" rel="stylesheet">
     <?php foreach ($smsExtraHeadCss as $smsHeadHref): ?>
     <link href="<?= htmlspecialchars((string) $smsHeadHref, ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">

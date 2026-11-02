@@ -50,12 +50,6 @@ function smsNormalizeRoleKey(string $roleKey): string
     if (in_array($roleKey, ['misadmin', 'mis_admin'], true)) {
         return 'mis_admin';
     }
-    if ($roleKey === 'crad') {
-        return 'crad_officer';
-    }
-    if ($roleKey === 'admissionoffice' || $roleKey === 'admission_office') {
-        return 'admission';
-    }
     return $roleKey;
 }
 
@@ -131,7 +125,7 @@ function smsCanBypassSystemControls(?string $roleKey = null): bool
  */
 function smsMatrixRoleKey(string $roleKey): string
 {
-    return $roleKey === 'crad_officer' ? 'crad' : $roleKey;
+    return $roleKey;
 }
 
 function isAuthenticated(): bool
@@ -186,29 +180,12 @@ function smsDefaultModulesForRole(string $roleKey): array
     $roleKey = smsNormalizeRoleKey($roleKey);
     $defaults = [
         'superadmin'       => ['user-management'],
-        'sms_admin'        => ['enrollment', 'registrar', 'curriculum', 'accreditation', 'payment', 'faculty', 'scheduling', 'cocurricular', 'lms', 'crad'],
+        'sms_admin'        => ['payment'],
         'admin'            => ['user-management'],
-        'admission'        => ['enrollment'],
         'student'      => ['student_portal'],
-        'registrar'    => ['registrar', 'curriculum', 'scheduling'],
-        'crad_officer' => ['crad'],
-        'research_coordinator' => ['crad'],
-        'department_chair' => ['crad'],
-        'research_office' => ['crad'],
-        'research_grant' => ['crad_grant'],
-        'review_committee' => ['crad_grant'],
         'mis_admin'          => ['payment'],
         'accounting_officer' => ['payment'],
         'accounting_admin'   => ['payment'],
-        'hr'           => ['faculty'],
-        'adviser'      => ['faculty'],
-        'panel'        => ['faculty'],
-        'research_director' => ['faculty'],
-        'grammarian'   => ['faculty'],
-        'it_office'    => ['lms'],
-        'osa'          => ['cocurricular'],
-        'qa'           => ['accreditation'],
-        'vpaa'         => ['accreditation'],
     ];
 
     return $defaults[$roleKey] ?? [];
@@ -425,18 +402,6 @@ function getVisibleModules(array $modules): array
         $visible['payment']['label'] = 'MIS Admin';
     }
 
-    if (getCurrentUserRoleKey() === 'research_coordinator' && isset($visible['crad'])) {
-        $visible['crad'] = smsResearchCoordinatorCradModule();
-    }
-
-    if (getCurrentUserRoleKey() === 'department_chair' && isset($visible['crad'])) {
-        unset($visible['crad']);
-    }
-
-    if (getCurrentUserRoleKey() === 'review_committee' && isset($visible['crad_grant'])) {
-        $visible['crad_grant'] = smsReviewCommitteeGrantModule();
-    }
-
     if (in_array('student_portal', $allowedModules, true) && !isset($visible['student_portal'])) {
         $visible['student_portal'] = [
             'label' => 'Student Portal',
@@ -451,84 +416,7 @@ function getVisibleModules(array $modules): array
         ];
     }
 
-    if (isset($visible['reports-analytics'])) {
-        require_once __DIR__ . '/reports-catalog.php';
-        $roleReports = smsReportsForRole();
-        $visible['reports-analytics']['pages'] = array_map(
-            static fn(array $report): array => [
-                'slug'  => $report['slug'],
-                'title' => $report['title'],
-            ],
-            $roleReports
-        );
-    }
-
     return $visible;
-}
-
-function smsResearchCoordinatorCradModule(): array
-{
-    return [
-        'label' => 'Research Coordinator',
-        'icon'  => 'fa-microscope',
-        'groups' => [
-            'Approved Research' => [
-                'approved-research',
-            ],
-            'A. Adviser Assignment' => [
-                'retrieve-approved-research',
-                'find-contact-adviser',
-                'adviser-availability',
-                'assign-research-adviser',
-            ],
-            'B. Panel Assignment' => [
-                'retrieve-defense-ready-research',
-                'select-panel-members',
-                'check-panel-availability',
-                'assign-panel-members',
-            ],
-            'Coordination' => [
-                'manage-assignments',
-            ],
-            'System' => [
-                'security-settings',
-            ],
-        ],
-        'pages' => [
-            ['slug' => 'approved-research', 'title' => 'View Approved Research'],
-            ['slug' => 'retrieve-approved-research', 'title' => 'Retrieve Approved Research'],
-            ['slug' => 'find-contact-adviser', 'title' => 'Find/Contact Adviser'],
-            ['slug' => 'adviser-availability', 'title' => 'Check Adviser Availability'],
-            ['slug' => 'assign-research-adviser', 'title' => 'Assign Research Adviser'],
-            ['slug' => 'retrieve-defense-ready-research', 'title' => 'Retrieve Defense-Ready Research'],
-            ['slug' => 'select-panel-members', 'title' => 'Select Panel Members'],
-            ['slug' => 'check-panel-availability', 'title' => 'Check Panel Availability'],
-            ['slug' => 'assign-panel-members', 'title' => 'Assign Panel Members'],
-            ['slug' => 'manage-assignments', 'title' => 'View/Manage Assignments'],
-            ['slug' => 'security-settings', 'title' => 'Security Settings'],
-        ],
-    ];
-}
-
-function smsReviewCommitteeGrantModule(): array
-{
-    return [
-        'label' => 'Research Grant',
-        'icon'  => 'fa-hand-holding-usd',
-        'hide_overview' => true,
-        'groups' => [
-            'Review & Workflow' => [
-                'reviewer-evaluation',
-            ],
-            'System' => [
-                'security-settings',
-            ],
-        ],
-        'pages' => [
-            ['slug' => 'reviewer-evaluation', 'title' => 'Reviewer Evaluation'],
-            ['slug' => 'security-settings', 'title' => 'Security Settings'],
-        ],
-    ];
 }
 
 function smsPostLoginRedirectUrl(): string
@@ -563,48 +451,6 @@ function requireModuleAccess(string $moduleKey): void
         exit;
     }
 
-    if ($key === 'crad' && getCurrentUserRoleKey() === 'research_coordinator') {
-        $allowedCoordinatorPages = [
-            '/account/module-security.php',
-            '/account/security.php',
-            '/modules/crad/index.php',
-            '/modules/crad/pages/approved-research.php',
-            '/modules/crad/pages/final-manuscript-review.php',
-            '/modules/crad/pages/final-manuscript-approval.php',
-            '/modules/crad/pages/revision-compliance.php',
-            '/modules/crad/pages/publication-create.php',
-            '/modules/crad/pages/documentation-publication-management.php',
-            '/modules/crad/pages/research-analytics-reporting.php',
-            '/modules/crad/pages/research-repository.php',
-            '/modules/crad/pages/research-collaboration-portal.php',
-            '/modules/crad/pages/adviser-panel-assignment.php',
-            '/modules/crad/pages/retrieve-approved-research.php',
-            '/modules/crad/pages/find-contact-adviser.php',
-            '/modules/crad/pages/adviser-availability.php',
-            '/modules/crad/pages/assign-research-adviser.php',
-            '/modules/crad/pages/retrieve-defense-ready-research.php',
-            '/modules/crad/pages/select-panel-members.php',
-            '/modules/crad/pages/check-panel-availability.php',
-            '/modules/crad/pages/assign-panel-members.php',
-            '/modules/crad/pages/send-notifications.php',
-            '/modules/crad/pages/manage-assignments.php',
-            '/modules/crad/pages/reviewer-evaluation.php',
-            '/modules/crad/pages/approval-workflows.php',
-            '/modules/crad/grant-proposal-file.php',
-        ];
-        $isAllowedCoordinatorPage = false;
-        foreach ($allowedCoordinatorPages as $allowedPath) {
-            if (str_ends_with($scriptPath, $allowedPath)) {
-                $isAllowedCoordinatorPage = true;
-                break;
-            }
-        }
-        if (!$isAllowedCoordinatorPage) {
-            header('Location: ' . BASE_URL . '/modules/crad/index.php');
-            exit;
-        }
-    }
-
     if ($key === 'student_portal') {
         if (userCanAccessModule('student_portal')) {
             return;
@@ -614,67 +460,6 @@ function requireModuleAccess(string $moduleKey): void
     }
 
     if (!userCanAccessModule($key) && !userCanAccessModule($moduleKey)) {
-        $grantResearcherPages = [
-            '/modules/crad/pages/grant-opportunities.php',
-            '/modules/crad/pages/proposals-applications.php',
-            '/modules/crad/pages/revisions-requested.php',
-            '/modules/crad/pages/revise-proposal.php',
-            '/modules/crad/pages/approved-funded.php',
-            '/modules/crad/pages/funded-research.php',
-            '/modules/crad/pages/budget-disbursement.php',
-            '/modules/crad/pages/project-milestones.php',
-            '/modules/crad/pages/publications-ip.php',
-            '/modules/crad/pages/document-repository.php',
-            '/modules/crad/grant-funded-research-file.php',
-            '/modules/crad/grant-final-output-file.php',
-            '/modules/crad/grant-document-repository-file.php',
-            '/modules/crad/grant-milestone-file.php',
-        ];
-        $grantReviewerPages = [
-            '/modules/crad/pages/reviewer-evaluation.php',
-            '/modules/faculty/pages/reviewer-evaluation.php',
-            '/modules/accreditation/pages/reviewer-evaluation.php',
-            '/modules/payment/pages/reviewer-evaluation.php',
-            '/modules/crad/grant-proposal-file.php',
-        ];
-        $roleKey = getCurrentUserRoleKey();
-        if (in_array($roleKey, ['student', 'adviser'], true)) {
-            foreach ($grantResearcherPages as $allowedPath) {
-                if (str_ends_with($scriptPath, $allowedPath)) {
-                    return;
-                }
-            }
-        }
-        if (in_array($roleKey, ['review_committee', 'adviser'], true)) {
-            foreach ($grantReviewerPages as $allowedPath) {
-                if (str_ends_with($scriptPath, $allowedPath)) {
-                    return;
-                }
-            }
-        }
-        $grantApproverRoles = ['research_coordinator', 'department_chair', 'hr', 'crad_officer', 'research_office', 'finance', 'qa', 'vpaa'];
-        if (in_array($roleKey, $grantApproverRoles, true)) {
-            $grantApproverPages = [
-                '/modules/crad/pages/approval-workflows.php',
-                '/modules/faculty/pages/approval-workflows.php',
-                '/modules/accreditation/pages/approval-workflows.php',
-                '/modules/payment/pages/approval-workflows.php',
-            ];
-            if ($roleKey === 'finance') {
-                $grantApproverPages[] = '/modules/payment/pages/reviewer-evaluation.php';
-                $grantApproverPages[] = '/modules/crad/pages/budget-disbursement.php';
-                $grantApproverPages[] = '/modules/crad/pages/project-milestones.php';
-                $grantApproverPages[] = '/modules/crad/pages/approved-funded.php';
-            } elseif (!in_array($roleKey, ['crad_officer'], true)) {
-                $grantApproverPages = array_merge($grantReviewerPages, $grantApproverPages);
-            }
-            foreach ($grantApproverPages as $allowedPath) {
-                if (str_ends_with($scriptPath, $allowedPath)) {
-                    return;
-                }
-            }
-        }
-
         header('Location: ' . BASE_URL . '/dashboard/index.php');
         exit;
     }

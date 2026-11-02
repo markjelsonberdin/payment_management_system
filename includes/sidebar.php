@@ -45,105 +45,8 @@ $studentNavGroups = [
     ],
 ];
 
-$facultyAccountNavGroups = [
-    'Dashboard' => [
-        ['slug' => '', 'href' => BASE_URL . '/modules/faculty/index.php', 'icon' => 'fa-th-large', 'label' => 'Overview'],
-    ],
-    'Approved Research' => [
-        ['slug' => 'approved-research', 'href' => BASE_URL . '/modules/faculty/pages/approved-research.php', 'icon' => 'fa-check-square', 'label' => 'View Approved Research'],
-    ],
-    'My Research' => [
-        ['slug' => 'assigned-research', 'href' => BASE_URL . '/modules/faculty/pages/assigned-research.php', 'icon' => 'fa-flask', 'label' => 'Assigned Research'],
-        ['slug' => 'research-details', 'href' => BASE_URL . '/modules/faculty/pages/research-details.php', 'icon' => 'fa-file-alt', 'label' => 'Research Details'],
-        ['slug' => 'research-progress', 'href' => BASE_URL . '/modules/faculty/pages/research-progress.php', 'icon' => 'fa-tasks', 'label' => 'Research Progress'],
-        ['slug' => 'research-documents', 'href' => BASE_URL . '/modules/faculty/pages/research-documents.php', 'icon' => 'fa-folder-open', 'label' => 'Research Documents'],
-    ],
-];
-
-// ── Add Research Monitoring section (DUPLICATE PREVENTION: Check if not already present) ──
-if (!isset($facultyAccountNavGroups['Research Monitoring'])) {
-    $facultyAccountNavGroups['Research Monitoring'] = [
-        ['slug' => 'my-research-groups', 'href' => BASE_URL . '/modules/faculty/pages/my-research-groups.php', 'icon' => 'fa-users', 'label' => 'My Research Groups'],
-        ['slug' => 'research-progress-monitoring', 'href' => BASE_URL . '/modules/faculty/pages/research-progress-monitoring.php', 'icon' => 'fa-chart-line', 'label' => 'Research Progress'],
-        ['slug' => 'milestones-overview', 'href' => BASE_URL . '/modules/faculty/pages/milestones-overview.php', 'icon' => 'fa-tasks', 'label' => 'Milestones'],
-        ['slug' => 'revision-monitoring', 'href' => BASE_URL . '/modules/faculty/pages/revision-monitoring.php', 'icon' => 'fa-redo', 'label' => 'Revision Monitoring'],
-        ['slug' => 'submitted-updates', 'href' => BASE_URL . '/modules/faculty/pages/submitted-updates.php', 'icon' => 'fa-inbox', 'label' => 'Submitted Updates'],
-        ['slug' => 'adviser-feedback-history', 'href' => BASE_URL . '/modules/faculty/pages/adviser-feedback-history.php', 'icon' => 'fa-comments', 'label' => 'Adviser Feedback'],
-    ];
-}
-
-// Continue with existing sections
-$facultyAccountNavGroups += [
-    'Grades Portal' => [
-        ['slug' => 'grade-entry', 'href' => BASE_URL . '/modules/faculty/pages/grade-entry.php', 'icon' => 'fa-pen', 'label' => 'Grade Entry'],
-        ['slug' => 'grade-records', 'href' => BASE_URL . '/modules/faculty/pages/grade-records.php', 'icon' => 'fa-list-alt', 'label' => 'Grade Records'],
-        ['slug' => 'grade-summary', 'href' => BASE_URL . '/modules/faculty/pages/grade-summary.php', 'icon' => 'fa-chart-pie', 'label' => 'Grade Summary'],
-    ],
-    'Schedule' => [
-        ['slug' => 'my-schedule', 'href' => BASE_URL . '/modules/faculty/pages/my-schedule.php', 'icon' => 'fa-calendar', 'label' => 'My Schedule'],
-        ['slug' => 'defense-schedule', 'href' => BASE_URL . '/modules/faculty/pages/defense-schedule.php', 'icon' => 'fa-calendar-check', 'label' => 'Defense Schedule'],
-    ],
-    'Profile' => [
-        ['slug' => 'my-profile', 'href' => BASE_URL . '/modules/faculty/pages/my-profile.php', 'icon' => 'fa-user', 'label' => 'My Profile'],
-        ['slug' => 'expertise', 'href' => BASE_URL . '/modules/faculty/pages/expertise.php', 'icon' => 'fa-brain', 'label' => 'Expertise'],
-        ['slug' => 'availability', 'href' => BASE_URL . '/modules/faculty/pages/availability.php', 'icon' => 'fa-user-check', 'label' => 'Availability'],
-    ],
-    'System' => [
-        ['slug' => 'security-settings', 'href' => BASE_URL . '/account/module-security.php?module=faculty', 'icon' => 'fa-shield-alt', 'label' => 'Security Settings'],
-    ],
-];
-
-// ── Adviser visibility-only: hide the entire "MY RESEARCH" sidebar section.
-//    This affects ONLY the Adviser account. Backend pages/APIs/tables are NOT
-//    deleted; their navigation entries are suppressed for the Adviser role only.
-if ($roleKey === 'adviser' && isset($facultyAccountNavGroups['My Research'])) {
-    unset($facultyAccountNavGroups['My Research']);
-}
-
-$grammarianNavGroups = [
-    'Evaluation' => [
-        ['slug' => 'for-evaluation', 'href' => BASE_URL . '/modules/faculty/pages/for-evaluation.php', 'icon' => 'fa-clipboard-check', 'label' => 'For Evaluation'],
-        ['slug' => 'evaluation-scoring', 'href' => BASE_URL . '/modules/faculty/pages/evaluation-scoring.php', 'icon' => 'fa-star-half-alt', 'label' => 'Evaluation & Scoring'],
-        ['slug' => 'evaluation-history', 'href' => BASE_URL . '/modules/faculty/pages/evaluation-history.php', 'icon' => 'fa-history', 'label' => 'Evaluation History'],
-    ],
-    'System' => [
-        ['slug' => 'security-settings', 'href' => BASE_URL . '/account/module-security.php?module=faculty', 'icon' => 'fa-shield-alt', 'label' => 'Security Settings'],
-    ],
-];
-
-$panelNavGroups = [
-    'DEFENSE' => [
-        ['slug' => 'assigned-defenses', 'href' => BASE_URL . '/modules/faculty/pages/assigned-defenses.php', 'icon' => 'fa-clipboard-list', 'label' => 'Assigned Defenses'],
-        ['slug' => 'defense-details', 'href' => BASE_URL . '/modules/faculty/pages/defense-details.php', 'icon' => 'fa-file-alt', 'label' => 'Defense Details'],
-        ['slug' => 'panel-evaluation-scoring', 'href' => BASE_URL . '/modules/faculty/pages/panel-evaluation-scoring.php', 'icon' => 'fa-star-half-alt', 'label' => 'Evaluation & Scoring'],
-        ['slug' => 'panel-evaluation-history', 'href' => BASE_URL . '/modules/faculty/pages/panel-evaluation-history.php', 'icon' => 'fa-history', 'label' => 'Evaluation History'],
-    ],
-    'PROFILE' => [
-        ['slug' => 'my-profile', 'href' => BASE_URL . '/modules/faculty/pages/my-profile.php', 'icon' => 'fa-user', 'label' => 'My Profile'],
-        ['slug' => 'availability', 'href' => BASE_URL . '/modules/faculty/pages/availability.php', 'icon' => 'fa-user-check', 'label' => 'Availability'],
-    ],
-    'System' => [
-        ['slug' => 'security-settings', 'href' => BASE_URL . '/account/module-security.php?module=faculty', 'icon' => 'fa-shield-alt', 'label' => 'Security Setting'],
-    ],
-];
-
-$researchDirectorBaseUrl = BASE_URL . '/modules/faculty/pages/research-director.php?view=';
-$researchDirectorNavGroups = [
-    'PRE-ORAL DEFENSE' => [
-        ['slug' => 'defense-scheduling-queue', 'href' => $researchDirectorBaseUrl . 'defense-scheduling-queue', 'icon' => 'fa-list-alt', 'label' => 'Ready for Scheduling'],
-        ['slug' => 'manual-scheduling-optimizer', 'href' => $researchDirectorBaseUrl . 'manual-scheduling-optimizer', 'icon' => 'fa-calendar-check', 'label' => 'Manual Scheduling Optimizer'],
-        ['slug' => 'proposed-schedules', 'href' => $researchDirectorBaseUrl . 'proposed-schedules', 'icon' => 'fa-calendar-plus', 'label' => 'Proposed Schedules'],
-        ['slug' => 'alternative-time-slots', 'href' => $researchDirectorBaseUrl . 'alternative-time-slots', 'icon' => 'fa-clock', 'label' => 'Alternative Time Slots'],
-        ['slug' => 'calendar', 'href' => $researchDirectorBaseUrl . 'calendar', 'icon' => 'fa-calendar-alt', 'label' => 'Calendar'],
-        ['slug' => 'venues', 'href' => $researchDirectorBaseUrl . 'venues', 'icon' => 'fa-map-marker-alt', 'label' => 'Venues'],
-        ['slug' => 'finalize-defense-schedule', 'href' => $researchDirectorBaseUrl . 'finalize-defense-schedule', 'icon' => 'fa-clipboard-check', 'label' => 'Finalize Schedule'],
-    ],
-    'SYSTEM' => [
-        ['slug' => 'security-settings', 'href' => BASE_URL . '/account/module-security.php?module=faculty', 'icon' => 'fa-shield-alt', 'label' => 'Security Settings'],
-    ],
-];
 ?>
-<aside class="sms-sidebar <?= ($roleKey === 'research_director' && $activeModule === 'faculty') ? 'research-director-sidebar' : '' ?>" id="smsSidebar" aria-label="Main navigation">
+<aside class="sms-sidebar" id="smsSidebar" aria-label="Main navigation">
     <nav class="sidebar-nav" id="smsSidebarAccordion">
         <ul class="nav flex-column">
             <?php if ($isStudentPortal): ?>
@@ -176,35 +79,6 @@ $researchDirectorNavGroups = [
                                     <span><?= htmlspecialchars($item['label']) ?></span>
                                 </a>
                             <?php endif; ?>
-                        </li>
-                    <?php endforeach; ?>
-                <?php endforeach; ?>
-
-            <?php elseif (in_array($roleKey, ['adviser', 'research_director', 'grammarian', 'panel'], true) && $activeModule === 'faculty'): ?>
-                <?php
-                $accountNavGroups = $facultyAccountNavGroups;
-                if ($roleKey === 'research_director') {
-                    $accountNavGroups = $researchDirectorNavGroups;
-                } elseif ($roleKey === 'grammarian') {
-                    $accountNavGroups = $grammarianNavGroups;
-                } elseif ($roleKey === 'panel') {
-                    $accountNavGroups = $panelNavGroups;
-                }
-                ?>
-                <?php foreach ($accountNavGroups as $groupLabel => $groupItems): ?>
-                    <li class="nav-item sidebar-group-label">
-                        <span class="nav-link sidebar-group-heading"><?= htmlspecialchars($groupLabel) ?></span>
-                    </li>
-                    <?php foreach ($groupItems as $item): ?>
-                        <?php $linkClass = ($activeModule === 'faculty' && $activePage === $item['slug']) ? 'active' : ''; ?>
-                        <li class="nav-item">
-                            <a class="nav-link sidebar-sub <?= $linkClass ?>"
-                               href="<?= htmlspecialchars($item['href']) ?>"
-                               data-title="<?= htmlspecialchars($item['label']) ?>"
-                               title="<?= htmlspecialchars($item['label']) ?>">
-                                <i class="fas <?= htmlspecialchars($item['icon']) ?>" aria-hidden="true"></i>
-                                <span><?= htmlspecialchars($item['label']) ?></span>
-                            </a>
                         </li>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
@@ -307,7 +181,6 @@ $researchDirectorNavGroups = [
                             foreach ($groupSlugs as $slug) {
                                 if ($navModuleKey === 'payment' && in_array($slug, ['accounting/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true)) { continue; }
                                 if (!isset($pageTitles[$slug])) { continue; }
-                                if ($roleKey === 'crad_officer' && $slug === 'research-defense-scheduling') { continue; }
                                 if (isset($pagePerms[$slug]) && !userCanAccessModule($pagePerms[$slug])) { continue; }
                                 $allowedSlugs[] = $slug;
                             }
