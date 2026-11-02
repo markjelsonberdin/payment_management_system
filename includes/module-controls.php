@@ -92,9 +92,6 @@ function smsEnforceSystemMaintenance(): void
 function smsNormalizeModuleControlKey(string $moduleKey): string
 {
     $moduleKey = strtolower(trim($moduleKey));
-    if ($moduleKey === 'student-portal') {
-        $moduleKey = 'student_portal';
-    }
     return preg_replace('/[^a-z0-9_\-]/', '', $moduleKey) ?? '';
 }
 
@@ -116,7 +113,7 @@ function smsModuleKickEpochKey(string $moduleKey): string
 function smsIsModuleInMaintenance(string $moduleKey): bool
 {
     $key = smsNormalizeModuleControlKey($moduleKey);
-    if ($key === '' || $key === 'user-management' || $key === 'dashboard') {
+    if ($key === '' || $key === 'dashboard') {
         return false;
     }
     return smsSetting(smsModuleMaintenanceSettingKey($key), '0') === '1';
@@ -361,7 +358,7 @@ function smsEnforcePrimaryModuleMaintenance(): void
     $primary = function_exists('smsPrimaryModuleForRole')
         ? smsNormalizeModuleControlKey((string) smsPrimaryModuleForRole($roleKey))
         : '';
-    if ($primary === '' || $primary === 'user-management' || $primary === 'system') {
+    if ($primary === '' || $primary === 'system') {
         return;
     }
     if (!smsIsModuleInMaintenance($primary)) {

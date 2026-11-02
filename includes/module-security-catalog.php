@@ -28,33 +28,6 @@ function smsModuleSecurityCatalog(): array
                 'Report mismatched ledgers immediately to Super Admin',
             ],
         ],
-        'user-management' => [
-            'label'   => 'User Management',
-            'icon'    => 'fa-users-cog',
-            'summary' => 'Highest privilege area — account creation, RBAC, and audit logs.',
-            'checks'  => [
-                'Super Admin only',
-                'Permission changes are logged',
-                'Password resets for other users are admin-controlled',
-            ],
-            'tips' => [
-                'Use a unique strong password for Super Admin',
-                'Review activity logs after major access changes',
-            ],
-        ],
-        'student_portal' => [
-            'label'   => 'Student Portal',
-            'icon'    => 'fa-user-graduate',
-            'summary' => 'Students can only view their own records and submissions.',
-            'checks'  => [
-                'Your account shows only your student data',
-                'Document uploads are tied to your student ID',
-            ],
-            'tips' => [
-                'Never share your student login with classmates',
-                'Change password immediately if someone else used your account',
-            ],
-        ],
     ];
 }
 

@@ -28,7 +28,6 @@ $mock=new Mis5cMockProvider();$mockParsed=$parser->parse($mock->extractDocumentT
 mis5c($mock->calls===1&&$mockParsed['bank_name']==='Maya','Mock provider fixture executes without Google');
 
 $storage=file_get_contents(ROOT_PATH.'/modules/payment/includes/ocr/PrivateReceiptStorageService.php');
-$student=file_get_contents(ROOT_PATH.'/modules/student-portal/pages/student-concern-portal.php');
 $viewer=file_get_contents(ROOT_PATH.'/modules/payment/api/accounting/view-receipt.php');
 $processor=file_get_contents(ROOT_PATH.'/modules/payment/includes/ocr/ReceiptOcrProcessor.php');
 $endpoint=file_get_contents(ROOT_PATH.'/modules/payment/api/accounting/ocr-scan-concern.php');
@@ -47,8 +46,6 @@ mis5c(str_contains($storage,'imagecreatefromstring'),'Image decoding checked');
 mis5c(str_contains($storage,'random_bytes(24)'),'Random server filename');
 mis5c(str_contains($storage,'PRIVATE_RECEIPT_STORAGE_UNSAFE'),'Web-root storage fails closed');
 mis5c(str_contains($storage,'Read-only compatibility'),'Legacy receipt compatibility');
-mis5c(str_contains($student,'PrivateReceiptStorageService'),'Student intake uses private storage');
-mis5c(!str_contains($student,'application/pdf'),'Student input excludes PDF');
 mis5c(str_contains($viewer,'X-Content-Type-Options: nosniff'),'Viewer sends nosniff');
 mis5c(str_contains($viewer,'Cache-Control: private, no-store'),'Viewer prevents shared caching');
 mis5c(str_contains($processor,"hash('sha256',\$bytes)"),'Image SHA-256 computed server-side');

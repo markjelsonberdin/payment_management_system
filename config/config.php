@@ -191,31 +191,4 @@ $MODULES = [
 
     // ── Research Grant (CRAD Officer – grant management view) ───────────────
 
-    // ── Superadmin only ──────────────────────────────────────────────────────
-    'user-management' => [
-        'label' => 'User Management',
-        'icon'  => 'fa-users-cog',
-        'groups' => [
-            'Accounts & Roles' => [
-                'user-accounts',
-                'role-permissions',
-            ],
-            'Security' => [
-                'module-security',
-            ],
-            'Monitoring' => [
-                'activity-logs',
-            ],
-            'Settings' => [
-                'system-settings',
-            ],
-        ],
-        'pages' => [
-            ['slug' => 'user-accounts',    'title' => 'User Accounts'],
-            ['slug' => 'role-permissions', 'title' => 'Role & Permissions'],
-            ['slug' => 'module-security',  'title' => 'Module Security'],
-            ['slug' => 'activity-logs',    'title' => 'Activity Logs'],
-            ['slug' => 'system-settings',  'title' => 'System Settings'],
-        ],
-    ],
 ];

@@ -11,19 +11,13 @@ require_once ROOT_PATH . '/includes/module-controls.php';
 requireAuth();
 
 $moduleKey = strtolower(trim((string) ($_GET['module'] ?? '')));
-if ($moduleKey === 'student-portal') {
-    $moduleKey = 'student_portal';
-}
-
 if ($moduleKey === '' || getCurrentUserRoleKey() === 'admin') {
     header('Location: ' . BASE_URL . '/dashboard/index.php');
     exit;
 }
 
 if (!smsIsModuleInMaintenance($moduleKey)) {
-    $path = $moduleKey === 'student_portal'
-        ? BASE_URL . '/modules/student-portal/pages/account-balance.php'
-        : BASE_URL . '/modules/' . rawurlencode($moduleKey) . '/index.php';
+    $path = BASE_URL . '/modules/' . rawurlencode($moduleKey) . '/index.php';
     header('Location: ' . $path);
     exit;
 }

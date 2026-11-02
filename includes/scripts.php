@@ -18,9 +18,6 @@
 <script src="<?= BASE_URL ?>/assets/js/search.js"></script>
 <?php endif; ?>
 
-<?php if (strpos($_SERVER['REQUEST_URI'] ?? '', '/student-portal/') !== false): ?>
-<script>document.body.classList.add('student-portal');</script>
-<?php endif; ?>
 
 <!-- Global fix for Bootstrap modal backdrop freezing -->
 <script>

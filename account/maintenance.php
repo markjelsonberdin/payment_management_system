@@ -12,20 +12,10 @@ require_once ROOT_PATH . '/includes/module-controls.php';
 // When maintenance ends, send people back into the system
 if (!smsIsSystemInMaintenance()) {
     if (isAuthenticated()) {
-        if (getCurrentUserRoleKey() === 'student') {
-            header('Location: ' . BASE_URL . '/modules/student-portal/pages/account-balance.php');
-        } else {
-            header('Location: ' . BASE_URL . '/dashboard/index.php');
-        }
+        header('Location: ' . BASE_URL . '/dashboard/index.php');
     } else {
         header('Location: ' . BASE_URL . '/login/login.php');
     }
-    exit;
-}
-
-// Admins should manage settings, not sit on the lockout screen
-if (isAuthenticated() && getCurrentUserRoleKey() === 'admin') {
-    header('Location: ' . BASE_URL . '/modules/user-management/pages/system-settings.php');
     exit;
 }
 

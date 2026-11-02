@@ -11,13 +11,7 @@ class RegistrarStudentClient {
 
     public function __construct($pdo) {
         // Read from REGISTRAR_API_BASE_URL (defined in config or .env)
-        if (defined('REGISTRAR_API_BASE_URL')) {
-            $this->apiUrl = REGISTRAR_API_BASE_URL . "/students/search"; 
-        } else {
-            $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
-            $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-           $this->apiUrl = $protocol . "://" . $host . BASE_URL . "/modules/user-management/api/students.php"; 
-        }
+        $this->apiUrl = defined('REGISTRAR_API_BASE_URL') ? REGISTRAR_API_BASE_URL . "/students/search" : null;
         
         $this->pdo = $pdo;
     }
@@ -76,6 +70,10 @@ class RegistrarStudentClient {
     }
 
     private function fetchFromRegistrar($studentNumber) {
+        if ($this->apiUrl === null) {
+            return null;
+        }
+
         $separator = strpos($this->apiUrl, '?') === false ? '?' : '&';
         $url = $this->apiUrl . $separator . 'student_number=' . rawurlencode($studentNumber);
 

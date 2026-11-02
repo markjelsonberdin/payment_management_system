@@ -27,33 +27,15 @@ requireAuth();
 smsEnsureSecurityTables();
 smsEnsureAuthenticatorTable();
 
-// Super Admin: security lives only under User Management → Module Security
-if (in_array(getCurrentUserRoleKey(), ['admin', 'superadmin'], true)) {
-    $mod = (string) ($_GET['focus'] ?? $_GET['sec_mod'] ?? $_GET['mod'] ?? $_GET['module'] ?? $_GET['m'] ?? '');
-    if ($mod === 'student-portal') {
-        $mod = 'student_portal';
-    }
-    $hub = BASE_URL . '/modules/user-management/pages/module-security.php';
-    if ($mod !== '') {
-        header('Location: ' . $hub . '?focus=' . rawurlencode($mod));
-    } else {
-        header('Location: ' . $hub . '?picker=1');
-    }
-    exit;
-}
-
 $moduleKey = (string) ($_GET['module'] ?? '');
-if ($moduleKey === 'student-portal') {
-    $moduleKey = 'student_portal';
-}
 
 $info = smsModuleSecurityInfo($moduleKey);
-if ($info === null && !isset($MODULES[$moduleKey]) && $moduleKey !== 'student_portal') {
+if ($info === null && !isset($MODULES[$moduleKey])) {
     header('Location: ' . BASE_URL . '/dashboard/index.php');
     exit;
 }
 
-if ($moduleKey === 'user-management' || !userCanAccessModule($moduleKey)) {
+if (!userCanAccessModule($moduleKey)) {
     header('Location: ' . BASE_URL . '/dashboard/index.php');
     exit;
 }
@@ -66,7 +48,6 @@ if (is_array($info) && !empty($info['icon'])) {
 }
 $securityRoleKey = getCurrentUserRoleKey();
 $accountContext = [
-    'student' => ['module' => 'student_portal', 'label' => 'Student Portal', 'icon' => 'fa-user-graduate'],
     'finance' => ['module' => 'payment', 'label' => 'Finance Account', 'icon' => 'fa-credit-card'],
 ];
 if (isset($accountContext[$securityRoleKey])) {
@@ -362,14 +343,12 @@ if (!$isAdmin) {
 }
 
 $pageTitle    = $moduleLabel . ' – Security';
-$activeModule = $moduleKey === 'student_portal' ? 'student_portal' : $moduleKey;
+$activeModule = $moduleKey;
 $activePage   = 'security-settings';
 $breadcrumbs  = [
     [
         'label' => $moduleLabel,
-        'url'   => $moduleKey === 'student_portal'
-            ? BASE_URL . '/modules/student-portal/pages/account-balance.php'
-            : BASE_URL . '/modules/' . $moduleKey . '/index.php',
+        'url'   => BASE_URL . '/modules/' . $moduleKey . '/index.php',
     ],
     ['label' => 'Security Settings', 'url' => null],
 ];
@@ -381,9 +360,6 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 
 // Navbar/sidebar foreach must not overwrite this page's module key.
 $moduleKey = (string) ($_GET['module'] ?? $moduleKey ?? '');
-if ($moduleKey === 'student-portal') {
-    $moduleKey = 'student_portal';
-}
 
 $baseUrl = BASE_URL . '/account/module-security.php?module=' . urlencode($moduleKey);
 $moduleIcon = $moduleIconFallback;
@@ -664,5 +640,5 @@ ksort($logActions);
 
 <link href="<?= BASE_URL ?>/assets/css/password-strength.css" rel="stylesheet">
 <script src="<?= BASE_URL ?>/assets/js/password-strength.js"></script>
-<script src="<?= BASE_URL ?>/modules/user-management/assets/js/module-security.js?v=20260723e"></script>
+<script src="<?= BASE_URL ?>/assets/js/module-security.js?v=20260723e"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

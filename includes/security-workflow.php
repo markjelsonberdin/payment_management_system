@@ -610,7 +610,7 @@ function smsPrimaryModuleForRole(string $roleKey): string
 {
     if (function_exists('smsAllowedModuleKeysForRole')) {
         $allowed = smsAllowedModuleKeysForRole($roleKey);
-        $priority = ['user-management', 'payment', 'student_portal'];
+        $priority = ['payment'];
         foreach ($priority as $moduleKey) {
             if (in_array($moduleKey, $allowed, true)) {
                 return $moduleKey;
@@ -619,11 +619,8 @@ function smsPrimaryModuleForRole(string $roleKey): string
     }
 
     $map = [
-        'superadmin'   => 'user-management',
         'sms_admin'    => 'payment',
-        'admin'        => 'user-management',
         'finance'      => 'payment',
-        'student'      => 'student_portal',
     ];
     return $map[$roleKey] ?? 'System';
 }
@@ -667,8 +664,6 @@ function smsRolesForModule(string $moduleKey): array
 
     $map = [
         'payment'            => ['finance', 'superadmin', 'sms_admin', 'admin'],
-        'user-management'    => ['superadmin', 'sms_admin', 'admin'],
-        'student_portal'     => ['student'],
     ];
     return $map[$moduleKey] ?? ['superadmin', 'sms_admin'];
 }
@@ -830,7 +825,7 @@ function smsRejectPasswordRequest(int $requestId, int $adminId, string $note = '
     $stmt->execute([$adminId, $note !== '' ? substr($note, 0, 500) : null, $requestId]);
 
     if ($stmt->rowCount() > 0) {
-        $modKey = 'user-management';
+        $modKey = 'payment';
         try {
             $q = $pdo->prepare('SELECT module_key FROM password_reset_requests WHERE id = ? LIMIT 1');
             $q->execute([$requestId]);

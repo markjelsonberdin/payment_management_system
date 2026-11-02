@@ -89,7 +89,6 @@ out('Roles seeded.');
  */
 $defaults = [
     'finance'      => ['payment'],
-    'student'      => ['student_portal'],
 ];
 
 // Store under actual role_key for crad_officer as 'crad' in permissions table
@@ -116,7 +115,6 @@ $permRows = [
         'report.export',
         'ledger.export',
     ],
-    'student'       => ['student_portal'],
 ];
 
 $insPerm = $pdo->prepare(

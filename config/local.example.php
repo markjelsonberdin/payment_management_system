@@ -17,6 +17,4 @@ define('DB_PASS', '');
 define('DB_CHARSET', 'utf8mb4');
 
 // Optional module databases. These default to the main DB host/user/password.
-define('STUDENT_PORTAL_DB_NAME', 'student_portal_db');
 define('REPORTS_DB_NAME', 'reports_db');
-define('USERMGMT_DB_NAME', 'user_management_db');

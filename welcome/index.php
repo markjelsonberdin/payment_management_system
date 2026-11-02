@@ -14,7 +14,7 @@ if (smsNeedsSetup()) {
 
 if (smsIsSystemInMaintenance()) {
     if (isAuthenticated() && smsCanBypassSystemControls()) {
-        header('Location: ' . BASE_URL . '/modules/user-management/pages/system-settings.php');
+        header('Location: ' . BASE_URL . '/dashboard/index.php');
         exit;
     }
     header('Location: ' . BASE_URL . '/account/maintenance.php');

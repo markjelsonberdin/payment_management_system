@@ -169,29 +169,14 @@ $navNotificationUnreadCount = count(array_filter($navNotifications, static fn(ar
                     <li><h6 class="dropdown-header"><?= htmlspecialchars(getCurrentUserRole()) ?></h6></li>
                     <?php
                     $navRole = getCurrentUserRoleKey();
-                    if ($navRole === 'student') {
-                        $profileHref = BASE_URL . '/account/module-security.php?module=student_portal';
-                        $profileLabel = 'Security Settings';
-                    } elseif (in_array($navRole, ['superadmin', 'admin'], true)) {
-                        $profileHref = BASE_URL . '/account/profile.php';
-                        $profileLabel = 'Account Settings';
-                    } else {
-                        $profileHref = BASE_URL . '/dashboard/index.php';
-                        $profileLabel = 'My Profile';
-                    }
+                    $profileHref = BASE_URL . '/dashboard/index.php';
+                    $profileLabel = 'My Profile';
                     ?>
                     <li>
                         <a class="dropdown-item" href="<?= htmlspecialchars($profileHref) ?>">
                             <i class="fas fa-user me-2"></i><?= htmlspecialchars($profileLabel) ?>
                         </a>
                     </li>
-                    <?php if (in_array($navRole, ['superadmin', 'admin'], true)): ?>
-                    <li>
-                        <a class="dropdown-item" href="<?= BASE_URL ?>/account/profile.php?tab=security">
-                            <i class="fas fa-key me-2"></i>Login Security
-                        </a>
-                    </li>
-                    <?php endif; ?>
                     <li><hr class="dropdown-divider"></li>
                     <li><h6 class="dropdown-header">Appearance</h6></li>
                     <li>

@@ -9,19 +9,13 @@ require_once ROOT_PATH . '/includes/authentication.php';
 requireAuth();
 
 $role = getCurrentUserRoleKey();
-if (in_array($role, ['admin', 'superadmin'], true)) {
-    header('Location: ' . BASE_URL . '/account/profile.php?tab=security');
-} elseif ($role === 'student') {
-    header('Location: ' . BASE_URL . '/account/module-security.php?module=student_portal&tab=logs');
+$map = [
+    'finance' => 'payment',
+];
+$mod = $map[$role] ?? 'dashboard';
+if ($mod === 'dashboard') {
+    header('Location: ' . BASE_URL . '/dashboard/index.php');
 } else {
-    $map = [
-        'finance' => 'payment',
-    ];
-    $mod = $map[$role] ?? 'dashboard';
-    if ($mod === 'dashboard') {
-        header('Location: ' . BASE_URL . '/dashboard/index.php');
-    } else {
-        header('Location: ' . BASE_URL . '/account/module-security.php?module=' . urlencode($mod) . '&tab=logs');
-    }
+    header('Location: ' . BASE_URL . '/account/module-security.php?module=' . urlencode($mod) . '&tab=logs');
 }
 exit;

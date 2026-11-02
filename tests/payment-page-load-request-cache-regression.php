@@ -69,15 +69,12 @@ try {
 
     $source = static fn(string $file): string => (string) file_get_contents(ROOT_PATH . '/' . $file);
     cacheCheck(str_contains($source('modules/payment/includes/PaymentPermissionManagementService.php'), 'smsForgetPermissionCache()'), 'The MIS permission writer must clear the request cache');
-    cacheCheck(str_contains($source('modules/user-management/includes/save-permissions.php'), 'smsForgetPermissionCache()'), 'The Super Admin permission writer must clear the request cache');
 
     foreach (['api/notifications.php', 'modules/payment/api/mis_admin/overview.php', 'modules/payment/api/mis_admin/security-monitoring.php'] as $file) {
         $code = $source($file);
         $release = strpos($code, 'smsReleaseSessionLock()');
         cacheCheck($release !== false && $release > strpos($code, 'requireAuth();'), "$file must release the session lock only after authentication");
     }
-    $statusPoll = $source('modules/student-portal/api/check-payment-status.php');
-    cacheCheck(strpos($statusPoll, 'smsReleaseSessionLock()') > strpos($statusPoll, "userCanAccessModule('student_portal')"), 'The payment status poll must release the session lock only after its access check');
     $notifications = $source('api/notifications.php');
     cacheCheck(strpos($notifications, 'smsReleaseSessionLock()') > strpos($notifications, 'requireCsrf()'), 'Notification POST must keep the session open for its read-state write');
 

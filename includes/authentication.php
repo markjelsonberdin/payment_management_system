@@ -113,11 +113,7 @@ function smsRoleAllowedForModule(array $allowedRoles, string $moduleKey): bool
 function smsCanBypassSystemControls(?string $roleKey = null): bool
 {
     $roleKey = $roleKey ?? getCurrentUserRoleKey();
-    if (smsIsGrantedAdminRole($roleKey)) {
-        return true;
-    }
-
-    return in_array('user-management', smsAllowedModuleKeysForRole($roleKey), true);
+    return smsIsGrantedAdminRole($roleKey);
 }
 
 /**
@@ -179,10 +175,7 @@ function smsDefaultModulesForRole(string $roleKey): array
 {
     $roleKey = smsNormalizeRoleKey($roleKey);
     $defaults = [
-        'superadmin'       => ['user-management'],
         'sms_admin'        => ['payment'],
-        'admin'            => ['user-management'],
-        'student'      => ['student_portal'],
         'mis_admin'          => ['payment'],
         'accounting_officer' => ['payment'],
         'accounting_admin'   => ['payment'],
@@ -290,14 +283,10 @@ function smsAllowedModuleKeysForRole(string $roleKey): array
         }
     }
 
-    if ($roleKey === 'student') {
-        $allowed = ['student_portal'];
-    } else {
-        $allowed = array_values(array_filter(
-            $allowed,
-            static fn($moduleKey) => $moduleKey !== 'student_portal'
-        ));
-    }
+    // Student Portal and Super Admin are separate systems, whatever older permission rows say.
+    $allowed = $roleKey === 'student'
+        ? []
+        : array_values(array_diff($allowed, ['student_portal', 'user-management']));
 
     return $GLOBALS['__sms_allowed_modules'][$roleKey] = $allowed;
 }
@@ -333,16 +322,6 @@ function userCanAccessModule(string $moduleKey): bool
         || preg_match('/^(billing|fee|ledger|ar|report|payment_users|integration|school_sales)\./', $moduleKey)) {
         return paymentEffectivePermission(getCurrentUserRoleKey(), $moduleKey);
     }
-    // Student portal alias
-    if ($moduleKey === 'student-portal' || $moduleKey === 'student_portal') {
-        $moduleKey = 'student_portal';
-        $roleKey = smsNormalizeRoleKey(getCurrentUserRoleKey());
-        if ($roleKey === 'student') {
-            return true;
-        }
-        return in_array($moduleKey, getAllowedModuleKeys(), true);
-    }
-
     $allowedModules = getAllowedModuleKeys();
     return in_array($moduleKey, $allowedModules, true);
 }
@@ -396,17 +375,9 @@ function paymentPermissionDecision(string $role, string $permission, ?bool $expl
     return $explicitGrant ?? true;
 }
 
-function requireSuperAdmin(): void
-{
-    if (!userCanAccessModule('user-management')) {
-        header('Location: ' . BASE_URL . '/dashboard/index.php');
-        exit;
-    }
-}
-
 /**
  * Admin personal account settings (profile + login security).
- * Available to Super Admin and operational Admin (sms_admin) — not tied to user-management module.
+ * Available to Super Admin and operational Admin (sms_admin).
  */
 function requireAdminAccountSettings(): void
 {
@@ -423,8 +394,8 @@ function getVisibleModules(array $modules): array
     $visible = array_intersect_key($modules, array_flip($allowedModules));
 
     // Payment operations belong to Finance, Accounting, and Cashier. Super
-    // Admin creates accounts from User Management and does not need a Payment
-    // Overview in the sidebar.
+    // Admin is a separate system and does not need a Payment Overview in the
+    // sidebar.
     if (smsNormalizeRoleKey(getCurrentUserRoleKey()) === 'superadmin'
         && isset($visible['payment'])
     ) {
@@ -435,19 +406,6 @@ function getVisibleModules(array $modules): array
         $visible['payment']['label'] = 'MIS Admin';
     }
 
-    if (in_array('student_portal', $allowedModules, true) && !isset($visible['student_portal'])) {
-        $visible['student_portal'] = [
-            'label' => 'Student Portal',
-            'icon'  => 'fa-user-graduate',
-            'groups' => [
-                'Financial' => ['account-balance', 'payment-history'],
-            ],
-            'pages' => [
-                ['slug' => 'account-balance', 'title' => 'Account Balance'],
-                ['slug' => 'payment-history', 'title' => 'Payment History'],
-            ],
-        ];
-    }
 
     return $visible;
 }
@@ -460,8 +418,7 @@ function smsPostLoginRedirectUrl(): string
 
 function requireModuleAccess(string $moduleKey): void
 {
-    // student-portal folder uses hyphen
-    $key = $moduleKey === 'student-portal' ? 'student_portal' : $moduleKey;
+    $key = $moduleKey;
     if ($key === '') {
         return;
     }
@@ -477,18 +434,9 @@ function requireModuleAccess(string $moduleKey): void
     if (
         smsIsModuleInMaintenance($key)
         && !smsCanBypassSystemControls()
-        && $key !== 'user-management'
         && !$isMaintEscape
     ) {
         header('Location: ' . BASE_URL . '/account/module-unavailable.php?module=' . rawurlencode($key));
-        exit;
-    }
-
-    if ($key === 'student_portal') {
-        if (userCanAccessModule('student_portal')) {
-            return;
-        }
-        header('Location: ' . BASE_URL . '/dashboard/index.php');
         exit;
     }
 
