@@ -7,11 +7,6 @@ require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/module-controls.php';
 require_once ROOT_PATH . '/includes/icons.php';
 
-if (smsNeedsSetup()) {
-    header('Location: ' . BASE_URL . '/setup/index.php');
-    exit;
-}
-
 if (smsIsSystemInMaintenance()) {
     if (isAuthenticated() && smsCanBypassSystemControls()) {
         header('Location: ' . BASE_URL . '/dashboard/index.php');

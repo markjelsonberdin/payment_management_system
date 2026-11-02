@@ -6,7 +6,7 @@
 declare(strict_types=1);
 
 if (session_status() === PHP_SESSION_NONE) {
-    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+    $secure = smsRequestIsHttps();
 
     session_name('SMS2SESSID');
 
@@ -25,6 +25,19 @@ if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.use_trans_sid', '0');
 
     session_start();
+}
+
+/**
+ * TLS ends at the proxy in production. A forged header can only make the cookie stricter.
+ */
+function smsRequestIsHttps(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        return true;
+    }
+    $proto = explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0];
+
+    return strtolower(trim($proto)) === 'https';
 }
 
 /**

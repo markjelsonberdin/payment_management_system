@@ -17,20 +17,6 @@ smsEnforceSessionTimeout();
 /**
  * True when the database has zero users (first-time setup required).
  */
-function smsNeedsSetup(): bool
-{
-    $pdo = db();
-    if (!$pdo) {
-        return false;
-    }
-    try {
-        $count = (int) $pdo->query('SELECT COUNT(*) AS c FROM users')->fetch()['c'];
-        return $count === 0;
-    } catch (Throwable $e) {
-        return false;
-    }
-}
-
 /**
  * Map UI / matrix role keys to session role keys.
  */
@@ -126,7 +112,52 @@ function smsMatrixRoleKey(string $roleKey): string
 
 function isAuthenticated(): bool
 {
-    return !empty($_SESSION['user_id']);
+    return !empty($_SESSION['user_id']) && smsIsPaymentStaffRole(getCurrentUserRoleKey());
+}
+
+/**
+ * The only roles that use the Payment system. Student Portal and Super Admin
+ * are separate systems, so their accounts cannot hold a session here.
+ */
+function smsIsPaymentStaffRole(string $roleKey): bool
+{
+    return in_array(
+        smsNormalizeRoleKey($roleKey),
+        ['mis_admin', 'accounting_admin', 'accounting_officer', 'cashier'],
+        true
+    );
+}
+
+/**
+ * Login result for an account outside the Payment staff roles, or null when allowed.
+ *
+ * @param array<string,mixed> $user
+ * @return array<string,mixed>|null
+ */
+function smsPaymentAccessDenied(array $user): ?array
+{
+    if (smsIsPaymentStaffRole((string) ($user['role_key'] ?? ''))) {
+        return null;
+    }
+    logActivity(
+        'login_failed',
+        'Login blocked — role has no Payment access',
+        'System',
+        (int) ($user['id'] ?? 0),
+        (string) ($user['full_name'] ?? ''),
+        (string) ($user['role_key'] ?? ''),
+        false
+    );
+
+    return [
+        'ok' => false,
+        'code' => 'no_access',
+        'message' => 'This account has no Payment Management access. Contact your MIS Admin.',
+        'alert' => 'danger',
+        'show_reset' => false,
+        'locked' => false,
+        'locked_until' => null,
+    ];
 }
 
 function requireAuth(): void
@@ -284,9 +315,9 @@ function smsAllowedModuleKeysForRole(string $roleKey): array
     }
 
     // Student Portal and Super Admin are separate systems, whatever older permission rows say.
-    $allowed = $roleKey === 'student'
-        ? []
-        : array_values(array_diff($allowed, ['student_portal', 'user-management']));
+    $allowed = smsIsPaymentStaffRole($roleKey)
+        ? array_values(array_diff($allowed, ['student_portal', 'user-management']))
+        : [];
 
     return $GLOBALS['__sms_allowed_modules'][$roleKey] = $allowed;
 }
@@ -717,14 +748,19 @@ function smsRegisterLoginThrottleFailure(string $loginInput = ''): array
     }
 
     // Atomic increment — prevents spam/race from skipping the lock threshold
-    $pdo->prepare(
-        'INSERT INTO login_throttles (throttle_key, ip_address, attempts, locked_until)
-         VALUES (?, ?, 1, NULL)
-         ON DUPLICATE KEY UPDATE
-            attempts = attempts + 1,
-            ip_address = VALUES(ip_address),
-            locked_until = IF(locked_until IS NOT NULL AND locked_until > NOW(), locked_until, NULL)'
-    )->execute([$key, $ip]);
+    try {
+        $pdo->prepare(
+            'INSERT INTO login_throttles (throttle_key, ip_address, attempts, locked_until)
+             VALUES (?, ?, 1, NULL)
+             ON DUPLICATE KEY UPDATE
+                attempts = attempts + 1,
+                ip_address = VALUES(ip_address),
+                locked_until = IF(locked_until IS NOT NULL AND locked_until > NOW(), locked_until, NULL)'
+        )->execute([$key, $ip]);
+    } catch (PDOException $e) {
+        error_log('Login throttle could not record a failure: ' . $e->getMessage());
+        return $result;
+    }
 
     $stmt = $pdo->prepare('SELECT attempts, locked_until FROM login_throttles WHERE throttle_key = ? LIMIT 1');
     $stmt->execute([$key]);
@@ -784,14 +820,19 @@ function smsForceLoginThrottleLock(string $loginInput = '', ?int $lockSeconds = 
     $seconds = max(1, $lockSeconds ?? smsLockoutSeconds());
     $attempts = max(1, $minAttempts ?? max(1, (int) smsSetting('max_failed_logins', '3')));
     $key = smsLoginThrottleKey($loginInput);
-    $pdo->prepare(
-        'INSERT INTO login_throttles (throttle_key, ip_address, attempts, locked_until)
-         VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))
-         ON DUPLICATE KEY UPDATE
-            attempts = GREATEST(attempts, VALUES(attempts)),
-            locked_until = DATE_ADD(NOW(), INTERVAL ? SECOND),
-            ip_address = VALUES(ip_address)'
-    )->execute([$key, smsClientIp(), $attempts, $seconds, $seconds]);
+    try {
+        $pdo->prepare(
+            'INSERT INTO login_throttles (throttle_key, ip_address, attempts, locked_until)
+             VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))
+             ON DUPLICATE KEY UPDATE
+                attempts = GREATEST(attempts, VALUES(attempts)),
+                locked_until = DATE_ADD(NOW(), INTERVAL ? SECOND),
+                ip_address = VALUES(ip_address)'
+        )->execute([$key, smsClientIp(), $attempts, $seconds, $seconds]);
+    } catch (PDOException $e) {
+        error_log('Login throttle could not record a lock: ' . $e->getMessage());
+        return null;
+    }
 
     $stmt = $pdo->prepare('SELECT locked_until FROM login_throttles WHERE throttle_key = ? LIMIT 1');
     $stmt->execute([$key]);
@@ -1163,6 +1204,12 @@ function smsLoginAttempt(string $username, string $password): array
         }
     }
 
+    // Checked only after the password, so a wrong password reveals nothing about the role.
+    $denied = smsPaymentAccessDenied($user);
+    if ($denied !== null) {
+        return $denied;
+    }
+
     // Rehash if algorithm upgraded
     if (password_needs_rehash((string) $user['password_hash'], PASSWORD_DEFAULT)) {
         $pdo = db();
@@ -1205,6 +1252,11 @@ function smsLoginAttempt(string $username, string $password): array
  */
 function smsCompleteLoginSession(array $user, string $username = ''): array
 {
+    $denied = smsPaymentAccessDenied($user);
+    if ($denied !== null) {
+        return $denied;
+    }
+
     smsRegisterSuccessfulLogin($user);
     if ($username !== '') {
         smsClearLoginThrottle($username);

@@ -122,7 +122,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
         <p class="small text-success mb-3" role="status"><i class="ti ti-circle-check me-2"></i> Payment concern successfully updated.</p>
     <?php endif; ?>
     <?php if (isset($_GET['error'])): ?>
-        <div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars($_GET['error']) ?> <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        <div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars((string) $_GET['error']) ?> <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
     <?php endif; ?>
     <?php if (isset($dbError)): ?>
         <div class="alert alert-danger">The payment concern review queue is temporarily unavailable.</div>

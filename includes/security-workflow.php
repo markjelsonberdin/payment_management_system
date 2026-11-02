@@ -86,11 +86,61 @@ function smsEnsureSecurityTables(): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
 
+    smsRepairLoginThrottles($pdo);
+
     if (function_exists('smsEnsureAuthenticatorTable')) {
         smsEnsureAuthenticatorTable();
     } else {
         require_once __DIR__ . '/totp.php';
         smsEnsureAuthenticatorTable();
+    }
+}
+
+/**
+ * Older installs have no key on login_throttles, so lockouts cannot count attempts
+ * and strict SQL mode rejects the insert. Same steps as repair_login_throttles.sql.
+ */
+function smsRepairLoginThrottles(PDO $pdo): void
+{
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+
+    $hasKey = static fn(): bool => $pdo
+        ->query("SHOW INDEX FROM login_throttles WHERE Key_name = 'uq_login_throttle_key'")
+        ->fetchAll() !== [];
+
+    try {
+        if ($hasKey()) {
+            return;
+        }
+        if (!(int) $pdo->query("SELECT GET_LOCK('sms_login_throttles_repair', 5)")->fetchColumn()) {
+            return;
+        }
+        try {
+            if (!$hasKey()) {
+                if ($pdo->query("SHOW COLUMNS FROM login_throttles LIKE 'migration_id'")->fetchAll() === []) {
+                    $pdo->exec('ALTER TABLE login_throttles
+                        ADD COLUMN migration_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST');
+                }
+                $pdo->exec('DELETE older FROM login_throttles AS older
+                    JOIN login_throttles AS newer
+                      ON newer.throttle_key = older.throttle_key
+                     AND newer.migration_id > older.migration_id');
+                $pdo->exec('ALTER TABLE login_throttles
+                    DROP COLUMN id,
+                    CHANGE COLUMN migration_id id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    ADD UNIQUE KEY uq_login_throttle_key (throttle_key),
+                    ADD KEY idx_login_throttle_ip (ip_address),
+                    ADD KEY idx_login_throttle_locked (locked_until)');
+            }
+        } finally {
+            $pdo->query("SELECT RELEASE_LOCK('sms_login_throttles_repair')")->fetchAll();
+        }
+    } catch (Throwable $e) {
+        error_log('Login throttle repair failed: ' . $e->getMessage());
     }
 }
 

@@ -22,6 +22,17 @@ RUN { \
         echo 'realpath_cache_ttl=600'; \
     } > /usr/local/etc/php/conf.d/sms2-opcache.ini
 
+# The image ships no php.ini. Keep errors out of responses, and let uploads
+# reach the 5 MB limit the receipt and bank statement forms enforce.
+RUN { \
+        echo 'display_errors=Off'; \
+        echo 'display_startup_errors=Off'; \
+        echo 'log_errors=On'; \
+        echo 'expose_php=Off'; \
+        echo 'upload_max_filesize=5M'; \
+        echo 'post_max_size=8M'; \
+    } > /usr/local/etc/php/conf.d/sms2-production.ini
+
 WORKDIR /var/www/html
 COPY . /var/www/html/
 

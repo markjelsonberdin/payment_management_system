@@ -49,8 +49,58 @@ function e(?string $value): string
  */
 function smsClientIp(): string
 {
-    $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-    return is_string($ip) ? substr($ip, 0, 45) : '0.0.0.0';
+    $remote = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    $remote = is_string($remote) ? substr($remote, 0, 45) : '0.0.0.0';
+    $trusted = array_values(array_filter(array_map('trim', explode(',', (string) getenv('TRUSTED_PROXY_CIDRS')))));
+    if ($trusted === [] || !smsIpInCidrs($remote, $trusted)) {
+        return $remote;
+    }
+
+    // Each proxy appends on the right, so anything left of the first untrusted hop is client-supplied.
+    $hops = explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
+    foreach (array_reverse($hops) as $hop) {
+        $hop = trim($hop);
+        if (filter_var($hop, FILTER_VALIDATE_IP) === false) {
+            return $remote;
+        }
+        if (!smsIpInCidrs($hop, $trusted)) {
+            return substr($hop, 0, 45);
+        }
+    }
+
+    return $remote;
+}
+
+/**
+ * @param list<string> $cidrs IPs or CIDR ranges
+ */
+function smsIpInCidrs(string $ip, array $cidrs): bool
+{
+    $packed = @inet_pton($ip);
+    if ($packed === false) {
+        return false;
+    }
+    foreach ($cidrs as $cidr) {
+        [$network, $bits] = array_pad(explode('/', $cidr, 2), 2, null);
+        $net = @inet_pton((string) $network);
+        if ($net === false || strlen($net) !== strlen($packed)) {
+            continue;
+        }
+        $bits = $bits === null ? strlen($net) * 8 : (int) $bits;
+        if ($bits < 0 || $bits > strlen($net) * 8) {
+            continue;
+        }
+        $bytes = intdiv($bits, 8);
+        $rest = $bits % 8;
+        if (substr($packed, 0, $bytes) !== substr($net, 0, $bytes)) {
+            continue;
+        }
+        if ($rest === 0 || ((ord($packed[$bytes]) ^ ord($net[$bytes])) >> (8 - $rest)) === 0) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /**

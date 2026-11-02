@@ -6,11 +6,6 @@ require_once __DIR__ . '/../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/captcha.php';
 
-// First-time adoption: no users yet → setup Super Admin
-if (smsNeedsSetup()) {
-    header('Location: ' . BASE_URL . '/setup/index.php');
-    exit;
-}
 
 require_once ROOT_PATH . '/includes/module-controls.php';
 $systemMaintenance = smsIsSystemInMaintenance();

@@ -65,7 +65,7 @@ try {
         'before_state' => null,
         'after_state' => json_encode(['environment' => $mode, 'credential' => $credential, 'purpose' => $purpose], JSON_THROW_ON_ERROR),
         'correlation_id' => payMongoCredentialCorrelationId(),
-        'ip_address' => substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45) ?: null,
+        'ip_address' => substr(smsClientIp(), 0, 45) ?: null,
         'user_agent' => substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255) ?: null,
     ]);
     payMongoCredentialRespond(['ok' => true, 'value' => $credentialValue]);

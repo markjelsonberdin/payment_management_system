@@ -71,6 +71,10 @@ try {
     
     echo json_encode($result);
 
+} catch (PDOException $e) {
+    error_log('Bank statement import failed: ' . $e->getMessage());
+    http_response_code(500);
+    echo json_encode(['success' => false, 'error' => 'IMPORT_FAILED', 'message' => 'The statement could not be saved. Please try again.']);
 } catch (Exception $e) {
     http_response_code(400); // Bad Request for duplicate hash or parsing error
     echo json_encode(['success' => false, 'error' => 'IMPORT_FAILED', 'message' => $e->getMessage()]);

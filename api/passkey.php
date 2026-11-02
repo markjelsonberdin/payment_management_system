@@ -195,7 +195,10 @@ try {
         }
         $user = $result['user'];
         // Passkey is phishing-resistant — complete login without password / TOTP step.
-        smsCompleteLoginSession($user, (string) ($user['email'] ?? $user['username'] ?? ''));
+        $login = smsCompleteLoginSession($user, (string) ($user['email'] ?? $user['username'] ?? ''));
+        if (empty($login['ok'])) {
+            smsPasskeyJson(['ok' => false, 'error' => $login['message'] ?? 'Passkey login failed.'], 403);
+        }
 
         if (smsIsSystemInMaintenance() && getCurrentUserRoleKey() !== 'admin') {
             logout();
