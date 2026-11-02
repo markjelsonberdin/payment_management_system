@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['must_change_password'] = 0;
             logActivity('password_change', 'Password changed by user', 'System');
             if (getCurrentUserRoleKey() === 'student') {
-                header('Location: ' . BASE_URL . '/modules/student-portal/pages/my-profile.php');
+                header('Location: ' . BASE_URL . '/modules/student-portal/pages/account-balance.php');
             } else {
                 header('Location: ' . BASE_URL . '/dashboard/index.php');
             }

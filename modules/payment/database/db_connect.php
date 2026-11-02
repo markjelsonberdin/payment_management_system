@@ -28,6 +28,7 @@ try {
         $pdo = null;
         return;
     }
-    die("Database Connection failed: " . $e->getMessage());
+    http_response_code(503);
+    die('The Payment database is unavailable.');
 }
 ?>

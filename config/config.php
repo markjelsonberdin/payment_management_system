@@ -129,6 +129,12 @@ if (!defined('BASE_URL')) {
 
 date_default_timezone_set('Asia/Manila');
 
+// Errors belong in the log. PHP shows them to visitors when no php.ini sets otherwise.
+if (PHP_SAPI !== 'cli') {
+    ini_set('display_errors', '0');
+    ini_set('log_errors', '1');
+}
+
 /**
  * Module registry — drives sidebar navigation and subsystem index cards.
  * slug: URL-safe filename (without .php)

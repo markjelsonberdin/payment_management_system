@@ -51,7 +51,7 @@ bootstrapCheck(is_string($registrarClient) && str_contains($registrarClient, "er
 bootstrapCheck(is_string($dockerIgnore) && str_contains($dockerIgnore, '/scratch/'), 'Scratch artifacts are not excluded from Docker context');
 bootstrapCheck(is_string($dockerIgnore) && !str_contains($dockerIgnore, '**/*.sql'), 'Docker rules broadly exclude SQL migrations');
 bootstrapCheck(is_string($dockerIgnore) && str_contains($dockerIgnore, '/modules/payment/database/payment_db-*.sql'), 'Known payment database dumps are not excluded from Docker context');
-bootstrapCheck(is_string($apacheRules) && str_contains($apacheRules, 'FilesMatch') && str_contains($apacheRules, 'RewriteRule ^(scratch|tests|docs|credentials|private)'), 'Apache defense-in-depth access rules are missing');
+bootstrapCheck(is_string($apacheRules) && str_contains($apacheRules, 'FilesMatch') && str_contains($apacheRules, 'RewriteRule ^(scratch|tests|docs|credentials|private|'), 'Apache defense-in-depth access rules are missing');
 foreach ($seedFiles as $seed) {
     bootstrapCheck(is_string($seed), 'Deprecated seeder is missing');
     bootstrapCheck(!preg_match('/\b(?:INSERT|UPDATE|DELETE|REPLACE)\s+(?:IGNORE\s+)?(?:INTO\s+)?(?:users|roles|role_permissions)\b/i', $seed), 'Deprecated seeder can mutate account data');

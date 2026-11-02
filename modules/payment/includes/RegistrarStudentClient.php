@@ -11,13 +11,7 @@ class RegistrarStudentClient {
 
     public function __construct($pdo) {
         // Read from REGISTRAR_API_BASE_URL (defined in config or .env)
-        if (defined('REGISTRAR_API_BASE_URL')) {
-            $this->apiUrl = REGISTRAR_API_BASE_URL . "/students/search"; 
-        } else {
-            $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
-            $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-           $this->apiUrl = $protocol . "://" . $host . BASE_URL . "/modules/user-management/api/students.php"; 
-        }
+        $this->apiUrl = defined('REGISTRAR_API_BASE_URL') ? REGISTRAR_API_BASE_URL . "/students/search" : null;
         
         $this->pdo = $pdo;
     }
@@ -75,7 +69,38 @@ class RegistrarStudentClient {
         return $student;
     }
 
+    private function fetchFromCore($studentNumber) {
+        require_once ROOT_PATH . '/config/database.php';
+        $core = db();
+        if (!$core) {
+            return null;
+        }
+        $stmt = $core->prepare(
+            "SELECT id, student_id, full_name, status FROM users
+             WHERE role_key = 'student' AND student_id = ? LIMIT 1"
+        );
+        $stmt->execute([$studentNumber]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+
+        return [
+            'student_id' => $row['id'],
+            'user_id' => $row['id'],
+            'student_number' => $row['student_id'],
+            'full_name' => trim((string) $row['full_name']),
+            'course_id' => 'Unknown',
+            'year_level' => '1',
+            'status' => 'Enrolled',
+        ];
+    }
+
     private function fetchFromRegistrar($studentNumber) {
+        if ($this->apiUrl === null) {
+            return $this->fetchFromCore($studentNumber);
+        }
+
         $separator = strpos($this->apiUrl, '?') === false ? '?' : '&';
         $url = $this->apiUrl . $separator . 'student_number=' . rawurlencode($studentNumber);
 

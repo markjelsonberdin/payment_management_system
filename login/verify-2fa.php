@@ -171,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         if (getCurrentUserRoleKey() === 'student') {
-            header('Location: ' . BASE_URL . '/modules/student-portal/pages/my-profile.php');
+            header('Location: ' . BASE_URL . '/modules/student-portal/pages/account-balance.php');
             exit;
         }
         header('Location: ' . BASE_URL . '/dashboard/index.php');

@@ -42,7 +42,7 @@ class BankReconciliationService {
 
             // Only the repository's documented five-column import shape is
             // supported. Never silently discard the first transaction row.
-            $header = fgetcsv($handle, 0, ',');
+            $header = fgetcsv($handle, 0, ',', '"', '\\');
             $columns = $header === false ? [] : array_map(static function ($value) {
                 return strtolower(trim(preg_replace('/^\xEF\xBB\xBF/', '', (string)$value)));
             }, $header);
@@ -67,7 +67,7 @@ class BankReconciliationService {
                   AND bsr.amount = ?
             ");
 
-            while (($data = fgetcsv($handle, 0, ",")) !== false) {
+            while (($data = fgetcsv($handle, 0, ',', '"', '\\')) !== false) {
                 // The current supported CSV shape is Date, Time, Reference,
                 // Description, Amount. Reject malformed rows instead of
                 // silently importing a 1970 date or a zero-value payment.

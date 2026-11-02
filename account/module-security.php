@@ -383,7 +383,7 @@ $breadcrumbs  = [
     [
         'label' => $moduleLabel,
         'url'   => $moduleKey === 'student_portal'
-            ? BASE_URL . '/modules/student-portal/pages/my-profile.php'
+            ? BASE_URL . '/modules/student-portal/pages/account-balance.php'
             : BASE_URL . '/modules/' . $moduleKey . '/index.php',
     ],
     ['label' => 'Security Settings', 'url' => null],

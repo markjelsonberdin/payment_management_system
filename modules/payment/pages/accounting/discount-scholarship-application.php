@@ -19,7 +19,7 @@ requirePaymentPermission('payment.discount');
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['apply_discount'])) {
     requireCsrf();
 
-    $student_number = trim($_POST['student_number']);
+    $student_number = trim((string) ($_POST['student_number'] ?? ''));
     $billing_id = $_POST['billing_id'];
     $scholarship_name = $_POST['scholarship_name'];
     $discount_type = $_POST['discount_type']; // 'Percentage' or 'Fixed Amount'[cite: 22]
@@ -77,7 +77,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
         <p class="small text-success mb-3" role="status"><i class="ti ti-circle-check me-2"></i> Discount successfully applied.</p>
     <?php endif; ?>
     <?php if (isset($_GET['error'])): ?>
-        <div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars($_GET['error']) ?> <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        <div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars((string) $_GET['error']) ?> <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
     <?php endif; ?>
 
     <div class="row">

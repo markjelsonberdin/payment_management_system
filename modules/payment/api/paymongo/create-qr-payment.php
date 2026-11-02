@@ -160,7 +160,7 @@ try {
     $feeData = $feeService->calculateFee((float)$amount, $channel, $feePolicy);
     
     $checkoutTotal = $feeData['checkout_total'];
-    $referenceNumber = 'PM-' . time() . '-' . rand(1000, 9999);
+    $referenceNumber = 'PM-' . time() . '-' . random_int(1000, 9999);
     $description = "Payment for Billing ID #$billingId";
 
     // 4. Persist Placeholder Payment Attempt (Draft)

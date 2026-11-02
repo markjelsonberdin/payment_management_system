@@ -34,6 +34,7 @@ try {
     
     echo json_encode(['success' => false]);
 } catch (Exception $e) {
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    error_log('Student search failed: ' . $e->getMessage());
+    echo json_encode(['success' => false, 'error' => 'Student lookup failed.']);
 }
 ?>

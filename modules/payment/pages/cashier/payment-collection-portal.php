@@ -321,7 +321,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     </div>
 
     <?php if ($cashierView === 'school-items'): ?>
-        <?php if (isset($_GET['error'])): ?><div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i><?= htmlspecialchars($_GET['error']) ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div><?php endif; ?>
+        <?php if (isset($_GET['error'])): ?><div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i><?= htmlspecialchars((string) $_GET['error']) ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div><?php endif; ?>
         <?php require __DIR__ . '/school-items-panel.php'; ?>
     <?php else: ?>
     <!-- Alerts -->
@@ -335,7 +335,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     <?php endif; ?>
     <?php if (isset($_GET['error'])): ?>
         <div class="alert alert-danger alert-dismissible shadow-sm">
-            <i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars($_GET['error']) ?>
+            <i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars((string) $_GET['error']) ?>
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
     <?php endif; ?>

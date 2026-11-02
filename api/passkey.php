@@ -210,7 +210,7 @@ try {
         if (!empty($_SESSION['must_change_password'])) {
             $redirect = BASE_URL . '/login/change-password.php';
         } elseif (getCurrentUserRoleKey() === 'student') {
-            $redirect = BASE_URL . '/modules/student-portal/pages/my-profile.php';
+            $redirect = BASE_URL . '/modules/student-portal/pages/account-balance.php';
         }
         smsPasskeyJson(['ok' => true, 'redirect' => $redirect]);
     }
