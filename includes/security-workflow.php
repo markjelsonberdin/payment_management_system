@@ -585,11 +585,10 @@ function smsIssueOtpToEmail(
  */
 function smsPasswordPolicy(): array
 {
-    // PMS personnel accounts use one consistent policy. The setting chooses the
-    // minimum, within the agreed range of 8 to 12 characters.
+    // PMS personnel passwords are 8 to 12 characters. The setting may raise the
+    // minimum within that range.
     $min = max(8, min(12, (int) smsSetting('min_password_length', '8')));
-    // bcrypt ignores everything past 72 bytes, so longer passwords would be silently cut.
-    $max = 72;
+    $max = 12;
     return [
         'min' => $min,
         'max' => $max,

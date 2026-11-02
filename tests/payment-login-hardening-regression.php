@@ -38,11 +38,13 @@ try {
     }
 
     // Password policy
-    loginCheck(smsPasswordPolicy()['max'] === 72, 'The policy must not allow more than bcrypt can use');
+    loginCheck(smsPasswordPolicy()['max'] === 12, 'Passwords may be at most 12 characters');
     $GLOBALS['__sms_settings_cache'] = ['min_password_length' => '8'];
     loginCheck(smsPasswordPolicy()['min'] === 8, 'A setting of 8 must give a minimum of 8');
     loginCheck(smsValidatePasswordStrength('Abcdef1!')['ok'], 'A strong 8-character password must pass');
     loginCheck(!smsValidatePasswordStrength('Abcde1!')['ok'], 'A 7-character password must fail');
+    loginCheck(smsValidatePasswordStrength('Abcdefghi12!')['ok'], 'A strong 12-character password must pass');
+    loginCheck(!smsValidatePasswordStrength('Abcdefghij12!')['ok'], 'A 13-character password must fail');
     $GLOBALS['__sms_settings_cache'] = ['min_password_length' => '4'];
     loginCheck(smsPasswordPolicy()['min'] === 8, 'The minimum must never drop below 8');
     $GLOBALS['__sms_settings_cache'] = ['min_password_length' => '30'];

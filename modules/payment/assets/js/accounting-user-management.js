@@ -283,7 +283,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const email = (identity()?.email || targetForm.querySelector('[name=email]')?.value || '').toLowerCase();
       const local = email.split('@')[0];
       const minLength = Number(password.minLength) || 8;
-      const checks = {length: value.length >= minLength && value.length <= 72, upper: /[A-Z]/.test(value),
+      const checks = {length: value.length >= minLength && value.length <= (Number(password.maxLength) > 0 ? Number(password.maxLength) : 12), upper: /[A-Z]/.test(value),
         lower: /[a-z]/.test(value), number: /\d/.test(value), special: /[^A-Za-z0-9]/.test(value),
         identifier: !!value && ![username, email, local].filter(identifier => identifier.length >= 3).some(identifier => lower.includes(identifier)),
         not_blank: value.trim() !== '',
