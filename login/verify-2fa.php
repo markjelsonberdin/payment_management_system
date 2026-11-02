@@ -161,7 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $result = smsCompleteLoginSession($user, $username);
     if (!empty($result['ok'])) {
         require_once ROOT_PATH . '/includes/module-controls.php';
-        if (smsIsSystemInMaintenance() && getCurrentUserRoleKey() !== 'admin') {
+        if (smsIsSystemInMaintenance() && !smsCanBypassSystemControls()) {
             logout();
             header('Location: ' . BASE_URL . '/account/maintenance.php');
             exit;

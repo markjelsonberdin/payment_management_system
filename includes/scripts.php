@@ -13,6 +13,7 @@
 <script src="<?= BASE_URL ?>/assets/js/ph-clock.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/sidebar.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/app.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/sms-confirm.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/sms-security-ui.js?v=5"></script>
 <!-- Global Search -->
 <script src="<?= BASE_URL ?>/assets/js/search.js"></script>

@@ -92,6 +92,28 @@ try {
     hardeningCheck(str_contains($source('includes/security-workflow.php'), 'smsRepairLoginThrottles($pdo)'), 'Older login_throttles tables must be repaired');
     hardeningCheck(substr_count($source('includes/authentication.php'), 'Login throttle could not record') === 2, 'A throttle write failure must not break login');
     hardeningCheck(!str_contains($source('modules/payment/pages/accounting/dashboard-integrated.php'), 'cdn.jsdelivr.net/npm/chart.js'), 'Chart.js must load from the origin the CSP allows');
+    hardeningCheck(smsCanBypassSystemControls('mis_admin'), 'MIS Admin must stay able to turn maintenance off');
+    foreach (['cashier', 'accounting_admin', 'accounting_officer', 'superadmin', 'sms_admin', 'student'] as $role) {
+        hardeningCheck(!smsCanBypassSystemControls($role), "$role must not bypass maintenance");
+    }
+    hardeningCheck(paymentRoleAllowsPermission('mis_admin', 'payment.settings.manage'), 'MIS Admin must manage system settings');
+    foreach (['cashier', 'accounting_admin', 'accounting_officer', 'superadmin'] as $role) {
+        hardeningCheck(!paymentRoleAllowsPermission($role, 'payment.settings.manage'), "$role must not manage system settings");
+    }
+    foreach (['system-settings.php' => 'payment.settings.manage', 'password-requests.php' => 'payment_users.password.reset'] as $page => $permission) {
+        $code = $source('modules/payment/pages/mis_admin/' . $page);
+        hardeningCheck(strpos($code, "requirePaymentPermission('$permission')") < strpos($code, "_SERVER['REQUEST_METHOD']"), "$page must check its permission before handling a POST");
+        hardeningCheck(str_contains($code, 'csrfVerify()'), "$page must verify CSRF");
+    }
+    $workflow = $source('includes/security-workflow.php');
+    hardeningCheck(str_contains($workflow, '(int) $req[\'user_id\'] === $adminId'), 'Nobody may approve their own password request');
+    hardeningCheck(str_contains($workflow, 'smsBumpUserKickEpoch($pdo, (int) $req[\'user_id\'])'), 'Approving a password must end old sessions');
+    hardeningCheck(strpos($source('includes/scripts.php'), 'sms-confirm.js') < strpos($source('includes/scripts.php'), 'sms-security-ui.js'), 'The confirm modal must load before the forms that use it');
+    hardeningCheck(is_file(ROOT_PATH . '/assets/js/sms-confirm.js'), 'The confirm modal must exist');
+    $schema = $source('database/pms_core_schema.sql');
+    hardeningCheck(!str_contains($schema, '$2y$') && !str_contains($schema, '@gmail') && !str_contains($schema, 'smtp_password'), 'The public schema must hold no accounts or secrets');
+    hardeningCheck(str_contains($schema, 'uq_login_throttle_key') && !str_contains($schema, "'student'") && !str_contains($schema, "'superadmin'"), 'The schema must hold only Payment roles and a working throttle table');
+    hardeningCheck(!str_contains($schema, 'DROP '), 'The schema import must never drop anything');
     hardeningCheck(str_contains($source('config/config.php'), "ini_set('display_errors', '0')"), 'The app must keep errors out of responses');
     $docker = $source('Dockerfile');
     hardeningCheck(str_contains($docker, 'display_errors=Off') && str_contains($docker, 'expose_php=Off'), 'The image must keep errors and the PHP version out of responses');

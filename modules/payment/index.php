@@ -60,6 +60,8 @@ $pageDescriptions = [
     'mis_admin/online-payment-integration' => 'Configure PayMongo integration.',
     'mis_admin/google-ocr-integration' => 'Configure receipt OCR integration.',
     'mis_admin/security-monitoring' => 'Review Payment security events and account state.',
+    'mis_admin/password-requests' => 'Approve or reject staff password requests.',
+    'mis_admin/system-settings' => 'Set login, session, email, and maintenance rules.',
 ];
 $overviewCards = [];
 foreach ($allowedSlugs as $slug) {

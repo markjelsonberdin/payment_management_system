@@ -719,7 +719,7 @@ function smsRolesForModule(string $moduleKey): array
 }
 
 /**
- * Staff/student requests Super Admin to set a chosen new password.
+ * Staff request MIS Admin to set a chosen new password.
  */
 function smsCreatePasswordResetRequest(
     int $userId,
@@ -828,6 +828,15 @@ function smsApprovePasswordRequest(int $requestId, int $adminId): array
         return ['ok' => false, 'error' => 'Request not found or already resolved'];
     }
 
+    if ((int) $req['user_id'] === $adminId) {
+        return ['ok' => false, 'error' => 'You cannot approve your own request. Ask another MIS Admin.'];
+    }
+    $target = $pdo->prepare('SELECT role_key FROM users WHERE id = ? LIMIT 1');
+    $target->execute([(int) $req['user_id']]);
+    if (!smsIsPaymentStaffRole((string) $target->fetchColumn())) {
+        return ['ok' => false, 'error' => 'That account is not Payment staff.'];
+    }
+
     $hash = (string) ($req['requested_password_hash'] ?? '');
     if ($hash === '') {
         return ['ok' => false, 'error' => 'Request has no chosen password. Ask the user to submit a new request.'];
@@ -847,6 +856,9 @@ function smsApprovePasswordRequest(int $requestId, int $adminId): array
              requested_password_hash = NULL
          WHERE id = ?'
     )->execute([$adminId, $requestId]);
+
+    require_once __DIR__ . '/module-controls.php';
+    smsBumpUserKickEpoch($pdo, (int) $req['user_id']);
 
     logActivity(
         'password_reset',

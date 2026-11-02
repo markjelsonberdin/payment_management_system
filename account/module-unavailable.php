@@ -11,7 +11,7 @@ require_once ROOT_PATH . '/includes/module-controls.php';
 requireAuth();
 
 $moduleKey = strtolower(trim((string) ($_GET['module'] ?? '')));
-if ($moduleKey === '' || getCurrentUserRoleKey() === 'admin') {
+if ($moduleKey === '' || smsCanBypassSystemControls()) {
     header('Location: ' . BASE_URL . '/dashboard/index.php');
     exit;
 }

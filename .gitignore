@@ -22,3 +22,6 @@ payment_db_production.sql
 # Legacy webroot receipt directory: keep access control only; never track receipt evidence
 /uploads/receipts/*
 !/uploads/receipts/.htaccess
+
+# Machine-specific settings
+/config/local.php

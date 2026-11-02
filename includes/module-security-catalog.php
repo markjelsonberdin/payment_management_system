@@ -25,7 +25,7 @@ function smsModuleSecurityCatalog(): array
             'tips' => [
                 'Change your password if you suspect account misuse',
                 'Do not process payments while another user is logged in',
-                'Report mismatched ledgers immediately to Super Admin',
+                'Report mismatched ledgers immediately to MIS Admin',
             ],
         ],
     ];

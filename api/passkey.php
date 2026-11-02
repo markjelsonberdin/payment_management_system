@@ -200,7 +200,7 @@ try {
             smsPasskeyJson(['ok' => false, 'error' => $login['message'] ?? 'Passkey login failed.'], 403);
         }
 
-        if (smsIsSystemInMaintenance() && getCurrentUserRoleKey() !== 'admin') {
+        if (smsIsSystemInMaintenance() && !smsCanBypassSystemControls()) {
             logout();
             smsPasskeyJson([
                 'ok' => false,

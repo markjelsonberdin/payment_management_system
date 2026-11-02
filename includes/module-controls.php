@@ -67,8 +67,7 @@ function smsEnforceSystemMaintenance(): void
         }
     }
 
-    $role = function_exists('getCurrentUserRoleKey') ? getCurrentUserRoleKey() : '';
-    if ($role === 'admin') {
+    if (function_exists('smsCanBypassSystemControls') && smsCanBypassSystemControls()) {
         return;
     }
 
@@ -348,7 +347,7 @@ function smsEnforcePrimaryModuleMaintenance(): void
         return;
     }
     $roleKey = (string) ($_SESSION['user_role_key'] ?? '');
-    if ($roleKey === '' || $roleKey === 'admin') {
+    if ($roleKey === '' || (function_exists('smsCanBypassSystemControls') && smsCanBypassSystemControls($roleKey))) {
         return;
     }
 

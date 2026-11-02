@@ -25,7 +25,7 @@ if ($systemMaintenance && !$adminAccess && !isAuthenticated()) {
 
 // Redirect if already logged in
 if (isAuthenticated()) {
-    if ($systemMaintenance && getCurrentUserRoleKey() !== 'admin') {
+    if ($systemMaintenance && !smsCanBypassSystemControls()) {
         logout();
         header('Location: ' . BASE_URL . '/account/maintenance.php');
         exit;
@@ -105,7 +105,7 @@ if ($info === '' && isset($_GET['timeout'])) {
     $info = 'Your session expired due to inactivity. Please sign in again.';
 }
 if ($info === '' && isset($_GET['forced'])) {
-    $info = 'You were signed out by Super Admin (module force logout). Please sign in again.';
+    $info = 'You were signed out by MIS Admin (module force logout). Please sign in again.';
 }
 if ($info === '' && isset($_GET['reset'])) {
     $info = 'Password updated. You can sign in with your new password.';
@@ -173,8 +173,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
         smsLoginGateClear();
 
-        // Global maintenance: only Super Admin may enter the system
-        if (smsIsSystemInMaintenance() && getCurrentUserRoleKey() !== 'admin') {
+        // Global maintenance: only MIS Admin may enter the system
+        if (smsIsSystemInMaintenance() && !smsCanBypassSystemControls()) {
             logout();
             header('Location: ' . BASE_URL . '/account/maintenance.php');
             exit;
@@ -1144,7 +1144,7 @@ html[data-theme="dark"] .login-glass .sms-cf-widget.is-verified {
 
         <?php if ($systemMaintenance && $adminAccess): ?>
             <div class="alert alert-warning login-alert" role="status">
-                <i class="fas fa-exclamation-triangle me-2"></i>System maintenance is on. Only Super Admin can enter.
+                <i class="fas fa-exclamation-triangle me-2"></i>System maintenance is on. Only MIS Admin can enter.
             </div>
         <?php endif; ?>
 
