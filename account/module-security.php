@@ -493,7 +493,7 @@ ksort($logActions);
                                         </td>
                                         <td><span class="badge text-bg-light"><?= e($log['action']) ?></span></td>
                                         <td class="small"><?= e($log['detail']) ?></td>
-                                        <td class="small text-muted"><?= e($log['ip_address'] ?? '—') ?></td>
+                                        <td class="small text-muted"><?= e(smsMaskIp($log['ip_address'] ?? null) ?? '—') ?></td>
                                     </tr>
                                 <?php endforeach; ?>
                                 <tr class="mod-log-empty-filter" hidden>

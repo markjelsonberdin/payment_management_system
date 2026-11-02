@@ -155,8 +155,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isNaN(date.getTime())) return '<span class="text-muted">—</span>';
     const dateText = date.toLocaleDateString('en-US', {month: 'short', day: '2-digit', year: 'numeric'});
     const timeText = date.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'});
-    const ip = user.last_login_ip ? `<div class="mis-last-login-ip">${esc(user.last_login_ip)}</div>` : '';
-    return `<div class="mis-last-login-date">${dateText} · ${timeText}</div>${ip}`;
+    return `<div class="mis-last-login-date">${dateText} · ${timeText}</div>`;
   }
   function actionButton(css, id, label, style) {
     const icons = {edit: 'ti-edit', activate: 'ti-user-check', deactivate: 'ti-user-off', unlock: 'ti-lock-open', reset: 'ti-key'};

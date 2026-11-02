@@ -45,6 +45,24 @@ function e(?string $value): string
 }
 
 /**
+ * IP address for showing on screen: enough to tell networks apart, not enough to
+ * identify a person. Full addresses stay in the database for lockouts and audits.
+ */
+function smsMaskIp(?string $ip): ?string
+{
+    $ip = trim((string) $ip);
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+        [$first, $second] = explode('.', $ip);
+        return "$first.$second.*.*";
+    }
+    if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+        [$first, $second] = explode(':', $ip);
+        return "$first:$second:*:*";
+    }
+    return null;
+}
+
+/**
  * Best-effort client IP.
  */
 function smsClientIp(): string

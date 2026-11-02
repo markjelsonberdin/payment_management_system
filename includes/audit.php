@@ -61,6 +61,25 @@ function logActivity(
 }
 
 /**
+ * Record that staff opened a student's fees, balance, or payment history. Reopening the
+ * same record within five minutes is not recorded again.
+ */
+function smsLogStudentRecordView(string $student, string $what): void
+{
+    $student = mb_substr(trim($student), 0, 60);
+    if ($student === '' || empty($_SESSION['user_id']) || ($_SESSION['user_role_key'] ?? '') === 'student') {
+        return;
+    }
+    $key = strtolower($what . ':' . $student);
+    $seen = array_filter((array) ($_SESSION['student_views_logged'] ?? []), static fn($at): bool => time() - (int) $at < 300);
+    if (!isset($seen[$key])) {
+        logActivity('student_record_viewed', $what . ': ' . $student, 'payment');
+        $seen[$key] = time();
+    }
+    $_SESSION['student_views_logged'] = $seen;
+}
+
+/**
  * Record that a signed-in person was refused. Repeats within a minute are dropped so a
  * retrying page cannot flood the log, and anonymous requests are not recorded here.
  */

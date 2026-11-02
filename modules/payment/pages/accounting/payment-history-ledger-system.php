@@ -95,6 +95,7 @@ $filters = [
     'processed_by' => (string) ($_GET['processed_by'] ?? ''),
     'category_id' => (string) ($_GET['category_id'] ?? ''),
 ];
+smsLogStudentRecordView($filters['search'], 'Payment history search');
 
 $paymentList = [];
 $allocationsByPayment = [];

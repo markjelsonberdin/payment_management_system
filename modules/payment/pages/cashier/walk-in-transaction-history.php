@@ -16,6 +16,7 @@ $filters = [
     'period_month' => (string) ($_GET['period_month'] ?? ''),
     'period_year' => (string) ($_GET['period_year'] ?? ''),
 ];
+smsLogStudentRecordView($filters['search'], 'Transaction history search');
 $allowedPageSizes = [10, 25, 50, 100];
 $requestedPageSize = filter_var($_GET['per_page'] ?? 10, FILTER_VALIDATE_INT);
 $pageSize = in_array($requestedPageSize, $allowedPageSizes, true) ? $requestedPageSize : 10;

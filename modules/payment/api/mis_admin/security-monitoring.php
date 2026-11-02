@@ -48,7 +48,9 @@ try {
         paymentSecurityRespond(['ok' => false, 'error' => 'ACTOR_SESSION_STALE',
             'message' => 'Your account authority changed. Sign in again.'], 403);
     }
-    $data = (new PaymentSecurityMonitoringService($pdo))->load($_GET);
+    // Without a trusted proxy list every visitor shares the proxy's address, so address-based alerts would mislead.
+    $ipReliable = trim((string) getenv('TRUSTED_PROXY_CIDRS')) !== '' || getenv('APP_ENV') === 'local';
+    $data = (new PaymentSecurityMonitoringService($pdo, null, $ipReliable))->load($_GET);
     paymentSecurityRespond(['ok' => true, 'data' => $data]);
 } catch (InvalidArgumentException $e) {
     paymentSecurityRespond(['ok' => false, 'error' => 'INVALID_FILTER', 'message' => $e->getMessage()], 422);

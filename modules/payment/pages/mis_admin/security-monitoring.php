@@ -16,7 +16,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-mis-admin.css?v=4">
-<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/mis/security-monitoring.css?v=5">
+<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/mis/security-monitoring.css?v=6">
 <main class="container-fluid payment-page security-monitoring-page py-4" id="paymentSecurityApp"
  data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/mis_admin/security-monitoring.php', ENT_QUOTES, 'UTF-8') ?>"
  data-personnel-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/mis_admin/payment-users.php', ENT_QUOTES, 'UTF-8') ?>"
@@ -27,13 +27,21 @@ renderBreadcrumbs($breadcrumbs);
     <div>
       <span class="security-scope-badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>RBAC scoped: payment.security.view · Read-only monitoring</span>
       <h1>Security Monitoring</h1>
-      <p>Failed sign-in attempts, completed sign-ins, and attributable Payment personnel security events. <a href="<?= BASE_URL ?>/modules/payment/pages/mis_admin/staff-activity.php">Open Staff Activity</a> for everything staff did.</p>
+      <p>Failed sign-in attempts, completed sign-ins, and attributable Payment personnel security events.</p>
     </div>
   </header>
 
   <div id="securityNotice" class="d-none" role="alert" aria-live="assertive"></div>
   <section class="security-summary-grid" id="securitySummaryCards" aria-label="Security summary" aria-live="polite"></section>
-  <p class="security-data-note">Failed-attempt counters show current account state. Global anonymous attempts are separated from Payment personnel activity. Session revocations are persisted events from the last 30 days. Active-session counts are unavailable by design.</p>
+  <p class="security-data-note">Failed-attempt counters show current account state. Global anonymous attempts are separated from Payment personnel activity. Session revocations are persisted events from the last 30 days. Active-session counts are unavailable by design. IP addresses are partly hidden.</p>
+
+  <section class="security-panel security-behavior-panel" aria-labelledby="behaviorTitle">
+    <div class="security-panel-heading">
+      <div><span class="security-panel-icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span><div><h2 id="behaviorTitle">Behavior to Review</h2><p>From the last 24 hours. These are prompts to check, not proof of wrongdoing.</p></div></div>
+    </div>
+    <div id="behaviorNotes" aria-live="polite"></div>
+    <div id="behaviorAlerts" class="security-recent-list" aria-live="polite"></div>
+  </section>
 
   <div class="security-overview-grid">
     <section class="security-panel" aria-labelledby="accountSnapshotTitle">
@@ -83,7 +91,8 @@ renderBreadcrumbs($breadcrumbs);
     <form id="eventFilters" class="security-filter-grid security-event-filters">
       <div><label class="form-label" for="eventFrom">From</label><input class="form-control" type="date" id="eventFrom" name="date_from"></div>
       <div><label class="form-label" for="eventTo">To</label><input class="form-control" type="date" id="eventTo" name="date_to"></div>
-      <div><label class="form-label" for="eventType">Event type</label><select class="form-select" id="eventType" name="event_type"><option value="">All events</option><option value="LOGIN_FAILED">Login failed</option><option value="LOGIN_2FA_FAILED">Second-factor failed</option><option value="LOGIN_SUCCESS">Successful sign-in</option><option value="ACCOUNT_LOCKED">Account locked</option><option value="SESSION_REVOKED">Session ended by the system</option><option value="LOGOUT">Signed out</option><option value="PASSWORD_CHANGED">Password changed</option><option value="PASSWORD_RESET">Password reset</option><option value="PASSWORD_RESET_REQUESTED">Password reset requested</option><option value="AUTHENTICATOR_ENABLED">Authenticator enabled</option><option value="AUTHENTICATOR_DISABLED">Authenticator disabled</option><option value="PASSKEY_ADDED">Passkey added</option><option value="PASSKEY_REMOVED">Passkey removed</option><option value="PAYMENT_USER_CREATED">Account created</option><option value="PAYMENT_USER_UPDATED">Account updated</option><option value="PAYMENT_USER_UNLOCKED">Account unlocked</option><option value="PAYMENT_USER_PASSWORD_RESET">Admin password reset</option><option value="PAYMENT_USER_DEACTIVATED">Account disabled</option><option value="PAYMENT_USER_ACTIVATED">Account activated</option><option value="PAYMENT_USER_ROLE_CHANGED">Role changed</option><option value="PAYMENT_USER_STATUS_CHANGED">Status changed</option></select></div>
+      <div><label class="form-label" for="eventPersonnel">Personnel</label><select class="form-select" id="eventPersonnel" name="target_user"><option value="">All personnel</option></select></div>
+      <div><label class="form-label" for="eventType">Event type</label><select class="form-select" id="eventType" name="event_type"><option value="">All events</option><option value="LOGIN_FAILED">Login failed</option><option value="LOGIN_2FA_FAILED">Second-factor failed</option><option value="LOGIN_SUCCESS">Successful sign-in</option><option value="ACCOUNT_LOCKED">Account locked</option><option value="SESSION_REVOKED">Session ended by the system</option><option value="LOGOUT">Signed out</option><option value="PASSWORD_CHANGED">Password changed</option><option value="PASSWORD_RESET">Password reset</option><option value="PASSWORD_RESET_REQUESTED">Password reset requested</option><option value="AUTHENTICATOR_ENABLED">Authenticator enabled</option><option value="AUTHENTICATOR_DISABLED">Authenticator disabled</option><option value="PASSKEY_ADDED">Passkey added</option><option value="PASSKEY_REMOVED">Passkey removed</option><option value="PAYMENT_USER_CREATED">Account created</option><option value="PAYMENT_USER_UPDATED">Account updated</option><option value="PAYMENT_USER_UNLOCKED">Account unlocked</option><option value="PAYMENT_USER_PASSWORD_RESET">Admin password reset</option><option value="PAYMENT_USER_DEACTIVATED">Account disabled</option><option value="PAYMENT_USER_ACTIVATED">Account activated</option><option value="PAYMENT_USER_ROLE_CHANGED">Role changed</option><option value="PAYMENT_USER_STATUS_CHANGED">Status changed</option><option value="STUDENT_RECORD_VIEWED">Student record opened</option><option value="ACCESS_DENIED">Access denied</option><option value="REQUEST_REJECTED">Request rejected</option><option value="DATA_EXPORT">Data exported</option><option value="RECEIPT_VIEWED">Receipt evidence opened</option><option value="STAFF_ACTION">Other staff actions</option></select></div>
       <div><label class="form-label" for="eventResult">Outcome</label><select class="form-select" id="eventResult" name="result"><option value="">All outcomes</option><option value="success">Success</option><option value="denied">Denied</option><option value="locked">Locked</option></select></div>
       <div><label class="form-label" for="pageSize">Rows</label><select class="form-select" id="pageSize" name="page_size"><option>25</option><option>50</option><option>100</option></select></div>
       <div class="security-filter-actions"><button class="btn btn-primary" type="submit">Apply</button><button class="btn btn-light" id="eventReset" type="button">Reset</button></div>
@@ -100,5 +109,5 @@ renderBreadcrumbs($breadcrumbs);
     </div></div>
   </div>
 </main>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-security-monitoring.js?v=7"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-security-monitoring.js?v=8"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

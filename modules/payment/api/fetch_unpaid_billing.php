@@ -40,6 +40,7 @@ try {
     }
     
     $student_id = $student['student_id'];
+    smsLogStudentRecordView((string) ($student['student_number'] ?? $student_number), 'Remaining balance');
 
     // 2. Query Payment Database for active billing using the student_id
     $stmt = $pdo->prepare("
