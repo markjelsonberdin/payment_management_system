@@ -39,7 +39,15 @@ try {
 
     // Password policy
     loginCheck(smsPasswordPolicy()['max'] === 72, 'The policy must not allow more than bcrypt can use');
-    loginCheck(smsPasswordPolicy()['min'] >= 12, 'The minimum must stay at least 12');
+    $GLOBALS['__sms_settings_cache'] = ['min_password_length' => '8'];
+    loginCheck(smsPasswordPolicy()['min'] === 8, 'A setting of 8 must give a minimum of 8');
+    loginCheck(smsValidatePasswordStrength('Abcdef1!')['ok'], 'A strong 8-character password must pass');
+    loginCheck(!smsValidatePasswordStrength('Abcde1!')['ok'], 'A 7-character password must fail');
+    $GLOBALS['__sms_settings_cache'] = ['min_password_length' => '4'];
+    loginCheck(smsPasswordPolicy()['min'] === 8, 'The minimum must never drop below 8');
+    $GLOBALS['__sms_settings_cache'] = ['min_password_length' => '30'];
+    loginCheck(smsPasswordPolicy()['min'] === 12, 'The minimum must never rise above 12');
+    unset($GLOBALS['__sms_settings_cache']);
 
     // Absolute URLs never carry a forged host.
     $_SERVER['HTTP_HOST'] = 'evil.example/path';
