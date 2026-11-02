@@ -25,8 +25,6 @@ if (!function_exists('smsNavPageIcon')) {
             'mis_admin/online-payment-integration' => 'fa-credit-card',
             'mis_admin/google-ocr-integration' => 'fa-file-image',
             'mis_admin/security-monitoring' => 'fa-fingerprint',
-            'mis_admin/password-requests' => 'fa-key',
-            'mis_admin/system-settings' => 'fa-sliders-h',
             'cashier/walk-in-transaction-history' => 'fa-receipt',
             'user-accounts' => 'fa-user-cog',
             'role-permissions' => 'fa-shield-alt',

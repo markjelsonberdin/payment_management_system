@@ -5,7 +5,7 @@
  * Staff / student:
  *   - Activity logs for this module
  *   - Change password (current + new + confirm) with Authenticator / email OTP
- *   - OR request password reset from MIS Admin
+ *   - OR request password reset from Admin
  *
  */
 declare(strict_types=1);
@@ -242,7 +242,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $result = smsCreatePasswordResetRequest($userId, $moduleKey, $reason, $newPassword);
                 if ($result['ok']) {
-                    $_SESSION['flash_sec_success'] = 'Request sent to MIS Admin with your chosen password. Wait for approval.';
+                    $_SESSION['flash_sec_success'] = 'Request sent to Admin with your chosen password. Wait for approval.';
                 } else {
                     $_SESSION['flash_sec_error'] = $result['error'] ?? 'Could not submit request.';
                 }
@@ -504,7 +504,7 @@ ksort($logActions);
                         <div>
                             <h2 class="h5 fw-bold mb-0"><?= e($moduleLabel) ?> — Password Management</h2>
                             <p class="sms-sec-lead mb-0 mt-1">
-                                Change your password yourself (current password + verification code), or request a new one from MIS Admin.
+                                Change your password yourself (current password + verification code), or request a new one from Admin.
                             </p>
                         </div>
                     </div>
@@ -568,7 +568,7 @@ ksort($logActions);
                     <div class="col-lg-6">
                         <div class="sms-sec-pw-box h-100">
                             <h3 class="h6 fw-bold mb-2">
-                                <i class="fas fa-paper-plane text-sms-primary me-1" aria-hidden="true"></i>Request from MIS Admin
+                                <i class="fas fa-paper-plane text-sms-primary me-1" aria-hidden="true"></i>Request from Admin
                             </h3>
                             <?php if ($myPending): ?>
                                 <div class="alert alert-info mb-0">
@@ -583,13 +583,13 @@ ksort($logActions);
                                         (<?= e(date('M j, Y g:i A', strtotime((string) ($myRejected['resolved_at'] ?? $myRejected['created_at'])))) ?>).
                                         <?php if (!empty($myRejected['admin_note'])): ?>
                                             <div class="mt-2 mb-0">
-                                                <span class="fw-semibold">Note from MIS Admin:</span>
+                                                <span class="fw-semibold">Note from Admin:</span>
                                                 <?= e((string) $myRejected['admin_note']) ?>
                                             </div>
                                         <?php endif; ?>
                                     </div>
                                 <?php endif; ?>
-                                <p class="sms-sec-lead">Forgot your current password? Ask MIS Admin to approve a new one.</p>
+                                <p class="sms-sec-lead">Forgot your current password? Ask Admin to approve a new one.</p>
                                 <form method="POST" class="mt-1" autocomplete="off">
                                     <?= csrfField() ?>
                                     <input type="hidden" name="action" value="request_admin_reset">
@@ -608,7 +608,7 @@ ksort($logActions);
                                         <?= smsPasswordInput(['id' => 'requested_password_confirm', 'name' => 'requested_password_confirm', 'required' => true, 'minlength' => $minLen, 'autocomplete' => 'new-password']) ?>
                                     </div>
                                     <button type="submit" class="btn btn-sms-primary">
-                                        <i class="fas fa-paper-plane me-1"></i>Send request to MIS Admin
+                                        <i class="fas fa-paper-plane me-1"></i>Send request to Admin
                                     </button>
                                 </form>
                             <?php endif; ?>

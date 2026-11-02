@@ -218,7 +218,7 @@ INSERT INTO `role_permissions` (`id`, `role_key`, `module_key`, `granted`, `upda
 (1036, 'cashier', 'payment.walkin_history', 1, '2026-09-18 16:15:59'),
 (1175, 'mis_admin', 'payment', 1, '2026-09-30 09:35:37');
 
--- Login and session rules. Set SMTP and CAPTCHA in MIS Admin, System Settings.
+-- Login and session rules.
 INSERT INTO `system_settings` (`setting_key`, `setting_value`) VALUES
 ('csrf_enabled', '1'),
 ('lockout_minutes', '1'),

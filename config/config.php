@@ -167,11 +167,7 @@ $MODULES = [
                 'mis_admin/online-payment-integration',
                 'mis_admin/google-ocr-integration',
             ],
-            'Security' => [
-                'mis_admin/security-monitoring',
-                'mis_admin/password-requests',
-                'mis_admin/system-settings',
-            ],
+            'Security' => ['mis_admin/security-monitoring'],
         ],
         'pages' => [
             // Accounting / Cashier Pages
@@ -193,8 +189,6 @@ $MODULES = [
             
             ['slug' => 'mis_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'payment.mis_overview'],
             ['slug' => 'mis_admin/security-monitoring', 'title' => 'Security Monitoring', 'permission' => 'payment.security.view'],
-            ['slug' => 'mis_admin/password-requests', 'title' => 'Password Requests', 'permission' => 'payment_users.password.reset'],
-            ['slug' => 'mis_admin/system-settings', 'title' => 'System Settings', 'permission' => 'payment.settings.manage'],
             ['slug' => 'mis_admin/payment-user-management', 'title' => 'Payment Users', 'permission' => 'payment_users.view'],
             ['slug' => 'mis_admin/online-payment-integration', 'title' => 'PayMongo Integration', 'permission' => 'integration.paymongo.manage'],
             ['slug' => 'mis_admin/google-ocr-integration', 'title' => 'Google OCR Integration', 'permission' => 'integration.ocr.manage'],

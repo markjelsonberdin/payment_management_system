@@ -96,14 +96,8 @@ try {
     foreach (['cashier', 'accounting_admin', 'accounting_officer', 'superadmin', 'sms_admin', 'student'] as $role) {
         hardeningCheck(!smsCanBypassSystemControls($role), "$role must not bypass maintenance");
     }
-    hardeningCheck(paymentRoleAllowsPermission('mis_admin', 'payment.settings.manage'), 'MIS Admin must manage system settings');
-    foreach (['cashier', 'accounting_admin', 'accounting_officer', 'superadmin'] as $role) {
-        hardeningCheck(!paymentRoleAllowsPermission($role, 'payment.settings.manage'), "$role must not manage system settings");
-    }
-    foreach (['system-settings.php' => 'payment.settings.manage', 'password-requests.php' => 'payment_users.password.reset'] as $page => $permission) {
-        $code = $source('modules/payment/pages/mis_admin/' . $page);
-        hardeningCheck(strpos($code, "requirePaymentPermission('$permission')") < strpos($code, "_SERVER['REQUEST_METHOD']"), "$page must check its permission before handling a POST");
-        hardeningCheck(str_contains($code, 'csrfVerify()'), "$page must verify CSRF");
+    foreach (['system-settings.php', 'password-requests.php'] as $page) {
+        hardeningCheck(!is_file(ROOT_PATH . '/modules/payment/pages/mis_admin/' . $page), "$page belongs to the Admin system");
     }
     $workflow = $source('includes/security-workflow.php');
     hardeningCheck(str_contains($workflow, '(int) $req[\'user_id\'] === $adminId'), 'Nobody may approve their own password request');
