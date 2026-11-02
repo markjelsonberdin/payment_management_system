@@ -34,166 +34,16 @@ if ($securitySettingsModule !== '' && isset($visibleModules[$securitySettingsMod
     }
 }
 
-// ── For students: check if Research Forum is paid ───────────────────────────
-$researchForumPaid = false;
-$studentReturnedTitleApprovalId = 0;
-if ($isStudentPortal) {
-    // If student-portal-page.php already computed this, use it.
-    // Otherwise check independently from the payment data source.
-    if (isset($researchForumPaid) && $researchForumPaid === true) {
-        // already set by student-portal-page.php context
-    } else {
-        // Standalone check: mirror the same transaction list.
-        // In production, replace with a real DB query against payment table.
-        $sidebarPayments = [
-            ['description' => 'Tuition Down Payment',  'status' => 'Paid'],
-            ['description' => 'Registration Fee',       'status' => 'Paid'],
-            ['description' => 'Laboratory Fee',         'status' => 'Paid'],
-            ['description' => 'Research Forum',         'status' => 'Paid'],
-        ];
-        foreach ($sidebarPayments as $txn) {
-            if (
-                stripos($txn['description'], 'Research Forum') !== false &&
-                strtolower($txn['status']) === 'paid'
-            ) {
-                $researchForumPaid = true;
-                break;
-            }
-        }
-    }
-
-    try {
-        $sidebarCradConfig = ROOT_PATH . '/modules/crad/config/config.php';
-        if (is_file($sidebarCradConfig)) {
-            require_once $sidebarCradConfig;
-        }
-        $sidebarCrad = function_exists('cradDb') ? cradDb() : null;
-        if ($sidebarCrad instanceof PDO) {
-            $sidebarStudentId = trim((string) ($_SESSION['student_id'] ?? ''));
-            $sidebarStudentName = strtolower(trim((string) ($_SESSION['user_name'] ?? '')));
-            $sidebarStudentUserId = (int) ($_SESSION['user_id'] ?? 0);
-            $titleStmt = $sidebarCrad->prepare(
-                "SELECT id
-                 FROM title_approvals
-                 WHERE status = 'Returned'
-                   AND (
-                        (:student_id_value <> '' AND student_id = :student_id_match)
-                     OR (:student_name_value <> '' AND LOWER(TRIM(student_name)) = :student_name_match)
-                     OR (:user_id_value > 0 AND student_user_id = :user_id_match)
-                   )
-                 ORDER BY reviewed_at DESC, id DESC
-                 LIMIT 1"
-            );
-            $titleStmt->execute([
-                ':student_id_value' => $sidebarStudentId,
-                ':student_id_match' => $sidebarStudentId,
-                ':student_name_value' => $sidebarStudentName,
-                ':student_name_match' => $sidebarStudentName,
-                ':user_id_value' => $sidebarStudentUserId,
-                ':user_id_match' => $sidebarStudentUserId,
-            ]);
-            $studentReturnedTitleApprovalId = (int) ($titleStmt->fetchColumn() ?: 0);
-        }
-    } catch (Throwable $e) {
-        error_log('Student returned title approval sidebar check failed: ' . $e->getMessage());
-    }
-}
-
-$studentResearchProposalHref = $studentReturnedTitleApprovalId > 0
-    ? BASE_URL . '/notifications/view.php?type=returned_title_approval&title_approval=' . $studentReturnedTitleApprovalId
-    : BASE_URL . '/modules/student-portal/pages/research-proposal-submission.php';
-
-$studentResearchDevelopmentItems = [
-    ['slug' => 'my-research',       'href' => BASE_URL . '/modules/student-portal/pages/my-research.php',       'icon' => 'fa-book',            'label' => 'My Research',       'locked' => false],
-    ['slug' => 'research-plan',     'href' => BASE_URL . '/modules/student-portal/pages/research-plan.php',     'icon' => 'fa-project-diagram', 'label' => 'Research Plan',     'locked' => false],
-    ['slug' => 'milestones',        'href' => BASE_URL . '/modules/student-portal/pages/milestones.php',        'icon' => 'fa-tasks',           'label' => 'Milestones',        'locked' => false],
-    ['slug' => 'progress-updates',  'href' => BASE_URL . '/modules/student-portal/pages/progress-updates.php',  'icon' => 'fa-chart-line',      'label' => 'Progress Updates',  'locked' => false],
-    ['slug' => 'adviser-feedback',  'href' => BASE_URL . '/modules/student-portal/pages/adviser-feedback.php',  'icon' => 'fa-comments',        'label' => 'Adviser Feedback',  'locked' => false],
-];
-
-// ── Check if student has an approved research group ──────────────────────────
-$studentHasResearchGroup = false;
-if ($isStudentPortal && isset($sidebarCrad) && $sidebarCrad instanceof PDO) {
-    try {
-        $checkGroupStmt = $sidebarCrad->prepare("
-            SELECT COUNT(*) FROM research_groups 
-            WHERE status = 'Approved'
-              AND (leader_id = :student_id OR leader_id = (SELECT student_id FROM users WHERE id = :user_id LIMIT 1))
-            LIMIT 1
-        ");
-        $checkGroupStmt->execute([
-            ':student_id' => $sidebarStudentId,
-            ':user_id' => $sidebarStudentUserId
-        ]);
-        $studentHasResearchGroup = ((int) $checkGroupStmt->fetchColumn() > 0);
-    } catch (Throwable $e) {
-        error_log('Student research group check failed: ' . $e->getMessage());
-    }
-}
-
 $studentNavGroups = [
-    'Overview' => [
-        ['slug' => 'dashboard', 'href' => BASE_URL . '/modules/student-portal/pages/dashboard.php', 'icon' => 'fa-tachometer-alt', 'label' => 'Dashboard', 'locked' => false],
-    ],
-    'Student Information' => [
-        ['slug' => 'my-profile',  'href' => BASE_URL . '/modules/student-portal/pages/my-profile.php',  'icon' => 'fa-user',    'label' => 'My Profile',  'locked' => false],
-        ['slug' => 'student-id',  'href' => BASE_URL . '/modules/student-portal/pages/student-id.php',  'icon' => 'fa-id-card', 'label' => 'Student ID',  'locked' => false],
-    ],
     'Financial' => [
         ['slug' => 'account-balance',  'href' => BASE_URL . '/modules/student-portal/pages/account-balance.php',  'icon' => 'fa-wallet',  'label' => 'Account Balance',  'locked' => false],
         ['slug' => 'payment-history',  'href' => BASE_URL . '/modules/student-portal/pages/payment-history.php',  'icon' => 'fa-receipt', 'label' => 'Payment History',  'locked' => false],
         ['slug' => 'payment-concern',  'href' => BASE_URL . '/modules/student-portal/pages/student-concern-portal.php',  'icon' => 'fa-exclamation-circle', 'label' => 'Payment Concern',  'locked' => false],
     ],
-    'Academics' => [
-        ['slug' => 'class-schedule',      'href' => BASE_URL . '/modules/student-portal/pages/class-schedule.php',      'icon' => 'fa-calendar-alt',        'label' => 'Class Schedule',       'locked' => false],
-        ['slug' => 'academic-records',    'href' => BASE_URL . '/modules/student-portal/pages/academic-records.php',    'icon' => 'fa-file-alt',            'label' => 'Academic Records',     'locked' => false],
-        ['slug' => 'subjects-professors', 'href' => BASE_URL . '/modules/student-portal/pages/subjects-professors.php', 'icon' => 'fa-chalkboard-teacher',  'label' => 'Subject & Professors', 'locked' => false],
-        ['slug' => 'grades-portal',       'href' => BASE_URL . '/modules/student-portal/pages/grades-portal.php',       'icon' => 'fa-star-half-alt',       'label' => 'Grades Portal',        'locked' => false],
-    ],
-    'Research' => [
-        ['slug' => 'research-proposal-submission', 'href' => $studentResearchProposalHref, 'icon' => 'fa-flask',            'label' => 'Research Proposal', 'locked' => false],
-    ],
-    'Research Development' => $studentResearchDevelopmentItems,
-    'Document Submission' => [
-        ['slug' => 'submit-chapters', 'href' => BASE_URL . '/modules/student-portal/pages/submit-chapters.php', 'icon' => 'fa-file-upload', 'label' => 'Submit Chapter 1-3', 'locked' => false],
-        ['slug' => 'my-submissions', 'href' => BASE_URL . '/modules/student-portal/pages/my-submissions.php', 'icon' => 'fa-folder-open', 'label' => 'My Submissions', 'locked' => false],
-        ['slug' => 'submission-status', 'href' => BASE_URL . '/modules/student-portal/pages/submission-status.php', 'icon' => 'fa-chart-line', 'label' => 'Submission Status', 'locked' => false],
-        ['slug' => 'submission-history', 'href' => BASE_URL . '/modules/student-portal/pages/submission-history.php', 'icon' => 'fa-history', 'label' => 'Submission History', 'locked' => false],
-    ],
     'System' => [
         ['slug' => 'security-settings', 'href' => BASE_URL . '/account/module-security.php?module=student_portal', 'icon' => 'fa-shield-alt', 'label' => 'Security Settings', 'locked' => false],
     ],
 ];
-
-// ── Add Research Development section if student has approved research group ──
-// DUPLICATE PREVENTION: Only add if not already present in array
-if ($studentHasResearchGroup && !isset($studentNavGroups['Research Development'])) {
-    $researchDevItems = [
-        ['slug' => 'my-research',       'href' => BASE_URL . '/modules/student-portal/pages/my-research.php',       'icon' => 'fa-book',        'label' => 'My Research',       'locked' => false],
-        ['slug' => 'research-plan',     'href' => BASE_URL . '/modules/student-portal/pages/research-plan.php',     'icon' => 'fa-project-diagram', 'label' => 'Research Plan',     'locked' => false],
-        ['slug' => 'milestones',        'href' => BASE_URL . '/modules/student-portal/pages/milestones.php',        'icon' => 'fa-tasks',       'label' => 'Milestones',        'locked' => false],
-        ['slug' => 'progress-updates',  'href' => BASE_URL . '/modules/student-portal/pages/progress-updates.php',  'icon' => 'fa-chart-line',  'label' => 'Progress Updates',  'locked' => false],
-        ['slug' => 'adviser-feedback',  'href' => BASE_URL . '/modules/student-portal/pages/adviser-feedback.php',  'icon' => 'fa-comments',    'label' => 'Adviser Feedback',  'locked' => false],
-    ];
-    
-    // Insert after 'Research' section, before 'System'
-    $insertPosition = array_search('System', array_keys($studentNavGroups));
-    if ($insertPosition !== false) {
-        $studentNavGroups = array_slice($studentNavGroups, 0, $insertPosition, true) +
-                           ['Research Development' => $researchDevItems] +
-                           array_slice($studentNavGroups, $insertPosition, null, true);
-    } else {
-        // Fallback: add before System
-        $temp = [];
-        foreach ($studentNavGroups as $key => $value) {
-            if ($key === 'System') {
-                $temp['Research Development'] = $researchDevItems;
-            }
-            $temp[$key] = $value;
-        }
-        $studentNavGroups = $temp;
-    }
-}
 
 $facultyAccountNavGroups = [
     'Dashboard' => [

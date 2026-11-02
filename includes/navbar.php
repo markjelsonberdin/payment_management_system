@@ -241,8 +241,8 @@ $navNotificationUnreadCount = count(array_filter($navNotifications, static fn(ar
                     <?php
                     $navRole = getCurrentUserRoleKey();
                     if ($navRole === 'student') {
-                        $profileHref = BASE_URL . '/modules/student-portal/pages/my-profile.php';
-                        $profileLabel = 'My Profile';
+                        $profileHref = BASE_URL . '/account/module-security.php?module=student_portal';
+                        $profileLabel = 'Security Settings';
                     } elseif (in_array($navRole, ['superadmin', 'admin'], true)) {
                         $profileHref = BASE_URL . '/account/profile.php';
                         $profileLabel = 'Account Settings';

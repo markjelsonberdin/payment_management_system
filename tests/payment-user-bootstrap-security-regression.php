@@ -17,7 +17,6 @@ $dockerIgnore = file_get_contents($root . '/.dockerignore');
 $apacheRules = file_get_contents($root . '/.htaccess');
 $seedFiles = [
     file_get_contents($root . '/database/seed_accounts.php'),
-    file_get_contents($root . '/database/seed_panel_members.php'),
 ];
 $checks = 0;
 function bootstrapCheck(bool $ok, string $message): void

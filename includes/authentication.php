@@ -442,28 +442,11 @@ function getVisibleModules(array $modules): array
             'label' => 'Student Portal',
             'icon'  => 'fa-user-graduate',
             'groups' => [
-                'Overview' => ['dashboard'],
-                'Student Information' => ['my-profile', 'student-id'],
                 'Financial' => ['account-balance', 'payment-history'],
-                'Academics' => ['class-schedule', 'academic-records', 'subjects-professors', 'grades-portal'],
-                'Research' => ['research-proposal-submission'],
-                'Document Submission' => ['submit-chapters', 'my-submissions', 'submission-status', 'submission-history'],
             ],
             'pages' => [
-                ['slug' => 'dashboard', 'title' => 'Dashboard'],
-                ['slug' => 'my-profile', 'title' => 'My Profile'],
-                ['slug' => 'student-id', 'title' => 'Student ID'],
                 ['slug' => 'account-balance', 'title' => 'Account Balance'],
                 ['slug' => 'payment-history', 'title' => 'Payment History'],
-                ['slug' => 'class-schedule', 'title' => 'Class Schedule'],
-                ['slug' => 'academic-records', 'title' => 'Academic Records'],
-                ['slug' => 'subjects-professors', 'title' => 'Subject & Professors'],
-                ['slug' => 'grades-portal', 'title' => 'Grades Portal'],
-                ['slug' => 'research-proposal-submission', 'title' => 'Research Proposal'],
-                ['slug' => 'submit-chapters', 'title' => 'Submit Chapter 1-3'],
-                ['slug' => 'my-submissions', 'title' => 'My Submissions'],
-                ['slug' => 'submission-status', 'title' => 'Submission Status'],
-                ['slug' => 'submission-history', 'title' => 'Submission History'],
             ],
         ];
     }

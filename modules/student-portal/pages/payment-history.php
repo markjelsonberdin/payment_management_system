@@ -25,7 +25,7 @@ $pageTitle = 'Payment History';
 $activeModule = 'student_portal';
 $activePage = 'payment-history';
 $breadcrumbs = [
-    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/my-profile.php'],
+    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/account-balance.php'],
     ['label' => 'Payment History', 'url' => null],
 ];
 

@@ -63,7 +63,6 @@ $bodyClass = $bodyClass ?? '';
     <?php
     // Payment pages opt in with $loadChartJs. Other SMS2 modules keep the existing default.
     $smsLoadChartJs = $loadChartJs ?? (($activeModule ?? '') !== 'payment');
-    $smsLoadResearchCss = $loadResearchMonitoringCss ?? in_array((string) ($activeModule ?? ''), ['crad', 'faculty', 'student-portal', 'accreditation'], true);
     $smsExtraHeadCss = (isset($extraHeadCss) && is_array($extraHeadCss)) ? $extraHeadCss : [];
     if (($activeModule ?? '') === 'payment') {
         $paymentSharedCss = [
@@ -103,9 +102,6 @@ $bodyClass = $bodyClass ?? '';
     <link href="<?= BASE_URL ?>/assets/css/responsive.css" rel="stylesheet">
     <link href="<?= BASE_URL ?>/assets/css/dashboard-glass.css" rel="stylesheet">
     <link href="<?= BASE_URL ?>/assets/css/sms-security-ui.css?v=19" rel="stylesheet">
-    <?php if ($smsLoadResearchCss): ?>
-    <link href="<?= BASE_URL ?>/assets/css/research-monitoring.css?v=1" rel="stylesheet">
-    <?php endif; ?>
     <?php foreach ($smsExtraHeadCss as $smsHeadHref): ?>
     <link href="<?= htmlspecialchars((string) $smsHeadHref, ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <?php endforeach; ?>

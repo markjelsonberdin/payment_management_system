@@ -33,7 +33,7 @@ $pageTitle = 'Payment Concern Portal';
 $activeModule = 'student_portal';
 $activePage = 'student-concern-portal';
 $breadcrumbs = [
-    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/my-profile.php'],
+    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/account-balance.php'],
     ['label' => 'Payment History', 'url' => 'payment-history.php'],
     ['label' => 'Payment Concern Portal', 'url' => null],
 ];

@@ -20,11 +20,9 @@ $notificationType = trim((string) ($_GET['type'] ?? ''));
 $viewerRole = getCurrentUserRoleKey();
 if ($viewerRole === 'student') {
     $activeModule = 'student_portal';
-    $activePage = $notificationType === 'returned_proposal'
-        ? 'submit-documents'
-        : 'research-proposal-submission';
+    $activePage = 'account-balance';
     $breadcrumbs = [
-        ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/dashboard.php'],
+        ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/account-balance.php'],
         ['label' => 'Notifications', 'url' => null],
     ];
 } elseif (in_array($viewerRole, ['adviser', 'panel', 'research_director'], true)) {
@@ -38,7 +36,7 @@ function smsNotificationBackUrl(): string
 {
     $role = getCurrentUserRoleKey();
     if ($role === 'student') {
-        return BASE_URL . '/modules/student-portal/pages/dashboard.php';
+        return BASE_URL . '/modules/student-portal/pages/account-balance.php';
     }
     if (in_array($role, ['adviser', 'panel'], true)) {
         return BASE_URL . '/modules/faculty/index.php';
@@ -252,14 +250,7 @@ function smsNotificationReturnedProposalDetail(): ?array
             ['label' => 'Date Returned', 'value' => date('F j, Y', $updated)],
         ],
         'message' => (string) ($row['notes'] ?: 'Returned for revision. Please review the required corrections.'),
-        'actions' => [
-            [
-                'label' => 'Resubmit Documents',
-                'url' => BASE_URL . '/modules/student-portal/pages/submit-documents.php?revision_ref=' . urlencode((string) ($row['ref_code'] ?? '')),
-                'icon' => 'fa-cloud-upload-alt',
-                'class' => 'primary',
-            ],
-        ],
+        'actions' => [],
     ];
 }
 
@@ -336,14 +327,7 @@ function smsNotificationReturnedTitleApprovalDetail(): ?array
             ['label' => 'Date Returned', 'value' => date('F j, Y', $updated)],
         ],
         'message' => (string) ((($row['coordinator_remarks'] ?? '') ?: ($row['adviser_remarks'] ?? '')) ?: 'Returned for revision. Please review and resubmit your Title Approval Form.'),
-        'actions' => [
-            [
-                'label' => 'Resubmit Title Approval',
-                'url' => BASE_URL . '/modules/student-portal/pages/research-proposal-submission.php?resubmit_title_approval=' . (int) ($row['id'] ?? 0),
-                'icon' => 'fa-paper-plane',
-                'class' => 'primary',
-            ],
-        ],
+        'actions' => [],
     ];
 }
 
