@@ -19,6 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireCsrf();
     $batchKey = (string) ($_POST['batch_key'] ?? '');
     smsMarkCurrentUserPaymentNotificationRead($batchKey);
+} else {
+    smsReleaseSessionLock();
 }
 
 $items = smsNotificationPayloadForCurrentUser();

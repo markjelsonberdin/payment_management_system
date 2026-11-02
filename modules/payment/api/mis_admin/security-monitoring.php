@@ -26,6 +26,7 @@ if (!paymentRoleAllowsPermission(getCurrentUserRoleKey(), 'payment.security.view
 }
 requireAuth();
 requirePaymentPermission('payment.security.view');
+smsReleaseSessionLock();
 
 try {
     if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) !== 'GET') {

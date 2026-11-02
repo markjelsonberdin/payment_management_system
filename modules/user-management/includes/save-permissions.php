@@ -58,6 +58,7 @@ $defaults = [
 ];
 
 try {
+    smsForgetPermissionCache();
     if ($role === '__reset__' && $module === '__all__') {
         $pdo->exec('DELETE FROM role_permissions');
         $ins = $pdo->prepare(

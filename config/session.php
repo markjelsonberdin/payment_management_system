@@ -27,6 +27,18 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+/**
+ * Save the session and release its lock so this user's other requests can run.
+ * $_SESSION stays readable, but later writes are lost, so call this only in
+ * read-only endpoints and only after the auth checks have finished.
+ */
+function smsReleaseSessionLock(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+}
+
 /** Idle timeout in seconds (default 30 minutes). */
 if (!defined('SMS_SESSION_IDLE_SECONDS')) {
     define('SMS_SESSION_IDLE_SECONDS', 30 * 60);

@@ -186,6 +186,7 @@ final class PaymentPermissionManagementService
                 'user_agent'=>substr((string)($_SERVER['HTTP_USER_AGENT']??''),0,255),
             ]);
             $this->core->commit();
+            if (function_exists('smsForgetPermissionCache')) smsForgetPermissionCache();
             return ['role'=>$role,'changed'=>count(array_diff_assoc($after,$before))];
         } catch (Throwable $exception) {
             if ($this->core->inTransaction()) $this->core->rollBack();

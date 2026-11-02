@@ -114,6 +114,28 @@ function requireCsrfJson(array $data): void
 }
 
 /**
+ * Fold a role or module key the way the database collation compares it, so
+ * in-memory lookups match the rows a WHERE clause would have matched.
+ */
+function smsPermissionKeyFold(string $key): string
+{
+    return strtolower(rtrim($key));
+}
+
+/**
+ * Drop the permission rows held for this request. Call after writing to
+ * role_permissions so the same request cannot read its old grants.
+ */
+function smsForgetPermissionCache(): void
+{
+    unset(
+        $GLOBALS['__sms_role_permission_rows'],
+        $GLOBALS['__sms_allowed_modules'],
+        $GLOBALS['__sms_granted_roles_by_module']
+    );
+}
+
+/**
  * Read a system setting with default.
  * Sensitive keys (SMTP / Turnstile secret) are decrypted transparently.
  */
@@ -135,11 +157,15 @@ function smsSetting(string $key, string $default = ''): string
     }
 
     try {
-        $stmt = $pdo->prepare('SELECT setting_value FROM system_settings WHERE setting_key = ? LIMIT 1');
-        $stmt->execute([$key]);
-        $row = $stmt->fetch();
-        $raw = $row ? (string) $row['setting_value'] : $default;
-        if ($row) {
+        // One read per request: pages ask for several settings on every load.
+        if (!isset($GLOBALS['__sms_settings_rows'])) {
+            $GLOBALS['__sms_settings_rows'] = $pdo
+                ->query('SELECT setting_key, setting_value FROM system_settings')
+                ->fetchAll(PDO::FETCH_KEY_PAIR);
+        }
+        $found = array_key_exists($key, $GLOBALS['__sms_settings_rows']);
+        $raw = $found ? (string) $GLOBALS['__sms_settings_rows'][$key] : $default;
+        if ($found) {
             require_once __DIR__ . '/crypto.php';
             if (smsIsEncryptedSettingKey($key) && $raw !== '') {
                 if (!smsCryptoIsEncrypted($raw)) {

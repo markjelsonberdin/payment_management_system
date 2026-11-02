@@ -59,7 +59,7 @@ $bodyClass = $bodyClass ?? '';
     <link href="<?= BASE_URL ?>/assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="<?= BASE_URL ?>/assets/vendor/fonts/inter.css" rel="stylesheet">
     <!-- Tabler Icons (used by Kenneth's UI in icons.php) -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.50.0/dist/tabler-icons.min.css" integrity="sha384-1LVbHsS+hbmr6S9bFoJvcMl+apud9TelO3PJuRW4IUXZyM5Tj5qqMfELsh9R6uG/" crossorigin="anonymous">
     <?php
     // Payment pages opt in with $loadChartJs. Other SMS2 modules keep the existing default.
     $smsLoadChartJs = $loadChartJs ?? (($activeModule ?? '') !== 'payment');
