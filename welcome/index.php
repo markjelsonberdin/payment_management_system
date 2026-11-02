@@ -71,6 +71,10 @@ require_once ROOT_PATH . '/includes/header.php';
                             <?= smsIcon('login', ['aria-hidden' => 'true']) ?>
                             Sign in
                         </a>
+                        <a href="<?= BASE_URL ?>/login/student-admission.php" class="sms-welcome-btn sms-welcome-btn-secondary" data-auth-transition data-auth-direction="left">
+                            <?= smsIcon('id', ['aria-hidden' => 'true']) ?>
+                            Student admission
+                        </a>
                     </div>
                     <div class="sms-welcome-assurance">
                         <?= smsIcon('shield', ['aria-hidden' => 'true']) ?>

@@ -1259,9 +1259,13 @@ html[data-theme="dark"] .login-glass .sms-cf-widget.is-verified {
         <script src="<?= BASE_URL ?>/assets/js/passkey.js?v=10"></script>
         <?php endif; ?>
     </div>
-    <aside class="login-side" aria-label="Payment Management System">
+    <aside class="login-side" aria-label="Student admission">
         <div class="login-admit">
             <h2>Payment Management System</h2>
+            <a href="<?= BASE_URL ?>/login/student-admission.php"
+               title="Student admission click here">
+                Student admission click here
+            </a>
         </div>
     </aside>
 </main>
