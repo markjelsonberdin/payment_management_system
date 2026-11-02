@@ -129,6 +129,7 @@ CREATE TABLE `user_authenticators` (
   `enabled` tinyint(1) NOT NULL DEFAULT 0,
   `pending_secret` varchar(512) DEFAULT NULL,
   `confirmed_at` datetime DEFAULT NULL,
+  `last_totp_step` bigint(20) DEFAULT NULL,
   `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`user_id`)
@@ -221,9 +222,9 @@ INSERT INTO `role_permissions` (`id`, `role_key`, `module_key`, `granted`, `upda
 -- Login and session rules.
 INSERT INTO `system_settings` (`setting_key`, `setting_value`) VALUES
 ('csrf_enabled', '1'),
-('lockout_minutes', '1'),
-('lockout_seconds', '15'),
-('lockout_unit', 'seconds'),
+('lockout_minutes', '15'),
+('lockout_seconds', '900'),
+('lockout_unit', 'minutes'),
 ('lockout_value', '15'),
 ('mail_show_link_on_failure', '0'),
 ('max_failed_logins', '3'),
