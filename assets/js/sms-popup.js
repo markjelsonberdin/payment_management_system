@@ -142,11 +142,13 @@
         var titleId = 'smsPopupTitle' + (++nextId);
         return new Promise(function (resolve) {
             var result = null;
+            var ready = false;
             var select = null;
             var check = null;
+            var secret = null;
             var action = null;
             function refresh() {
-                action.disabled = !!((select && !select.value) || (check && !check.checked));
+                action.disabled = !!((select && !select.value) || (check && !check.checked) || (secret && !secret.value));
             }
             var popup = open('alertdialog', titleId, function (content) {
                 content.appendChild(header(tone, opts.icon || 'ti-alert-triangle', opts.title, opts.subtitle, titleId));
@@ -181,6 +183,21 @@
                     body.appendChild(label);
                     body.appendChild(select);
                 }
+                if (opts.password) {
+                    var secretId = 'smsPopupPassword' + nextId;
+                    var secretLabel = make('label', 'sms-popup__label', opts.passwordLabel || 'Password');
+                    secretLabel.htmlFor = secretId;
+                    secret = make('input', 'form-control sms-popup__select');
+                    secret.id = secretId;
+                    secret.type = 'password';
+                    secret.autocomplete = 'current-password';
+                    secret.addEventListener('input', refresh);
+                    secret.addEventListener('keydown', function (event) {
+                        if (event.key === 'Enter' && !action.disabled) action.click();
+                    });
+                    body.appendChild(secretLabel);
+                    body.appendChild(secret);
+                }
                 if (opts.acknowledge) {
                     var row = make('label', 'sms-popup__ack');
                     check = make('input', 'form-check-input');
@@ -205,8 +222,14 @@
                 refresh();
             }, { backdrop: 'static' });
             action.addEventListener('click', function () {
-                result = { reason: select ? select.value : '' };
-                popup.modal.hide();
+                result = { reason: select ? select.value : '', password: secret ? secret.value : '' };
+                // Bootstrap ignores hide() while the opening animation runs.
+                if (ready) popup.modal.hide();
+            });
+            popup.shell.addEventListener('shown.bs.modal', function () {
+                ready = true;
+                if (result) popup.modal.hide();
+                else if (secret) secret.focus();
             });
             popup.shell.addEventListener('hidden.bs.modal', function () { resolve(result); });
         });

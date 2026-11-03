@@ -41,6 +41,13 @@ foreach (['account-balance', 'payment-history'] as $page) {
     $check(!str_contains($source, 'resume-payment.php?id='), "$page no longer links to resume with GET");
     $check(str_contains($source, 'action="<?= BASE_URL ?>/modules/student-portal/api/resume-payment.php"'), "$page posts the resume form");
 }
+$credential = $read('modules/payment/api/mis_admin/paymongo-credential.php');
+$check(str_contains($credential, "PaymentRateLimiter::throttle('paymongo_credential:user:'"), 'PayMongo key requests have a limit');
+$check(str_contains($credential, 'PASSWORD_CONFIRMATION_REQUIRED') && str_contains($credential, 'password_verify('), 'PayMongo secrets need the current password');
+$check(str_contains($credential, '$credential !== \'public\''), 'Public keys do not ask for a password');
+$check(str_contains($credential, 'MIS_ADMIN_CONFIRMATION_FAILED'), 'A wrong password is recorded');
+$check(strpos($credential, 'PASSWORD_CONFIRMATION_REQUIRED') < strpos($credential, 'PAYMONGO_CREDENTIAL_ACCESSED'), 'The check runs before any key is read out');
+$check(str_contains($read('includes/sidebar.php'), 'strcasecmp((string) $displayGroupLabel, $moduleLabel)'), 'The sidebar shows one MIS Admin group');
 $csp = $read('includes/security.php');
 $check(str_contains($csp, "object-src 'none'") && str_contains($csp, 'https://checkout.paymongo.com'), 'The browser policy blocks plugins and allows the checkout redirect');
 echo "PASS payment-security-fixes-regression ($checks checks)\n";

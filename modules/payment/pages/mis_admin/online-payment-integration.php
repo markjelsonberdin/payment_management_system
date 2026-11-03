@@ -350,13 +350,16 @@ document.addEventListener("DOMContentLoaded", function () {
     const btnTestConnection = document.getElementById('btnTestConnection');
     const csrfToken = document.querySelector('input[name="csrf_token"]').value;
 
-    async function requestCredential(row, purpose) {
-        const body = new URLSearchParams({
+    // Resolves with null when the person cancels the password prompt.
+    async function requestCredential(row, purpose, password = '') {
+        const fields = {
             csrf_token: csrfToken,
             mode: row.dataset.mode,
             credential: row.dataset.credential,
             purpose: purpose
-        });
+        };
+        if (password !== '') fields.actor_password = password;
+        const body = new URLSearchParams(fields);
         const response = await fetch(paymongoApp.dataset.credentialUrl, {
             method: 'POST',
             credentials: 'same-origin',
@@ -367,6 +370,25 @@ document.addEventListener("DOMContentLoaded", function () {
             body: body.toString()
         });
         const payload = await response.json();
+        if (payload.error === 'PASSWORD_CONFIRMATION_REQUIRED') {
+            const decision = await window.smsPopup.confirm({
+                tone: 'primary', icon: 'ti-key', title: 'Confirm Your Password',
+                subtitle: 'MIS Admin clearance required • Security action',
+                impactTitle: 'Protected PayMongo key',
+                impact: 'This key controls the PayMongo account. Opening it is recorded in Security Monitoring.',
+                password: true, passwordLabel: 'Your current password',
+                actionLabel: purpose === 'copy' ? 'Copy Key' : 'Show Key', actionIcon: 'ti-key'
+            });
+            return decision ? requestCredential(row, purpose, decision.password) : null;
+        }
+        if (payload.error === 'PASSWORD_INCORRECT') {
+            await window.smsPopup.notify({type: 'error', title: 'Key not opened', message: 'Your current password is incorrect.'});
+            return null;
+        }
+        if (payload.error === 'TOO_MANY_REQUESTS') {
+            await window.smsPopup.notify({type: 'warning', title: 'Too many requests', message: 'Too many key requests. Try again in a few minutes.'});
+            return null;
+        }
         if (!response.ok || !payload.ok || typeof payload.value !== 'string') {
             throw new Error('The credential could not be accessed.');
         }
@@ -391,6 +413,7 @@ document.addEventListener("DOMContentLoaded", function () {
             viewButton.disabled = true;
             try {
                 const credentialValue = await requestCredential(row, 'view');
+                if (credentialValue === null) return;
                 output.textContent = credentialValue;
                 row.dataset.visible = '1';
                 viewButton.innerHTML = '<i class="ti ti-eye-off" aria-hidden="true"></i>';
@@ -408,6 +431,7 @@ document.addEventListener("DOMContentLoaded", function () {
             copyButton.disabled = true;
             try {
                 const credentialValue = await requestCredential(row, 'copy');
+                if (credentialValue === null) return;
                 await navigator.clipboard.writeText(credentialValue);
                 copyButton.innerHTML = '<i class="ti ti-check" aria-hidden="true"></i>';
                 copyButton.title = 'Copied';
