@@ -290,14 +290,28 @@ body.sms-app { overflow-x: hidden; }
 }
 
 @media (max-width: 991.98px) {
-    .navbar-center {
-        max-width: min(320px, calc(100vw - 18rem));
-    }
+    /* Bootstrap wraps a navbar below its expand point, which dropped these
+       actions under the fixed bar and over the page. */
+    .sms-navbar .navbar-inner { flex-wrap: nowrap; }
+    .navbar-center { flex: 1 1 0; max-width: none; }
+    .navbar-search { width: 100%; }
 }
 
 @media (max-width: 767.98px) {
     .navbar-right .dropdown .btn-link span.d-none { display: none !important; }
-    .navbar-center { max-width: min(240px, calc(100vw - 16rem)); }
+    .navbar-search-dropdown {
+        position: fixed;
+        top: calc(var(--sms-navbar-height) + 4px);
+        left: 0.75rem;
+        right: 0.75rem;
+        width: auto;
+        max-width: none;
+    }
+}
+
+/* A phone already shows the time; the search box needs this space. */
+@media (max-width: 480px) {
+    .sms-navbar .navbar-ph-clock { display: none !important; }
 }
 
 /* Process / report boards fill available width */
