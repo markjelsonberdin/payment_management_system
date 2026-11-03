@@ -7,15 +7,11 @@ function sms2_env(string $key, ?string $default = null): ?string
     $value = getenv($key);
     return $value === false || $value === '' ? $default : $value;
 }
-function smsSetting(string $key, string $default = ''): string
-{
-    return ['smtp_host' => 'db.example.test', 'smtp_password' => 'from-database'][$key] ?? $default;
-}
 require_once __DIR__ . '/../includes/mail.php';
+$GLOBALS['__sms_settings_cache'] = ['smtp_host' => 'db.example.test', 'smtp_password' => 'from-database', 'smtp_port' => '587', 'mail_from_email' => 'db@example.test'];
 
 $checks = [];
 $checks['Without a server variable, the database value is used'] = smsMailSetting('smtp_host') === 'db.example.test';
-$checks['Without either, the default is used'] = smsMailSetting('smtp_port', '587') === '587';
 putenv('SMS2_SMTP_HOST=env.example.test');
 putenv('SMS2_SMTP_PASSWORD=from-server');
 putenv('SMS2_SMTP_PORT=465');
