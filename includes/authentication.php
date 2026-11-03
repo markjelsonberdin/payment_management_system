@@ -92,6 +92,19 @@ function smsDenyRequest(string $code, int $status, string $location): void
     exit;
 }
 
+/** True when a valid reset link would set a password the account already used. */
+function smsResetWouldReusePassword(string $rawToken, string $newPassword): bool
+{
+    $pdo = db();
+    if (!$pdo) {
+        return false;
+    }
+    $stmt = $pdo->prepare('SELECT user_id FROM password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW() LIMIT 1');
+    $stmt->execute([hash('sha256', $rawToken)]);
+    $userId = (int) $stmt->fetchColumn();
+    return $userId > 0 && smsPasswordWasUsed($pdo, $userId, $newPassword);
+}
+
 /**
  * Absolute URL for links sent outside the site. Never trusts the Host header in
  * production when a public URL is configured.
@@ -1475,6 +1488,9 @@ function smsResetPasswordWithToken(string $rawToken, string $newPassword): bool
     }
 
     $userId = (int) $row['user_id'];
+    if (smsPasswordWasUsed($pdo, $userId, $newPassword)) {
+        return false;
+    }
     $pdo->beginTransaction();
     try {
         // Claim the token first: of two requests at once, only one can win.
@@ -1485,6 +1501,7 @@ function smsResetPasswordWithToken(string $rawToken, string $newPassword): bool
             return false;
         }
 
+        smsRememberCurrentPassword($pdo, $userId);
         $pdo->prepare(
             'UPDATE users
              SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
@@ -1540,7 +1557,7 @@ function smsSetUserPassword(int $userId, string $newPassword, bool $forceChange 
         (string) ($account['username'] ?? ''),
         (string) ($account['email'] ?? '')
     );
-    if (!$validation['ok']) {
+    if (!$validation['ok'] || smsPasswordWasUsed($pdo, $userId, $newPassword)) {
         return false;
     }
 
@@ -1549,6 +1566,7 @@ function smsSetUserPassword(int $userId, string $newPassword, bool $forceChange 
         if ($ownsTransaction) {
             $pdo->beginTransaction();
         }
+        smsRememberCurrentPassword($pdo, $userId);
         $updated = $pdo->prepare(
             'UPDATE users
              SET password_hash = ?, must_change_password = ?, password_changed_at = NOW()

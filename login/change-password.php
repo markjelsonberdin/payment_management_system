@@ -49,6 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'New passwords do not match.';
         } elseif (!(smsValidatePasswordForAccount($password, (string)($row['username'] ?? ''), (string)($row['email'] ?? ''))['ok'])) {
             $error = smsValidatePasswordForAccount($password, (string)($row['username'] ?? ''), (string)($row['email'] ?? ''))['message'];
+        } elseif (smsPasswordWasUsed($pdo, (int) $userId, $password)) {
+            $error = SMS_PASSWORD_REUSED_MESSAGE;
         } elseif (smsSetUserPassword((int) $userId, $password, false)) {
             $_SESSION['must_change_password'] = 0;
             logActivity('password_change', 'Password changed by user', 'System');
@@ -123,7 +125,7 @@ require_once ROOT_PATH . '/includes/header.php';
             <?= smsPasswordInput(['id' => 'password_confirm', 'name' => 'password_confirm', 'required' => true, 'minlength' => $minLen, 'autocomplete' => 'new-password']) ?>
         </div>
         <?= smsPasswordStrengthMarkup('password') ?>
-        <div class="policy-callout mt-3"><i class="fas fa-user-shield me-1" aria-hidden="true"></i>Use <?= (int)$policy['min'] ?>–<?= (int)$policy['max'] ?> characters. Do not use your username, email, or a default password.</div>
+        <div class="policy-callout mt-3"><i class="fas fa-user-shield me-1" aria-hidden="true"></i>Use at least <?= (int)$policy['min'] ?> characters. Do not use your username, email, a default password, or a password you used before.</div>
         <div id="passwordMatchMessage" class="small mt-2" aria-live="polite"></div>
         <button type="submit" class="btn btn-auth-primary w-100 mt-3">Save secure password</button>
         <?php if (!$forced): ?>

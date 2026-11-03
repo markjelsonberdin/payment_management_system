@@ -38,17 +38,19 @@ try {
     }
 
     // Password policy
-    loginCheck(smsPasswordPolicy()['max'] === 12, 'Passwords may be at most 12 characters');
+    loginCheck(smsPasswordPolicy()['max'] === 64, 'Passwords may be up to 64 characters');
     $GLOBALS['__sms_settings_cache'] = ['min_password_length' => '8'];
     loginCheck(smsPasswordPolicy()['min'] === 8, 'A setting of 8 must give a minimum of 8');
     loginCheck(smsValidatePasswordStrength('Abcdef1!')['ok'], 'A strong 8-character password must pass');
     loginCheck(!smsValidatePasswordStrength('Abcde1!')['ok'], 'A 7-character password must fail');
     loginCheck(smsValidatePasswordStrength('Abcdefghi12!')['ok'], 'A strong 12-character password must pass');
-    loginCheck(!smsValidatePasswordStrength('Abcdefghij12!')['ok'], 'A 13-character password must fail');
+    loginCheck(smsValidatePasswordStrength('Abcdefghij12!')['ok'], 'A 13-character password must pass');
+    loginCheck(smsValidatePasswordStrength(str_repeat('Ab1!', 16))['ok'], 'A 64-character password must pass');
+    loginCheck(!smsValidatePasswordStrength(str_repeat('Ab1!', 16) . 'x')['ok'], 'A 65-character password must fail');
     $GLOBALS['__sms_settings_cache'] = ['min_password_length' => '4'];
     loginCheck(smsPasswordPolicy()['min'] === 8, 'The minimum must never drop below 8');
     $GLOBALS['__sms_settings_cache'] = ['min_password_length' => '30'];
-    loginCheck(smsPasswordPolicy()['min'] === 12, 'The minimum must never rise above 12');
+    loginCheck(smsPasswordPolicy()['min'] === 30, 'A setting may raise the minimum');
     unset($GLOBALS['__sms_settings_cache']);
 
     // Absolute URLs never carry a forged host.

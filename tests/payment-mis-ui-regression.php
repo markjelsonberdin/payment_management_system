@@ -14,7 +14,7 @@ $checks = [
     'A success clears any earlier message' => substr_count($js, 'clearMessage();') === 5,
     'Failures still show a banner' => str_contains($js, "show(error.message, 'danger')"),
     'The no-change message stays' => str_contains($js, "show('No changes to save.', 'info')"),
-    'Browsers fetch the updated script' => str_contains($page, 'accounting-user-management.js?v=13'),
+    'Browsers fetch the updated script' => str_contains($page, 'accounting-user-management.js?v=14'),
     'Form text is readable in dark mode' => preg_match('/\[data-theme="dark"\] \.sms-app \.form-select \{\s+border-color: var\(--sms-input-border\);\s+color: var\(--sms-text-strong\);/', $css) === 1,
     'Browsers fetch the updated styles' => str_contains($header, 'app-redesign.css?v=5'),
     'There is one add button' => !str_contains($page, 'newMisAdmin') && str_contains($page, 'id="newOfficer"'),

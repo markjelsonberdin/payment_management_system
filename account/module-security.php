@@ -138,6 +138,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['flash_sec_error'] = $strength['message'];
             } elseif ($password !== $confirm) {
                 $_SESSION['flash_sec_error'] = 'New passwords do not match.';
+            } elseif (smsPasswordWasUsed($pdo, $userId, $password)) {
+                $_SESSION['flash_sec_error'] = SMS_PASSWORD_REUSED_MESSAGE;
             } else {
                 $_SESSION['pending_pw_change'] = [
                     'hash' => password_hash($password, PASSWORD_DEFAULT),
@@ -211,6 +213,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     smsClearCodeGate($userId, $pwPurpose);
                     $pdo = db();
                     if ($pdo) {
+                        smsRememberCurrentPassword($pdo, $userId);
                         $pdo->prepare(
                             'UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
                              failed_login_attempts = 0, locked_until = NULL WHERE id = ?'
@@ -233,32 +236,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // Staff: request admin reset (reason + chosen password required)
-    if ($action === 'request_admin_reset' && !$isAdmin) {
-        $reason = trim((string) ($_POST['reason'] ?? ''));
-        $newPassword = (string) ($_POST['requested_password'] ?? '');
-        $confirm = (string) ($_POST['requested_password_confirm'] ?? '');
-
-        if ($reason === '') {
-            $_SESSION['flash_sec_error'] = 'Reason is required.';
-        } elseif ($newPassword !== $confirm) {
-            $_SESSION['flash_sec_error'] = 'Requested passwords do not match.';
-        } else {
-            $strength = smsValidatePasswordStrength($newPassword);
-            if (!$strength['ok']) {
-                $_SESSION['flash_sec_error'] = $strength['message'];
-            } else {
-                $result = smsCreatePasswordResetRequest($userId, $moduleKey, $reason, $newPassword);
-                if ($result['ok']) {
-                    $_SESSION['flash_sec_success'] = 'Request sent to Admin with your chosen password. Wait for approval.';
-                } else {
-                    $_SESSION['flash_sec_error'] = $result['error'] ?? 'Could not submit request.';
-                }
-            }
-        }
-        header('Location: ' . BASE_URL . '/account/module-security.php?module=' . urlencode($moduleKey) . '&tab=account');
-        exit;
-    }
-
     // Admin: approve request (applies user's chosen password — admin does not type a password)
     if ($action === 'approve_request' && $isAdmin) {
         $reqId = (int) ($_POST['request_id'] ?? 0);
@@ -320,29 +297,6 @@ if ($isAdmin) {
 }
 
 // Staff pending / latest rejected request (so they can see admin note)
-$myPending = null;
-$myRejected = null;
-if (!$isAdmin) {
-    $pdo = db();
-    if ($pdo) {
-        $stmt = $pdo->prepare(
-            'SELECT * FROM password_reset_requests
-             WHERE user_id = ? AND status = \'pending\' ORDER BY id DESC LIMIT 1'
-        );
-        $stmt->execute([$userId]);
-        $myPending = $stmt->fetch() ?: null;
-
-        if (!$myPending) {
-            $stmt = $pdo->prepare(
-                'SELECT * FROM password_reset_requests
-                 WHERE user_id = ? AND module_key = ? AND status = \'rejected\'
-                 ORDER BY resolved_at DESC, id DESC LIMIT 1'
-            );
-            $stmt->execute([$userId, $moduleKey]);
-            $myRejected = $stmt->fetch() ?: null;
-        }
-    }
-}
 
 $pageTitle    = $moduleLabel . ' – Security';
 $activeModule = $moduleKey;
@@ -516,7 +470,7 @@ ksort($logActions);
                         <div>
                             <h2 class="h5 fw-bold mb-0"><?= e($moduleLabel) ?> — Password Management</h2>
                             <p class="sms-sec-lead mb-0 mt-1">
-                                Change your password yourself (current password + verification code), or request a new one from Admin.
+                                Change your password with your current password and a verification code. If you forgot it, use Forgot password on the sign-in page.
                             </p>
                         </div>
                     </div>
@@ -572,55 +526,6 @@ ksort($logActions);
                                     </div>
                                     <button type="submit" class="btn btn-sms-primary">
                                         <i class="fas fa-mobile-alt me-1"></i>Continue with verification
-                                    </button>
-                                </form>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                    <div class="col-lg-6">
-                        <div class="sms-sec-pw-box h-100">
-                            <h3 class="h6 fw-bold mb-2">
-                                <i class="fas fa-paper-plane text-sms-primary me-1" aria-hidden="true"></i>Request from Admin
-                            </h3>
-                            <?php if ($myPending): ?>
-                                <div class="alert alert-info mb-0">
-                                    You already have a <strong>pending</strong> request
-                                    (<?= e(date('M j, Y g:i A', strtotime((string) $myPending['created_at']))) ?>).
-                                    Reason: <?= e($myPending['reason'] ?: '—') ?>.
-                                </div>
-                            <?php else: ?>
-                                <?php if ($myRejected): ?>
-                                    <div class="alert alert-warning">
-                                        <strong>Your last request was rejected</strong>
-                                        (<?= e(date('M j, Y g:i A', strtotime((string) ($myRejected['resolved_at'] ?? $myRejected['created_at'])))) ?>).
-                                        <?php if (!empty($myRejected['admin_note'])): ?>
-                                            <div class="mt-2 mb-0">
-                                                <span class="fw-semibold">Note from Admin:</span>
-                                                <?= e((string) $myRejected['admin_note']) ?>
-                                            </div>
-                                        <?php endif; ?>
-                                    </div>
-                                <?php endif; ?>
-                                <p class="sms-sec-lead">Forgot your current password? Ask Admin to approve a new one.</p>
-                                <form method="POST" class="mt-1" autocomplete="off">
-                                    <?= csrfField() ?>
-                                    <input type="hidden" name="action" value="request_admin_reset">
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold" for="reason">Reason <span class="text-danger">*</span></label>
-                                        <textarea class="form-control" id="reason" name="reason" rows="3" maxlength="500" required
-                                                  placeholder="e.g. Forgot password / need to update credentials"></textarea>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold" for="requested_password">New password you want <span class="text-danger">*</span></label>
-                                        <?= smsPasswordInput(['id' => 'requested_password', 'name' => 'requested_password', 'required' => true, 'minlength' => $minLen, 'autocomplete' => 'new-password']) ?>
-                                        <?= smsPasswordStrengthMarkup('requested_password') ?>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label fw-semibold" for="requested_password_confirm">Confirm new password <span class="text-danger">*</span></label>
-                                        <?= smsPasswordInput(['id' => 'requested_password_confirm', 'name' => 'requested_password_confirm', 'required' => true, 'minlength' => $minLen, 'autocomplete' => 'new-password']) ?>
-                                    </div>
-                                    <button type="submit" class="btn btn-sms-primary">
-                                        <i class="fas fa-paper-plane me-1"></i>Send request to Admin
                                     </button>
                                 </form>
                             <?php endif; ?>

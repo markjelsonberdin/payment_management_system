@@ -272,7 +272,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (locked && can('canUnlock')) actions.push(actionButton('unlock', user.id, 'Unlock', 'info'));
         if (can('canResetPassword')) actions.push(actionButton('reset', user.id, 'Reset password', 'warning'));
       }
-      const thisTier = isMis ? 'MIS Admin · Highest access' : 'Payment Staff';
+      const thisTier = isMis ? 'MIS Admin · High authority' : 'Payment Staff';
       const tierRow = thisTier !== tier ? `<tr class="mis-tier-row"><th colspan="8" scope="colgroup">${isMis ? '<i class="ti ti-shield-check" aria-hidden="true"></i>' : ''}${thisTier}</th></tr>` : '';
       tier = thisTier;
       return tierRow + `<tr class="${user.status !== 'active' || locked ? 'mis-row-attention' : ''}">` +

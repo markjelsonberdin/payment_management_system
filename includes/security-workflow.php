@@ -585,15 +585,14 @@ function smsIssueOtpToEmail(
  */
 function smsPasswordPolicy(): array
 {
-    // PMS personnel passwords are 8 to 12 characters. The setting may raise the
-    // minimum within that range.
-    $min = max(8, min(12, (int) smsSetting('min_password_length', '8')));
-    $max = 12;
+    // At least 8 characters. The maximum only stops oversized input before hashing.
+    $max = 64;
+    $min = max(8, min($max, (int) smsSetting('min_password_length', '8')));
     return [
         'min' => $min,
         'max' => $max,
         'rules' => [
-            'length'  => "{$min}–{$max} characters",
+            'length'  => "At least {$min} characters",
             'upper'   => 'At least one uppercase letter (A–Z)',
             'lower'   => 'At least one lowercase letter (a–z)',
             'number'  => 'At least one number (0–9)',
@@ -659,6 +658,67 @@ function smsValidatePasswordForAccount(string $password, string $username = '', 
     $result['ok'] = $result['missing'] === [];
     $result['message'] = $result['ok'] ? 'Password meets security requirements.' : ('Password needs: ' . implode('; ', $result['missing']));
     return $result;
+}
+
+const SMS_PASSWORD_REUSED_MESSAGE = 'You already used this password. Choose a new one.';
+
+function smsEnsurePasswordHistoryTable(PDO $pdo): void
+{
+    static $ready = false;
+    if ($ready || $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+        return;
+    }
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS password_history (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id INT UNSIGNED NOT NULL,
+            password_hash VARCHAR(255) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_password_history_user (user_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $ready = true;
+}
+
+/**
+ * True when this is the account's current password or one it used before. Checks the newest
+ * 50, which keeps a very long history from slowing every password change.
+ */
+function smsPasswordWasUsed(PDO $pdo, int $userId, string $password): bool
+{
+    $hashes = [];
+    $current = $pdo->prepare('SELECT password_hash FROM users WHERE id = ? LIMIT 1');
+    $current->execute([$userId]);
+    $hashes[] = (string) $current->fetchColumn();
+    try {
+        smsEnsurePasswordHistoryTable($pdo);
+        $old = $pdo->prepare('SELECT password_hash FROM password_history WHERE user_id = ? ORDER BY id DESC LIMIT 50');
+        $old->execute([$userId]);
+        $hashes = array_merge($hashes, $old->fetchAll(PDO::FETCH_COLUMN) ?: []);
+    } catch (PDOException $e) {
+        error_log('SMS2: password history unavailable: ' . $e->getCode());
+    }
+    foreach ($hashes as $hash) {
+        if ($hash !== '' && password_verify($password, (string) $hash)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Call right before replacing a password, so the old one can never come back. */
+function smsRememberCurrentPassword(PDO $pdo, int $userId): void
+{
+    try {
+        smsEnsurePasswordHistoryTable($pdo);
+        $pdo->prepare(
+            "INSERT INTO password_history (user_id, password_hash)
+             SELECT id, password_hash FROM users WHERE id = ? AND password_hash <> ''"
+        )->execute([$userId]);
+    } catch (PDOException $e) {
+        error_log('SMS2: password history not saved: ' . $e->getCode());
+    }
 }
 
 /**
@@ -840,6 +900,9 @@ function smsCreatePasswordResetRequest(
     if (!$strength['ok']) {
         return ['ok' => false, 'error' => $strength['message']];
     }
+    if (smsPasswordWasUsed($pdo, $userId, $newPassword)) {
+        return ['ok' => false, 'error' => SMS_PASSWORD_REUSED_MESSAGE];
+    }
 
     $stmt = $pdo->prepare(
         'SELECT id FROM password_reset_requests
@@ -939,6 +1002,7 @@ function smsApprovePasswordRequest(int $requestId, int $adminId): array
         return ['ok' => false, 'error' => 'Request has no chosen password. Ask the user to submit a new request.'];
     }
 
+    smsRememberCurrentPassword($pdo, (int) $req['user_id']);
     $pdo->prepare(
         'UPDATE users
          SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),

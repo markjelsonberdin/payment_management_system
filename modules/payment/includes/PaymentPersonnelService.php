@@ -306,10 +306,14 @@ final class PaymentPersonnelService
         if ($password !== (string) ($input['password_confirm'] ?? '')) {
             throw new InvalidArgumentException('Password confirmation does not match.');
         }
+        if (smsPasswordWasUsed($this->pdo, $id, $password)) {
+            throw new InvalidArgumentException('This account already used that password. Choose a different one.');
+        }
         return $this->transaction(function () use ($id, $password, $actor): array {
             $before = $this->target($id, true);
             $validation = smsValidatePasswordForAccount($password, (string) $before['username'], (string) $before['email']);
             if (!$validation['ok']) throw new InvalidArgumentException($validation['message']);
+            smsRememberCurrentPassword($this->pdo, $id);
             $stmt = $this->pdo->prepare(
                 'UPDATE users SET password_hash=?, must_change_password=1, password_changed_at=?, updated_at=?
                  WHERE id=? AND role_key IN ' . self::ROLE_SQL

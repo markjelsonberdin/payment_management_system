@@ -44,7 +44,7 @@ foreach ([
     'empty creator password' => ['actor_password' => ''],
     'mismatched confirmation' => ['password_confirm' => 'Other!Pass12'],
     'password under 8' => ['password' => 'Tmp!1a', 'password_confirm' => 'Tmp!1a'],
-    'password over 12' => ['password' => 'Temporary!Pass123', 'password_confirm' => 'Temporary!Pass123'],
+    'password over 64' => ['password' => str_repeat('Ab1!', 16) . 'x', 'password_confirm' => str_repeat('Ab1!', 16) . 'x'],
     'taken username' => ['username' => 'mis.two'],
     'taken email' => ['email' => 'mis.two@example.test'],
 ] as $case => $change) {
