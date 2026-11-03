@@ -18,7 +18,7 @@ $pageTitle    = $pageTitle ?? APP_NAME;
 $activeModule = $activeModule ?? '';
 $activePage   = $activePage ?? '';
 $breadcrumbs  = $breadcrumbs ?? [];
-$bodyClass    = 'sms-app';
+$bodyClass    = smsNormalizeRoleKey(getCurrentUserRoleKey()) === 'student' ? 'sms-app' : 'sms-app pms-staff';
 
 requireModuleAccess($activeModule);
 

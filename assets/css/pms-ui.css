@@ -45,8 +45,8 @@
 
 /* Summary cards */
 .pms-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
-.pms-stat { --tone: var(--pms-info); position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: .85rem; min-width: 0; padding: 1.15rem; overflow: hidden; border: 1px solid var(--sms-border); border-bottom: 3px solid var(--tone); border-radius: .75rem; background: var(--sms-surface-solid); box-shadow: var(--sms-shadow-xs); color: inherit; text-decoration: none; transition: box-shadow .15s ease; }
-a.pms-stat:hover, .pms-stat:hover { box-shadow: var(--sms-shadow-md); color: inherit; }
+.pms-stat { --tone: var(--pms-info); position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: .85rem; min-width: 0; padding: 1.15rem; overflow: hidden; border: 1px solid var(--sms-border); border-bottom: 3px solid var(--tone); border-radius: .75rem; background: var(--sms-surface-solid); box-shadow: var(--sms-shadow-xs); color: inherit; text-decoration: none; }
+a.pms-stat:hover { color: inherit; }
 .pms-stat--neutral { --tone: var(--sms-text-faint); }
 .pms-stat--success { --tone: var(--pms-success); }
 .pms-stat--danger { --tone: var(--pms-danger); }
@@ -58,7 +58,7 @@ a.pms-stat:hover, .pms-stat:hover { box-shadow: var(--sms-shadow-md); color: inh
 .pms-stat--success .pms-stat__value, .pms-stat--danger .pms-stat__value, .pms-stat--warning .pms-stat__value { color: var(--tone); }
 .pms-stat__icon { display: inline-flex; flex: 0 0 2.4rem; align-self: flex-start; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem; border-radius: .5rem; background: var(--sms-surface-muted); color: var(--tone); font-size: 1.25rem; }
 .pms-stat__foot { display: flex; align-items: center; gap: .35rem; color: var(--sms-text-muted); font-size: .78rem; font-weight: 500; }
-.pms-stat__foot i { color: var(--tone); }
+.pms-stat__foot i { color: var(--tone); flex: 0 0 auto; }
 
 /* Panels */
 .pms-panel { min-width: 0; margin-bottom: 1.25rem; overflow: hidden; border: 1px solid var(--sms-border); border-radius: .75rem; background: var(--sms-surface-solid); box-shadow: var(--sms-shadow-xs); }
@@ -158,8 +158,34 @@ a.pms-pager__page:hover { border-color: var(--pms-info); color: var(--pms-info);
     .pms-pager { justify-content: center; }
 }
 
+/*
+ * Staff cards move the way the MIS Admin cards do. Bootstrap's shadow-sm and border-0 are !important,
+ * so the hover has to be too, and a card without a border gets the same line as a ring.
+ */
+.pms-staff .sms-main :is(.card, .pms-stat, .pms-panel, .pms-tile, .payment-stat-card, .accounting-kpi, .accounting-panel, .cashier-period-card, .fee-accordion-item):not(.modal *) {
+    animation: smsMisCardEnter .42s cubic-bezier(.2, .72, .3, 1) both;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.pms-staff .sms-main :is(.pms-stats, .pms-tiles, .accounting-dashboard__kpis) > :nth-child(2) { animation-delay: .045s; }
+.pms-staff .sms-main :is(.pms-stats, .pms-tiles, .accounting-dashboard__kpis) > :nth-child(3) { animation-delay: .09s; }
+.pms-staff .sms-main :is(.pms-stats, .pms-tiles, .accounting-dashboard__kpis) > :nth-child(4) { animation-delay: .135s; }
+.pms-staff .sms-main :is(.pms-stats, .pms-tiles, .accounting-dashboard__kpis) > :nth-child(n+5) { animation-delay: .18s; }
+@media (hover: hover) {
+    .pms-staff .sms-main :is(.card, .pms-stat, .pms-panel, .pms-tile, .payment-stat-card, .accounting-kpi, .accounting-panel, .cashier-period-card, .fee-accordion-item):not(.modal *, .opacity-50):hover {
+        border-color: color-mix(in srgb, var(--sms-primary) 28%, var(--sms-border)) !important;
+        box-shadow: 0 12px 28px rgba(18, 49, 91, .12) !important;
+    }
+    .pms-staff .sms-main :is(.card, .pms-tile, .fee-accordion-item):is(.border-0, .pms-tile):not(.modal *, .opacity-50):hover {
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--sms-primary) 28%, var(--sms-border)), 0 12px 28px rgba(18, 49, 91, .12) !important;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pms-staff .sms-main :is(.card, .pms-stat, .pms-panel, .pms-tile, .payment-stat-card, .accounting-kpi, .accounting-panel, .cashier-period-card, .fee-accordion-item) { animation: none; transition: none; }
+}
+
 @media print {
     .pms-no-print { display: none !important; }
     .pms-panel, .pms-stat { break-inside: avoid; box-shadow: none; }
+    .pms-staff .sms-main * { animation: none !important; }
     .pms-table-wrap { overflow: visible; }
 }
