@@ -68,4 +68,10 @@ rcheck(str_contains($read('modules/payment/includes/ocr/ReceiptOcrProcessor.php'
 rcheck(str_contains($read('modules/payment/database/migrations/add_payment_receipt_files.sql'), 'CREATE TABLE IF NOT EXISTS `payment_receipt_files`'), 'A safe migration exists');
 rcheck(str_contains($read('modules/payment/pages/accounting/payment-concern-portal.php'), 'The receipt file is no longer available.'), 'Reviewers see why a lost receipt is missing');
 
+$guard = $read('modules/payment/includes/ocr/OcrUsageGuardService.php');
+$mark = substr($guard, (int) strpos($guard, 'function markProviderCalled'), (int) strpos($guard, 'function succeed') - (int) strpos($guard, 'function markProviderCalled'));
+rcheck(!str_contains($mark, 'UPDATE ocr_usage_months'), 'Calling the provider does not break the month totals rule');
+rcheck(str_contains($guard, 'consumed_units=consumed_units+1,successful_units=successful_units+1'), 'A success counts as consumed and successful together');
+rcheck(str_contains($guard, 'consumed_units=consumed_units+1,failed_units=failed_units+1'), 'A failure counts as consumed and failed together');
+
 echo "PASS payment-receipt-database-storage-regression ($checks checks)\n";

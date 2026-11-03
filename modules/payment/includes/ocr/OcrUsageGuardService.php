@@ -84,7 +84,8 @@ final class OcrUsageGuardService
     {
         $this->transition($requestId, function(array $usage): void {
             if ($usage['lifecycle_state'] !== 'RESERVED' || (int)$usage['provider_called'] !== 0) throw new OcrOperationStateException('OCR_STATE_INVALID');
-            $this->pdo->prepare('UPDATE ocr_usage_months SET reserved_units=reserved_units-1,consumed_units=consumed_units+1,row_version=row_version+1 WHERE billing_month=? AND reserved_units>0')->execute([$usage['billing_month']]);
+            // The unit stays reserved until the outcome is known: the database requires
+            // consumed_units to equal successful_units + failed_units at every step.
             $this->pdo->prepare("UPDATE ocr_usage_ledger SET lifecycle_state='PROVIDER_CALLED',provider_called=1,provider_called_at=NOW() WHERE request_id=?")->execute([$usage['request_id']]);
             $this->pdo->prepare("UPDATE ocr_scan_attempts SET extraction_status='PROVIDER_CALLED' WHERE request_id=?")->execute([$usage['request_id']]);
         });
@@ -95,7 +96,7 @@ final class OcrUsageGuardService
     {
         $this->transition($requestId, function(array $usage) use ($evidence): void {
             if ($usage['lifecycle_state'] !== 'PROVIDER_CALLED' || (int)$usage['provider_called'] !== 1) throw new OcrOperationStateException('OCR_STATE_INVALID');
-            $this->pdo->prepare('UPDATE ocr_usage_months SET successful_units=successful_units+1,row_version=row_version+1 WHERE billing_month=?')->execute([$usage['billing_month']]);
+            $this->pdo->prepare('UPDATE ocr_usage_months SET reserved_units=reserved_units-1,consumed_units=consumed_units+1,successful_units=successful_units+1,row_version=row_version+1 WHERE billing_month=? AND reserved_units>0')->execute([$usage['billing_month']]);
             $this->pdo->prepare("UPDATE ocr_usage_ledger SET lifecycle_state='SUCCEEDED',completed_at=NOW() WHERE request_id=?")->execute([$usage['request_id']]);
             $stmt=$this->pdo->prepare("UPDATE ocr_scan_attempts SET extraction_status='SUCCEEDED',normalized_text=?,extracted_amount=?,bank_name=?,reference_number=?,transaction_date=?,transaction_time=?,confidence_score=?,quality_json=?,completed_at=NOW() WHERE request_id=?");
             $stmt->execute([$evidence['normalized_text']??null,$evidence['amount']??null,$evidence['bank_name']??null,$evidence['reference_number']??null,$evidence['transaction_date']??null,$evidence['transaction_time']??null,$evidence['confidence_score']??null,isset($evidence['quality'])?json_encode($evidence['quality'],JSON_THROW_ON_ERROR):null,$usage['request_id']]);
@@ -112,11 +113,8 @@ final class OcrUsageGuardService
         if (!preg_match('/^[A-Z0-9_]{3,64}$/',$category)) throw new InvalidArgumentException('OCR_FAILURE_CATEGORY_INVALID');
         $this->transition($requestId, function(array $usage) use ($category,$providerWasCalled): void {
             if ($providerWasCalled) {
-                if ($usage['lifecycle_state']==='RESERVED') {
-                    $this->pdo->prepare('UPDATE ocr_usage_months SET reserved_units=reserved_units-1,consumed_units=consumed_units+1,failed_units=failed_units+1,row_version=row_version+1 WHERE billing_month=? AND reserved_units>0')->execute([$usage['billing_month']]);
-                } elseif ($usage['lifecycle_state']==='PROVIDER_CALLED') {
-                    $this->pdo->prepare('UPDATE ocr_usage_months SET failed_units=failed_units+1,row_version=row_version+1 WHERE billing_month=?')->execute([$usage['billing_month']]);
-                } else throw new OcrOperationStateException('OCR_STATE_INVALID');
+                if (!in_array($usage['lifecycle_state'],['RESERVED','PROVIDER_CALLED'],true)) throw new OcrOperationStateException('OCR_STATE_INVALID');
+                $this->pdo->prepare('UPDATE ocr_usage_months SET reserved_units=reserved_units-1,consumed_units=consumed_units+1,failed_units=failed_units+1,row_version=row_version+1 WHERE billing_month=? AND reserved_units>0')->execute([$usage['billing_month']]);
                 $sql="UPDATE ocr_usage_ledger SET lifecycle_state='FAILED',provider_called=1,provider_called_at=COALESCE(provider_called_at,NOW()),failure_category=?,completed_at=NOW() WHERE request_id=?";
             } else {
                 if ($usage['lifecycle_state']!=='RESERVED') throw new OcrOperationStateException('OCR_STATE_INVALID');
