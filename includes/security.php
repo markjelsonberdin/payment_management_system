@@ -32,7 +32,8 @@ function smsSendSecurityHeaders(): void
         "child-src 'self' https://challenges.cloudflare.com https://bcp-admissions.elearningcommons.com; " .
         "frame-ancestors 'self'; " .
         "base-uri 'self'; " .
-        "form-action 'self'"
+        "object-src 'none'; " .
+        "form-action 'self' https://checkout.paymongo.com"
     );
 }
 

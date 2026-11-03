@@ -219,13 +219,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                              failed_login_attempts = 0, locked_until = NULL WHERE id = ?'
                         )->execute([$pending['hash'], $userId]);
                         require_once ROOT_PATH . '/includes/module-controls.php';
-                        smsKeepCurrentSessionAfterRevoke($userId, smsBumpUserKickEpoch($pdo, $userId));
+                        smsBumpUserKickEpoch($pdo, $userId);
                         smsNotifyPasswordChanged($userId);
                         unset($_SESSION['pending_pw_change']);
                         logActivity('password_change', 'Password changed with OTP verification', $moduleKey);
-                        $_SESSION['flash_sec_success'] = 'Password updated successfully.';
-                        header('Location: ' . BASE_URL . '/account/module-security.php?module=' . urlencode($moduleKey) . '&tab=account');
-                        exit;
+                        smsFinishPasswordChange();
                     }
                     $_SESSION['flash_sec_error'] = 'Database error while saving password.';
                 }
@@ -344,10 +342,10 @@ ksort($logActions);
 
 <div id="secModuleRoot" class="sms-sec-root" data-initial-panel="<?= e($initialPanel) ?>" data-url-mode="staff" data-module="<?= e($moduleKey) ?>">
     <?php if ($success): ?>
-        <div class="alert alert-success"><i class="fas fa-check-circle me-2"></i><?= e($success) ?></div>
+        <div class="alert alert-success" data-sms-popup="success" data-sms-popup-message="<?= e($success) ?>"><i class="fas fa-check-circle me-2"></i><?= e($success) ?></div>
     <?php endif; ?>
     <?php if ($error): ?>
-        <div class="alert alert-danger"><i class="fas fa-exclamation-circle me-2"></i><?= e($error) ?></div>
+        <div class="alert alert-danger" data-sms-popup="error" data-sms-popup-message="<?= e($error) ?>"><i class="fas fa-exclamation-circle me-2"></i><?= e($error) ?></div>
     <?php endif; ?>
     <?php if ($otpDevCode !== ''): ?>
         <div class="alert alert-warning">

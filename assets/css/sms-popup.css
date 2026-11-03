@@ -1,0 +1,233 @@
+/* Shared pop-ups from assets/js/sms-popup.js. Colors come from the theme tokens, so dark mode follows. */
+.sms-popup {
+    --pop-danger: #b42318;
+    --pop-danger-hover: #912018;
+    --pop-danger-soft: #fef3f2;
+    --pop-danger-line: #fecdca;
+    --pop-danger-ink: #7a271a;
+    --pop-success: #067647;
+    --pop-success-hover: #055c38;
+    --pop-success-soft: #ecfdf3;
+    --pop-success-line: #abefc6;
+    --pop-success-ink: #085d3a;
+    --pop-warning: #b54708;
+    --pop-warning-soft: #fffaeb;
+    --pop-warning-line: #fedf89;
+    --pop-warning-ink: #93370d;
+    --pop-info: var(--sms-primary, #17477f);
+    --pop-info-soft: var(--sms-primary-xlight, #eaf2fb);
+    --pop-info-line: #c7d9ee;
+    --pop-info-ink: var(--sms-primary-dark, #123660);
+    --pop-mono: var(--bs-font-monospace, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    z-index: 1085;
+    font-family: "Inter", "Segoe UI", Arial, sans-serif;
+}
+
+[data-theme="dark"] .sms-popup {
+    --pop-danger: #f04438;
+    --pop-danger-hover: #d92d20;
+    --pop-danger-soft: rgba(240, 68, 56, 0.12);
+    --pop-danger-line: rgba(240, 68, 56, 0.35);
+    --pop-danger-ink: #fda29b;
+    --pop-success: #17b26a;
+    --pop-success-hover: #079455;
+    --pop-success-soft: rgba(23, 178, 106, 0.12);
+    --pop-success-line: rgba(23, 178, 106, 0.35);
+    --pop-success-ink: #75e0a7;
+    --pop-warning: #f79009;
+    --pop-warning-soft: rgba(247, 144, 9, 0.12);
+    --pop-warning-line: rgba(247, 144, 9, 0.35);
+    --pop-warning-ink: #fec84b;
+    --pop-info: #5595cf;
+    --pop-info-soft: rgba(85, 149, 207, 0.14);
+    --pop-info-line: rgba(85, 149, 207, 0.35);
+    --pop-info-ink: #b2ddff;
+}
+
+.sms-popup__dialog { max-width: 460px; }
+
+.sms-popup__content {
+    overflow: hidden;
+    border: 1px solid var(--sms-border, #e5eaf0);
+    border-radius: 14px;
+    background: var(--sms-surface-solid, #fff);
+    color: var(--sms-text, #475467);
+    box-shadow: 0 24px 60px rgba(16, 24, 40, 0.22);
+}
+
+.sms-popup__header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--sms-border-soft, #edf0f4);
+}
+
+.sms-popup__mark {
+    display: grid;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border-radius: 10px;
+    font-size: 1.25rem;
+}
+.sms-popup__mark--danger, .sms-popup__mark--error { background: var(--pop-danger-soft); color: var(--pop-danger); }
+.sms-popup__mark--success { background: var(--pop-success-soft); color: var(--pop-success); }
+.sms-popup__mark--warning { background: var(--pop-warning-soft); color: var(--pop-warning); }
+.sms-popup__mark--info, .sms-popup__mark--primary { background: var(--pop-info-soft); color: var(--pop-info); }
+
+.sms-popup__heading { flex: 1 1 auto; min-width: 0; }
+.sms-popup__title {
+    margin: 0;
+    color: var(--sms-text-strong, #172b4d);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+.sms-popup__subtitle {
+    margin: 0.1rem 0 0;
+    color: var(--sms-text-muted, #667085);
+    font-family: var(--pop-mono);
+    font-size: 0.7rem;
+    line-height: 1.4;
+}
+
+.sms-popup__close {
+    display: grid;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--sms-text-muted, #667085);
+    font-size: 1.1rem;
+}
+.sms-popup__close:hover { background: var(--sms-surface-muted, #f8fafc); color: var(--sms-text-strong, #172b4d); }
+
+.sms-popup__body { display: grid; gap: 0.85rem; padding: 1.1rem 1.25rem 0.25rem; }
+
+.sms-popup__message {
+    margin: 0;
+    padding: 1.1rem 1.25rem 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+.sms-popup__message--flush { padding: 0; }
+
+.sms-popup__person {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.85rem;
+    border: 1px solid var(--pop-info-line);
+    border-radius: 10px;
+    background: var(--pop-info-soft);
+}
+.sms-popup__avatar {
+    display: grid;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--sms-surface-solid, #fff);
+    color: var(--pop-info);
+    font-weight: 700;
+}
+.sms-popup__who { flex: 1 1 auto; min-width: 0; }
+.sms-popup__name-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.4rem; }
+.sms-popup__name { color: var(--sms-text-strong, #172b4d); font-size: 0.95rem; font-weight: 700; overflow-wrap: anywhere; }
+.sms-popup__username, .sms-popup__email {
+    color: var(--sms-text-muted, #667085);
+    font-family: var(--pop-mono);
+    font-size: 0.72rem;
+    overflow-wrap: anywhere;
+}
+.sms-popup__tags { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+.sms-popup__tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 5px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.sms-popup__tag--primary { background: var(--pop-info); color: #fff; }
+.sms-popup__tag--success { background: var(--pop-success-soft); color: var(--pop-success-ink); }
+.sms-popup__tag--danger { background: var(--pop-danger-soft); color: var(--pop-danger-ink); }
+.sms-popup__tag--neutral { background: var(--sms-surface-muted, #f8fafc); color: var(--sms-text-muted, #667085); }
+
+.sms-popup__impact {
+    display: flex;
+    gap: 0.6rem;
+    padding: 0.85rem;
+    border: 1px solid;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    line-height: 1.5;
+}
+.sms-popup__impact > .ti { margin-top: 0.1rem; font-size: 1.05rem; }
+.sms-popup__impact strong { display: block; font-weight: 700; }
+.sms-popup__impact p { margin: 0; }
+.sms-popup__impact--danger { border-color: var(--pop-danger-line); background: var(--pop-danger-soft); color: var(--pop-danger-ink); }
+.sms-popup__impact--success { border-color: var(--pop-success-line); background: var(--pop-success-soft); color: var(--pop-success-ink); }
+.sms-popup__impact--primary { border-color: var(--pop-info-line); background: var(--pop-info-soft); color: var(--pop-info-ink); }
+
+.sms-popup__label { margin-bottom: -0.55rem; color: var(--sms-text-strong, #172b4d); font-size: 0.8rem; font-weight: 600; }
+.sms-popup__select { font-size: 0.85rem; }
+
+.sms-popup__ack {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    padding: 0.7rem 0.8rem;
+    border-radius: 10px;
+    background: var(--sms-surface-muted, #f8fafc);
+    font-size: 0.8rem;
+    line-height: 1.45;
+    cursor: pointer;
+}
+.sms-popup__ack .form-check-input { flex: 0 0 auto; margin: 0.12rem 0 0; }
+
+.sms-popup__footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 1rem 1.25rem;
+}
+
+.sms-popup__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 38px;
+    padding: 0.45rem 1rem;
+    border: 0;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+.sms-popup__button:disabled { cursor: not-allowed; opacity: 0.5; }
+.sms-popup__button--ghost { background: transparent; color: var(--sms-text-strong, #172b4d); }
+.sms-popup__button--ghost:hover { background: var(--sms-surface-muted, #f8fafc); }
+.sms-popup__button--primary { background: var(--pop-info); color: #fff; }
+.sms-popup__button--primary:hover:not(:disabled) { background: var(--pop-info-ink); }
+[data-theme="dark"] .sms-popup__button--primary:hover:not(:disabled) { background: #3477ba; }
+.sms-popup__button--danger { background: var(--pop-danger); color: #fff; }
+.sms-popup__button--danger:hover:not(:disabled) { background: var(--pop-danger-hover); }
+.sms-popup__button--success { background: var(--pop-success); color: #fff; }
+.sms-popup__button--success:hover:not(:disabled) { background: var(--pop-success-hover); }
+
+@media (max-width: 480px) {
+    .sms-popup__person { flex-wrap: wrap; }
+    .sms-popup__tags { flex-direction: row; flex-basis: 100%; align-items: center; }
+    .sms-popup__button { flex: 1 1 auto; }
+}

@@ -72,4 +72,16 @@ $page = $read('modules/payment/pages/mis_admin/payment-user-management.php');
 hcheck(str_contains($page, 'MIS Admin (high authority)') && !str_contains($page, 'highest access'), 'The form says high authority');
 hcheck(str_contains($read('modules/payment/assets/js/accounting-user-management.js'), 'MIS Admin · High authority'), 'The table says high authority');
 
+$finish = substr($auth, (int) strpos($auth, 'function smsFinishPasswordChange('), 500);
+hcheck(str_contains($finish, 'logout();') && str_contains($finish, '/login/login.php?changed=1') && strpos($finish, 'logout();') < strpos($finish, 'header('), 'Finishing a password change ends the session first');
+hcheck(str_contains($finish, '&access=admin'), 'An MIS Admin returns through the admin door during maintenance');
+foreach (['login/change-password.php' => 'smsNotifyPasswordChanged((int) $userId);', 'account/module-security.php' => 'Password changed with OTP verification'] as $file => $saved) {
+    $source = $read($file);
+    hcheck(str_contains($source, 'smsFinishPasswordChange();') && strpos($source, $saved) < strpos($source, 'smsFinishPasswordChange();'), "$file returns to login after saving and logging");
+}
+hcheck(str_contains($read('login/reset-password.php'), '/login/login.php?reset=1'), 'A reset link already returns to login');
+hcheck(str_contains($read('login/login.php'), 'isset($_GET[\'changed\'])'), 'The login page explains why the person is back');
+$people = $read('modules/payment/includes/PaymentPersonnelService.php');
+hcheck(substr_count(substr($people, 0, (int) strpos($people, 'function createMisAdmin')), 'last_login_at') === 2, 'Both account lists return the last login');
+
 echo "PASS payment-password-history-regression ($checks checks)\n";

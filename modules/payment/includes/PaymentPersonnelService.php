@@ -22,11 +22,21 @@ final class PaymentPersonnelService
     }
 
     /** @return list<array<string,mixed>> */
+    /** Reasons an MIS Admin can record when deactivating an account. */
+    public const DEACTIVATION_REASONS = [
+        'reassignment' => 'Personnel Reassignment / Transfer',
+        'resignation' => 'Resignation / End of Employment',
+        'leave' => 'Extended Leave',
+        'security' => 'Security Concern',
+        'policy' => 'Policy Violation',
+        'other' => 'Other',
+    ];
+
     public function list(): array
     {
         $sql = 'SELECT id, full_name, username, email, role_key, status,
                        must_change_password, failed_login_attempts, locked_until,
-                       last_seen_at, created_at
+                       last_login_at, last_seen_at, created_at
                 FROM users WHERE role_key IN ' . self::ROLE_SQL . '
                 ORDER BY role_key, full_name, id';
         return $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC) ?: [];
@@ -37,7 +47,7 @@ final class PaymentPersonnelService
     {
         $stmt = $this->pdo->prepare(
             'SELECT id, full_name, username, email, role_key, status, must_change_password,
-                    failed_login_attempts, locked_until, created_at
+                    failed_login_attempts, locked_until, last_login_at, created_at
              FROM users WHERE role_key = ? ORDER BY full_name, id'
         );
         $stmt->execute([self::MIS_ROLE]);
@@ -69,9 +79,10 @@ final class PaymentPersonnelService
     /** @param array<string,mixed> $input @param array<string,mixed> $actor */
     public function setMisAdminStatus(array $input, array $actor, bool $active): array
     {
-        $this->assertFields($input, ['user_id']);
+        $this->assertFields($input, $active ? ['user_id'] : ['user_id', 'reason']);
         $id = $this->id($input);
-        return $this->transaction(function () use ($id, $active, $actor): array {
+        $reason = $active ? null : $this->deactivationReason($input);
+        return $this->transaction(function () use ($id, $active, $actor, $reason): array {
             $before = $this->misAdminTarget($id, $actor);
             $status = $active && $before['status'] === 'locked' ? 'locked' : ($active ? 'active' : 'inactive');
             $stmt = $this->pdo->prepare('UPDATE users SET status=?, updated_at=? WHERE id=? AND role_key=?');
@@ -79,7 +90,7 @@ final class PaymentPersonnelService
             if (!$active) ($this->revokeSessions)($id);
             $this->writeAudit($active ? 'PAYMENT_USER_ACTIVATED' : 'PAYMENT_USER_DEACTIVATED', $id,
                 ['status' => $before['status'], 'role_key' => self::MIS_ROLE],
-                ['status' => $status, 'role_key' => self::MIS_ROLE, 'sessions_revoked' => !$active], $actor);
+                ['status' => $status, 'role_key' => self::MIS_ROLE, 'sessions_revoked' => !$active] + ($reason === null ? [] : ['reason' => $reason]), $actor);
             return ['user_id' => $id];
         });
     }
@@ -256,9 +267,10 @@ final class PaymentPersonnelService
     /** @param array<string,mixed> $input @param array<string,mixed> $actor */
     public function setAdministrativeStatus(array $input, array $actor, bool $active): array
     {
-        $this->assertFields($input, ['user_id']);
+        $this->assertFields($input, $active ? ['user_id'] : ['user_id', 'reason']);
         $id = $this->id($input);
-        return $this->transaction(function () use ($id, $active, $actor): array {
+        $reason = $active ? null : $this->deactivationReason($input);
+        return $this->transaction(function () use ($id, $active, $actor, $reason): array {
             $before = $this->target($id, true);
             // A legacy/manual lock can be represented by status=locked with no
             // timestamp. Activation must not silently remove that security lock.
@@ -270,7 +282,8 @@ final class PaymentPersonnelService
                 ['status' => $before['status'], 'failed_login_attempts' => (int) $before['failed_login_attempts'],
                     'locked_until' => $before['locked_until']],
                 ['status' => $status, 'failed_login_attempts' => (int) $before['failed_login_attempts'],
-                    'locked_until' => $before['locked_until'], 'sessions_revoked' => !$active], $actor);
+                    'locked_until' => $before['locked_until'], 'sessions_revoked' => !$active]
+                    + ($reason === null ? [] : ['reason' => $reason]), $actor);
             return ['user_id' => $id];
         });
     }
@@ -454,6 +467,14 @@ final class PaymentPersonnelService
     {
         return ['full_name' => $row['full_name'], 'username' => $row['username'], 'email' => $row['email'],
             'role_key' => $row['role_key'], 'status' => $row['status']];
+    }
+
+    /** @param array<string,mixed> $input */
+    private function deactivationReason(array $input): string
+    {
+        $reason = self::DEACTIVATION_REASONS[(string) ($input['reason'] ?? '')] ?? null;
+        if ($reason === null) throw new InvalidArgumentException('Select a reason for deactivating this account.');
+        return $reason;
     }
 
     private function writeAudit(string $action, int $targetId, ?array $before, array $after, array $actor): void

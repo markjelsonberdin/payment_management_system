@@ -41,7 +41,7 @@ renderBreadcrumbs($breadcrumbs);
       <div class="mis-dashboard-panel-header mis-security-panel-heading">
         <div>
           <div class="d-flex align-items-center gap-2"><i class="ti ti-shield" aria-hidden="true"></i><h2 id="recentSecurityTitle">Recent Security Events</h2></div>
-          <p>Latest Payment personnel security activity from Core logs.</p>
+          <p>Latest staff security activity from the activity logs.</p>
         </div>
         <?php if (paymentEffectivePermission(getCurrentUserRoleKey(), 'payment.security.view')): ?>
           <a href="<?= BASE_URL ?>/modules/payment/pages/mis_admin/security-monitoring.php">View Security Monitoring</a>
@@ -69,5 +69,5 @@ window.MIS_SECURITY_API = <?= json_encode(BASE_URL . '/modules/payment/api/mis_a
 window.MIS_PAYMONGO_STATUS_API = <?= json_encode(BASE_URL . '/modules/payment/api/paymongo/status.php') ?>;
 window.MIS_OVERVIEW_LINKS = <?= json_encode(['users' => BASE_URL . '/modules/payment/pages/mis_admin/payment-user-management.php', 'security' => BASE_URL . '/modules/payment/pages/mis_admin/security-monitoring.php', 'paymongo' => BASE_URL . '/modules/payment/pages/mis_admin/online-payment-integration.php', 'ocr' => BASE_URL . '/modules/payment/pages/mis_admin/google-ocr-integration.php']) ?>;
 </script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-admin-dashboard.js?v=11"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-admin-dashboard.js?v=12"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

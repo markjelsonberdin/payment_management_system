@@ -26,7 +26,7 @@ function smsEnforceAccountState(): void
     }
     $pdo = db();
     if (!$pdo) {
-        return;
+        smsDenyAccountCheckUnavailable();
     }
     try {
         $stmt = $pdo->prepare('SELECT status, role_key, must_change_password, password_changed_at FROM users WHERE id = ? LIMIT 1');
@@ -34,7 +34,7 @@ function smsEnforceAccountState(): void
         $row = $stmt->fetch();
     } catch (Throwable $e) {
         error_log('SMS2: account state check failed: ' . $e->getMessage());
-        return;
+        smsDenyAccountCheckUnavailable();
     }
 
     if (!$row || in_array((string) $row['status'], ['inactive', 'suspended'], true)
@@ -64,6 +64,11 @@ function smsEnforceAccountState(): void
         return;
     }
     $required = array_map('trim', explode(',', strtolower(smsSetting('mfa_required_roles', ''))));
+    // MIS Admin controls users and security. This starts once the key is set, so nobody is locked out early.
+    require_once __DIR__ . '/crypto.php';
+    if (smsCryptoEnvKeyValid()) {
+        $required[] = 'mis_admin';
+    }
     if (in_array(strtolower((string) $row['role_key']), $required, true) && !smsAccountHasSecondFactor((int) $_SESSION['user_id'])) {
         $module = smsPrimaryModuleForRole((string) $row['role_key']);
         smsDenyRequest('MFA_ENROLLMENT_REQUIRED', 403, BASE_URL . '/account/module-security.php?module=' . rawurlencode($module) . '&tab=account');
@@ -76,6 +81,21 @@ function smsAccountHasSecondFactor(int $userId): bool
     require_once __DIR__ . '/passkey.php';
 
     return smsAuthenticatorIsEnabled($userId) || smsPasskeyCount($userId) > 0;
+}
+
+/** The account could not be checked, so the request stops without ending the session. */
+function smsDenyAccountCheckUnavailable(): never
+{
+    http_response_code(503);
+    header('Retry-After: 30');
+    if (str_contains((string) ($_SERVER['SCRIPT_NAME'] ?? ''), '/api/')) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'success' => false, 'error' => 'ACCOUNT_CHECK_UNAVAILABLE']);
+        exit;
+    }
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'The system is temporarily unavailable. Please try again shortly.';
+    exit;
 }
 
 /** Stop a request: JSON for API calls, a redirect for pages. */
@@ -1430,6 +1450,31 @@ function attemptLogin(string $username, string $password): bool
 /**
  * Create a password-reset token. Returns raw token (for link) or null.
  */
+/** At most 10 reset requests per address in 15 minutes. Needs a real visitor address to count. */
+function smsPasswordResetIpAllowed(): bool
+{
+    $pdo = db();
+    if (!$pdo || !smsLoginIpLimitActive()) {
+        return true;
+    }
+    try {
+        smsEnsureLoginThrottleTables();
+        $key = hash('sha256', 'reset-ip|' . smsClientIp());
+        $pdo->prepare(
+            'INSERT INTO login_throttles (throttle_key, ip_address, attempts, locked_until)
+             VALUES (?, ?, 1, NULL)
+             ON DUPLICATE KEY UPDATE
+                attempts = IF(updated_at < DATE_SUB(NOW(), INTERVAL 15 MINUTE), 1, attempts + 1)'
+        )->execute([$key, smsClientIp()]);
+        $count = $pdo->prepare('SELECT attempts FROM login_throttles WHERE throttle_key = ? LIMIT 1');
+        $count->execute([$key]);
+        return (int) $count->fetchColumn() <= 10;
+    } catch (Throwable $e) {
+        error_log('SMS2: reset request limit failed: ' . $e->getMessage());
+        return true;
+    }
+}
+
 function smsCreatePasswordResetToken(int $userId): ?string
 {
     $pdo = db();
@@ -1527,7 +1572,7 @@ function smsResetPasswordWithToken(string $rawToken, string $newPassword): bool
 /**
  * Admin / self password update.
  */
-/** The person changing their own password stays signed in, under a new session ID. */
+/** Keeps the session valid for the rest of this request, under a new session ID. */
 function smsKeepCurrentSessionAfterRevoke(int $userId, int $generation): void
 {
     if ((int) ($_SESSION['user_id'] ?? 0) !== $userId) {
@@ -1594,6 +1639,16 @@ function smsSetUserPassword(int $userId, string $newPassword, bool $forceChange 
         }
         return false;
     }
+}
+
+/** A new password means a new sign-in, so this ends the session and returns to the login page. */
+function smsFinishPasswordChange(): never
+{
+    require_once __DIR__ . '/module-controls.php';
+    $adminDoor = smsIsSystemInMaintenance() && smsCanBypassSystemControls();
+    logout();
+    header('Location: ' . BASE_URL . '/login/login.php?changed=1' . ($adminDoor ? '&access=admin' : ''));
+    exit;
 }
 
 function logout(): void

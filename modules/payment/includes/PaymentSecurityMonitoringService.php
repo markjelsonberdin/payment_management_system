@@ -252,7 +252,8 @@ final class PaymentSecurityMonitoringService
                 'target' => $target['full_name'], 'target_user_id' => $targetId,
                 'role_key' => $target['role_key'], 'result' => $event['result'], 'severity' => $event['severity'],
                 'detail' => $detail,
-                'safe_context' => $detail ?? ($revoked ? 'Existing sessions were revoked.' : $this->safeContext($event['type'])),
+                'safe_context' => $detail ?? (($revoked ? 'Existing sessions were revoked.' : $this->safeContext($event['type']))
+                    . (is_string($after['reason'] ?? null) ? ' Reason: ' . substr($after['reason'], 0, 80) . '.' : '')),
                 'correlation_id' => $this->safeCorrelation($row['correlation_id'] ?? null),
                 'ip_address' => smsMaskIp($row['ip_address'] ?? null),
                 'sessions_revoked' => $revoked,
@@ -263,7 +264,7 @@ final class PaymentSecurityMonitoringService
             'pages' => max(1, (int) ceil($total / $filters['page_size']))];
     }
 
-    /** Global anonymous Core login events are kept outside Payment personnel totals. @return array<string,mixed> */
+    /** Sign-ins that match no account stay outside staff totals. @return array<string,mixed> */
     private function globalAnonymousAttempts(): array
     {
         $since = $this->now()->modify('-24 hours')->format('Y-m-d H:i:s');
@@ -274,10 +275,10 @@ final class PaymentSecurityMonitoringService
         $items = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
             $items[] = ['id' => (int) $row['id'], 'created_at' => (string) $row['created_at'],
-                'event' => 'Unrecognized login attempt', 'scope' => 'Global SMS2 Core',
+                'event' => 'Unknown account login attempt', 'scope' => 'Unknown accounts',
                 'ip_address' => smsMaskIp($row['ip_address'] ?? null)];
         }
-        return ['scope' => 'Global SMS2 Core', 'total_24h' => (int) $count->fetchColumn(), 'items' => $items];
+        return ['scope' => 'Unknown accounts', 'total_24h' => (int) $count->fetchColumn(), 'items' => $items];
     }
 
     /** @param array<string,mixed> $input @return array<string,mixed> */

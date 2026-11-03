@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 // Always show the same success-style note (anti-enumeration).
                 // Only create/send a token when the account is eligible.
-                $user = smsFindUserByEmailExact($email);
+                $user = smsPasswordResetIpAllowed() ? smsFindUserByEmailExact($email) : null;
                 $message = smsForgotPasswordGenericMessage();
 
                 if ($user) {

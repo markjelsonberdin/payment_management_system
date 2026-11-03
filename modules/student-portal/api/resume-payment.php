@@ -20,8 +20,13 @@ if ($role !== 'student') {
     die("Unauthorized access.");
 }
 
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !csrfVerify()) {
+    header('Location: ../pages/payment-history.php');
+    exit;
+}
+
 $studentUserId = $_SESSION['user_id'];
-$paymentId = $_GET['id'] ?? null;
+$paymentId = $_POST['id'] ?? null;
 
 if (!$paymentId) {
     die("Invalid request. Missing payment ID.");

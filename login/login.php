@@ -112,6 +112,9 @@ if ($info === '' && isset($_GET['timeout'])) {
 if ($info === '' && isset($_GET['forced'])) {
     $info = 'You were signed out by MIS Admin (module force logout). Please sign in again.';
 }
+if ($info === '' && isset($_GET['changed'])) {
+    $info = 'Password changed. Sign in with your new password.';
+}
 if ($info === '' && isset($_GET['reset'])) {
     $info = 'Password updated. You can sign in with your new password.';
 }

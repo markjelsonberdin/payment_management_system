@@ -38,15 +38,16 @@ document.addEventListener('DOMContentLoaded', () => {
       timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
     });
   }
+  // The page refreshes every 30 seconds, so a continuing failure pops up once until a load succeeds.
+  let noticeShown = '';
   function notice(text = '') {
-    const el = byId('securityNotice');
     if (!text) {
-      el.className = 'd-none';
-      el.textContent = '';
+      noticeShown = '';
       return;
     }
-    el.className = 'alert alert-danger d-flex align-items-center gap-2 py-2 px-3 mb-3';
-    el.innerHTML = `<i class="ti ti-alert-triangle" aria-hidden="true"></i><span>${esc(text)}</span>`;
+    if (text === noticeShown) return;
+    noticeShown = text;
+    window.smsPopup?.notify({type: 'error', message: text});
   }
 
   function renderPager(id, page, pages, onChange) {
@@ -167,8 +168,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const host = byId('globalAnonymousAttempts');
     if (!data || !host) return;
     const items = data.items || [];
-    host.innerHTML = `<div class="security-snapshot-row is-warning"><span class="security-snapshot-icon"><i class="ti ti-world-exclamation" aria-hidden="true"></i></span><div><strong>${esc(data.scope || 'Global SMS2 Core')}</strong><span>${Number(data.total_24h || 0)} anonymous attempt(s) in the last 24 hours; not included in Payment alerts.</span></div><b>${Number(data.total_24h || 0)}</b></div>` +
-      (items.length ? items.map(item => `<div class="security-recent-item"><span class="security-recent-icon"><i class="ti ti-user-question" aria-hidden="true"></i></span><span class="security-recent-copy"><strong>${esc(item.event)}</strong><small>${dateTime(item.created_at)} · ${esc(item.ip_address || 'Origin not recorded')} · Global SMS2 Core</small></span></div>`).join('') : '<div class="security-empty-state"><i class="ti ti-shield-check" aria-hidden="true"></i><span>No global anonymous attempts recorded.</span></div>');
+    host.innerHTML = `<div class="security-snapshot-row is-warning"><span class="security-snapshot-icon"><i class="ti ti-world-exclamation" aria-hidden="true"></i></span><div><strong>Last 24 hours</strong><span>${Number(data.total_24h || 0)} attempt(s). Not included in staff alerts.</span></div><b>${Number(data.total_24h || 0)}</b></div>` +
+      (items.length ? items.map(item => `<div class="security-recent-item"><span class="security-recent-icon"><i class="ti ti-user-question" aria-hidden="true"></i></span><span class="security-recent-copy"><strong>${esc(item.event)}</strong><small>${dateTime(item.created_at)} · ${esc(item.ip_address || 'Origin not recorded')}</small></span></div>`).join('') : '<div class="security-empty-state"><i class="ti ti-shield-check" aria-hidden="true"></i><span>No global anonymous attempts recorded.</span></div>');
   }
 
   function renderBehavior(alerts, meta) {
@@ -194,10 +195,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const item = currentEvents.find(event => Number(event.id) === Number(id));
     if (!item) return;
     byId('securityEventModalTitle').textContent = item.event;
-    const detail = (label, value) => `<div class="security-modal-detail"><span>${esc(label)}</span><strong>${esc(value || 'Unavailable')}</strong></div>`;
+    const detail = (label, value, extra = '', tag = '') => `<div class="security-modal-detail ${extra}"><span>${esc(label)}</span><strong>${esc(value)}${tag}</strong></div>`;
+    const recorded = (label, value, extra = '') => value ? detail(label, value, extra) : detail(label, 'Not recorded', 'is-empty');
+    const recordBadge = (label, tone) => `<span class="security-record-badge is-${tone}"><i aria-hidden="true"></i>${esc(displayLabel(label))}</span>`;
+    const severityTone = item.severity === 'warning' ? 'warning' : item.severity === 'danger' || item.severity === 'critical' ? 'danger' : 'info';
+    const resultTone = item.result === 'SUCCESS' ? 'success' : item.result === 'RECORDED' ? 'info' : 'danger';
+    byId('securityEventModalStatus').innerHTML = recordBadge(item.severity || 'info', severityTone) + recordBadge(item.result, resultTone);
+    const originTag = item.ip_address ? '<em>Masked</em>' : '';
     byId('securityEventModalBody').innerHTML =
-      `<div class="security-modal-status">${severityBadge(item.severity)}${resultBadge(item.result)}</div>` +
-      `<div class="security-modal-grid">${detail('Timestamp (UTC+08:00)', dateTime(item.created_at))}${detail('Personnel account', item.target)}${detail('Payment role', roleLabel(item.role_key))}${detail('Recorded actor', item.actor)}${detail('Safe context', item.safe_context)}${detail('Correlation ID', item.correlation_id || 'Not recorded')}${detail('Origin IP (partly hidden)', item.ip_address || 'Not recorded')}</div>`;
+      `<div class="security-modal-grid">${detail('Timestamp (UTC+08:00)', dateTime(item.created_at))}${recorded('Personnel account', item.target)}${detail('Payment role', roleLabel(item.role_key) || 'Unavailable')}${recorded('Recorded actor', item.actor)}${recorded('Safe context', item.safe_context, resultTone === 'danger' ? 'is-alert' : '')}${recorded('Correlation ID', item.correlation_id, 'is-code')}` +
+      (item.ip_address ? detail('Origin IP (partly hidden)', item.ip_address, 'is-code', originTag) : detail('Origin IP (partly hidden)', 'Not recorded', 'is-empty')) + '</div>';
     eventModal.show();
   }
 
@@ -226,7 +233,7 @@ document.addEventListener('DOMContentLoaded', () => {
       byId('recentSecurityActivity').innerHTML = '<div class="security-empty-state is-error">Recent events unavailable.</div>';
       byId('personnelSecurityRows').innerHTML = '<tr><td colspan="8"><div class="security-empty-state is-error">Unable to load account security data.</div></td></tr>';
       byId('securityEventRows').innerHTML = '<tr><td colspan="7"><div class="security-empty-state is-error">Unable to load security events.</div></td></tr>';
-      byId('globalAnonymousAttempts').innerHTML = '<div class="security-empty-state is-error">Global Core login attempts unavailable.</div>';
+      byId('globalAnonymousAttempts').innerHTML = '<div class="security-empty-state is-error">Unknown account login attempts are unavailable.</div>';
       byId('behaviorAlerts').innerHTML = '<div class="security-empty-state is-error">Behavior alerts unavailable.</div>';
     } finally {
       app.removeAttribute('aria-busy');
@@ -235,7 +242,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function unlock(user) {
-    if (!confirm(`Unlock ${user.full_name}?\n\nRole: ${roleLabel(user.role_key)}\nAdministrative status: ${user.administrative_state}\nSecurity status: ${user.security_state}\n\nThis clears only the authentication lock.`)) return;
+    const decision = await window.smsPopup.confirm({
+      tone: 'primary', icon: 'ti-lock-open', title: 'Unlock User Account', subtitle: 'MIS Admin clearance required',
+      person: {name: user.full_name, tags: [{label: roleLabel(user.role_key), tone: 'primary'}, {label: user.security_state, tone: 'danger'}]},
+      impactTitle: 'What this changes',
+      impact: `This clears only the account lock and failed sign-in counter. Administrative status stays ${user.administrative_state}, and the password does not change.`,
+      actionLabel: 'Unlock Account', actionIcon: 'ti-lock-open'
+    });
+    if (!decision) return;
     const response = await fetch(app.dataset.personnelApi, {
       method: 'POST', credentials: 'same-origin', cache: 'no-store',
       headers: {'Content-Type': 'application/json', 'X-CSRF-Token': app.dataset.csrf},

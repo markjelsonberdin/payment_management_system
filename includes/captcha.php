@@ -14,10 +14,17 @@ function smsCaptchaEnabled(): bool
     return smsSetting('login_captcha_enabled', '1') === '1';
 }
 
+/** Server variables win, so keys stay out of the database. */
+function smsTurnstileKey(string $name): string
+{
+    $variable = trim((string) getenv('SMS2_TURNSTILE_' . strtoupper($name) . '_KEY'));
+    return $variable !== '' ? $variable : trim(smsSetting('turnstile_' . $name . '_key', ''));
+}
+
 function smsCaptchaProvider(): string
 {
-    $site = trim(smsSetting('turnstile_site_key', ''));
-    $secret = trim(smsSetting('turnstile_secret_key', ''));
+    $site = smsTurnstileKey('site');
+    $secret = smsTurnstileKey('secret');
     if ($site !== '' && $secret !== '') {
         return 'turnstile';
     }
@@ -26,7 +33,7 @@ function smsCaptchaProvider(): string
 
 function smsCaptchaSiteKey(): string
 {
-    return trim(smsSetting('turnstile_site_key', ''));
+    return smsTurnstileKey('site');
 }
 
 /**
@@ -128,8 +135,8 @@ function smsCaptchaVerifyRequest(): array
  */
 function smsCaptchaVerifyTurnstile(string $token): array
 {
-    $secret = trim(smsSetting('turnstile_secret_key', ''));
-    $site = trim(smsSetting('turnstile_site_key', ''));
+    $secret = smsTurnstileKey('secret');
+    $site = smsTurnstileKey('site');
     if ($secret === '') {
         return ['ok' => false, 'error' => 'CAPTCHA is not configured.'];
     }

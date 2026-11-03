@@ -15,7 +15,7 @@ $GLOBALS['__sms_settings_cache'] = ['min_password_length' => '8'];
 $p = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $p->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, email TEXT UNIQUE, password_hash TEXT,
   full_name TEXT, role_key TEXT, status TEXT DEFAULT 'active', must_change_password INTEGER DEFAULT 0, failed_login_attempts INTEGER DEFAULT 0,
-  locked_until TEXT, password_changed_at TEXT, last_seen_at TEXT, created_at TEXT, updated_at TEXT)");
+  locked_until TEXT, password_changed_at TEXT, last_login_at TEXT, last_seen_at TEXT, created_at TEXT, updated_at TEXT)");
 $p->exec('CREATE TABLE system_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT, updated_at TEXT)');
 $p->exec('CREATE TABLE activity_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, user_name TEXT, role_key TEXT, action TEXT,
   module_key TEXT, entity_type TEXT, entity_id INTEGER, detail TEXT, before_state TEXT, after_state TEXT, correlation_id TEXT UNIQUE,
@@ -73,21 +73,29 @@ mcheck(!in_array('mis_admin', array_column($service->list(), 'role_key'), true),
 mcheck(mthrows(DomainException::class, fn() => $service->create(array_diff_key(array_merge($input, ['role_key' => 'mis_admin', 'username' => 'z.z', 'email' => 'z@example.test']), ['actor_password' => true]), $actor)), 'The staff form still cannot create an MIS Admin');
 mcheck(mthrows(DomainException::class, fn() => $service->assignRole(['user_id' => $cashier, 'role_key' => 'mis_admin'], $actor)), 'Staff still cannot be promoted to MIS Admin');
 foreach ([$cashier, $student, $super, 99999] as $outside) {
-    mcheck(mthrows(DomainException::class, fn() => $service->setMisAdminStatus(['user_id' => $outside], $actor, false)), 'Status change stays within MIS Admins');
+    mcheck(mthrows(DomainException::class, fn() => $service->setMisAdminStatus(['user_id' => $outside, 'reason' => 'other'], $actor, false)), 'Status change stays within MIS Admins');
     mcheck(mthrows(DomainException::class, fn() => $service->unlockMisAdmin(['user_id' => $outside], $actor)), 'Unlock stays within MIS Admins');
 }
 
 // Protection
-mcheck(mthrows(InvalidArgumentException::class, fn() => $service->setMisAdminStatus(['user_id' => $mis], $actor, false)), 'You cannot deactivate yourself');
+mcheck(mthrows(InvalidArgumentException::class, fn() => $service->setMisAdminStatus(['user_id' => $mis, 'reason' => 'other'], $actor, false)), 'You cannot deactivate yourself');
 mcheck($row($mis)['status'] === 'active', 'Your account stays active');
-$service->setMisAdminStatus(['user_id' => $other], $actor, false);
+$service->setMisAdminStatus(['user_id' => $other, 'reason' => 'other'], $actor, false);
 mcheck($row($other)['status'] === 'inactive', 'Another MIS Admin can be deactivated');
-mcheck($audit('PAYMENT_USER_DEACTIVATED', $other) === 1, 'Deactivating is recorded');
+$reasonLog = (string) $p->query("SELECT after_state FROM activity_logs WHERE action='PAYMENT_USER_DEACTIVATED' ORDER BY id DESC LIMIT 1")->fetchColumn();
+mcheck((json_decode($reasonLog, true)['reason'] ?? '') === 'Other', 'The reason is recorded in the log');
+$service->setMisAdminStatus(['user_id' => $other], $actor, true);
+mcheck(mthrows(InvalidArgumentException::class, fn() => $service->setMisAdminStatus(['user_id' => $other], $actor, false)), 'Deactivating needs a reason');
+mcheck(mthrows(InvalidArgumentException::class, fn() => $service->setMisAdminStatus(['user_id' => $other, 'reason' => 'made-up'], $actor, false)), 'Only listed reasons are accepted');
+mcheck(mthrows(InvalidArgumentException::class, fn() => $service->setMisAdminStatus(['user_id' => $other, 'reason' => 'other'], $actor, true)), 'Activating takes no reason');
+mcheck($row($other)['status'] === 'active', 'A refused deactivation changes nothing');
+$service->setMisAdminStatus(['user_id' => $other, 'reason' => 'other'], $actor, false);
+mcheck($audit('PAYMENT_USER_DEACTIVATED', $other) === 2, 'Each deactivation is recorded');
 $q = $p->prepare('SELECT COUNT(*) FROM system_settings WHERE setting_key=?'); $q->execute([smsUserKickEpochKey($other)]);
 mcheck((int) $q->fetchColumn() === 1, 'Deactivating ends their sessions');
-$service->setMisAdminStatus(['user_id' => $created], $actor, false);
+$service->setMisAdminStatus(['user_id' => $created, 'reason' => 'other'], $actor, false);
 $otherActor = ['id' => $other, 'name' => 'mis.two', 'role' => 'mis_admin'];
-mcheck(mthrows(DomainException::class, fn() => $service->setMisAdminStatus(['user_id' => $mis], $otherActor, false)), 'An inactive MIS Admin cannot deactivate the last active one');
+mcheck(mthrows(DomainException::class, fn() => $service->setMisAdminStatus(['user_id' => $mis, 'reason' => 'other'], $otherActor, false)), 'An inactive MIS Admin cannot deactivate the last active one');
 mcheck($row($mis)['status'] === 'active', 'The last active MIS Admin stays active');
 $service->setMisAdminStatus(['user_id' => $other], $actor, true);
 mcheck($row($other)['status'] === 'active', 'An MIS Admin can be activated');

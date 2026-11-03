@@ -55,7 +55,7 @@ mis6Check($data['summary']['accounts_with_failed_attempts'] === 4, 'Current fail
 mis6Check($data['summary']['disabled_accounts'] === 2, 'Disabled accounts counted independently');
 mis6Check($data['summary']['recent_session_revocations'] === 1, 'Recorded session revocations counted');
 mis6Check($data['summary']['recent_failed_sign_ins_24h'] === 2, 'Recent failed sign-ins include only managed Payment personnel');
-mis6Check($data['global_anonymous_attempts']['scope'] === 'Global SMS2 Core' && $data['global_anonymous_attempts']['total_24h'] === 1, 'Unknown-account attempts are returned in a separate accurately scoped global section');
+mis6Check($data['global_anonymous_attempts']['scope'] === 'Unknown accounts' && $data['global_anonymous_attempts']['total_24h'] === 1, 'Unknown account attempts are returned in their own section');
 mis6Check($data['summary']['recent_lockouts_24h'] === 1, 'Recent Payment personnel lockouts counted');
 mis6Check($data['meta']['active_session_count_available'] === false, 'No active-session count invented');
 mis6Check($data['personnel']['total'] === 5, 'Only managed Payment roles listed');
@@ -156,11 +156,11 @@ foreach (['Locked Accounts', 'Failed Attempts', 'Disabled Accounts', 'Revoked Se
     mis6Check(str_contains($js, $simpleLabel), "Simple summary label retained: {$simpleLabel}");
 }
 mis6Check(!str_contains($js, 'Security monitoring updated.') && !str_contains($page, 'Loading security information'), 'Passive refresh and loading banners stay hidden');
-mis6Check(str_contains($page, 'id="securityNotice" class="d-none"') && str_contains($js, "alert alert-danger"), 'Only actionable failures use the compact notice component');
+mis6Check(!str_contains($page, 'securityNotice') && str_contains($js, 'smsPopup?.notify') && str_contains($js, 'noticeShown'), 'Only actionable failures use the compact notice component');
 mis6Check(!str_contains($api, 'UPDATE ') && !str_contains($api, 'DELETE ') && !str_contains($api, 'INSERT '), 'Monitoring API is read-only');
 mis6Check(!str_contains($page, 'active sessions') && str_contains($page, 'Active-session counts are unavailable'), 'No active-session inventory claim');
 mis6Check(str_contains($twoFactor, "logActivity('login_2fa_failed'") && str_contains($passkey, "logActivity('login_failed'") , 'Failed second-factor and passkey sign-ins are audited');
-mis6Check(!str_contains($page, 'UNKNOWN_LOGIN_ATTEMPT') && str_contains($page, 'Global SMS2 anonymous login attempts') && str_contains($js, 'global_anonymous_attempts') && str_contains($js, 'LOGIN_SUCCESS'), 'Global anonymous attempts display separately from Payment personnel events');
+mis6Check(!str_contains($page, 'UNKNOWN_LOGIN_ATTEMPT') && str_contains($page, 'Unknown account login attempts') && !str_contains($page, 'Global SMS2') && !str_contains($js, 'Global SMS2') && !str_contains($js, 'Global Core') && str_contains($js, 'global_anonymous_attempts') && str_contains($js, 'LOGIN_SUCCESS'), 'Unknown account attempts display separately from staff events');
 mis6Check(str_contains($js, '30000') && str_contains($js, 'document.visibilityState === \'visible\'') && str_contains($js, 'Date.now() - lastLoadAt >= 30000'), 'Security events poll at 30 seconds only while visible and throttle visibility refreshes');
 mis6Check(str_contains($dashboardJs, '30000') && !str_contains($dashboardJs, '10000'), 'MIS dashboard data polling is no faster than 30 seconds');
 mis6Check(str_contains($dashboardJs, 'recent_failed_sign_ins_24h') && str_contains($dashboardJs, 'recent_lockouts_24h'), 'MIS dashboard Security Alerts KPI uses the same recent monitoring event counts');

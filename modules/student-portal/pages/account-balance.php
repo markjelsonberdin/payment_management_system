@@ -865,7 +865,7 @@ function showDuplicateWarningModal(pendingPayment, channel) {
                     <p class="mb-0">Resume this attempt or cancel it before starting a new one.</p>
                 </div>
                 <div class="modal-footer d-flex flex-column gap-2 border-0 pt-0">
-                    <a href="<?= BASE_URL ?>/modules/student-portal/api/resume-payment.php?id=${pendingPayment.payment_id}" class="btn btn-warning w-100 fw-bold">Resume Existing</a>
+                    <form method="post" action="<?= BASE_URL ?>/modules/student-portal/api/resume-payment.php" class="w-100"><?= csrfField() ?><input type="hidden" name="id" value="${Number(pendingPayment.payment_id)}"><button type="submit" class="btn btn-warning w-100 fw-bold">Resume Existing</button></form>
                     <button type="button" class="btn btn-danger w-100 fw-bold" onclick="cancelPendingPayment(${pendingPayment.payment_id})">Cancel Existing</button>
                 </div>
             </div>

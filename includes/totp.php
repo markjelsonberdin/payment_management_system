@@ -255,6 +255,11 @@ function smsAuthenticatorBeginSetup(int $userId): ?string
     if (!$pdo || $userId <= 0) {
         return null;
     }
+    // Without a lasting key, a redeploy would make this authenticator unreadable.
+    if (!smsCryptoHasStableKey()) {
+        error_log('SMS2: Authenticator setup needs SMS2_APP_KEY');
+        return null;
+    }
     $secret = smsTotpGenerateSecret();
     $encSecret = smsSecretEncrypt($secret);
     $existing = smsAuthenticatorGet($userId);

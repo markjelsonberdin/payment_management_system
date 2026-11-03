@@ -149,7 +149,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     </div>
 
     <?php if (isset($_GET['error_code'])): ?>
-        <div class="alert alert-danger alert-dismissible fade show paymongo-alert" role="alert">
+        <div class="alert alert-danger alert-dismissible fade show paymongo-alert" role="alert" data-sms-popup="error" data-sms-popup-title="Configuration not saved" data-sms-popup-message="<?= e($errorMessages[$_GET['error_code']] ?? 'The PayMongo request could not be completed.') ?>">
             <i class="ti ti-alert-triangle me-2" aria-hidden="true"></i>
             <strong>Configuration not saved.</strong>
             <?= e($errorMessages[$_GET['error_code']] ?? 'The PayMongo request could not be completed.') ?>

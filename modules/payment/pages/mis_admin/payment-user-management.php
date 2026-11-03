@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 requireAuth();
 requirePaymentPermission('payment_users.view');
+require_once ROOT_PATH . '/modules/payment/includes/PaymentPersonnelService.php';
 $pageTitle = 'Payment Users';
 $activeModule = 'payment';
 $activePage = 'mis_admin/payment-user-management';
@@ -12,8 +13,9 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-mis-admin.css?v=10">
-<main class="container-fluid payment-page py-4" id="accountingUsersApp"
+<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-mis-admin.css?v=11">
+<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/mis/security-monitoring.css?v=7">
+<main class="container-fluid payment-page security-monitoring-page mis-users-page py-4" id="accountingUsersApp"
  data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/mis_admin/payment-users.php', ENT_QUOTES, 'UTF-8') ?>"
  data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>"
  data-can-create="<?= paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.create') ? '1' : '0' ?>"
@@ -24,69 +26,58 @@ renderBreadcrumbs($breadcrumbs);
  data-can-unlock="<?= paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.unlock') ? '1' : '0' ?>"
  data-can-reset-password="<?= paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.password.reset') ? '1' : '0' ?>"
  data-current-user="<?= (int) getCurrentUserId() ?>">
- <div class="mis-page-header">
+ <header class="security-page-header">
   <div>
-   <h1 class="h3">Payment Users</h1>
+   <span class="security-scope-badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>RBAC scoped: payment_users.view · Account management</span>
+   <h1>Payment Users</h1>
    <p>Manage authorized Payment personnel accounts and access states.</p>
   </div>
   <?php if (paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.create')): ?>
-   <button class="btn btn-primary" id="newOfficer"><i class="fas fa-plus me-1"></i>Add Payment User</button>
+   <button class="btn btn-primary" id="newOfficer"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Payment User</button>
   <?php endif; ?>
- </div>
+ </header>
 
  <div id="accountingUsersMessage" class="mis-async-state" role="status" aria-live="polite"></div>
 
  <!-- Stat cards -->
- <div class="row g-3 mb-4">
-  <div class="col-6 col-xl-3">
-   <div class="mis-stat-card">
-    <div class="mis-stat-icon mis-stat-icon-primary"><i class="fas fa-id-card"></i></div>
-    <div class="mis-stat-label">Total Personnel</div>
-    <div class="mis-stat-value" id="statTotal">0</div>
-    <div class="mis-stat-sub"><span class="mis-stat-dot bg-primary"></span>Authorized</div>
-   </div>
-  </div>
-  <div class="col-6 col-xl-3">
-   <div class="mis-stat-card">
-    <div class="mis-stat-icon mis-stat-icon-success"><i class="fas fa-check-circle"></i></div>
-    <div class="mis-stat-label">Active Accounts</div>
-    <div class="mis-stat-value" id="statActive">0</div>
-    <div class="mis-stat-sub" id="statActivePct">Authenticated &amp; operational</div>
-   </div>
-  </div>
-  <div class="col-6 col-xl-3">
-   <div class="mis-stat-card">
-    <div class="mis-stat-icon mis-stat-icon-danger"><i class="fas fa-lock"></i></div>
-    <div class="mis-stat-label">Locked Accounts</div>
-    <div class="mis-stat-value" id="statLocked">0</div>
-    <div class="mis-stat-sub text-danger" id="statLockedSub">No locked accounts</div>
-   </div>
-  </div>
-  <div class="col-6 col-xl-3">
-   <div class="mis-stat-card">
-    <div class="mis-stat-icon mis-stat-icon-info"><i class="fas fa-sync-alt"></i></div>
-    <div class="mis-stat-label">Force Password Change</div>
-    <div class="mis-stat-value" id="statForce">0</div>
-    <div class="mis-stat-sub">Flagged for credential cycle</div>
-   </div>
-  </div>
- </div>
+ <section class="security-summary-grid mb-3" aria-label="Account summary">
+  <article class="security-summary-card is-info">
+   <div class="security-summary-top"><span>Total Personnel</span><span class="security-summary-icon"><i class="ti ti-id" aria-hidden="true"></i></span></div>
+   <div class="security-summary-value"><span id="statTotal">0</span><small>accounts</small></div>
+   <p>Authorized Payment accounts.</p>
+  </article>
+  <article class="security-summary-card is-success">
+   <div class="security-summary-top"><span>Active Accounts</span><span class="security-summary-icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span></div>
+   <div class="security-summary-value"><span id="statActive">0</span><small>accounts</small></div>
+   <p id="statActivePct">Authenticated &amp; operational</p>
+  </article>
+  <article class="security-summary-card is-danger">
+   <div class="security-summary-top"><span>Locked Accounts</span><span class="security-summary-icon"><i class="ti ti-lock" aria-hidden="true"></i></span></div>
+   <div class="security-summary-value"><span id="statLocked">0</span><small>accounts</small></div>
+   <p id="statLockedSub">No locked accounts</p>
+  </article>
+  <article class="security-summary-card is-warning">
+   <div class="security-summary-top"><span>Force Password Change</span><span class="security-summary-icon"><i class="ti ti-refresh" aria-hidden="true"></i></span></div>
+   <div class="security-summary-value"><span id="statForce">0</span><small>accounts</small></div>
+   <p>Flagged for credential cycle.</p>
+  </article>
+ </section>
 
  <!-- Table card -->
- <section class="card mis-table-card">
-  <div class="card-header mis-table-card-header">
+ <section class="security-panel security-table-panel">
+  <div class="security-panel-heading">
    <div>
-    <h2 class="h6 mb-0">Payment Personnel</h2>
-    <small class="text-muted">Authorized accounts and their current access states</small>
+    <span class="security-panel-icon"><i class="ti ti-users" aria-hidden="true"></i></span>
+    <div><h2>Payment Personnel</h2><p>Authorized accounts and their current access states.</p></div>
    </div>
-   <button type="button" class="btn btn-outline-secondary btn-sm" id="refreshUsers"><i class="fas fa-rotate me-1"></i>Refresh</button>
+   <button type="button" class="btn btn-light" id="refreshUsers"><i class="ti ti-refresh me-1" aria-hidden="true"></i>Refresh</button>
   </div>
 
-  <div class="mis-filter-bar mx-3 mt-3 mb-0">
+  <div class="mis-filter-bar">
    <div class="row g-2 align-items-center">
     <div class="col-md-6">
      <div class="input-group">
-      <span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span>
+      <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
       <input type="search" class="form-control" id="userSearch" placeholder="Search by name, username, or email…">
      </div>
     </div>
@@ -110,8 +101,8 @@ renderBreadcrumbs($breadcrumbs);
   </div>
 
   <div class="card-body p-0">
-   <div class="table-responsive">
-    <table class="table table-hover align-middle mb-0 mis-users-table">
+   <div class="table-responsive security-table-wrap">
+    <table class="table align-middle mb-0 mis-users-table">
      <thead>
       <tr>
        <th scope="col" class="ps-4">User / Identity</th>
@@ -270,26 +261,7 @@ renderBreadcrumbs($breadcrumbs);
    <div class="modal-footer reset-password-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button class="btn btn-warning" type="submit"><i class="ti ti-key" aria-hidden="true"></i>Reset password</button></div>
   </form></div></div>
  </div>
- <div class="modal fade" id="paymentUserSuccessModal" tabindex="-1" aria-labelledby="paymentUserSuccessTitle" aria-describedby="paymentUserSuccessDetail" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered payment-user-success-dialog">
-   <div class="modal-content payment-user-success-modal">
-    <div class="modal-header payment-user-success-header">
-     <span aria-hidden="true"></span>
-     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close confirmation"></button>
-    </div>
-    <div class="modal-body payment-user-success-body">
-     <span class="payment-user-success-icon" aria-hidden="true"><i class="ti ti-circle-check-filled"></i></span>
-     <div class="payment-user-success-eyebrow">Confirmation Notice</div>
-     <h2 class="payment-user-success-title" id="paymentUserSuccessTitle">Payment user created.</h2>
-     <p id="paymentUserSuccessDetail" class="payment-user-success-detail"></p>
-    </div>
-    <div class="modal-footer payment-user-success-footer">
-     <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Okay</button>
-    </div>
-    <div class="payment-user-success-governance"><i class="ti ti-lock" aria-hidden="true"></i>Protected by PMS Security Governance</div>
-   </div>
-  </div>
- </div>
 </main>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/accounting-user-management.js?v=14"></script>
+<script type="application/json" id="deactivationReasons"><?= json_encode(PaymentPersonnelService::DEACTIVATION_REASONS, JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/accounting-user-management.js?v=15"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

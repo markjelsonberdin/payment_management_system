@@ -84,6 +84,8 @@ $assert($classify(new RuntimeException('cURL error 28: Operation timed out')) ==
 $assert($classify(new GuzzleHttp\Exception\ConnectException('Connection refused', new GuzzleHttp\Psr7\Request('POST', 'https://oauth2.googleapis.com/token'))) === 'NETWORK_ERROR', 'Network connection failures receive a distinct safe category.');
 $httpFailure = GuzzleHttp\Exception\RequestException::create(new GuzzleHttp\Psr7\Request('POST', 'https://oauth2.googleapis.com/token'), new GuzzleHttp\Psr7\Response(400));
 $assert($classify($httpFailure) === 'AUTHENTICATION_REJECTED', 'OAuth HTTP rejection receives a distinct safe category.');
+$assert($classify(new DomainException('OpenSSL unable to validate key')) === 'PRIVATE_KEY_INVALID', 'A broken private key is not reported as a TLS problem');
+$assert(str_contains((string) file_get_contents(dirname(__DIR__) . '/Dockerfile'), 'opcache bcmath'), 'The production image has bcmath, which Vision responses need');
 $assert($classify(new RuntimeException('unclassified safe test failure')) === 'OAUTH_ENDPOINT_ERROR', 'Unknown OAuth errors use a safe fallback category.');
 
 $oldCredentials = getenv('GOOGLE_APPLICATION_CREDENTIALS');

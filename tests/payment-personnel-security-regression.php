@@ -16,7 +16,7 @@ function pdb(): PDO {
     $p = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $p->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE, email TEXT UNIQUE,
       password_hash TEXT, full_name TEXT, role_key TEXT, status TEXT DEFAULT 'active', must_change_password INTEGER DEFAULT 0,
-      failed_login_attempts INTEGER DEFAULT 0, locked_until TEXT, password_changed_at TEXT, last_seen_at TEXT,
+      failed_login_attempts INTEGER DEFAULT 0, locked_until TEXT, password_changed_at TEXT, last_login_at TEXT, last_seen_at TEXT,
       created_at TEXT, updated_at TEXT)");
     $p->exec('CREATE TABLE system_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT, updated_at TEXT)');
     $p->exec('CREATE TABLE activity_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, user_name TEXT,
@@ -198,7 +198,7 @@ $p->prepare("UPDATE users SET status='locked',failed_login_attempts=5,locked_unt
 $s->setAdministrativeStatus(['user_id'=>$officer],actor(),true);
 $row=$p->query("SELECT status,failed_login_attempts,locked_until FROM users WHERE id=$officer")->fetch();
 pcheck($row['status']==='locked'&&(int)$row['failed_login_attempts']===5&&$row['locked_until']==='2099-01-01 00:00:00','Activation changed lock state');
-$before=persistedKickEpoch($p,$officer); $s->setAdministrativeStatus(['user_id'=>$officer],actor(),false);
+$before=persistedKickEpoch($p,$officer); $s->setAdministrativeStatus(['user_id'=>$officer,'reason'=>'security'],actor(),false);
 $row=$p->query("SELECT status,failed_login_attempts,locked_until FROM users WHERE id=$officer")->fetch();
 pcheck($row['status']==='inactive'&&(int)$row['failed_login_attempts']===5&&$row['locked_until']==='2099-01-01 00:00:00','Deactivation changed lock state');
 pcheck(persistedKickEpoch($p,$officer)!==$before,'Deactivation did not revoke sessions');

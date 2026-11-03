@@ -216,7 +216,7 @@
 
       if (overviewResult.status === 'rejected') {
         if (initial) {
-          byId('dashboardNotice').className = 'alert alert-danger';
+          window.smsPopup?.notify({type: 'error', title: 'Dashboard unavailable', message: 'The dashboard data could not be loaded. Automatic retry continues.'});
           byId('adminKpis').innerHTML = '<div class="mis-dashboard-state is-error">Dashboard summary unavailable.</div>';
           byId('integrationHealth').innerHTML = '<div class="mis-dashboard-state is-error">Integration configuration unavailable.</div>';
           byId('roleCounts').textContent = 'Role counts unavailable.';
