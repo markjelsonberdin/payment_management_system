@@ -22,7 +22,8 @@ renderBreadcrumbs($breadcrumbs);
  data-can-activate="<?= paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.activate') ? '1' : '0' ?>"
  data-can-deactivate="<?= paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.deactivate') ? '1' : '0' ?>"
  data-can-unlock="<?= paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.unlock') ? '1' : '0' ?>"
- data-can-reset-password="<?= paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.password.reset') ? '1' : '0' ?>">
+ data-can-reset-password="<?= paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.password.reset') ? '1' : '0' ?>"
+ data-current-user="<?= (int) getCurrentUserId() ?>">
  <div class="mis-page-header">
   <div>
    <h1 class="h3">Payment Users</h1>
@@ -134,6 +135,100 @@ renderBreadcrumbs($breadcrumbs);
    <div class="btn-group" id="paginationControls" role="group" aria-label="Pagination"></div>
   </div>
  </section>
+
+ <section class="card mis-table-card mt-4" aria-labelledby="misAdminsTitle">
+  <div class="card-header mis-table-card-header">
+   <div>
+    <h2 class="h6 mb-1" id="misAdminsTitle">MIS Admins</h2>
+    <small class="text-muted">Accounts with full control of Payment users, integrations, and security.</small>
+   </div>
+   <?php if (paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.create')): ?>
+    <button type="button" class="btn btn-primary btn-sm" id="newMisAdmin"><i class="fas fa-plus me-1" aria-hidden="true"></i>Add MIS Admin</button>
+   <?php endif; ?>
+  </div>
+  <div id="misAdminsMessage" role="status" aria-live="polite"></div>
+  <div class="table-responsive">
+   <table class="table table-hover align-middle mb-0 mis-users-table">
+    <thead>
+     <tr>
+      <th scope="col" class="ps-4">User / Identity</th>
+      <th scope="col">Email</th>
+      <th scope="col">Status</th>
+      <th scope="col">Security</th>
+      <th scope="col">Force change</th>
+      <th scope="col" class="text-end pe-4">Actions</th>
+     </tr>
+    </thead>
+    <tbody id="misAdminRows">
+     <tr><td colspan="6" class="text-center py-4 text-muted">Loading MIS Admins…</td></tr>
+    </tbody>
+   </table>
+  </div>
+ </section>
+
+ <div class="modal fade" id="misAdminModal" tabindex="-1" aria-labelledby="misAdminModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg payment-user-modal-dialog">
+   <div class="modal-content payment-user-modal">
+    <form id="misAdminForm" novalidate>
+     <div class="modal-header payment-user-modal-header">
+      <div class="d-flex align-items-center gap-3">
+       <span class="payment-user-modal-icon"><i class="ti ti-shield-plus" aria-hidden="true"></i></span>
+       <div>
+        <h2 class="modal-title" id="misAdminModalTitle">Add MIS Admin</h2>
+        <p class="mb-0">This account will have full control of Payment users, integrations, and security.</p>
+       </div>
+      </div>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close dialog"></button>
+     </div>
+     <div class="modal-body payment-user-modal-body">
+      <div id="misAdminFormMessage" role="alert" aria-live="assertive"></div>
+      <div class="payment-user-field">
+       <label class="form-label" for="misAdminName">Full name</label>
+       <input id="misAdminName" class="form-control payment-user-control" name="full_name" maxlength="120" autocomplete="off" required>
+      </div>
+      <div class="row g-3">
+       <div class="col-sm-6">
+        <div class="payment-user-field">
+         <label class="form-label" for="misAdminUsername">Username</label>
+         <input id="misAdminUsername" class="form-control payment-user-control" name="username" minlength="3" maxlength="64" pattern="[A-Za-z0-9._-]+" autocomplete="off" required>
+        </div>
+       </div>
+       <div class="col-sm-6">
+        <div class="payment-user-field">
+         <label class="form-label" for="misAdminEmail">Email</label>
+         <input id="misAdminEmail" class="form-control payment-user-control" name="email" type="email" maxlength="190" autocomplete="off" required>
+        </div>
+       </div>
+      </div>
+      <div class="row g-3">
+       <div class="col-sm-6">
+        <div class="payment-user-field">
+         <label class="form-label" for="misAdminPassword">Temporary password</label>
+         <input id="misAdminPassword" class="form-control payment-user-control" name="password" type="password" minlength="<?= (int) smsPasswordPolicy()['min'] ?>" maxlength="<?= (int) smsPasswordPolicy()['max'] ?>" autocomplete="new-password" required>
+         <div class="form-text"><?= (int) smsPasswordPolicy()['min'] ?>–<?= (int) smsPasswordPolicy()['max'] ?> characters with uppercase, lowercase, a number, and a symbol. They must replace it at first login.</div>
+        </div>
+       </div>
+       <div class="col-sm-6">
+        <div class="payment-user-field">
+         <label class="form-label" for="misAdminPasswordConfirm">Confirm temporary password</label>
+         <input id="misAdminPasswordConfirm" class="form-control payment-user-control" name="password_confirm" type="password" maxlength="<?= (int) smsPasswordPolicy()['max'] ?>" autocomplete="new-password" required>
+        </div>
+       </div>
+      </div>
+      <div class="payment-user-field mb-0">
+       <label class="form-label" for="misAdminActorPassword">Your current password</label>
+       <input id="misAdminActorPassword" class="form-control payment-user-control" name="actor_password" type="password" autocomplete="current-password" required>
+       <div class="form-text">Needed to confirm that you are the one creating this account.</div>
+      </div>
+     </div>
+     <div class="modal-footer">
+      <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+      <button type="submit" class="btn btn-primary">Create MIS Admin</button>
+     </div>
+    </form>
+   </div>
+  </div>
+ </div>
 
  <div class="modal fade" id="officerModal" tabindex="-1" aria-labelledby="officerModalTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered payment-user-modal-dialog">
@@ -281,4 +376,5 @@ renderBreadcrumbs($breadcrumbs);
  </div>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/accounting-user-management.js?v=12"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-mis-admins.js?v=1"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

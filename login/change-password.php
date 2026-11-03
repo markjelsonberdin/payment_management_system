@@ -18,7 +18,7 @@ if (smsIsSystemInMaintenance() && !smsCanBypassSystemControls()) {
 // Module staff change passwords through Security Settings; this page is the forced first-login change
 $error = '';
 $forced = !empty($_SESSION['must_change_password']);
-if (!$forced && getCurrentUserRoleKey() !== 'admin') {
+if (!$forced) {
     header('Location: ' . BASE_URL . '/dashboard/index.php');
     exit;
 }

@@ -54,7 +54,7 @@ function getDatabaseConnection(): PDO
     } catch (PDOException $e) {
         error_log('SMS2 DB connection failed: ' . $e->getMessage());
         throw new RuntimeException(
-            'Database unavailable. Run database/install.php or start MySQL in XAMPP.'
+            'Database unavailable. Import database/pms_core_schema.sql or start MySQL in XAMPP.'
         );
     }
 

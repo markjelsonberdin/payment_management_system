@@ -182,7 +182,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 unset($_SESSION['pending_pw_change']);
                 $_SESSION['flash_sec_error'] = !empty($issued['error'])
                     ? (string) $issued['error']
-                    : 'Could not send a verification code. Set up Authenticator or configure email in System Settings.';
+                    : 'Could not send a verification code. Set up Authenticator, or contact your MIS Admin about email.';
             }
         }
         header('Location: ' . BASE_URL . '/account/module-security.php?module=' . urlencode($moduleKey) . '&tab=account');
@@ -399,7 +399,7 @@ ksort($logActions);
         <div class="alert alert-warning">
             <strong>Local OTP (email not delivered):</strong>
             <code class="fs-5 ms-1"><?= e($otpDevCode) ?></code>
-            <span class="d-block small mt-1">Configure SMTP in System Settings so the code is emailed to your Gmail instead.</span>
+            <span class="d-block small mt-1">Set the SMS2_SMTP variables so the code is emailed instead.</span>
         </div>
     <?php endif; ?>
 

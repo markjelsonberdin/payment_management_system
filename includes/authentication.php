@@ -122,9 +122,6 @@ function smsNormalizeRoleKey(string $roleKey): string
 {
     $roleKey = strtolower(trim($roleKey));
     $roleKey = preg_replace('/\s+/', '_', $roleKey) ?? $roleKey;
-    if ($roleKey === 'admin') {
-        return 'superadmin';
-    }
     if (in_array($roleKey, ['accountingadmin', 'accounting_admin'], true)) {
         return 'accounting_admin';
     }
@@ -155,43 +152,6 @@ function smsRolePermissionLookupKeys(string $roleKey): array
 }
 
 /**
- * Operational Admin (sms_admin) or Super Admin — not a substitute for module access.
- */
-function smsIsGrantedAdminRole(string $roleKey): bool
-{
-    $normalized = smsNormalizeRoleKey($roleKey);
-
-    return in_array($normalized, ['superadmin', 'sms_admin'], true);
-}
-
-/**
- * DB-granted module access for Admin / Super Admin roles (replaces legacy admin checks).
- */
-function smsHasGrantedModuleAdminAccess(string $moduleKey): bool
-{
-    if ($moduleKey === '' || $moduleKey === 'dashboard') {
-        return smsIsGrantedAdminRole(getCurrentUserRoleKey());
-    }
-
-    return smsIsGrantedAdminRole(getCurrentUserRoleKey())
-        && userCanAccessModule($moduleKey);
-}
-
-/**
- * True when the session role is listed or has DB-granted Admin module access.
- */
-function smsRoleAllowedForModule(array $allowedRoles, string $moduleKey): bool
-{
-    $roleKey = getCurrentUserRoleKey();
-    $normalized = smsNormalizeRoleKey($roleKey);
-    if (in_array($roleKey, $allowedRoles, true) || in_array($normalized, $allowedRoles, true)) {
-        return true;
-    }
-
-    return smsHasGrantedModuleAdminAccess($moduleKey);
-}
-
-/**
  * Bypass maintenance / force-logout for system operators and User Management staff.
  */
 function smsCanBypassSystemControls(?string $roleKey = null): bool
@@ -215,7 +175,7 @@ function isAuthenticated(): bool
 
 /**
  * Roles that may hold a session here: Payment staff, and students for their own
- * payments. Super Admin and other departments are separate systems.
+ * payments. Every other role belongs to a separate system.
  */
 function smsCanUsePaymentSystem(string $roleKey): bool
 {
@@ -312,7 +272,6 @@ function smsDefaultModulesForRole(string $roleKey): array
 {
     $roleKey = smsNormalizeRoleKey($roleKey);
     $defaults = [
-        'sms_admin'        => ['payment'],
         'student'          => ['student_portal'],
         'mis_admin'          => ['payment'],
         'accounting_officer' => ['payment'],
@@ -400,29 +359,8 @@ function smsAllowedModuleKeysForRole(string $roleKey): array
         $allowed = smsDefaultModulesForRole($roleKey);
     }
 
-    // Legacy JSON overrides (migrate gradually)
-    $matrixRoleKey = smsMatrixRoleKey($roleKey);
-    $permFile = ROOT_PATH . '/config/perm_overrides.json';
-    if (is_readable($permFile)) {
-        $overrides = json_decode((string) file_get_contents($permFile), true);
-        if (is_array($overrides) && !empty($overrides[$matrixRoleKey])) {
-            foreach ($overrides[$matrixRoleKey] as $module => $granted) {
-                if ($granted) {
-                    if (!in_array($module, $allowed, true)) {
-                        $allowed[] = $module;
-                    }
-                } else {
-                    $allowed = array_values(array_filter(
-                        $allowed,
-                        static fn($m) => $m !== $module
-                    ));
-                }
-            }
-        }
-    }
-
-    // Students get only their financial pages. Super Admin and other departments get nothing,
-    // whatever older permission rows say.
+    // Students get only their financial pages. Other roles get nothing, whatever older
+    // permission rows say.
     if ($roleKey === 'student') {
         $allowed = ['student_portal'];
     } else {
@@ -523,32 +461,10 @@ function paymentPermissionDecision(string $role, string $permission, ?bool $expl
     return $explicitGrant ?? true;
 }
 
-/**
- * Admin personal account settings (profile + login security).
- * Available to Super Admin and operational Admin (sms_admin).
- */
-function requireAdminAccountSettings(): void
-{
-    requireAuth();
-    if (!smsIsGrantedAdminRole(getCurrentUserRoleKey())) {
-        header('Location: ' . BASE_URL . '/dashboard/index.php');
-        exit;
-    }
-}
-
 function getVisibleModules(array $modules): array
 {
     $allowedModules = getAllowedModuleKeys();
     $visible = array_intersect_key($modules, array_flip($allowedModules));
-
-    // Payment operations belong to Finance, Accounting, and Cashier. Super
-    // Admin is a separate system and does not need a Payment Overview in the
-    // sidebar.
-    if (smsNormalizeRoleKey(getCurrentUserRoleKey()) === 'superadmin'
-        && isset($visible['payment'])
-    ) {
-        unset($visible['payment']);
-    }
 
     if (smsNormalizeRoleKey(getCurrentUserRoleKey()) === 'mis_admin' && isset($visible['payment'])) {
         $visible['payment']['label'] = 'MIS Admin';
@@ -589,7 +505,7 @@ function requireModuleAccess(string $moduleKey): void
 
     require_once __DIR__ . '/module-controls.php';
 
-    // Per-module maintenance: staff/students see maintenance page; Super Admin still allowed
+    // Per-module maintenance: staff and students see the maintenance page; MIS Admin still allowed
     // Only the maintenance page + logout are allowed (no escape into the module)
     $scriptPath = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
     $isMaintEscape = str_ends_with($scriptPath, '/account/module-unavailable.php')

@@ -12,9 +12,6 @@ $webhook = file_get_contents($root . '/modules/payment/api/paymongo/webhook.php'
 $registrarClient = file_get_contents($root . '/modules/payment/includes/RegistrarStudentClient.php');
 $dockerIgnore = file_get_contents($root . '/.dockerignore');
 $apacheRules = file_get_contents($root . '/.htaccess');
-$seedFiles = [
-    file_get_contents($root . '/database/seed_accounts.php'),
-];
 $checks = 0;
 function bootstrapCheck(bool $ok, string $message): void
 {
@@ -37,11 +34,7 @@ bootstrapCheck(is_string($dockerIgnore) && str_contains($dockerIgnore, '/scratch
 bootstrapCheck(is_string($dockerIgnore) && !str_contains($dockerIgnore, '**/*.sql'), 'Docker rules broadly exclude SQL migrations');
 bootstrapCheck(is_string($dockerIgnore) && str_contains($dockerIgnore, '/modules/payment/database/payment_db-*.sql'), 'Known payment database dumps are not excluded from Docker context');
 bootstrapCheck(is_string($apacheRules) && str_contains($apacheRules, 'FilesMatch') && str_contains($apacheRules, 'RewriteRule ^(scratch|tests|docs|credentials|private|'), 'Apache defense-in-depth access rules are missing');
-foreach ($seedFiles as $seed) {
-    bootstrapCheck(is_string($seed), 'Deprecated seeder is missing');
-    bootstrapCheck(!preg_match('/\b(?:INSERT|UPDATE|DELETE|REPLACE)\s+(?:IGNORE\s+)?(?:INTO\s+)?(?:users|roles|role_permissions)\b/i', $seed), 'Deprecated seeder can mutate account data');
-    bootstrapCheck(!str_contains($seed, 'password_hash('), 'Deprecated seeder contains a password hash operation');
-    bootstrapCheck(!preg_match('/password\s*[\]\)]?\s*=>\s*[\'\"]/i', $seed), 'Deprecated seeder contains a literal password value');
-}
+bootstrapCheck(!is_file($root . '/database/seed_accounts.php'), 'The account seeder must stay removed');
+bootstrapCheck(!is_file($root . '/database/install.php'), 'The old installer must stay removed');
 
 echo "PASS: {$checks} account-bootstrap security checks.\n";

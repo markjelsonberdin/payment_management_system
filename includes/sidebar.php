@@ -16,11 +16,9 @@ $roleKey = getCurrentUserRoleKey();
 $isStudentPortal = $activeModule === 'student_portal';
 $visibleModules = getVisibleModules($MODULES);
 $securitySettingsModule = '';
-if (!in_array($roleKey, ['superadmin', 'admin'], true)) {
-    foreach ($visibleModules as $securityModuleKey => $_securityModule) {
-        $securitySettingsModule = (string) $securityModuleKey;
-        break;
-    }
+foreach ($visibleModules as $securityModuleKey => $_securityModule) {
+    $securitySettingsModule = (string) $securityModuleKey;
+    break;
 }
 $moduleHasSecuritySettingsPage = false;
 if ($securitySettingsModule !== '' && isset($visibleModules[$securitySettingsModule]['pages'])) {

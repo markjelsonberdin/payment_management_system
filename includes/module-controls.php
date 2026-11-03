@@ -255,7 +255,7 @@ function smsRoleTiedToModule(string $roleKey, string $moduleKey): bool
 {
     $roleKey = strtolower(trim($roleKey));
     $moduleKey = smsNormalizeModuleControlKey($moduleKey);
-    if ($roleKey === '' || $moduleKey === '' || $roleKey === 'admin') {
+    if ($roleKey === '' || $moduleKey === '') {
         return false;
     }
     if (function_exists('smsPrimaryModuleForRole') && smsPrimaryModuleForRole($roleKey) === $moduleKey) {
@@ -269,7 +269,7 @@ function smsRoleTiedToModule(string $roleKey, string $moduleKey): bool
 }
 
 /**
- * End session if Super Admin forced logout for this user (picked) or their module (all).
+ * End the session if a forced logout applies to this user (picked) or their module (all).
  */
 function smsEnforceModuleForceLogout(): void
 {
@@ -277,9 +277,6 @@ function smsEnforceModuleForceLogout(): void
         return;
     }
     $roleKey = (string) ($_SESSION['user_role_key'] ?? '');
-    if ($roleKey === 'admin') {
-        return;
-    }
 
     $loginAt = (int) ($_SESSION['login_at'] ?? 0);
     // Legacy sessions without login_at must still respect kicks (do not stamp "now")

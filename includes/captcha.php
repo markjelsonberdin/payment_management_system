@@ -195,7 +195,7 @@ function smsCaptchaVerifyTurnstile(string $token): array
     if (in_array('invalid-input-secret', $codes, true) || in_array('missing-input-secret', $codes, true)) {
         return [
             'ok' => false,
-            'error' => 'CAPTCHA Secret Key is invalid. In System Settings, paste the Secret Key from Cloudflare Turnstile (not the Site Key), then Save.',
+            'error' => 'The security check is not set up correctly. Contact your MIS Admin.',
         ];
     }
     if (in_array('timeout-or-duplicate', $codes, true)) {
@@ -264,7 +264,7 @@ function smsCaptchaMarkup(): string
         . '<span class="sms-cf-check" hidden><i class="fas fa-check"></i></span>'
         . '</span>'
         . '<span class="sms-cf-label">Verify you are human</span>'
-        . '<span class="sms-cf-brand"><i class="fas fa-shield-alt" aria-hidden="true"></i>SMS 2</span>'
+        . '<span class="sms-cf-brand"><i class="fas fa-shield-alt" aria-hidden="true"></i>PMS</span>'
         . '</button>'
         . '</div>'
         . '<script src="' . e(BASE_URL . '/assets/js/sms-captcha.js?v=3') . '"></script>';

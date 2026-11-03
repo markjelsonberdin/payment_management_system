@@ -6,7 +6,8 @@ SMS 2 – Database & Security Adoption
    It holds the users, roles, and login tables for the Payment system.
 3. Create the first MIS Admin from database/pms_core_first_admin.example.sql.
 4. Point the app at the database with SMS2_DB_DATABASE, or DB_NAME in config/local.php.
-5. Sign in as MIS Admin. Add Payment staff in Payment Users.
+5. Sign in as MIS Admin. Add Payment staff and other MIS Admins in Payment Users.
+   If no MIS Admin can sign in, use database/pms_core_first_admin.example.sql.
 
 Settings:
   Security and email defaults are in pms_core_schema.sql. There is no settings page.

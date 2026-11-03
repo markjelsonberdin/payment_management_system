@@ -702,10 +702,7 @@ function smsUsersForModuleReset(string $moduleKey): array
         smsEnsureUserPresenceColumn();
     }
 
-    $roles = array_values(array_filter(
-        smsRolesForModule($moduleKey),
-        static fn(string $r): bool => !smsIsGrantedAdminRole($r)
-    ));
+    $roles = smsRolesForModule($moduleKey);
     if ($roles === []) {
         return [];
     }
@@ -738,9 +735,7 @@ function smsPrimaryModuleForRole(string $roleKey): string
     }
 
     $map = [
-        'sms_admin'    => 'payment',
         'student'      => 'student_portal',
-        'finance'      => 'payment',
     ];
     return $map[$roleKey] ?? 'System';
 }
@@ -770,7 +765,7 @@ function smsRolesForModule(string $moduleKey): array
                     if (function_exists('smsNormalizeRoleKey')) {
                         return smsNormalizeRoleKey($roleKey);
                     }
-                    return $roleKey === 'crad' ? 'crad_officer' : $roleKey;
+                    return $roleKey;
                 },
                 $GLOBALS['__sms_granted_roles_by_module'][smsPermissionKeyFold($moduleKey)] ?? []
             );
@@ -783,10 +778,10 @@ function smsRolesForModule(string $moduleKey): array
     }
 
     $map = [
-        'payment'            => ['finance', 'superadmin', 'sms_admin', 'admin'],
+        'payment'            => ['mis_admin', 'accounting_admin', 'accounting_officer', 'cashier'],
         'student_portal'     => ['student'],
     ];
-    return $map[$moduleKey] ?? ['superadmin', 'sms_admin'];
+    return $map[$moduleKey] ?? [];
 }
 
 /**
@@ -1015,7 +1010,7 @@ function smsRejectPasswordRequest(int $requestId, int $adminId, string $note = '
 /**
  * Per-module activity logs for Module Security.
  * Strict: only this module’s events — never System / other modules.
- * Includes Super Admin actions done for this module (password reset, Authenticator, etc.).
+ * Includes account actions done for this module (password reset, Authenticator, etc.).
  *
  * @return list<array<string,mixed>>
  */

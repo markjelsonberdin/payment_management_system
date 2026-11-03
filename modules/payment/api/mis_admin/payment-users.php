@@ -84,6 +84,26 @@ try {
         case 'reset_password':
             requirePaymentPermission('payment_users.password.reset');
             $data = $service->resetPassword($input, $actor); break;
+        case 'list_mis_admins':
+            requirePaymentPermission('payment_users.view');
+            $data = $service->listMisAdmins(); break;
+        case 'create_mis_admin':
+            requirePaymentPermission('payment_users.create');
+            require_once __DIR__ . '/../../includes/PaymentRateLimiter.php';
+            if (!PaymentRateLimiter::throttle('create_mis_admin:user:' . (int) $actorRow['id'], 5, 300)) {
+                paymentUsersRespond(['ok' => false, 'error' => 'TOO_MANY_REQUESTS',
+                    'message' => 'Too many attempts. Try again in a few minutes.'], 429);
+            }
+            $data = $service->createMisAdmin($input, $actor); break;
+        case 'activate_mis_admin':
+            requirePaymentPermission('payment_users.activate');
+            $data = $service->setMisAdminStatus($input, $actor, true); break;
+        case 'deactivate_mis_admin':
+            requirePaymentPermission('payment_users.deactivate');
+            $data = $service->setMisAdminStatus($input, $actor, false); break;
+        case 'unlock_mis_admin':
+            requirePaymentPermission('payment_users.unlock');
+            $data = $service->unlockMisAdmin($input, $actor); break;
         default:
             paymentUsersRespond(['ok' => false, 'error' => 'UNKNOWN_ACTION', 'message' => 'Unknown Payment personnel action.'], 404);
     }

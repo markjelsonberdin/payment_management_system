@@ -57,6 +57,7 @@ final class PaymentSecurityMonitoringService
         'csrf_failed' => ['type' => 'REQUEST_REJECTED', 'label' => 'Request rejected', 'severity' => 'warning', 'result' => 'DENIED'],
         'data_export' => ['type' => 'DATA_EXPORT', 'label' => 'Data exported', 'severity' => 'info', 'result' => 'SUCCESS'],
         'receipt_viewed' => ['type' => 'RECEIPT_VIEWED', 'label' => 'Receipt evidence opened', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'MIS_ADMIN_CONFIRMATION_FAILED' => ['type' => 'PASSWORD_CONFIRMATION_FAILED', 'label' => 'Password confirmation failed', 'severity' => 'warning', 'result' => 'DENIED'],
     ];
     private const OTHER_ACTION_TYPE = 'STAFF_ACTION';
 

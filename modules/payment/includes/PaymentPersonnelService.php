@@ -7,6 +7,7 @@ final class PaymentPersonnelService
 {
     public const MANAGED_ROLES = ['accounting_admin', 'accounting_officer', 'cashier'];
     private const ROLE_SQL = "('accounting_admin','accounting_officer','cashier')";
+    private const MIS_ROLE = 'mis_admin';
 
     /** @param callable(int):int $revokeSessions */
     public function __construct(
@@ -31,6 +32,80 @@ final class PaymentPersonnelService
         return $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
+    /** @return list<array<string,mixed>> */
+    public function listMisAdmins(): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id, full_name, username, email, role_key, status, must_change_password,
+                    failed_login_attempts, locked_until, created_at
+             FROM users WHERE role_key = ? ORDER BY full_name, id'
+        );
+        $stmt->execute([self::MIS_ROLE]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    /**
+     * Super Admin is out of this system, so an MIS Admin creates the next one. Giving this
+     * much access needs the creator's own password, not just their open session.
+     *
+     * @param array<string,mixed> $input @param array<string,mixed> $actor
+     */
+    public function createMisAdmin(array $input, array $actor): array
+    {
+        $this->assertFields($input, ['full_name', 'username', 'email', 'password', 'password_confirm', 'actor_password']);
+        $profile = $this->profile($input, false);
+        $password = (string) ($input['password'] ?? '');
+        if ($password !== (string) ($input['password_confirm'] ?? '')) {
+            throw new InvalidArgumentException('Password confirmation does not match.');
+        }
+        $this->assertActorPassword((string) ($input['actor_password'] ?? ''), $actor);
+        $validation = smsValidatePasswordForAccount($password, $profile['username'], $profile['email']);
+        if (!$validation['ok']) throw new InvalidArgumentException($validation['message']);
+        $this->assertUnique($profile['username'], $profile['email']);
+        $profile['role_key'] = self::MIS_ROLE;
+        return $this->transaction(fn(): array => $this->insertAccount($profile, $password, $actor));
+    }
+
+    /** @param array<string,mixed> $input @param array<string,mixed> $actor */
+    public function setMisAdminStatus(array $input, array $actor, bool $active): array
+    {
+        $this->assertFields($input, ['user_id']);
+        $id = $this->id($input);
+        return $this->transaction(function () use ($id, $active, $actor): array {
+            $before = $this->misAdminTarget($id, $actor);
+            $status = $active && $before['status'] === 'locked' ? 'locked' : ($active ? 'active' : 'inactive');
+            $stmt = $this->pdo->prepare('UPDATE users SET status=?, updated_at=? WHERE id=? AND role_key=?');
+            $stmt->execute([$status, $this->now(), $id, self::MIS_ROLE]);
+            if (!$active) ($this->revokeSessions)($id);
+            $this->writeAudit($active ? 'PAYMENT_USER_ACTIVATED' : 'PAYMENT_USER_DEACTIVATED', $id,
+                ['status' => $before['status'], 'role_key' => self::MIS_ROLE],
+                ['status' => $status, 'role_key' => self::MIS_ROLE, 'sessions_revoked' => !$active], $actor);
+            return ['user_id' => $id];
+        });
+    }
+
+    /** @param array<string,mixed> $input @param array<string,mixed> $actor */
+    public function unlockMisAdmin(array $input, array $actor): array
+    {
+        $this->assertFields($input, ['user_id']);
+        $id = $this->id($input);
+        return $this->transaction(function () use ($id, $actor): array {
+            $before = $this->misAdminTarget($id, $actor);
+            $stmt = $this->pdo->prepare(
+                'UPDATE users SET failed_login_attempts=0, locked_until=NULL,
+                 status=CASE WHEN status=\'locked\' THEN \'active\' ELSE status END, updated_at=?
+                 WHERE id=? AND role_key=?'
+            );
+            $stmt->execute([$this->now(), $id, self::MIS_ROLE]);
+            $this->writeAudit('PAYMENT_USER_UNLOCKED', $id,
+                ['status' => $before['status'], 'failed_login_attempts' => (int) $before['failed_login_attempts'],
+                    'locked_until' => $before['locked_until'], 'role_key' => self::MIS_ROLE],
+                ['status' => $before['status'] === 'locked' ? 'active' : $before['status'],
+                    'failed_login_attempts' => 0, 'locked_until' => null, 'role_key' => self::MIS_ROLE], $actor);
+            return ['user_id' => $id];
+        });
+    }
+
     /** @param array<string,mixed> $input @param array<string,mixed> $actor */
     public function create(array $input, array $actor): array
     {
@@ -44,22 +119,26 @@ final class PaymentPersonnelService
         $validation = smsValidatePasswordForAccount($password, $profile['username'], $profile['email']);
         if (!$validation['ok']) throw new InvalidArgumentException($validation['message']);
         $this->assertUnique($profile['username'], $profile['email']);
-        return $this->transaction(function () use ($profile, $password, $actor): array {
-            $stmt = $this->pdo->prepare(
-                "INSERT INTO users (username,email,password_hash,full_name,role_key,status,
-                 must_change_password,password_changed_at,created_at,updated_at)
-                 VALUES (?,?,?,?,?,'active',1,?,?,?)"
-            );
-            $now = $this->now();
-            $stmt->execute([$profile['username'], $profile['email'], password_hash($password, PASSWORD_DEFAULT),
-                $profile['full_name'], $profile['role_key'], $now, $now, $now]);
-            $id = (int) $this->pdo->lastInsertId();
-            $this->writeAudit('PAYMENT_USER_CREATED', $id, null, [
-                'full_name' => $profile['full_name'], 'username' => $profile['username'],
-                'email' => $profile['email'], 'role_key' => $profile['role_key'], 'status' => 'active',
-            ], $actor);
-            return ['user_id' => $id];
-        });
+        return $this->transaction(fn(): array => $this->insertAccount($profile, $password, $actor));
+    }
+
+    /** @param array<string,string> $profile @param array<string,mixed> $actor @return array{user_id:int} */
+    private function insertAccount(array $profile, string $password, array $actor): array
+    {
+        $stmt = $this->pdo->prepare(
+            "INSERT INTO users (username,email,password_hash,full_name,role_key,status,
+             must_change_password,password_changed_at,created_at,updated_at)
+             VALUES (?,?,?,?,?,'active',1,?,?,?)"
+        );
+        $now = $this->now();
+        $stmt->execute([$profile['username'], $profile['email'], password_hash($password, PASSWORD_DEFAULT),
+            $profile['full_name'], $profile['role_key'], $now, $now, $now]);
+        $id = (int) $this->pdo->lastInsertId();
+        $this->writeAudit('PAYMENT_USER_CREATED', $id, null, [
+            'full_name' => $profile['full_name'], 'username' => $profile['username'],
+            'email' => $profile['email'], 'role_key' => $profile['role_key'], 'status' => 'active',
+        ], $actor);
+        return ['user_id' => $id];
     }
 
     /** @param array<string,mixed> $input @param array<string,mixed> $actor */
@@ -277,6 +356,40 @@ final class PaymentPersonnelService
         }
         if ($withRole) $profile['role_key'] = (string) ($input['role_key'] ?? '');
         return $profile;
+    }
+
+    /** @param array<string,mixed> $actor */
+    private function assertActorPassword(string $password, array $actor): void
+    {
+        $stmt = $this->pdo->prepare("SELECT password_hash FROM users WHERE id=? AND role_key=? AND status='active' LIMIT 1");
+        $stmt->execute([(int) $actor['id'], self::MIS_ROLE]);
+        $hash = (string) ($stmt->fetchColumn() ?: '');
+        if ($hash === '' || $password === '' || !password_verify($password, $hash)) {
+            $this->writeAudit('MIS_ADMIN_CONFIRMATION_FAILED', (int) $actor['id'], null, ['result' => 'denied'], $actor);
+            throw new InvalidArgumentException('Your current password is incorrect.');
+        }
+    }
+
+    /**
+     * Locks every MIS Admin row first, so two admins acting on each other at once cannot
+     * leave the system with none.
+     *
+     * @param array<string,mixed> $actor @return array<string,mixed>
+     */
+    private function misAdminTarget(int $id, array $actor): array
+    {
+        $suffix = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite' ? ' FOR UPDATE' : '';
+        $stmt = $this->pdo->prepare(
+            'SELECT id, status, failed_login_attempts, locked_until FROM users WHERE role_key = ? ORDER BY id' . $suffix
+        );
+        $stmt->execute([self::MIS_ROLE]);
+        $rows = array_column($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [], null, 'id');
+        if (!isset($rows[$id])) throw new DomainException('PAYMENT_USER_SCOPE_VIOLATION');
+        if (($rows[(int) $actor['id']]['status'] ?? '') !== 'active') throw new DomainException('ACTOR_NOT_ACTIVE');
+        if ($id === (int) $actor['id']) {
+            throw new InvalidArgumentException('You cannot change the status of your own MIS Admin account.');
+        }
+        return $rows[$id];
     }
 
     private function assertManagedRole(string $role): void

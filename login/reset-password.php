@@ -129,7 +129,7 @@ body.login-page {
             <span>Secure Password Reset</span>
         </div>
         <h1>Set new password</h1>
-        <p class="auth-lead">Choose a strong password for your SMS 2 account.</p>
+        <p class="auth-lead">Choose a strong password for your Payment Management System account.</p>
 
         <?php if ($token === ''): ?>
             <div class="alert alert-danger">Missing reset token. Request a new link from the forgot-password page.</div>
