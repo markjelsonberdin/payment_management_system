@@ -239,6 +239,7 @@ INSERT INTO `system_settings` (`setting_key`, `setting_value`) VALUES
 ('require_password_change_first_login', '0'),
 ('session_timeout_minutes', '30'),
 ('smtp_encryption', 'tls'),
+('smtp_host', 'smtp.gmail.com'),
 ('smtp_port', '587');
 
 SET FOREIGN_KEY_CHECKS = 1;
