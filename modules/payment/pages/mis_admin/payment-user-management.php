@@ -280,5 +280,5 @@ renderBreadcrumbs($breadcrumbs);
   </div>
  </div>
 </main>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/accounting-user-management.js?v=11"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/accounting-user-management.js?v=12"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

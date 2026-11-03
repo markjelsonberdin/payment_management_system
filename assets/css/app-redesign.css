@@ -220,6 +220,12 @@ body.sms-app {
     box-shadow: none;
 }
 
+[data-theme="dark"] .sms-app .form-control,
+[data-theme="dark"] .sms-app .form-select {
+    border-color: var(--sms-input-border);
+    color: var(--sms-text-strong);
+}
+
 .sms-app .form-control:focus,
 .sms-app .form-select:focus {
     border-color: #78a6d5;

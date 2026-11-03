@@ -61,8 +61,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (body.csrf_token) app.dataset.csrf = body.csrf_token;
     return body.data;
   }
-  function show(text, type = 'success') {
+  function show(text, type) {
     message.innerHTML = `<div class="alert alert-${type}">${esc(text)}</div>`;
+  }
+  function clearMessage() {
+    message.innerHTML = '';
   }
   function openCreatedConfirmation({fullName, username, roleKey}) {
     if (!successModal || !successTitle || !successDetail) return;
@@ -416,7 +419,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       await call('deactivate', {user_id: Number(resetUser.id)});
       resetModal.hide();
-      show('User deactivated and current sessions revoked.');
+      clearMessage();
       await load();
     } catch (error) {
       showModalError(resetForm, error.message);
@@ -459,10 +462,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (button.classList.contains('activate') || button.classList.contains('deactivate')) {
         const action = button.classList.contains('activate') ? 'activate' : 'deactivate';
         if (!confirm(`${action === 'activate' ? 'Activate' : 'Deactivate'} this user?`)) return;
-        await call(action, {user_id: Number(user.id)}); show(`User ${action}d.`); await load();
+        await call(action, {user_id: Number(user.id)}); clearMessage(); await load();
       } else if (button.classList.contains('unlock')) {
         if (!confirm('Unlock this account? Administrative status and password will remain unchanged.')) return;
-        await call('unlock', {user_id: Number(user.id)}); show('Account security lock cleared.'); await load();
+        await call('unlock', {user_id: Number(user.id)}); clearMessage(); await load();
       } else if (button.classList.contains('reset')) {
         resetUser = user; resetForm.reset(); message.innerHTML = ''; clearModalMessage(resetForm); resetForm.user_id.value = user.id;
         document.getElementById('resetAccountStatus').textContent = user.status === 'active' ? 'Active account' : 'Inactive account';
@@ -543,7 +546,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         await call('update_personnel', update);
       }
-      modal.hide(); show('Payment user updated.'); await load();
+      modal.hide(); clearMessage(); await load();
     } catch (error) {
       if (id) {
         try {
@@ -589,7 +592,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (data.get('password') !== data.get('password_confirm')) throw new Error('Password confirmation does not match.');
       await call('reset_password', {user_id: Number(data.get('user_id')), password: data.get('password'),
         password_confirm: data.get('password_confirm')});
-      resetModal.hide(); show('Temporary password saved and existing sessions revoked.'); await load();
+      resetModal.hide(); clearMessage(); await load();
     } catch (error) { showModalError(resetForm, error.message); }
     finally {
       resettingPassword = false;
