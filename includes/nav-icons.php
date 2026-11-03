@@ -11,7 +11,6 @@ if (!function_exists('smsNavPageIcon')) {
             'accounting_admin/payment-fee-policy' => 'fa-percentage',
             'cashier/dashboard' => 'fa-th-large',
             'accounting/student-billing-invoicing' => 'fa-file-invoice-dollar',
-            'accounting/discount-scholarship-application' => 'fa-tags',
             'accounting/payment-history-ledger-system' => 'fa-receipt',
             'accounting/payment-concern-portal' => 'fa-flag',
             'accounting/bank-reconciliation' => 'fa-university',
@@ -34,7 +33,7 @@ if (!function_exists('smsNavPageIcon')) {
             return $map[$slug];
         }
 
-        if (str_contains($slug, 'payment') || str_contains($slug, 'billing') || str_contains($slug, 'fee') || str_contains($slug, 'peso') || str_contains($slug, 'receivable') || str_contains($slug, 'penalty') || str_contains($slug, 'discount') || str_contains($slug, 'scholarship') || str_contains($slug, 'collection') || str_contains($slug, 'ledger')) {
+        if (str_contains($slug, 'payment') || str_contains($slug, 'billing') || str_contains($slug, 'fee') || str_contains($slug, 'peso') || str_contains($slug, 'receivable') || str_contains($slug, 'penalty') || str_contains($slug, 'collection') || str_contains($slug, 'ledger')) {
             return 'fa-peso-sign';
         }
         if (str_contains($slug, 'report') || str_contains($slug, 'analytics') || str_contains($slug, 'dashboard')) {

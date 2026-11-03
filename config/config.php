@@ -146,7 +146,6 @@ $MODULES = [
         'groups' => [
             'ACCOUNTING PORTAL' => [
                 'accounting/student-billing-invoicing',
-                'accounting/discount-scholarship-application',
                 'accounting/payment-history-ledger-system',
                 'accounting/payment-concern-portal',
                 'accounting/bank-reconciliation',
@@ -179,7 +178,6 @@ $MODULES = [
             ['slug' => 'cashier/payment-collection-portal', 'title' => 'Payment Collection Portal', 'permission' => 'payment.collection'],
             ['slug' => 'cashier/dashboard', 'title' => 'Dashboard', 'permission' => 'payment.cashier_dashboard'],
             ...(paymentSchoolSalesSellingEnabled() ? [['slug' => 'cashier/school-sales', 'title' => 'School Sales', 'permission' => 'payment.school_sales']] : []),
-            ['slug' => 'accounting/discount-scholarship-application', 'title' => 'Discount & Scholarship', 'permission' => 'payment.discount'],
             ['slug' => 'accounting/payment-history-ledger-system', 'title' => 'History', 'permission' => 'ledger.view'],
             ['slug' => 'accounting/collection-reporting-analytics', 'title' => 'Reports', 'permission' => 'report.view'],
             ['slug' => 'accounting_admin/school-sales-catalog', 'title' => 'School Item Configuration', 'permission' => 'school_sales.catalog.view'],

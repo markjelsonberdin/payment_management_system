@@ -130,7 +130,7 @@ foreach (['config/config.php', 'includes/nav-icons.php', 'modules/payment/pages/
 behaviorCheck(str_contains($read('account/module-security.php'), 'smsMaskIp('), 'Security Settings masks addresses');
 behaviorCheck(!str_contains($read('modules/payment/assets/js/accounting-user-management.js'), 'last_login_ip'), 'Payment Users shows no address');
 foreach ([
-    'modules/payment/api/fetch_collection_billing.php', 'modules/payment/api/fetch_unpaid_billing.php',
+    'modules/payment/api/fetch_collection_billing.php',
     'modules/payment/api/accounting/managed-assessment.php', 'modules/payment/pages/accounting/student-billing-invoicing.php',
     'modules/payment/pages/accounting/payment-history-ledger-system.php', 'modules/payment/pages/cashier/walk-in-transaction-history.php',
 ] as $file) {

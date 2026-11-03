@@ -45,7 +45,6 @@ $pageDescriptions = [
     'accounting_admin/payment-fee-policy' => 'Set processing fee responsibility for online payments.',
     'accounting/fee-setup-configuration' => 'Manage fee definitions and effective versions.',
     'accounting/student-billing-invoicing' => 'Create individual and managed billing runs.',
-    'accounting/discount-scholarship-application' => 'Review eligible discounts and scholarships.',
     'accounting/payment-history-ledger-system' => 'Review official payments and student ledgers.',
     'accounting/payment-concern-portal' => 'Review student payment concerns and evidence.',
     'accounting/bank-reconciliation' => 'Import and reconcile bank statement records.',

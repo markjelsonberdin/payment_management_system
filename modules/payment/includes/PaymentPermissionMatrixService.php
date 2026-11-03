@@ -160,7 +160,6 @@ final class PaymentPermissionMatrixService
             $permission === 'integration.ocr.manage' => 'Google OCR Configuration',
             str_starts_with($permission, 'fee.') => 'Fee Policies & Setup',
             str_starts_with($permission, 'billing.') => 'Student Billing & Invoicing',
-            $permission === 'payment.discount' => 'Discount & Scholarship',
             str_starts_with($permission, 'payment.concern.') => 'Payment Concerns',
             str_starts_with($permission, 'payment.reconciliation.') => 'Bank Reconciliation',
             str_starts_with($permission, 'ledger.') => 'Ledger',

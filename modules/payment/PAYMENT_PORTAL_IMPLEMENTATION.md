@@ -18,7 +18,7 @@ Implemented and pushed in commit `8fa57b9`:
 | Role | Responsibilities |
 |---|---|
 | Finance Admin (`finance`) | Fee Setup, Online Payment Integration, Payment staff accounts, administrative monitoring |
-| Accounting Officer (`accounting_officer`) | Fee review, billing approval/generation, discounts, ledger, analytics, OCR/payment concerns, AUB reconciliation |
+| Accounting Officer (`accounting_officer`) | Fee review, billing approval/generation, ledger, analytics, OCR/payment concerns, AUB reconciliation |
 | Cashier (`cashier`) | Walk-in payment processing and own walk-in transaction history |
 | Student (`student`) | Statement of Account, balance, existing online payment, payment concerns, payment history, notifications |
 
@@ -85,7 +85,7 @@ These are additive tables. Existing payments, allocations, billing balances, and
 - `modules/payment/includes/PaymentHistoryService.php`: Cashier walk-in and processor scoping.
 - `modules/payment/pages/accounting/walk-in-transaction-history.php`: Cashier view using the existing history page.
 - `includes/notifications.php`, `api/notifications.php`, and `includes/navbar.php`: Payment notification retrieval and read handling.
-- Payment APIs: granular permission guards for collection, discount, billing search, dashboard, OCR, receipt viewing, and AUB import.
+- Payment APIs: granular permission guards for collection, billing search, dashboard, OCR, receipt viewing, and AUB import.
 
 ## Safety controls
 

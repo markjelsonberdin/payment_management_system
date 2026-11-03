@@ -41,7 +41,6 @@ Payment owns fees, billing, payments, allocations, concerns, OCR results, import
 | Billing | Student, term, fee IDs -> `BillingService` -> billing/items | Student cache, fees | Implemented; Enrollment feed absent |
 | Walk-in | Billing, target, cash -> validated collection/allocation -> receipt/balance | `PaymentAllocationService` | Implemented |
 | Online/QR | Billing, channel, amount -> PayMongo resource -> attempt/event | PayMongo, webhook, secrets | Implemented; channel-dependent |
-| Discounts | Billing, award/value -> `ScholarshipDiscountService` -> adjusted balance | Payment DB | Implemented locally; authority unconfirmed |
 | Concerns/OCR | Claim/receipt -> Accounting scan/review -> evidence/decision | Vision, receipt storage | Implemented; runtime depends on Google billing |
 | Bank reconciliation | AUB CSV/OCR result -> import/match -> evidence | Actual AUB format | Partial |
 | History/analytics | Payment records -> official-scope queries -> views/CSV | `PaymentReportingScope` | Partial verification |
@@ -223,7 +222,6 @@ SMS2 Core and Student Portal are P0. Accounting/Finance is an operational actor 
 | Enrollment | P1; automated assessment | Term/status/approved assessment | Optional payment clearance | Idempotent API/event proposed; absent |
 | Student Portal | P0; student channel | Authenticated actions/claims | Billing/history/status | Internal pages/APIs; implemented |
 | Accounting/Finance | P0; decision/collection | Human collection/review | Evidence/reports | Permissioned UI; implemented |
-| Scholarship owner | Unknown/P1 if separate | Award approval | Application impact | Contract pending ownership decision |
 | PayMongo | P0 online | Signed event/resource | Creation request | HTTPS REST/webhook; implemented |
 | Google Vision/AUB | P1 respective features | Text/statement | Receipt request/none | Client library/CSV; partial operational readiness |
 
@@ -235,7 +233,6 @@ SMS2 Core and Student Portal are P0. Accounting/Finance is an operational actor 
 | Student profile | Registrar/Core owner to confirm | Cache/read/cache-sync | Not second registry |
 | Enrollment, AY, semester | Enrollment/institution to confirm | Billing snapshot/read/manual entry | Integration absent |
 | Fee, billing, billing item | Payment/Finance | Yes/yes/yes | Financial obligation |
-| Scholarship/discount | Payment currently; external owner unknown | Yes/yes/yes | Confirm award authority |
 | Payment/allocation/collection | Payment | Yes/yes/yes | Financial source of truth |
 | Receipt/concern/OCR | Payment | Yes/yes/yes | Sensitive evidence |
 | Bank statement | Bank origin; Payment imported copy | Yes/yes/import | Match is not approval |

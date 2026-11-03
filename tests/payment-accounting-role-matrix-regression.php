@@ -27,12 +27,13 @@ function allowRole(string $role, array $permissions): void { foreach ($permissio
 function denyRole(string $role, array $permissions): void { foreach ($permissions as $p) roleCheck(!paymentRoleAllowsPermission($role, $p), "$role unexpectedly has $p"); }
 roleCheck(smsNormalizeRoleKey(' Accounting Admin ') === 'accounting_admin', 'Accounting Admin labels must normalize to the canonical role key');
 roleCheck(smsNormalizeRoleKey('ACCOUNTING_OFFICER') === 'accounting_officer', 'Accounting Officer role keys must normalize case-insensitively');
-allowRole('accounting_officer', ['billing.individual.process','billing.individual.review','billing.bulk.preview','billing.bulk.create','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','ar.view','payment.discount','ledger.view','payment.concern.view','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view']);
+allowRole('accounting_officer', ['billing.individual.process','billing.individual.review','billing.bulk.preview','billing.bulk.create','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','ar.view','ledger.view','payment.concern.view','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view']);
 denyRole('accounting_officer', ['payment.verify','payment.reconciliation.exception.approve','ar.manage']);
 denyRole('accounting_officer', ['fee.activate','billing.bulk.approve','report.export','payment_users.view','integration.paymongo.manage','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
 allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','billing.bulk.approve','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
 denyRole('accounting_admin', ['payment.reconciliation.view']);
-denyRole('accounting_admin', ['payment.concern.view','payment.discount']);
+denyRole('accounting_admin', ['payment.concern.view']);
+denyRole('accounting_officer', ['payment.discount']);
 denyRole('accounting_admin', ['billing.individual.process','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','payment.reconciliation.process','payment.reconciliation.import','payment_users.view','integration.paymongo.manage']);
 allowRole('cashier', ['payment.collection','payment.walkin_history','payment.cashier_dashboard','billing.individual.review']);
 denyRole('cashier', ['fee.manage','billing.bulk.view','billing.bulk.approve','payment_users.view','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
@@ -71,7 +72,6 @@ $officerReport = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/
 roleCheck(str_contains($officerReport, "requirePaymentPermission('report.view')"), 'Accounting Officer analytics must keep server-side report permission enforcement');
 $officerModules = [
     'accounting/student-billing-invoicing' => ['billing.individual.process', 'accounting/student-billing-invoicing.php'],
-    'accounting/discount-scholarship-application' => ['payment.discount', 'accounting/discount-scholarship-application.php'],
     'accounting/payment-history-ledger-system' => ['ledger.view', 'accounting/payment-history-ledger-system.php'],
     'accounting/payment-concern-portal' => ['payment.concern.view', 'accounting/payment-concern-portal.php'],
     'accounting/bank-reconciliation' => ['payment.reconciliation.view', 'accounting/bank-reconciliation.php'],
@@ -90,7 +90,7 @@ roleCheck(!str_contains($officerGroup, "'accounting_admin/managed-bulk-approval'
 $adminGroupStart = strpos($paymentConfig, "'ACCOUNTING ADMIN PORTAL' => [");
 $adminGroupEnd = strpos($paymentConfig, "'CASHIER PORTAL' => [", $adminGroupStart);
 $adminGroup = substr($paymentConfig, $adminGroupStart, $adminGroupEnd - $adminGroupStart);
-roleCheck(!str_contains($adminGroup, "'accounting/discount-scholarship-application'") && !str_contains($adminGroup, "'accounting/payment-concern-portal'") && !str_contains($adminGroup, "'accounting/bank-reconciliation'"), 'Accounting Admin navigation must not expose Officer operational modules');
+roleCheck(!str_contains($adminGroup, "'accounting/payment-concern-portal'") && !str_contains($adminGroup, "'accounting/bank-reconciliation'"), 'Accounting Admin navigation must not expose Officer operational modules');
 $adminSidebarSlugs = [];
 if (preg_match("/'ACCOUNTING ADMIN PORTAL' => \[(.*?)\]/s", $paymentConfig, $adminSidebarMatch)) {
     preg_match_all("/'([^']+)'/", $adminSidebarMatch[1], $adminSidebarSlugMatches);
