@@ -55,7 +55,17 @@ final class AccountingReportingService
   $columns='p.payment_id,p.created_at,p.verified_at,p.receipt_number,p.reference_number,p.transaction_type,p.payment_channel,p.payment_method,p.payment_status,p.verified_by,p.amount,p.processing_fee,b.academic_year,b.semester,s.student_number,s.full_name,s.course,s.year_level,s.section';
   $q=$this->pdo->prepare('SELECT '.$columns.",GROUP_CONCAT(DISTINCT COALESCE(NULLIF(fc.category_name,''),'Unmapped') ORDER BY fc.category_name SEPARATOR ', ') allocation_breakdown,GROUP_CONCAT(DISTINCT f.fee_name ORDER BY f.fee_name SEPARATOR ', ') fee_names,SUM(pa.allocated_amount) total_applied".$j.$w.' GROUP BY '.$columns.' ORDER BY COALESCE(p.verified_at,p.created_at) DESC,p.payment_id DESC LIMIT ? OFFSET ?');
   $position=1;foreach($p as $value)$q->bindValue($position++,$value);$q->bindValue($position++,$pageSize,PDO::PARAM_INT);$q->bindValue($position,($page-1)*$pageSize,PDO::PARAM_INT);$q->execute();
-  return['rows'=>$q->fetchAll(PDO::FETCH_ASSOC),'counts'=>['total'=>(int)$counts['total'],'successful'=>(int)$counts['successful'],'attention'=>(int)$counts['attention']],'method_counts'=>$methods,'pagination'=>['page'=>$page,'page_size'=>$pageSize,'total_records'=>$total,'total_pages'=>$pages]];
+  $rows=$q->fetchAll(PDO::FETCH_ASSOC);$items=$this->transactionFeeItems(array_column($rows,'payment_id'),$f['fee_category']);foreach($rows as &$row)$row['fee_items']=$items[(int)$row['payment_id']]??[];unset($row);
+  return['rows'=>$rows,'counts'=>['total'=>(int)$counts['total'],'successful'=>(int)$counts['successful'],'attention'=>(int)$counts['attention']],'method_counts'=>$methods,'pagination'=>['page'=>$page,'page_size'=>$pageSize,'total_records'=>$total,'total_pages'=>$pages]];
+ }
+ /** What each listed payment paid per fee item. A category filter narrows it the same way as the applied total. */
+ private function transactionFeeItems(array $paymentIds,?int $category):array
+ {
+  if(!$paymentIds)return[];
+  $params=array_map('intval',$paymentIds);$sql='SELECT pa.payment_id,f.fee_name,SUM(pa.allocated_amount) amount FROM payment_allocations pa JOIN billing_items bi ON bi.billing_item_id=pa.billing_item_id JOIN fees f ON f.fee_id=bi.fee_id WHERE pa.payment_id IN ('.implode(',',array_fill(0,count($params),'?')).')';
+  if($category){$sql.=' AND f.category_id=?';$params[]=$category;}
+  $items=[];foreach($this->rows($sql.' GROUP BY pa.payment_id,f.fee_name ORDER BY f.fee_name',$params) as $row)$items[(int)$row['payment_id']][]=['name'=>$row['fee_name'],'amount'=>(float)$row['amount']];
+  return$items;
  }
  private function recentCollectionsScope(array $f):array
  {

@@ -32,7 +32,7 @@ $activeModule = 'payment';
 $activePage = 'accounting/fee-setup-configuration';
 $breadcrumbs = [
     ['label' => 'Accounting Admin', 'url' => BASE_URL . '/modules/payment/index.php'],
-    ['label' => 'Fee Setup', 'url' => null],
+    ['label' => 'Fee Setup Configuration', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
 paymentUiUseSharedCss(['css/fee-setup.css?v=3']);
@@ -40,11 +40,12 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 ?>
 <?php renderBreadcrumbs($breadcrumbs); ?>
 
-<div class="container-fluid py-4 fee-setup payment-page" id="feeSetupApp"
+<div class="container-fluid py-4 fee-setup payment-page pms-ui" id="feeSetupApp"
      data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/fee-setup.php', ENT_QUOTES, 'UTF-8') ?>">
     <div class="payment-page-header">
         <div class="payment-page-header-text">
-            <h2 class="payment-page-title"><i class="ti ti-receipt me-2" aria-hidden="true"></i>Fee Configuration</h2>
+            <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>RBAC scoped: fee.view · Fee catalog</span>
+            <h1 class="payment-page-title">Fee Setup Configuration</h1>
             <p class="payment-page-lede">Manage the fee catalog, effective versions, and applicability.</p>
         </div>
         <div class="payment-page-actions">

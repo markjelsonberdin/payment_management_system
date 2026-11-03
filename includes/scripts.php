@@ -17,7 +17,7 @@
 <script>document.body.classList.add('student-portal');</script>
 <?php endif; ?>
 <script src="<?= BASE_URL ?>/assets/js/sms-confirm.js"></script>
-<script src="<?= BASE_URL ?>/assets/js/sms-popup.js?v=3"></script>
+<script src="<?= BASE_URL ?>/assets/js/sms-popup.js?v=4"></script>
 <script src="<?= BASE_URL ?>/assets/js/pms-ui.js?v=1"></script>
 <script src="<?= BASE_URL ?>/assets/js/sms-security-ui.js?v=5"></script>
 <!-- Global Search -->

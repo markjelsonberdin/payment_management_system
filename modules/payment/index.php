@@ -76,10 +76,13 @@ require_once ROOT_PATH . '/includes/nav-icons.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<main class="container-fluid payment-page py-4">
+<main class="container-fluid payment-page pms-ui py-4">
     <div class="page-header">
-        <h1><i class="fas fa-credit-card text-sms-primary me-2" aria-hidden="true"></i><?= htmlspecialchars($role === 'accounting_admin' ? 'Accounting Admin' : 'Payment Management', ENT_QUOTES, 'UTF-8') ?></h1>
+        <div>
+        <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>Module overview</span>
+        <h1><?= htmlspecialchars($role === 'accounting_admin' ? 'Accounting Admin' : 'Payment Management', ENT_QUOTES, 'UTF-8') ?></h1>
         <p>Select a payment module to get started.</p>
+        </div>
     </div>
 
     <div class="row g-3 module-button-grid">

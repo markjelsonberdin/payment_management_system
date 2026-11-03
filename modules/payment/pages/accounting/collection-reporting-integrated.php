@@ -45,7 +45,6 @@ $reportLink = static function (array $changes) use ($reportInput): string {
     $query = array_filter(array_merge($reportInput, $changes), static fn ($value): bool => $value !== null && $value !== '');
     return '?' . http_build_query($query);
 };
-$periodLink = static fn (string $period): string => $reportLink(['period' => $period, 'start_date' => null, 'end_date' => null, 'period_month' => null, 'period_year' => null]);
 $pagerLink = static function (int $page, int $size) use ($reportInput): string {
     return '?' . http_build_query(array_merge($reportInput, ['page' => $page, 'page_size' => $size]));
 };
@@ -78,6 +77,26 @@ $statusPill = static function (array $row): array {
     };
 };
 $kpis = $report['kpis'] ?? [];
+// Verifiers live in the core database, so their names are looked up here.
+$verifierNames = [];
+$verifierIds = array_values(array_unique(array_filter(array_map('intval', array_column($transactions['rows'], 'verified_by')))));
+if ($verifierIds !== []) {
+    try {
+        $nameQuery = db()->prepare('SELECT id, full_name FROM users WHERE id IN (' . implode(',', array_fill(0, count($verifierIds), '?')) . ')');
+        $nameQuery->execute($verifierIds);
+        $verifierNames = array_column($nameQuery->fetchAll(PDO::FETCH_ASSOC), 'full_name', 'id');
+    } catch (Throwable $e) {
+        error_log('Collection report verifier names: ' . $e->getMessage());
+    }
+}
+$feeStatementRows = [];
+foreach (($report['fee_categories'] ?? []) as $row) {
+    $feeStatementRows[] = [(string) $row['label'], $peso($row['total'])];
+}
+$feeStatement = [
+    'title' => 'Fee Category Statement', 'subtitle' => (string) ($scope['period_label'] ?? ''), 'icon' => 'ti-chart-pie',
+    'sections' => [['title' => 'Collected per fee category', 'rows' => $feeStatementRows !== [] ? array_merge($feeStatementRows, [['Total', $peso($kpis['official_academic_collections'] ?? 0)]]) : [['Result', 'No collections for this period.']]]],
+];
 
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
@@ -86,16 +105,9 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 <main class="container-fluid payment-page pms-ui py-4">
   <header class="pms-head">
     <div>
+      <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>RBAC scoped: report.view · Financial reports</span>
       <h1 class="pms-head__title">Collection Report</h1>
-      <?php if ($report !== null): ?>
-        <div class="pms-basis">
-          <i class="ti ti-clock" aria-hidden="true"></i>
-          <strong>Reporting Basis:</strong><span>Verified Allocations</span>
-          <span class="pms-basis__rule" aria-hidden="true">|</span>
-          <strong>Current Period:</strong>
-          <span class="pms-basis__value"><?= $esc($scope['period_label'] ?? '') ?> • <?= $esc($scope['semester'] ?? '') ?> Semester A.Y. <?= $esc($scope['academic_year'] ?? '') ?></span>
-        </div>
-      <?php endif; ?>
+      <p>Review verified collections and every recorded transaction for the selected period.</p>
     </div>
     <?php if ($report !== null): ?>
       <div class="pms-head__actions pms-no-print">
@@ -124,11 +136,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
     <form class="pms-panel pms-no-print" id="collectionReportFilters" method="get">
       <div class="pms-panel__head">
         <h2 class="pms-panel__title"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>Report Scope &amp; Filter Criteria</h2>
-        <div class="pms-tabs" role="group" aria-label="Quick period">
-          <?php foreach (['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month', 'year' => 'This Year'] as $period => $label): ?>
-            <a class="pms-tab<?= ($scope['period'] ?? '') === $period ? ' is-active' : '' ?>" href="<?= $esc($periodLink($period)) ?>"><?= $esc($label) ?></a>
-          <?php endforeach; ?>
-        </div>
+        <a class="pms-panel__reset" href="<?= $esc($reportUrl) ?>"><i class="ti ti-restore" aria-hidden="true"></i>Quick Reset</a>
       </div>
       <div class="pms-panel__body">
         <input type="hidden" name="period" value="custom">
@@ -160,13 +168,14 @@ require_once ROOT_PATH . '/includes/layout-start.php';
               <option value="">All Categories</option>
               <?php foreach ($filters['categories'] as $category): ?><option value="<?= (int) $category['category_id'] ?>" <?= (int) ($scope['fee_category'] ?? 0) === (int) $category['category_id'] ? 'selected' : '' ?>><?= $esc($category['category_name']) ?></option><?php endforeach; ?>
             </select></div>
-          <div class="pms-field"><label for="reportSearch">Search Entries</label><input class="form-control" id="reportSearch" name="search" maxlength="100" value="<?= $esc($scope['search'] ?? '') ?>" placeholder="Student no., name, or OR"></div>
+          <div class="pms-field"><label for="reportSearch">Search Ledger Entries</label><input class="form-control" id="reportSearch" name="search" maxlength="100" value="<?= $esc($scope['search'] ?? '') ?>" placeholder="Student ID, Name, TXN, or OR..."></div>
         </div>
         <div class="pms-filterbar">
           <div class="pms-filterbar__chips">
             <span class="pms-filterbar__label">Active Filters:</span>
-            <span class="pms-chip"><?= $esc($scope['period_label'] ?? '') ?></span>
-            <span class="pms-chip">A.Y. <?= $esc($scope['academic_year'] ?? '') ?> (<?= $esc($scope['semester'] ?? '') ?> Sem)</span>
+            <a class="pms-chip" href="<?= $esc($reportLink(['period' => null, 'start_date' => null, 'end_date' => null, 'period_month' => null, 'period_year' => null])) ?>" aria-label="Reset the period">Period: <?= $esc($scope['period_label'] ?? '') ?><i class="ti ti-x" aria-hidden="true"></i></a>
+            <a class="pms-chip" href="<?= $esc($reportLink(['academic_year' => null, 'semester' => null])) ?>" aria-label="Reset the term">A.Y. <?= $esc($scope['academic_year'] ?? '') ?> (<?= $esc($scope['semester'] ?? '') ?> Sem)<i class="ti ti-x" aria-hidden="true"></i></a>
+            <?php if ($selectedStatus === ''): ?><span class="pms-chip">Status: All</span><?php endif; ?>
             <?php foreach (array_filter([
                 'payment_method' => ($scope['payment_method'] ?? '') !== '' ? 'Method: ' . ($methodTabs[$scope['payment_method']] ?? $scope['payment_method']) : null,
                 'payment_channel' => ($scope['payment_channel'] ?? '') !== '' ? 'Channel: ' . $scope['payment_channel'] : null,
@@ -188,7 +197,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
     <section class="pms-panel" aria-labelledby="reportTransactionsTitle">
       <div class="pms-panel__head">
         <div>
-          <h2 class="pms-panel__title" id="reportTransactionsTitle">Collection Transactions</h2>
+          <h2 class="pms-panel__title" id="reportTransactionsTitle">Posted &amp; Ledger Collection Transactions</h2>
           <p class="pms-panel__sub"><?= number_format($transactions['pagination']['total_records']) ?> matching entries</p>
         </div>
         <div class="pms-tabs pms-no-print" role="group" aria-label="Payment method">
@@ -199,7 +208,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
       </div>
       <div class="pms-table-wrap">
         <table class="pms-table">
-          <thead><tr><th>Transaction Date &amp; Time</th><th>Reference / OR Number</th><th>Student ID &amp; Name</th><th>Fee Category &amp; Breakdown</th><th>Channel &amp; Source</th><th class="is-end">Amount (PHP)</th><th class="is-center">Status</th><th class="is-center pms-no-print">Action</th></tr></thead>
+          <thead><tr><th>Transaction Date &amp; Time</th><th>TXN ID / OR Number</th><th>Student ID &amp; Name</th><th>Fee Category &amp; Breakdown</th><th>Channel &amp; Source</th><th class="is-end">Amount (PHP)</th><th class="is-center">Status</th><th class="is-center pms-no-print">Audit Action</th></tr></thead>
           <tbody>
           <?php foreach ($transactions['rows'] as $row):
               $when = new DateTimeImmutable((string) ($row['verified_at'] ?: $row['created_at']), new DateTimeZone('Asia/Manila'));
@@ -208,23 +217,33 @@ require_once ROOT_PATH . '/includes/layout-start.php';
               $posted = $row['total_applied'] !== null;
               $program = trim(implode(' ', array_filter([(string) ($row['course'] ?? ''), (string) ($row['year_level'] ?? ''), (string) ($row['section'] ?? '')])));
               $reference = (string) ($row['reference_number'] ?: ($row['receipt_number'] ?: 'Not recorded'));
+              $processor = $row['verified_by'] !== null
+                  ? (string) ($verifierNames[(int) $row['verified_by']] ?? 'Staff ID #' . (int) $row['verified_by'])
+                  : (($row['payment_status'] ?? '') === 'Verified' ? 'PayMongo (automatic)' : 'Not verified');
+              $source = $row['verified_by'] !== null ? $row['payment_channel'] . ' • ' . $processor : (string) $row['payment_channel'];
+              $feeLines = array_map(static fn (array $item): string => $item['name'] . ': ' . $peso($item['amount']), $row['fee_items']);
               $details = [
-                  'title' => 'Transaction Details', 'subtitle' => $reference, 'icon' => 'ti-receipt',
-                  'sections' => [
-                      ['title' => 'Student', 'rows' => [['Name', $row['full_name']], ['Student no.', $row['student_number']], ['Program', $program], ['Academic year', 'A.Y. ' . $row['academic_year'] . ' · ' . $row['semester'] . ' Semester']]],
-                      ['title' => 'Payment', 'rows' => [['Status', $statusLabel], ['Official receipt', $row['receipt_number']], ['Reference', $row['reference_number']], ['Method', $row['payment_method']], ['Channel', $row['payment_channel']], ['Transaction type', $row['transaction_type']]]],
-                      ['title' => 'Amount', 'rows' => [['Applied to balance', $posted ? $peso($row['total_applied']) : 'Not posted'], ['Payment amount', $row['amount'] !== null ? $peso($row['amount']) : ''], ['Processing fee', (float) ($row['processing_fee'] ?? 0) > 0 ? $peso($row['processing_fee']) : ''], ['Fee category', $posted ? $row['allocation_breakdown'] : ''], ['Fee items', $posted ? $row['fee_names'] : '']]],
-                      ['title' => 'Record', 'rows' => [['Created', $format($row['created_at'])], ['Verified', $format($row['verified_at'])], ['Verifier', $row['verified_by'] !== null ? 'Staff ID #' . (int) $row['verified_by'] : '']]],
+                  'title' => 'Transaction Voucher', 'subtitle' => $reference, 'icon' => 'ti-receipt', 'closeLabel' => 'Close Voucher',
+                  'hero' => ['label' => 'Settlement Amount', 'value' => $posted ? $peso($row['total_applied']) : 'Not posted', 'status' => $statusLabel, 'tone' => $statusTone],
+                  'fields' => [
+                      ['label' => 'Student Name', 'lines' => [$row['full_name'], 'ID: ' . $row['student_number'] . ($program !== '' ? ' • ' . $program : '')]],
+                      ['label' => 'Official Receipt #', 'lines' => [$row['receipt_number'] ?: 'Not issued', $row['reference_number'] !== $row['receipt_number'] ? (string) $row['reference_number'] : '']],
+                      ['label' => 'Fee Breakdown', 'lines' => $feeLines !== [] ? $feeLines : ['No allocation posted']],
+                      ['label' => 'Authorized Processor', 'lines' => [$processor]],
+                      ['label' => 'Channel & Source', 'lines' => [($methodTabs[$row['payment_method']] ?? (string) $row['payment_method']) . ' • ' . $row['payment_channel'], (float) ($row['processing_fee'] ?? 0) > 0 ? 'Processing fee: ' . $peso($row['processing_fee']) : '', !$posted && $row['amount'] !== null ? 'Payment amount: ' . $peso($row['amount']) : '']],
+                      ['label' => 'Academic Term', 'lines' => ['A.Y. ' . $row['academic_year'], $row['semester'] . ' Semester']],
+                      ['label' => 'Recorded', 'lines' => [$format($row['created_at'])]],
+                      ['label' => 'Verified', 'lines' => [$format($row['verified_at'])]],
                   ],
                   'links' => $canOpenHistory ? [['label' => 'Open in History', 'icon' => 'ti-history', 'href' => BASE_URL . '/modules/payment/pages/accounting/payment-history-ledger-system.php?search=' . rawurlencode($reference)]] : [],
               ];
           ?>
             <tr class="<?= $statusTone === 'danger' ? 'is-flagged' : '' ?>">
               <td class="is-nowrap"><span class="pms-table__main"><?= $esc($when->format('M j, Y')) ?></span><span class="pms-table__sub"><?= $esc($when->format('g:i A')) ?> PHT</span></td>
-              <td class="is-nowrap"><span class="pms-table__main"><?= $esc($reference) ?></span><?php if (!empty($row['receipt_number']) && $row['receipt_number'] !== $row['reference_number']): ?><span class="pms-table__sub"><?= $esc($row['receipt_number']) ?></span><?php endif; ?></td>
-              <td><span class="pms-table__main"><?= $esc($row['full_name']) ?></span><span class="pms-table__sub"><?= $esc($row['student_number']) ?><?= $program !== '' ? ' • ' . $esc($program) : '' ?></span></td>
+              <td class="is-nowrap"><span class="pms-table__code"><?= $esc($reference) ?></span><?php if (!empty($row['receipt_number']) && $row['receipt_number'] !== $row['reference_number']): ?><span class="pms-table__sub"><?= $esc($row['receipt_number']) ?></span><?php endif; ?></td>
+              <td><span class="pms-table__main"><?= $esc($row['full_name']) ?></span><span class="pms-table__sub pms-table__sub--id">ID: <?= $esc($row['student_number']) ?><?= $program !== '' ? ' • ' . $esc($program) : '' ?></span></td>
               <td><?php if ($posted): ?><span class="pms-table__main"><?= $esc($row['allocation_breakdown'] ?? 'Unmapped category') ?></span><span class="pms-table__sub"><?= $esc($row['fee_names'] ?? '') ?></span><?php else: ?><span class="pms-table__sub">No allocation posted</span><?php endif; ?></td>
-              <td><?= pmsUiPill($methodTabs[$row['payment_method']] ?? (string) $row['payment_method'], 'info', $methodIcons[$row['payment_method']] ?? null) ?><span class="pms-table__sub"><?= $esc($row['payment_channel']) ?></span></td>
+              <td><?= pmsUiPill($methodTabs[$row['payment_method']] ?? (string) $row['payment_method'], 'info', $methodIcons[$row['payment_method']] ?? null) ?><span class="pms-table__sub"><?= $esc($source) ?></span></td>
               <td class="is-end"><?php if ($posted): ?><span class="pms-table__money">₱<?= number_format((float) $row['total_applied'], 2) ?></span><?php else: ?><span class="pms-table__muted">Not posted</span><?php endif; ?></td>
               <td class="is-center"><?= pmsUiPill($statusLabel, $statusTone, null, true) ?></td>
               <td class="is-center pms-no-print"><button class="pms-link-button" type="button" data-pms-details="<?= $esc(json_encode($details, JSON_THROW_ON_ERROR)) ?>">View Details<i class="ti ti-arrow-up-right" aria-hidden="true"></i></button></td>
@@ -237,54 +256,9 @@ require_once ROOT_PATH . '/includes/layout-start.php';
       <?= pmsUiPager($transactions['pagination'], $pagerLink, [10, 25, 50], 'Collection transaction pages') ?>
     </section>
 
-    <div class="pms-panels" id="reportBreakdown">
-      <section class="pms-panel" id="reportFeeCategories">
-        <div class="pms-panel__head"><h2 class="pms-panel__title">Collection by Fee Category</h2></div>
-        <div class="pms-panel__body">
-          <ul class="pms-rows">
-            <?php foreach (($report['fee_categories'] ?? []) as $row): ?><li><span><?= $esc($row['label']) ?></span><strong>₱<?= number_format((float) $row['total'], 2) ?></strong></li><?php endforeach; ?>
-            <?php if (empty($report['fee_categories'])): ?><li><span>No category breakdown for this period.</span></li><?php endif; ?>
-          </ul>
-        </div>
-      </section>
-      <section class="pms-panel">
-        <div class="pms-panel__head"><h2 class="pms-panel__title">Collection by Payment Method</h2></div>
-        <div class="pms-panel__body">
-          <ul class="pms-rows">
-            <?php foreach (($report['payment_methods'] ?? []) as $row): ?><li><span><?= $esc($row['label']) ?></span><strong>₱<?= number_format((float) $row['total'], 2) ?></strong></li><?php endforeach; ?>
-            <?php if (empty($report['payment_methods'])): ?><li><span>No method breakdown for this period.</span></li><?php endif; ?>
-          </ul>
-        </div>
-      </section>
-      <section class="pms-panel">
-        <div class="pms-panel__head"><h2 class="pms-panel__title">Receivables &amp; Term Snapshot</h2></div>
-        <div class="pms-panel__body">
-          <ul class="pms-rows">
-            <li><span>Net assessed amount</span><strong>₱<?= number_format((float) ($kpis['net_assessed_amount'] ?? 0), 2) ?></strong></li>
-            <li><span>Remaining balance</span><strong>₱<?= number_format((float) ($kpis['outstanding_balance'] ?? 0), 2) ?></strong></li>
-            <li><span>Term-to-date collection efficiency</span><strong><?= ($kpis['collection_efficiency'] ?? null) === null ? 'N/A' : number_format((float) $kpis['collection_efficiency'], 2) . '%' ?></strong></li>
-          </ul>
-          <p class="pms-note mb-0"><?= $esc($kpis['snapshot_note'] ?? '') ?></p>
-        </div>
-      </section>
-    </div>
-
-    <section class="pms-panel">
-      <div class="pms-panel__head"><div><h2 class="pms-panel__title">Collection Trend</h2><?php if (!empty($report['trend']['comparison_label'])): ?><p class="pms-panel__sub"><?= $esc($report['trend']['comparison_label']) ?></p><?php endif; ?></div></div>
-      <div class="pms-table-wrap">
-        <table class="pms-table">
-          <thead><tr><th>Period</th><th class="is-end">Selected</th><?php if (!empty($report['trend']['comparison_label'])): ?><th class="is-end">Comparison</th><?php endif; ?></tr></thead>
-          <tbody>
-            <?php foreach (($report['trend']['labels'] ?? []) as $index => $label): ?><tr><td><?= $esc($label) ?></td><td class="is-end">₱<?= number_format((float) ($report['trend']['current'][$index] ?? 0), 2) ?></td><?php if (!empty($report['trend']['comparison_label'])): ?><td class="is-end">₱<?= number_format((float) ($report['trend']['prior'][$index] ?? 0), 2) ?></td><?php endif; ?></tr><?php endforeach; ?>
-            <?php if (empty($report['trend']['labels'])): ?><tr><td colspan="3" class="pms-table__empty">Trend information is unavailable for this period.</td></tr><?php endif; ?>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
     <section class="pms-panel pms-no-print" id="reportExport">
       <div class="pms-panel__head">
-        <h2 class="pms-panel__title"><i class="ti ti-file-description" aria-hidden="true"></i>Report Generation</h2>
+        <h2 class="pms-panel__title"><i class="ti ti-file-description" aria-hidden="true"></i>Official Academic &amp; Fiscal Report Generation</h2>
         <div class="pms-head__actions">
           <button class="btn btn-outline-secondary" type="button" data-pms-print><i class="ti ti-printer me-1" aria-hidden="true"></i>Print / Save as PDF</button>
           <?php if ($canExportReport): ?><a class="btn btn-primary" href="<?= BASE_URL ?>/modules/payment/api/export-accounting-collections.php?<?= $esc(http_build_query($exportQuery)) ?>"><i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i>Export Excel (XLSX)</a><?php endif; ?>
@@ -296,11 +270,15 @@ require_once ROOT_PATH . '/includes/layout-start.php';
               ['ti-calendar', 'Daily Collection Summary', "Today's verified collections across all payment methods.", $reportLink(['period' => 'today', 'start_date' => null, 'end_date' => null, 'payment_method' => null, 'payment_channel' => null, 'payment_status' => 'Verified'])],
               ['ti-cash-register', 'Cashier Daily Collections', "Today's verified walk-in payments from the cashier desk.", $reportLink(['period' => 'today', 'start_date' => null, 'end_date' => null, 'payment_method' => 'Walk-in', 'payment_channel' => null, 'payment_status' => 'Verified'])],
               ['ti-qrcode', 'PayMongo Collections', 'Verified PayMongo QR Ph payments in the selected period.', $reportLink(['payment_method' => 'Online', 'payment_channel' => null, 'payment_status' => 'Verified'])],
-              ['ti-chart-pie', 'Fee Category Statement', 'Collected amounts per fee category in the selected period.', $reportLink([]) . '#reportFeeCategories'],
+              ['ti-chart-pie', 'Fee Category Statement', 'Collected amounts per fee category in the selected period.', null],
           ] as [$icon, $title, $text, $href]): ?>
             <div class="pms-tile">
               <div class="pms-tile__top"><i class="ti <?= $esc($icon) ?>" aria-hidden="true"></i><div><h3 class="pms-tile__title"><?= $esc($title) ?></h3><p class="pms-tile__text"><?= $esc($text) ?></p></div></div>
-              <a class="pms-tile__link" href="<?= $esc($href) ?>">Run Report<i class="ti ti-chevron-right" aria-hidden="true"></i></a>
+              <?php if ($href === null): ?>
+                <button class="pms-tile__link" type="button" data-pms-details="<?= $esc(json_encode($feeStatement, JSON_THROW_ON_ERROR)) ?>">Run Template<i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+              <?php else: ?>
+                <a class="pms-tile__link" href="<?= $esc($href) ?>">Run Template<i class="ti ti-chevron-right" aria-hidden="true"></i></a>
+              <?php endif; ?>
             </div>
           <?php endforeach; ?>
         </div>

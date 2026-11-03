@@ -64,12 +64,13 @@ $filters = $report['filter_options'] ?? ['terms' => [], 'report_years' => []];
 $money = static fn (mixed $value): string => $value === null ? 'Unavailable' : '₱' . number_format((float) $value, 2);
 $currentTerm = (string) ($scope['academic_year'] ?? '') . '|' . (string) ($scope['semester'] ?? '');
 ?>
-<div class="container-fluid payment-page py-4 accounting-dashboard" id="accountingAdminDashboard"
+<div class="container-fluid payment-page pms-ui py-4 accounting-dashboard" id="accountingAdminDashboard"
      data-endpoint="<?= htmlspecialchars((string) strtok($_SERVER['REQUEST_URI'] ?? '', '?'), ENT_QUOTES, 'UTF-8') ?>">
     <header class="accounting-dashboard__heading">
         <div>
-            <p class="accounting-dashboard__eyebrow">Financial Dashboard &amp; Analytics</p>
+            <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>RBAC scoped: report.view · Financial dashboard</span>
             <h1 class="h3 mb-1">Accounting Financial Overview</h1>
+            <p>Track collections, balances, and payment activity for the selected period.</p>
         </div>
     </header>
 

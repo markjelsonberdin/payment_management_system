@@ -237,7 +237,10 @@
 
     /**
      * Read-only record pop-up. Empty values are left out.
-     * @param {{title:string,subtitle?:string,icon?:string,sections:Array<{title:string,rows:Array<Array<string>>}>,
+     * @param {{title:string,subtitle?:string,icon?:string,closeLabel?:string,
+     *   hero?:{label:string,value:string,status?:string,tone?:string},
+     *   fields?:Array<{label:string,lines:Array<string>}>,
+     *   sections?:Array<{title:string,rows:Array<Array<string>>}>,
      *   links?:Array<{label:string,href:string,icon?:string}>}} opts
      */
     function details(opts) {
@@ -247,6 +250,27 @@
             var popup = open('dialog', titleId, function (content) {
                 content.appendChild(header('info', opts.icon || 'ti-receipt', opts.title, opts.subtitle, titleId));
                 var body = make('div', 'sms-popup__body sms-popup__body--scroll');
+                if (opts.hero) {
+                    var hero = make('div', 'sms-popup__hero');
+                    var figure = make('div');
+                    figure.appendChild(make('span', 'sms-popup__hero-label', opts.hero.label));
+                    figure.appendChild(make('strong', 'sms-popup__hero-value', opts.hero.value));
+                    hero.appendChild(figure);
+                    if (opts.hero.status) hero.appendChild(make('span', 'sms-popup__hero-status sms-popup__hero-status--' + (opts.hero.tone || 'neutral'), opts.hero.status));
+                    body.appendChild(hero);
+                }
+                if (opts.fields && opts.fields.length) {
+                    var grid = make('div', 'sms-popup__fields');
+                    opts.fields.forEach(function (field) {
+                        var lines = (field.lines || []).filter(Boolean);
+                        if (!lines.length) return;
+                        var cell = make('div');
+                        cell.appendChild(make('span', 'sms-popup__field-label', field.label));
+                        lines.forEach(function (line) { cell.appendChild(make('p', 'sms-popup__field-line', line)); });
+                        grid.appendChild(cell);
+                    });
+                    body.appendChild(grid);
+                }
                 (opts.sections || []).forEach(function (section) {
                     var rows = (section.rows || []).filter(function (row) { return row[1] !== null && row[1] !== undefined && row[1] !== ''; });
                     if (!rows.length) return;
@@ -267,7 +291,7 @@
                     link.appendChild(document.createTextNode(item.label));
                     footer.appendChild(link);
                 });
-                var close = make('button', 'sms-popup__button sms-popup__button--primary', 'Close');
+                var close = make('button', 'sms-popup__button sms-popup__button--primary', opts.closeLabel || 'Close');
                 close.type = 'button';
                 close.setAttribute('data-bs-dismiss', 'modal');
                 footer.appendChild(close);

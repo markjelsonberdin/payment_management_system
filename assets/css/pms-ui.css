@@ -30,15 +30,18 @@
     .sms-app .sms-main .pms-ui.payment-page { padding-inline: 0 !important; }
 }
 
-/* Page header */
-.pms-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
-.pms-head__title { margin: 0; color: var(--sms-text-strong); font-size: 1.5rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+/* Page header card, the same one the MIS Admin pages use */
+.pms-head,
+.pms-ui .payment-page-header,
+.pms-ui .accounting-dashboard__heading,
+.pms-ui > .page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; padding: 1.25rem 1.35rem; border: 1px solid var(--sms-border); border-radius: 1rem; background: var(--sms-surface-solid); box-shadow: var(--sms-shadow-sm); }
+.pms-head__title { margin: 0; }
+.pms-head p,
+.pms-ui .payment-page-header p,
+.pms-ui .accounting-dashboard__heading p,
+.pms-ui > .page-header p { margin: .15rem 0 0; color: var(--sms-text-muted); font-size: .84rem; }
+.pms-head__badge { display: inline-flex; align-items: center; gap: .38rem; margin-bottom: .45rem; padding: .3rem .55rem; border-radius: 999px; background: var(--sms-surface-muted); color: var(--pms-info); font-size: .7rem; font-weight: 700; }
 .pms-head__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.pms-basis { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .5rem; padding: .4rem .75rem; border-radius: .5rem; background: var(--sms-surface-muted); font-size: .8rem; }
-.pms-basis strong { color: var(--sms-text-strong); font-weight: 600; }
-.pms-basis i { color: var(--pms-info); }
-.pms-basis__value { color: var(--pms-info); font-weight: 600; }
-.pms-basis__rule { color: var(--sms-border); }
 
 /* Summary cards */
 .pms-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
@@ -81,6 +84,8 @@ a.pms-stat:hover, .pms-stat:hover { box-shadow: var(--sms-shadow-md); color: inh
 .pms-chip { display: inline-flex; align-items: center; gap: .3rem; max-width: 100%; padding: .22rem .55rem; border: 1px solid var(--sms-border); border-radius: .4rem; background: var(--sms-surface-solid); color: var(--pms-info); font-size: .78rem; overflow-wrap: anywhere; }
 a.pms-chip { text-decoration: none; }
 a.pms-chip:hover { border-color: var(--pms-danger); color: var(--pms-danger); }
+.pms-panel__reset { display: inline-flex; align-items: center; gap: .25rem; color: var(--sms-text-muted); font-size: .8rem; text-decoration: none; }
+.pms-panel__reset:hover { color: var(--pms-info); }
 
 /* Segmented tabs */
 .pms-tabs { display: inline-flex; flex-wrap: wrap; gap: .15rem; max-width: 100%; padding: .2rem; border-radius: .5rem; background: var(--sms-surface-muted); }
@@ -102,6 +107,8 @@ a.pms-chip:hover { border-color: var(--pms-danger); color: var(--pms-danger); }
 .pms-table .is-nowrap { white-space: nowrap; }
 .pms-table__main { display: block; color: var(--sms-text-strong); font-weight: 600; }
 .pms-table__sub { display: block; margin-top: .1rem; color: var(--sms-text-muted); font-size: .72rem; }
+.pms-table__code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--pms-info); font-size: .78rem; font-weight: 600; }
+.pms-table__sub--id { color: var(--pms-info); }
 .pms-table__money { color: var(--sms-text-strong); font-weight: 700; white-space: nowrap; }
 .pms-table__muted { color: var(--sms-text-muted); font-weight: 500; white-space: nowrap; }
 .pms-table__empty { padding: 2rem 1rem !important; color: var(--sms-text-muted) !important; text-align: center; }
@@ -135,7 +142,7 @@ a.pms-pager__page:hover { border-color: var(--pms-info); color: var(--pms-info);
 .pms-tile__top > i { color: var(--pms-info); font-size: 1.2rem; }
 .pms-tile__title { margin: 0; color: var(--sms-text-strong); font-size: .82rem; font-weight: 600; }
 .pms-tile__text { margin: .15rem 0 0; color: var(--sms-text-muted); font-size: .72rem; line-height: 1.4; }
-.pms-tile__link { display: inline-flex; align-items: center; gap: .2rem; color: var(--pms-info); font-size: .8rem; font-weight: 600; text-decoration: none; }
+.pms-tile__link { display: inline-flex; align-items: center; gap: .2rem; padding: 0; border: 0; background: none; color: var(--pms-info); font-size: .8rem; font-weight: 600; text-decoration: none; }
 .pms-tile__link:hover { text-decoration: underline; }
 
 /* Label and amount rows */

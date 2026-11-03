@@ -196,7 +196,8 @@ $toRow = min($offset + count($paymentList), $totalRows);
 <div class="container-fluid py-4 ph-ledger payment-page pms-ui">
     <div class="payment-page-header">
         <div class="payment-page-header-text">
-            <h1 class="payment-page-title"><i class="ti ti-history me-2" aria-hidden="true"></i><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
+            <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i><?= $cashierHistoryMode ? 'Walk-in transactions' : 'RBAC scoped: ledger.view · Payment records' ?></span>
+            <h1 class="payment-page-title"><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
             <p class="payment-page-lede"><?= $cashierHistoryMode ? 'Review walk-in transactions processed by your account.' : 'Search payment transactions, review official receipts, and inspect student ledger allocations.' ?></p>
         </div>
         <div class="payment-page-actions">
