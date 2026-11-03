@@ -13,7 +13,7 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-mis-admin.css?v=11">
+<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-mis-admin.css?v=12">
 <link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/mis/security-monitoring.css?v=7">
 <main class="container-fluid payment-page security-monitoring-page mis-users-page py-4" id="accountingUsersApp"
  data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/mis_admin/payment-users.php', ENT_QUOTES, 'UTF-8') ?>"
@@ -105,14 +105,14 @@ renderBreadcrumbs($breadcrumbs);
     <table class="table align-middle mb-0 mis-users-table">
      <thead>
       <tr>
-       <th scope="col" class="ps-4">User / Identity</th>
+       <th scope="col" class="ps-3">User / Identity</th>
        <th scope="col">Role</th>
        <th scope="col">Email</th>
        <th scope="col">Status</th>
        <th scope="col">Security</th>
        <th scope="col">Force change</th>
        <th scope="col">Last login</th>
-       <th scope="col" class="text-end pe-4">Actions</th>
+       <th scope="col" class="text-end pe-3">Actions</th>
       </tr>
      </thead>
      <tbody id="accountingUsersRows">
@@ -263,5 +263,5 @@ renderBreadcrumbs($breadcrumbs);
  </div>
 </main>
 <script type="application/json" id="deactivationReasons"><?= json_encode(PaymentPersonnelService::DEACTIVATION_REASONS, JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/accounting-user-management.js?v=15"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/accounting-user-management.js?v=16"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

@@ -389,5 +389,15 @@
 .mis-users-page .mis-users-table td:last-child { white-space: nowrap; }
 .mis-users-page .mis-users-table td:last-child .btn { width: 1.9rem; height: 1.9rem; padding: 0; font-size: .8rem; }
 .mis-users-page .mis-pagination { font-size: .72rem; }
+.mis-users-page .security-table-wrap thead th,
+.mis-users-page .security-table-wrap tbody td { padding-inline: .4rem; }
+.mis-users-page .security-table-wrap thead th:nth-child(6) { white-space: normal; }
+.mis-users-page .mis-users-table td:nth-child(6) { white-space: nowrap; }
+.mis-users-page .mis-users-table tbody tr.mis-tier-row th { padding-inline: 1rem; }
+.mis-users-page .mis-user-handle { white-space: nowrap; }
+/* The shell already pads the page, so this table does not need a second gutter. */
+@media (min-width: 768px) {
+    .sms-app .sms-main .mis-users-page { padding-inline: 0 !important; }
+}
 [data-theme="dark"] .mis-role-highest { background: #1d4ed8; }
 .mis-users-page .mis-users-table td:nth-child(3) { white-space: nowrap; }

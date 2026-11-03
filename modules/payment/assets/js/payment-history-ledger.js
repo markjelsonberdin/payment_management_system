@@ -244,6 +244,7 @@ document.addEventListener('DOMContentLoaded', function () {
         renderDetails(data);
         panel.classList.remove('d-none');
         panel.classList.add('is-open');
+        panel.parentElement.classList.add('is-detail-open');
         panel.setAttribute('aria-hidden', 'false');
         button.setAttribute('aria-expanded', 'true');
         const row = button.closest('tr');
@@ -259,6 +260,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!panel || !panel.classList.contains('is-open')) return;
         panel.classList.remove('is-open');
         panel.classList.add('d-none');
+        panel.parentElement.classList.remove('is-detail-open');
         panel.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('ph-detail-open');
         setBackgroundInert(false);

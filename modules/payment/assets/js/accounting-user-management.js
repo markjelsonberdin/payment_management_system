@@ -310,9 +310,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const tierRow = thisTier !== tier ? `<tr class="mis-tier-row"><th colspan="8" scope="colgroup">${isMis ? '<i class="ti ti-shield-check" aria-hidden="true"></i>' : ''}${thisTier}</th></tr>` : '';
       tier = thisTier;
       return tierRow + `<tr class="${user.status !== 'active' || locked ? 'mis-row-attention' : ''}">` +
-        `<td class="ps-4"><div class="d-flex align-items-center gap-2">` +
+        `<td class="ps-3"><div class="d-flex align-items-center gap-2">` +
         `<div class="mis-avatar">${esc(initials(user.full_name))}</div>` +
-        `<div><div class="fw-semibold">${esc(user.full_name)}${isSelf ? ' <span class="badge bg-light text-dark border">You</span>' : ''}</div><div class="mis-user-handle">@${esc(user.username)}</div></div>` +
+        `<div><div class="fw-semibold">${esc(user.full_name)}</div><div class="mis-user-handle">@${esc(user.username)}${isSelf ? ' <span class="badge bg-light text-dark border">You</span>' : ''}</div></div>` +
         `</div></td>` +
         `<td><span class="badge ${isMis ? 'mis-role-highest' : 'bg-light text-dark border'}">${esc(roleLabel(user.role_key))}</span></td>` +
         `<td>${esc(user.email)}</td>` +
@@ -320,7 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
         `<td>${locked ? '<span class="badge mis-status-badge bg-danger-subtle text-danger"><i class="fas fa-lock fa-2xs"></i>Locked</span>' : '<span class="badge mis-status-badge bg-success-subtle text-success"><i class="fas fa-unlock fa-2xs"></i>Unlocked</span>'}</td>` +
         `<td>${Number(user.must_change_password) ? '<span class="badge bg-warning-subtle text-warning-emphasis">Required</span>' : '<span class="text-muted">Not required</span>'}</td>` +
         `<td>${formatLastLogin(user)}</td>` +
-        `<td class="text-end pe-4"><div class="d-inline-flex flex-wrap justify-content-end gap-1">${actions.join('') || '<span class="text-muted">—</span>'}</div></td></tr>`;
+        `<td class="text-end pe-3"><div class="d-inline-flex justify-content-end gap-1">${actions.join('') || '<span class="text-muted">—</span>'}</div></td></tr>`;
     }).join('') : `<tr><td colspan="8" class="text-center py-4 text-muted">${users.length ? 'No matching Payment users.' : 'No Payment users found.'}</td></tr>`;
 
     renderPagination(list.length);

@@ -12,7 +12,7 @@ $groupByRole = [
     'accounting_officer' => 'ACCOUNTING PORTAL',
     'accounting_admin' => ['ACCOUNTING PORTAL', 'ACCOUNTING ADMIN PORTAL'],
     'cashier' => 'CASHIER PORTAL',
-    'mis_admin' => ['MIS ADMIN', 'Integrations', 'Security'],
+    'mis_admin' => ['Users', 'Integrations', 'Security'],
 ];
 $paymentMeta = $MODULES['payment'] ?? ['groups' => [], 'pages' => []];
 $configuredGroups = $groupByRole[$role] ?? array_keys($paymentMeta['groups']);

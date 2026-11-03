@@ -184,7 +184,7 @@ $breadcrumbs  = [
 
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/accounting/payment-history.css?v=7'], true);
+paymentUiUseSharedCss(['css/accounting/payment-history.css?v=8'], true);
 require_once __DIR__ . '/../../../../includes/layout-start.php';
 
 $fromRow = $totalRows === 0 ? 0 : $offset + 1;
@@ -193,7 +193,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
 
 <?php renderBreadcrumbs($breadcrumbs); ?>
 
-<div class="container-fluid py-4 ph-ledger payment-page">
+<div class="container-fluid py-4 ph-ledger payment-page pms-ui">
     <div class="payment-page-header">
         <div class="payment-page-header-text">
             <h1 class="payment-page-title"><i class="ti ti-history me-2" aria-hidden="true"></i><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
@@ -310,7 +310,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
     <?php endif; ?>
 
     <div class="row g-3 align-items-start ph-history-layout">
-    <div class="col-12 col-xl-8">
+    <div class="col-12 ph-history-main">
     <div class="card shadow-sm border-0 rounded-4 overflow-hidden payment-operational-table" id="historyTableCard" aria-busy="false">
         <div class="d-none" aria-hidden="true">
             <div class="text-center">
@@ -448,7 +448,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                         <small class="payment-table-secondary"><?= htmlspecialchars((string) $pay['student_number'], ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars((string) ($pay['course'] ?? ''), ENT_QUOTES, 'UTF-8') ?>)</small>
                                     </td>
                                     <td>
-                                        <span class="badge bg-light text-dark border px-2 py-1"><?= htmlspecialchars((string) ($pay['payment_channel'] ?? $pay['payment_method']), ENT_QUOTES, 'UTF-8') ?></span>
+                                        <span class="pms-pill"><?= htmlspecialchars((string) ($pay['payment_channel'] ?? $pay['payment_method']), ENT_QUOTES, 'UTF-8') ?></span>
                                     </td>
                                     <td class="payment-table-money text-dark"><?= $amtApplied === null ? '<span class="text-muted" title="Not posted to the student balance">Not posted</span>' : paymentHistoryMoney($amtApplied) ?></td>
                                     <td class="payment-table-money text-muted" title="<?= $procFee === null ? 'Not recorded or not applicable' : 'Processing fee recorded for this payment' ?>"><?= paymentHistoryMoney($procFee) ?></td>
@@ -549,5 +549,5 @@ $toRow = min($offset + count($paymentList), $totalRows);
     <div class="ph-detail-backdrop" id="ledgerDetailBackdrop" aria-hidden="true"></div>
 </div>
 
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=8"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=9"></script>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

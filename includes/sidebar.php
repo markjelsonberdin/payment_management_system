@@ -182,12 +182,9 @@ $studentNavGroups = [
                             }
                             if (empty($allowedSlugs)) { continue; }
                     ?>
-                        <?php // A group named like the module continues the module's own heading. ?>
-                        <?php if (strcasecmp((string) $displayGroupLabel, $moduleLabel) !== 0): ?>
                         <li class="nav-item sidebar-group-label">
                             <span class="nav-link sidebar-group-heading"><?= htmlspecialchars($displayGroupLabel) ?></span>
                         </li>
-                        <?php endif; ?>
                         <?php foreach ($allowedSlugs as $slug): ?>
                             <?php
                             $isPageActive = ($isModuleActive && $activePage === $slug);

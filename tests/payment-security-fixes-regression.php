@@ -47,7 +47,7 @@ $check(str_contains($credential, 'PASSWORD_CONFIRMATION_REQUIRED') && str_contai
 $check(str_contains($credential, '$credential !== \'public\''), 'Public keys do not ask for a password');
 $check(str_contains($credential, 'MIS_ADMIN_CONFIRMATION_FAILED'), 'A wrong password is recorded');
 $check(strpos($credential, 'PASSWORD_CONFIRMATION_REQUIRED') < strpos($credential, 'PAYMONGO_CREDENTIAL_ACCESSED'), 'The check runs before any key is read out');
-$check(str_contains($read('includes/sidebar.php'), 'strcasecmp((string) $displayGroupLabel, $moduleLabel)'), 'The sidebar shows one MIS Admin group');
+$check(str_contains($read('config/config.php'), "'Users' => ['mis_admin/payment-user-management']"), 'Payment Users has its own Users group');
 $csp = $read('includes/security.php');
 $check(str_contains($csp, "object-src 'none'") && str_contains($csp, 'https://checkout.paymongo.com'), 'The browser policy blocks plugins and allows the checkout redirect');
 echo "PASS payment-security-fixes-regression ($checks checks)\n";

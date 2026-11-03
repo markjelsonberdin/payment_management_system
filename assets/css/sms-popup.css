@@ -45,6 +45,15 @@
 }
 
 .sms-popup__dialog { max-width: 460px; }
+.sms-popup__dialog--wide { max-width: 600px; }
+.sms-popup__body--scroll { max-height: min(62vh, 34rem); overflow-y: auto; }
+.sms-popup__section { margin: 1rem 0 .4rem; color: var(--sms-text-muted); font-size: .69rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.sms-popup__section:first-child { margin-top: 0; }
+.sms-popup__footer a { text-decoration: none; }
+.sms-popup__body--scroll { gap: .4rem; padding-bottom: 1rem; }
+.sms-popup__rows { display: grid; grid-template-columns: minmax(7rem, 2fr) 3fr; gap: .35rem .9rem; margin: 0; font-size: .82rem; }
+.sms-popup__rows dt { color: var(--sms-text-muted); font-weight: 500; }
+.sms-popup__rows dd { margin: 0; color: var(--sms-text-strong); font-weight: 600; overflow-wrap: anywhere; }
 
 .sms-popup__content {
     overflow: hidden;

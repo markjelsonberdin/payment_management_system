@@ -27,6 +27,36 @@ final class AccountingReportingService
   return['timezone'=>AccountingReportingPeriod::TIMEZONE,'scope'=>['academic_year'=>$f['academic_year'],'semester'=>$f['semester'],'period'=>$r['period'],'period_month'=>$r['period_month'],'period_year'=>$r['period_year'],'period_label'=>$r['period_label'],'start_at'=>AccountingReportingPeriod::sql($r['start_at']),'end_exclusive'=>AccountingReportingPeriod::sql($r['end_exclusive']),'payment_channel'=>$f['payment_channel'],'payment_method'=>$f['payment_method'],'search'=>$f['search'],'fee_category'=>$f['fee_category']],'section_status'=>['kpis'=>'ok','fee_categories'=>$categories?'ok':'no_data','payment_channels'=>$channels?'ok':'no_data'],'kpis'=>['net_assessed_amount'=>$net,'outstanding_balance'=>$out,'assessment_record_count'=>(int)$snapshot['row_count'],'assessment_updated_at'=>$snapshot['latest_update'],'official_academic_collections'=>$current,'verified_payment_count'=>$paymentCount,'average_payment_amount'=>$average,'term_to_date_collections'=>$cutoff,'collection_efficiency'=>$eff,'snapshot_note'=>'Net Assessed Amount and Outstanding Balance are AY/Semester snapshots; category filters apply to collection sections only.'],'fee_categories'=>$categories,'payment_channels'=>$channels,'trend'=>['labels'=>[],'current'=>[],'prior'=>[],'comparison_label'=>$r['comparison_label']],'integrity_warnings'=>$eff!==null&&$eff>100?['Collection Efficiency exceeds 100%.']:[]];
  }
  private function withRecent(array $d,array $recent):array{$d['recent_collections']=$recent;$d['section_status']['recent_collections']=$recent?'ok':'no_data';return$d;}
+ /** Statuses the report can filter on. "attention" means pending, unrecorded, or verified but not yet allocated. */
+ public const TRANSACTION_STATUSES=['Verified'=>'Verified','Pending'=>'Pending','Rejected'=>'Rejected','Failed'=>'Failed','Cancelled'=>'Cancelled','Expired'=>'Expired','attention'=>'For Reconciliation'];
+ private const NEEDS_ATTENTION="(p.payment_status='Pending' OR p.payment_status='' OR p.payment_status IS NULL OR (p.payment_status='Verified' AND pa.payment_id IS NULL))";
+ /** Every payment in the report scope, in any status. Verified payments follow the official rule and test-mode online payments stay out. */
+ private function transactionScope(array $f,?string $status,bool $useMethod=true):array
+ {
+  $r=$f['range'];$p=[$f['academic_year'],$f['semester'],AccountingReportingPeriod::sql($r['start_at']),AccountingReportingPeriod::sql($r['end_exclusive'])];
+  $join=' FROM payments p JOIN students s ON s.student_id=p.student_id JOIN billing b ON b.billing_id=p.billing_id LEFT JOIN payment_allocations pa ON pa.payment_id=p.payment_id LEFT JOIN billing_items bi ON bi.billing_item_id=pa.billing_item_id LEFT JOIN fees f ON f.fee_id=bi.fee_id LEFT JOIN fee_categories fc ON fc.category_id=f.category_id ';
+  $where=' WHERE (('.PaymentReportingScope::officialCondition('p').") OR (COALESCE(p.payment_status,'')<>'Verified' AND (p.transaction_type<>'Online' OR COALESCE(p.gateway_environment,'')<>'test'))) AND b.academic_year=? AND b.semester=? AND COALESCE(p.verified_at,p.created_at)>=? AND COALESCE(p.verified_at,p.created_at)<?";
+  if($f['payment_channel']){$where.=' AND p.payment_channel=?';$p[]=$f['payment_channel'];}
+  if($useMethod&&$f['payment_method']){$where.=' AND p.payment_method=?';$p[]=$f['payment_method'];}
+  if($f['search']!==''){$where.=' AND (p.reference_number LIKE ? OR p.receipt_number LIKE ? OR s.student_number LIKE ? OR s.full_name LIKE ?)';$like='%'.$f['search'].'%';array_push($p,$like,$like,$like,$like);}
+  if($f['fee_category']){$where.=' AND f.category_id=?';$p[]=$f['fee_category'];}
+  if($status==='attention')$where.=' AND '.self::NEEDS_ATTENTION;elseif($status!==null){$where.=' AND p.payment_status=?';$p[]=$status;}
+  return[$join,$where,$p];
+ }
+ public function transactionPage(array $f,?string $status,int $page,int $pageSize):array
+ {
+  if($status!==null&&!isset(self::TRANSACTION_STATUSES[$status]))throw new InvalidArgumentException('A report filter is invalid.');
+  [$j,$w,$p]=$this->transactionScope($f,null);
+  $counts=$this->rows("SELECT COUNT(DISTINCT p.payment_id) total,COUNT(DISTINCT CASE WHEN p.payment_status='Verified' AND pa.payment_id IS NOT NULL THEN p.payment_id END) successful,COUNT(DISTINCT CASE WHEN ".self::NEEDS_ATTENTION.' THEN p.payment_id END) attention'.$j.$w,$p)[0];
+  [$j,$w,$p]=$this->transactionScope($f,$status,false);
+  $methods=[];foreach($this->rows('SELECT p.payment_method label,COUNT(DISTINCT p.payment_id) total'.$j.$w.' GROUP BY p.payment_method',$p) as $row)$methods[(string)$row['label']]=(int)$row['total'];
+  [$j,$w,$p]=$this->transactionScope($f,$status);
+  $total=(int)$this->num('SELECT COUNT(DISTINCT p.payment_id)'.$j.$w,$p);$pages=$total===0?0:(int)ceil($total/$pageSize);$page=$pages===0?1:min($page,$pages);
+  $columns='p.payment_id,p.created_at,p.verified_at,p.receipt_number,p.reference_number,p.transaction_type,p.payment_channel,p.payment_method,p.payment_status,p.verified_by,p.amount,p.processing_fee,b.academic_year,b.semester,s.student_number,s.full_name,s.course,s.year_level,s.section';
+  $q=$this->pdo->prepare('SELECT '.$columns.",GROUP_CONCAT(DISTINCT COALESCE(NULLIF(fc.category_name,''),'Unmapped') ORDER BY fc.category_name SEPARATOR ', ') allocation_breakdown,GROUP_CONCAT(DISTINCT f.fee_name ORDER BY f.fee_name SEPARATOR ', ') fee_names,SUM(pa.allocated_amount) total_applied".$j.$w.' GROUP BY '.$columns.' ORDER BY COALESCE(p.verified_at,p.created_at) DESC,p.payment_id DESC LIMIT ? OFFSET ?');
+  $position=1;foreach($p as $value)$q->bindValue($position++,$value);$q->bindValue($position++,$pageSize,PDO::PARAM_INT);$q->bindValue($position,($page-1)*$pageSize,PDO::PARAM_INT);$q->execute();
+  return['rows'=>$q->fetchAll(PDO::FETCH_ASSOC),'counts'=>['total'=>(int)$counts['total'],'successful'=>(int)$counts['successful'],'attention'=>(int)$counts['attention']],'method_counts'=>$methods,'pagination'=>['page'=>$page,'page_size'=>$pageSize,'total_records'=>$total,'total_pages'=>$pages]];
+ }
  private function recentCollectionsScope(array $f):array
  {
   $p=[];[$j,$w]=$this->base($f,$p);$p[]=AccountingReportingPeriod::sql($f['range']['start_at']);$p[]=AccountingReportingPeriod::sql($f['range']['end_exclusive']);

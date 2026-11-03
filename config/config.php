@@ -162,7 +162,7 @@ $MODULES = [
                 'cashier/dashboard',
                 'cashier/walk-in-transaction-history',
             ],
-            'MIS ADMIN' => ['mis_admin/payment-user-management'],
+            'Users' => ['mis_admin/payment-user-management'],
             'Integrations' => [
                 'mis_admin/online-payment-integration',
                 'mis_admin/google-ocr-integration',

@@ -235,7 +235,50 @@
         });
     }
 
-    window.smsPopup = { notify: notify, confirm: confirm };
+    /**
+     * Read-only record pop-up. Empty values are left out.
+     * @param {{title:string,subtitle?:string,icon?:string,sections:Array<{title:string,rows:Array<Array<string>>}>,
+     *   links?:Array<{label:string,href:string,icon?:string}>}} opts
+     */
+    function details(opts) {
+        if (!window.bootstrap) return Promise.resolve();
+        var titleId = 'smsPopupTitle' + (++nextId);
+        return new Promise(function (resolve) {
+            var popup = open('dialog', titleId, function (content) {
+                content.appendChild(header('info', opts.icon || 'ti-receipt', opts.title, opts.subtitle, titleId));
+                var body = make('div', 'sms-popup__body sms-popup__body--scroll');
+                (opts.sections || []).forEach(function (section) {
+                    var rows = (section.rows || []).filter(function (row) { return row[1] !== null && row[1] !== undefined && row[1] !== ''; });
+                    if (!rows.length) return;
+                    body.appendChild(make('h3', 'sms-popup__section', section.title));
+                    var list = make('dl', 'sms-popup__rows');
+                    rows.forEach(function (row) {
+                        list.appendChild(make('dt', null, row[0]));
+                        list.appendChild(make('dd', null, row[1]));
+                    });
+                    body.appendChild(list);
+                });
+                content.appendChild(body);
+                var footer = make('div', 'sms-popup__footer');
+                (opts.links || []).forEach(function (item) {
+                    var link = make('a', 'sms-popup__button sms-popup__button--ghost');
+                    link.href = item.href;
+                    if (item.icon) link.appendChild(icon(item.icon));
+                    link.appendChild(document.createTextNode(item.label));
+                    footer.appendChild(link);
+                });
+                var close = make('button', 'sms-popup__button sms-popup__button--primary', 'Close');
+                close.type = 'button';
+                close.setAttribute('data-bs-dismiss', 'modal');
+                footer.appendChild(close);
+                content.appendChild(footer);
+            });
+            popup.shell.querySelector('.sms-popup__dialog').classList.add('sms-popup__dialog--wide');
+            popup.shell.addEventListener('hidden.bs.modal', function () { resolve(); });
+        });
+    }
+
+    window.smsPopup = { notify: notify, confirm: confirm, details: details };
 
     // A server message stays readable as a normal alert if this script never runs.
     document.addEventListener('DOMContentLoaded', function () {
