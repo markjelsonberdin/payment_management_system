@@ -11,7 +11,8 @@ require_once __DIR__ . '/security.php';
 
 function smsIsSystemInMaintenance(): bool
 {
-    return smsSetting('system_maintenance', '0') === '1';
+    // A server variable can start maintenance without writing to the database, as in a database move.
+    return getenv('SMS2_MAINTENANCE_MODE') === '1' || smsSetting('system_maintenance', '0') === '1';
 }
 
 function smsSystemMaintenanceMessage(): string

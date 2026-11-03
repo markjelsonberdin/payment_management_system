@@ -25,6 +25,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const resetPasswordCopyFeedback = document.getElementById('resetPasswordCopyFeedback');
   const resetPasswordSubmit = resetForm?.querySelector('[type="submit"]');
   const deactivateFromReset = document.getElementById('deactivateFromReset');
+  const misAdminConfirm = document.getElementById('misAdminConfirm');
+  const misAdminPassword = document.getElementById('paymentActorPassword');
+  const misAdminOption = paymentUserRole?.querySelector('option[value="mis_admin"]');
+  const currentUser = Number(app.dataset.currentUser);
+  const MIS_ROLE = 'mis_admin';
   const PAGE_SIZE = 8;
 
   let users = [];
@@ -37,11 +42,21 @@ document.addEventListener('DOMContentLoaded', () => {
   function updateRoleIcon() {
     if (!paymentUserRoleIcon || !paymentUserRole) return;
     const roleIcons = {
+      mis_admin: 'ti ti-shield-check',
       accounting_admin: 'ti ti-shield-lock',
       accounting_officer: 'ti ti-user-shield',
       cashier: 'ti ti-cash-register'
     };
     paymentUserRoleIcon.className = `${roleIcons[paymentUserRole.value] || 'ti ti-user-shield'} payment-user-field-icon`;
+    syncMisAdminConfirmation();
+  }
+  // Creating the highest role needs the creator's own password.
+  function syncMisAdminConfirmation() {
+    const needed = !form.user_id.value && paymentUserRole.value === MIS_ROLE;
+    misAdminConfirm.hidden = !needed;
+    misAdminPassword.disabled = !needed;
+    misAdminPassword.required = needed;
+    if (!needed) misAdminPassword.value = '';
   }
   paymentUserRole?.addEventListener('change', updateRoleIcon);
   updateRoleIcon();
@@ -139,7 +154,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return false;
   }
   function roleLabel(role) {
-    return role === 'accounting_admin' ? 'Accounting Admin' : role === 'cashier' ? 'Cashier' : 'Accounting Officer';
+    return role === MIS_ROLE ? 'MIS Admin' : role === 'accounting_admin' ? 'Accounting Admin' : role === 'cashier' ? 'Cashier' : 'Accounting Officer';
   }
   function isLocked(user) {
     if (user.status === 'locked' && !user.locked_until) return true;
@@ -239,33 +254,50 @@ document.addEventListener('DOMContentLoaded', () => {
     if (page > pageCount) page = pageCount;
     const pageItems = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
+    let tier = '';
     rows.innerHTML = pageItems.length ? pageItems.map(user => {
       const locked = isLocked(user);
+      const isMis = user.role_key === MIS_ROLE;
+      const isSelf = Number(user.id) === currentUser;
       const actions = [];
-      if (can('canUpdate') || can('canAssignRole')) actions.push(actionButton('edit', user.id, 'Edit', 'primary'));
-      if (user.status === 'inactive') {
-        if (can('canActivate')) actions.push(actionButton('activate', user.id, 'Activate', 'success'));
+      if (isMis) {
+        if (!isSelf && user.status === 'inactive' && can('canActivate')) actions.push(actionButton('activate', user.id, 'Activate', 'success'));
+        if (!isSelf && locked && can('canUnlock')) actions.push(actionButton('unlock', user.id, 'Unlock', 'info'));
+        if (!isSelf && user.status !== 'inactive' && can('canDeactivate')) actions.push(actionButton('deactivate', user.id, 'Deactivate', 'danger'));
+      } else {
+        if (can('canUpdate') || can('canAssignRole')) actions.push(actionButton('edit', user.id, 'Edit', 'primary'));
+        if (user.status === 'inactive') {
+          if (can('canActivate')) actions.push(actionButton('activate', user.id, 'Activate', 'success'));
+        }
+        if (locked && can('canUnlock')) actions.push(actionButton('unlock', user.id, 'Unlock', 'info'));
+        if (can('canResetPassword')) actions.push(actionButton('reset', user.id, 'Reset password', 'warning'));
       }
-      if (locked && can('canUnlock')) actions.push(actionButton('unlock', user.id, 'Unlock', 'info'));
-      if (can('canResetPassword')) actions.push(actionButton('reset', user.id, 'Reset password', 'warning'));
-      return `<tr class="${user.status !== 'active' || locked ? 'mis-row-attention' : ''}">` +
+      const thisTier = isMis ? 'MIS Admin · Highest access' : 'Payment Staff';
+      const tierRow = thisTier !== tier ? `<tr class="mis-tier-row"><th colspan="8" scope="colgroup">${isMis ? '<i class="ti ti-shield-check" aria-hidden="true"></i>' : ''}${thisTier}</th></tr>` : '';
+      tier = thisTier;
+      return tierRow + `<tr class="${user.status !== 'active' || locked ? 'mis-row-attention' : ''}">` +
         `<td class="ps-4"><div class="d-flex align-items-center gap-2">` +
         `<div class="mis-avatar">${esc(initials(user.full_name))}</div>` +
-        `<div><div class="fw-semibold">${esc(user.full_name)}</div><div class="mis-user-handle">@${esc(user.username)}</div></div>` +
+        `<div><div class="fw-semibold">${esc(user.full_name)}${isSelf ? ' <span class="badge bg-light text-dark border">You</span>' : ''}</div><div class="mis-user-handle">@${esc(user.username)}</div></div>` +
         `</div></td>` +
-        `<td><span class="badge bg-light text-dark border">${esc(roleLabel(user.role_key))}</span></td>` +
+        `<td><span class="badge ${isMis ? 'mis-role-highest' : 'bg-light text-dark border'}">${esc(roleLabel(user.role_key))}</span></td>` +
         `<td>${esc(user.email)}</td>` +
         `<td><span class="badge mis-status-badge ${user.status === 'active' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}"><i class="fas fa-circle fa-2xs"></i>${esc(user.status === 'active' ? 'Active' : 'Inactive')}</span></td>` +
         `<td>${locked ? '<span class="badge mis-status-badge bg-danger-subtle text-danger"><i class="fas fa-lock fa-2xs"></i>Locked</span>' : '<span class="badge mis-status-badge bg-success-subtle text-success"><i class="fas fa-unlock fa-2xs"></i>Unlocked</span>'}</td>` +
         `<td>${Number(user.must_change_password) ? '<span class="badge bg-warning-subtle text-warning-emphasis">Required</span>' : '<span class="text-muted">Not required</span>'}</td>` +
         `<td>${formatLastLogin(user)}</td>` +
-        `<td class="text-end pe-4"><div class="d-inline-flex flex-wrap justify-content-end gap-1">${actions.join('')}</div></td></tr>`;
+        `<td class="text-end pe-4"><div class="d-inline-flex flex-wrap justify-content-end gap-1">${actions.join('') || '<span class="text-muted">—</span>'}</div></td></tr>`;
     }).join('') : `<tr><td colspan="8" class="text-center py-4 text-muted">${users.length ? 'No matching Payment users.' : 'No Payment users found.'}</td></tr>`;
 
     renderPagination(list.length);
   }
 
-  async function load() { users = await call('list'); page = 1; render(); }
+  async function load() {
+    const misAdmins = await call('list_mis_admins');
+    users = [...misAdmins, ...await call('list')];
+    page = 1;
+    render();
+  }
 
   [searchInput, roleFilter, statusFilter].forEach(el => {
     el.addEventListener('input', () => { page = 1; render(); });
@@ -430,6 +462,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('newOfficer')?.addEventListener('click', () => {
     form.reset(); form.user_id.value = ''; form.role_key.value = 'accounting_officer';
+    if (misAdminOption) misAdminOption.hidden = misAdminOption.disabled = false;
     updateRoleIcon();
     message.innerHTML = '';
     clearModalMessage(form);
@@ -448,6 +481,7 @@ document.addEventListener('DOMContentLoaded', () => {
       message.innerHTML = '';
       clearModalMessage(form);
       form.user_id.value = user.id; form.role_key.value = user.role_key; originalRole = user.role_key;
+      if (misAdminOption) misAdminOption.hidden = misAdminOption.disabled = true;
       updateRoleIcon();
       form.role_key.disabled = !can('canAssignRole');
       form.full_name.value = user.full_name; form.username.value = user.username; form.email.value = user.email;
@@ -462,10 +496,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (button.classList.contains('activate') || button.classList.contains('deactivate')) {
         const action = button.classList.contains('activate') ? 'activate' : 'deactivate';
         if (!confirm(`${action === 'activate' ? 'Activate' : 'Deactivate'} this user?`)) return;
-        await call(action, {user_id: Number(user.id)}); clearMessage(); await load();
+        await call(user.role_key === MIS_ROLE ? `${action}_mis_admin` : action, {user_id: Number(user.id)}); clearMessage(); await load();
       } else if (button.classList.contains('unlock')) {
         if (!confirm('Unlock this account? Administrative status and password will remain unchanged.')) return;
-        await call('unlock', {user_id: Number(user.id)}); clearMessage(); await load();
+        await call(user.role_key === MIS_ROLE ? 'unlock_mis_admin' : 'unlock', {user_id: Number(user.id)}); clearMessage(); await load();
       } else if (button.classList.contains('reset')) {
         resetUser = user; resetForm.reset(); message.innerHTML = ''; clearModalMessage(resetForm); resetForm.user_id.value = user.id;
         document.getElementById('resetAccountStatus').textContent = user.status === 'active' ? 'Active account' : 'Inactive account';
@@ -513,9 +547,13 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       if (!id) {
         if (data.get('password') !== data.get('password_confirm')) throw new Error('Password confirmation does not match.');
-        await call('create', {role_key: data.get('role_key'), full_name: data.get('full_name'),
-          username: data.get('username'), email: data.get('email'), password: data.get('password'),
-          password_confirm: data.get('password_confirm')});
+        const account = {full_name: data.get('full_name'), username: data.get('username'), email: data.get('email'),
+          password: data.get('password'), password_confirm: data.get('password_confirm')};
+        if (data.get('role_key') === MIS_ROLE) {
+          await call('create_mis_admin', {...account, actor_password: data.get('actor_password')});
+        } else {
+          await call('create', {...account, role_key: data.get('role_key')});
+        }
         const createdUser = {
           fullName: String(data.get('full_name') || '').trim(),
           username: String(data.get('username') || '').trim(),
@@ -548,6 +586,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       modal.hide(); clearMessage(); await load();
     } catch (error) {
+      misAdminPassword.value = '';
       if (id) {
         try {
           await load();

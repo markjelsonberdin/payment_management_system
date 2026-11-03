@@ -101,6 +101,14 @@ $unlocked = $row($other);
 mcheck($unlocked['status'] === 'active' && (int) $unlocked['failed_login_attempts'] === 0 && $unlocked['locked_until'] === null, 'Unlock clears the lock');
 mcheck($audit('PAYMENT_USER_UNLOCKED', $other) === 1, 'Unlocking is recorded');
 
+// Maintenance from a server variable
+putenv('SMS2_MAINTENANCE_MODE=1');
+mcheck(smsIsSystemInMaintenance(), 'A server variable turns maintenance on without a database write');
+mcheck(smsCanBypassSystemControls('mis_admin') && !smsCanBypassSystemControls('cashier') && !smsCanBypassSystemControls('student'), 'Only MIS Admin stays in during maintenance');
+putenv('SMS2_MAINTENANCE_MODE');
+$GLOBALS['__sms_settings_cache']['system_maintenance'] = '0';
+mcheck(!smsIsSystemInMaintenance(), 'Without the variable, maintenance follows the saved setting');
+
 // Wiring and cleanup
 $read = static fn(string $file): string => (string) file_get_contents(ROOT_PATH . '/' . $file);
 $api = $read('modules/payment/api/mis_admin/payment-users.php');

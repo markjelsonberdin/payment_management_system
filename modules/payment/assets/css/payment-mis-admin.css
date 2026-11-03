@@ -104,6 +104,10 @@
 .mis-users-table tbody tr:hover {
     background-color: rgba(var(--bs-primary-rgb), .035);
 }
+.mis-users-table tbody tr.mis-tier-row:hover { background: transparent; }
+.mis-users-table tbody tr.mis-tier-row th { padding: .5rem 1.5rem; color: var(--sms-text-muted); background: var(--sms-surface-muted); font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.mis-users-table tbody tr.mis-tier-row th i { margin-right: .35rem; color: var(--sms-primary); }
+.mis-role-highest { color: #fff; background: var(--sms-primary); }
 .mis-users-table tbody tr.mis-row-attention {
     background-color: rgba(var(--bs-danger-rgb), .035);
 }
