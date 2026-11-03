@@ -10,9 +10,8 @@ SMS 2 – Database & Security Adoption
 
 Settings:
   Security and email defaults are in pms_core_schema.sql. There is no settings page.
-  Email also needs the smtp_username and smtp_password rows. Copy both from the
-  current database when moving, and keep the same encryption key. They are private,
-  so they are not in this repository.
+  Set email on the host with the SMS2_SMTP_* and SMS2_MAIL_FROM_* variables listed in
+  modules/payment/.env.example. They override saved settings and stay out of this repository.
 
 Audit log:
   activity_logs is append-only: triggers in pms_core_schema.sql block UPDATE and DELETE.
