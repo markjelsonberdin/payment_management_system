@@ -142,7 +142,7 @@ if (in_array('sqlite', PDO::getAvailableDrivers(), true)) {
     $assert($authenticated['readiness']['steps'][3]['state'] === 'pending', 'Vision OCR processing remains pending until an actual OCR test succeeds.');
     $assert($authenticated['readiness']['state'] !== 'READY', 'Authenticated configuration is not Ready without a live OCR test and all prerequisites.');
 
-    $tables=['payment_concerns','ocr_results','ocr_scan_attempts','ocr_image_cache'];
+    $tables=['payment_concerns','ocr_results','ocr_scan_attempts','ocr_image_cache','payment_receipt_files'];
     foreach($tables as $table)$pdo->exec('CREATE TABLE '.$table.' (placeholder TEXT)');
     $receiptRoot=sys_get_temp_dir().DIRECTORY_SEPARATOR.'sms2-ocr-readiness-'.bin2hex(random_bytes(6));
     mkdir($receiptRoot,0750,true);

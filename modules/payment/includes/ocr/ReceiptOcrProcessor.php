@@ -39,11 +39,11 @@ final class ReceiptOcrProcessor
                 && !$this->provider->projectIdentityMatches($configuration['project_id']))) {
             throw new DomainException('OCR_PROVIDER_NOT_CONFIGURED');
         }
-        $resolved=$this->storage->resolve((string)$concern['receipt_path']);
-        $bytes=file_get_contents($resolved['path']);
-        if($bytes===false||$bytes==='')throw new RuntimeException('OCR_RECEIPT_UNREADABLE');
+        $resolved=$this->storage->read((string)$concern['receipt_path']);
+        $bytes=$resolved['bytes'];
+        if($bytes==='')throw new RuntimeException('OCR_RECEIPT_UNREADABLE');
         $hash=hash('sha256',$bytes);
-        $identity=implode(':',[$concern['receipt_path'],strlen($bytes),filemtime($resolved['path'])?:0]);
+        $identity=implode(':',[$concern['receipt_path'],strlen($bytes),$resolved['modified']]);
         $begin=$this->guard->begin($controlledRetry?'CONTROLLED_RETRY':'RECEIPT_SCAN',$concernId,$hash,$identity,$actorId,$configuration['monthly_limit']);
         $requestId=(string)($begin['usage']['request_id']??'');
 
