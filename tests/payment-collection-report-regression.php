@@ -5,7 +5,7 @@ declare(strict_types=1);
 $root = dirname(__DIR__);
 $read = static fn (string $path): string => (string) file_get_contents($root . '/' . $path);
 $page = $read('modules/payment/pages/accounting/collection-reporting-integrated.php');
-$service = $read('modules/payment/includes/AccountingReportingService.php');
+$history = $read('modules/payment/includes/PaymentHistoryService.php');
 $kit = $read('assets/css/pms-ui.css');
 $kitJs = $read('assets/js/pms-ui.js');
 $helpers = $read('includes/ui-components.php');
@@ -16,19 +16,23 @@ $ledgerCss = $read('modules/payment/assets/css/accounting/payment-history.css');
 
 $checks = [
     'The page keeps its server-side permission check' => str_contains($page, "requirePaymentPermission('report.view')"),
-    'Excel export stays behind its own permission' => str_contains($page, 'if ($canExportReport)'),
-    'Excel export ignores the on-screen status filter' => str_contains($page, "unset(\$exportQuery['page'], \$exportQuery['page_size'], \$exportQuery['payment_status'])"),
-    'The page loads the report with every status' => str_contains($page, 'loadForCollectionReport($reportInput)'),
+    'Excel export stays behind its own permission' => str_contains($page, "paymentEffectivePermission(getCurrentUserRoleKey(), 'ledger.export')") && str_contains($page, 'if ($canExportReport)'),
+    'Excel export holds the same transactions as the page' => str_contains($page, 'api/export-history.php?') && str_contains($read('modules/payment/api/export-history.php'), "'review' => (string) (\$_GET['review'] ?? '')"),
+    'The report reads the same service as History' => str_contains($page, 'new PaymentHistoryService($pdo)') && !str_contains($page, 'AccountingReportingPageService') && str_contains($ledger, 'new PaymentHistoryService('),
+    'Student searches here are recorded like on History' => str_contains($page, "smsLogStudentRecordView(\$filters['search'], 'Collection report search')"),
+    'An allocated payment outside the official rule is not called unposted' => str_contains($page, 'Verified · Not official') && str_contains($ledger, 'Not counted') && str_contains($read('modules/payment/api/export-history.php'), 'Not counted: '),
     'The page shows only the reference sections' => !str_contains($page, 'reportBreakdown') && !str_contains($page, 'Collection Trend') && !str_contains($page, 'pms-basis') && !str_contains($page, 'Quick period'),
-    'Fee Category Statement opens real category totals' => str_contains($page, "\$report['fee_categories']") && str_contains($page, 'json_encode($feeStatement'),
+    'Fee Category Statement opens real category totals' => str_contains($page, '$history->getCategoryTotals($filters)') && str_contains($page, 'json_encode($feeStatement'),
     'Verifier names come from the core database with bound values' => str_contains($page, "db()->prepare('SELECT id, full_name FROM users WHERE id IN ("),
     'Each Accounting Admin page has the header card' => array_reduce(['modules/payment/index.php', 'modules/payment/pages/accounting_admin/dashboard.php', 'modules/payment/pages/accounting/payment-history-ledger-system.php', 'modules/payment/pages/accounting/collection-reporting-integrated.php', 'modules/payment/pages/accounting_admin/payment-fee-policy.php', 'modules/payment/pages/accounting/fee-setup-configuration.php', 'modules/payment/pages/accounting_admin/school-sales-catalog.php'], static fn (bool $all, string $file): bool => $all && str_contains($read($file), 'pms-ui') && str_contains($read($file), 'pms-head__badge'), true),
-    'Fee items use bound values' => str_contains($service, "array_fill(0,count(\$params),'?')"),
+    'Students do not get the staff card motion' => str_contains($read('includes/layout-start.php'), "=== 'student' ? 'sms-app' : 'sms-app pms-staff'") && str_contains($kit, '.pms-staff .sms-main :is(.card'),
+    'The hover beats Bootstrap shadow and border utilities' => (bool) preg_match('/box-shadow: 0 12px 28px rgba\(18, 49, 91, \.12\) !important/', $kit),
+    'Hover and motion respect the device and user settings' => str_contains($kit, '@media (hover: hover)') && str_contains($kit, '@media (prefers-reduced-motion: reduce)'),
     'Amounts use the peso symbol' => str_contains($page, '₱<?= number_format'),
-    'The status filter is checked against a fixed list' => str_contains($service, 'isset(self::TRANSACTION_STATUSES[$status])'),
-    'Verified rows follow the official rule' => str_contains($service, "' WHERE (('.PaymentReportingScope::officialCondition('p')"),
-    'Test-mode online payments stay out' => str_contains($service, "COALESCE(p.gateway_environment,'')<>'test'"),
-    'Report filters use bound values' => str_contains($service, "\$where.=' AND p.payment_status=?'") && !str_contains($service, "payment_status='.\$status"),
+    'Report filters are checked against fixed lists' => str_contains($history, "in_array((string) (\$filters['payment_method'] ?? ''), self::METHODS, true)") && str_contains($history, "in_array((string) (\$filters['semester'] ?? ''), self::SEMESTERS, true)"),
+    'Collections still follow the official rule' => substr_count($history, 'PaymentReportingScope::officialCondition') >= 5,
+    'Test-mode payments are listed but not counted or flagged' => str_contains($history, "COALESCE(p.gateway_environment, '') <> 'test'") && str_contains($page, 'Verified · Test mode'),
+    'Report filters use bound values' => str_contains($history, "\$where[] = 'b.academic_year = :academic_year'") && str_contains($history, "\$where[] = 'p.payment_method = :payment_method'"),
     'No certification claims the system cannot back' => !preg_match('/ISO 9001|COA Circular|CHED Guidelines|Certified Official/i', $page),
     'No fake version badge' => !str_contains($page, 'SMS2-PMS v'),
     'No Tailwind or Material Symbols from the reference' => !str_contains($page, 'tailwind') && !str_contains($page, 'material-symbols'),

@@ -178,7 +178,7 @@ document.addEventListener('DOMContentLoaded', function () {
         panelBody.appendChild(allocations);
 
         const checkout = section('Payment amount breakdown');
-        checkout.appendChild(detailRow('Applied to student balance', data.amount === null ? 'Not posted' : money(data.amount), false));
+        checkout.appendChild(detailRow('Applied to student balance', data.amount === null ? (data.allocations && data.allocations.length ? 'Not counted in collections' : 'Not posted') : money(data.amount), false));
         checkout.appendChild(detailRow('Processing fee', money(data.processing_fee, 'Not recorded / not applicable'), false));
         let payerTotal = 'Not recorded';
         let payerLabel = 'Checkout total';
@@ -199,8 +199,8 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             ledger.appendChild(make('p', 'ph-detail-note', 'This is the current whole-billing snapshot across fee categories; it is not the balance on the historical transaction date.'));
             ledger.appendChild(detailRow('Assessed billing', money(data.ledger.assessed_amount), false));
-            ledger.appendChild(detailRow('Discounts', money(data.ledger.discount_amount), false));
-            ledger.appendChild(detailRow('Opening balance after discount', money(data.ledger.opening_balance), false));
+            if (Number(data.ledger.discount_amount) > 0) ledger.appendChild(detailRow('Discounts', money(data.ledger.discount_amount), false));
+            ledger.appendChild(detailRow('Opening balance', money(data.ledger.opening_balance), false));
             ledger.appendChild(detailRow(data.ledger.is_cashier_scoped
                 ? 'Walk-in payments verified by this cashier'
                 : 'Verified payments applied to billing', money(data.ledger.payments_total), false));

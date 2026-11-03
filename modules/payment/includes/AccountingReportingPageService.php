@@ -20,17 +20,6 @@ final class AccountingReportingPageService {
   $f=$this->service->filters($input);[$page,$pageSize]=$this->pagination($input);
   return $this->finishForWeb($this->service->reportPageNormalized($f,$page,$pageSize),$f);
  }
- /** The Collection Report page: the web report plus a transaction list that can show any status. */
- public function loadForCollectionReport(array $input):array
- {
-  $f=$this->service->filters($input);[$page,$pageSize]=$this->pagination($input);
-  $rawStatus=$input['payment_status']??'';
-  if(!is_string($rawStatus))throw new InvalidArgumentException('A report filter is invalid.');
-  $d=$this->finishForWeb($this->service->reportPageNormalized($f,1,1),$f);
-  $d['transactions']=$this->service->transactionPage($f,$rawStatus===''?null:$rawStatus,$page,$pageSize);
-  $d['scope']['payment_status']=$rawStatus;
-  return$d;
- }
  public function loadForExport(array $input):array
  {
   $f=$this->service->filters($input);

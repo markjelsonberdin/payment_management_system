@@ -451,7 +451,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                     <td>
                                         <span class="pms-pill"><?= htmlspecialchars((string) ($pay['payment_channel'] ?? $pay['payment_method']), ENT_QUOTES, 'UTF-8') ?></span>
                                     </td>
-                                    <td class="payment-table-money text-dark"><?= $amtApplied === null ? '<span class="text-muted" title="Not posted to the student balance">Not posted</span>' : paymentHistoryMoney($amtApplied) ?></td>
+                                    <td class="payment-table-money text-dark"><?= $amtApplied !== null ? paymentHistoryMoney($amtApplied) : ((float) $pay['allocated_amount'] > 0 ? '<span class="text-muted" title="Applied to the student balance, but outside official collections">Not counted</span>' : '<span class="text-muted" title="Not posted to the student balance">Not posted</span>') ?></td>
                                     <td class="payment-table-money text-muted" title="<?= $procFee === null ? 'Not recorded or not applicable' : 'Processing fee recorded for this payment' ?>"><?= paymentHistoryMoney($procFee) ?></td>
                                     <td class="payment-table-money text-primary" title="<?= $chkTotal === null ? 'No checkout total is recorded for this payment' : 'Recorded payer checkout amount' ?>"><?= paymentHistoryMoney($chkTotal) ?></td>
                                     <td class="text-center">
@@ -550,5 +550,5 @@ $toRow = min($offset + count($paymentList), $totalRows);
     <div class="ph-detail-backdrop" id="ledgerDetailBackdrop" aria-hidden="true"></div>
 </div>
 
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=9"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=11"></script>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>
