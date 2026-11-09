@@ -6,6 +6,7 @@
     <bpmn:participant id="Participant_CloseTerm" name="Supporting: Close Academic Term" processRef="Process_CloseTerm" />
     <bpmn:participant id="Participant_StudentBilling" name="Student Billing and Assessment (Accounting Officer) - separate business process" />
     <bpmn:messageFlow id="mf_active_fees" name="Active fee versions + applicability rules" sourceRef="t_publish" targetRef="Participant_StudentBilling" />
+    <bpmn:messageFlow id="mf_term_closed" name="Term closed: no new billing allowed for this term" sourceRef="c_close" targetRef="Participant_StudentBilling" />
     <bpmn:association id="as_ann_copy" sourceRef="ann_copy" targetRef="t_copy" />
     <bpmn:association id="as_ann_validate" sourceRef="ann_validate" targetRef="t_validate" />
     <bpmn:association id="as_ann_activate" sourceRef="ann_activate" targetRef="t_activate" />
@@ -265,7 +266,7 @@
       <bpmn:incoming>c4</bpmn:incoming>
       <bpmn:outgoing>c5</bpmn:outgoing>
     </bpmn:userTask>
-    <bpmn:serviceTask id="c_close" name="Close term and lock fee schedule">
+    <bpmn:serviceTask id="c_close" name="Lock term fees and block new billing">
       <bpmn:incoming>c6</bpmn:incoming>
       <bpmn:outgoing>c7</bpmn:outgoing>
     </bpmn:serviceTask>
@@ -380,8 +381,9 @@
       <bpmndi:BPMNEdge id="c5_di" bpmnElement="c5"><di:waypoint x="1785" y="940" /><di:waypoint x="1710" y="940" /><di:waypoint x="1710" y="1070" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="c6_di" bpmnElement="c6"><di:waypoint x="1875" y="1110" /><di:waypoint x="1955" y="1110" /><bpmndi:BPMNLabel><dc:Bounds x="1895" y="1090" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="c7_di" bpmnElement="c7"><di:waypoint x="2085" y="1110" /><di:waypoint x="2172" y="1110" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNShape id="Participant_StudentBilling_di" bpmnElement="Participant_StudentBilling" isHorizontal="true"><dc:Bounds x="2700" y="710" width="1130" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_StudentBilling_di" bpmnElement="Participant_StudentBilling" isHorizontal="true"><dc:Bounds x="1900" y="710" width="1930" height="70" /></bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="mf_active_fees_di" bpmnElement="mf_active_fees"><di:waypoint x="3590" y="530" /><di:waypoint x="3590" y="710" /><bpmndi:BPMNLabel><dc:Bounds x="3598" y="608" width="160" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_term_closed_di" bpmnElement="mf_term_closed"><di:waypoint x="2060" y="1070" /><di:waypoint x="2060" y="780" /><bpmndi:BPMNLabel><dc:Bounds x="2068" y="795" width="170" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
 </bpmn:definitions>

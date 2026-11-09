@@ -35,7 +35,7 @@ Activating a fee **does not bill any student**. It only makes the fee available 
 | Process | Flow |
 |---|---|
 | **Fee version replacement** | Admin requests a replacement → system checks whether any student was billed against the affected version. **Yes** → replacement blocked and billed amounts preserved. **No** → Admin creates a replacement draft, which goes through steps 6–7. On activation the old version becomes Superseded. |
-| **Close academic term** | Admin requests closure → system checks for pending drafts. **Yes** → Admin activates or archives the remaining drafts and the check runs again. **No** → system closes the term, locks the fee schedule, and keeps the version history. |
+| **Close academic term** | Admin requests closure → system checks for pending drafts. **Yes** → Admin activates or archives the remaining drafts and the check runs again. **No** → system closes the term, locks the fee schedule, keeps the version history, and tells Student Billing (message flow) that **no new billing is allowed for that term**. |
 | **Copy from term** | Shown in the main flow as the "Copy from existing term" branch of step 1. |
 
 ## Business rules
@@ -55,6 +55,7 @@ Activating a fee **does not bill any student**. It only makes the fee available 
 | Fee replacement | Allowed only if no student has been billed against the affected fee version |
 | Historical billing | Previously billed amounts never change when the fee configuration changes |
 | Copy from Term | Creates a new term's fee configuration; never modifies the source term's records |
+| Closed term | Fee schedule is locked (no add, edit or activate) and **Student Billing cannot create new assessments for that term**, including late enrollees. Existing billings, payments and history stay as they are |
 
 ## Differences from the current (as-is) system
 
@@ -66,3 +67,4 @@ These To-Be items do not exist in the code yet and will need design and implemen
 - **Per Unit** calculation (units × rate). Today every amount is fixed.
 - Fee **behavior** is reduced to Standard / One-Time, and the Required/Optional flag takes over the role of the old Optional/Manual behaviors.
 - **Batch activation**. Today versions are activated one at a time.
+- **Term closure that blocks billing**. Today nothing stops a billing run for an old term.
