@@ -4,39 +4,50 @@
 - **Preview:** [`to-be-fee-setup.png`](to-be-fee-setup.png)
 - **BPA level:** Level 1 process *Fee Setup Configuration and Management*. The main flow below is its Level 2 detail.
 
-**Scope:** preparing, configuring, validating, and activating fees for each academic term.
-**Out of scope:** student billing and payment collection. Those are separate business processes.
-Activating a fee **does not bill any student**. It only makes the fee available to Student Billing.
+**Scope:** preparing, configuring, validating, activating and publishing fees for each academic term.
+**Out of scope:** student billing, Billing Adjustment and payment collection. Those are separate business processes.
+Fee Setup **never changes an existing student bill**, and activating a fee **does not bill any student**.
 
 ## Pools and lanes
 
 | Pool / lane | Role |
 |---|---|
-| Fee Setup → **Accounting Admin** | Process owner. Creates term fee schedules, configures classification, rules, applicability and amounts, saves drafts, reviews, activates, handles fee replacements and closes terms. |
-| Fee Setup → **Payment Management System** | Generates fee codes, copies term configuration, saves and validates draft versions, activates and supersedes versions, keeps history, and makes Active fees available to Student Billing. |
-| **Student Billing and Assessment** (collapsed pool) | Separate downstream process run by the Accounting Officer. It receives the Active fee versions and their applicability rules through a message flow. It does not set fee policy or activate fees. |
+| Fee Setup → **Accounting Admin** | Process owner. Prepares the term fee schedule, configures fee details, saves drafts, reviews, activates, replaces incorrect versions and closes terms. |
+| Fee Setup → **Payment Management System** | Copies schedules, generates fee codes, validates configurations, checks billing usage, keeps every version for history, locks closed terms, and publishes the Active fee schedule. |
+| **Student Billing and Assessment** (collapsed pool) | Separate process run by the Accounting Officer. It receives the Active fee schedule and the "term closed" notice. **Billing Adjustment lives here, not in Fee Setup.** |
 
-## Main flow (Level 2)
+## 1. Main flow
 
-| # | Step | Lane | Output |
-|---|---|---|---|
-| 1 | Open / create academic term fee schedule. Decision: start a new schedule or copy from an existing term | Admin | Term-specific fee workspace |
-| 1a | *(If copying)* Select source term → system copies its configuration into the target term as **Drafts** | Admin → PMS | Draft fees for the new term; the source term is untouched |
-| 2 | Configure fee structure (category, group, fee type) → system **generates the fee code** | Admin → PMS | Organized fee classification |
-| 3 | Define fee rules and applicability (behavior, requirement, calculation, coverage) | Admin | Configured fee definition |
-| 4 | Decision: amount calculation. **Fixed** → enter amount. **Per Unit** → enter rate | Admin | Fee configuration ready for validation |
-| 5 | Save as **Draft** fee version | PMS | Draft fee version |
-| 6 | Validate configuration. Decision: valid? **No** → Admin revises the draft and it is saved again. **Yes** → Admin reviews the validated drafts | PMS → Admin | Validated draft fee schedule |
-| 7 | Decision: activation mode. **Individual** or **Batch** (eligible fees) → system sets the version(s) Active and marks any replaced version **Superseded** | Admin → PMS | Active fee schedule |
-| 8 | Publish Active fees and applicability rules to Student Billing | PMS | Active fees available for assessment |
+| Step | Activity | Responsible |
+|---|---|---|
+| 1 | Initiate fee schedule preparation | Accounting Admin |
+| 2 | ◇ New schedule or copy existing? **New** → configure from scratch. **Copy** → PMS copies the previous schedule into **new Draft versions** (the source is never modified) | Accounting Admin / PMS |
+| 3 | Configure fee details: category, group, fee type (PMS auto-generates the fee code), Standard / One-Time, Required / Optional, Fixed / Per Unit, applicability | Accounting Admin |
+| 4 | Save fee version as Draft | Accounting Admin |
+| 5 | Validate fee configuration. ◇ Valid? **No** → back to step 3 | PMS |
+| 6 | Review fee configuration | Accounting Admin |
+| 7 | ◇ Activation type? **Individual** → activate one eligible version. **Batch** → activate multiple eligible versions (only if supported by the business process) | Accounting Admin |
+| 8 | Publish Active fee schedule for Student Billing (message flow) | PMS |
 
-## Supporting processes (not part of every run)
+## 2. Supporting: Fee Version Replacement
 
-| Process | Flow |
-|---|---|
-| **Fee version replacement** | Admin requests a replacement → system checks whether any student was billed against the affected version. **Yes** → replacement blocked and billed amounts preserved. **No** → Admin creates a replacement draft, which goes through steps 6–7. On activation the old version becomes Superseded. |
-| **Close academic term** | Admin requests closure → system checks for pending drafts. **Yes** → Admin activates or archives the remaining drafts and the check runs again. **No** → system closes the term, locks the fee schedule, keeps the version history, and tells Student Billing (message flow) that **no new billing is allowed for that term**. |
-| **Copy from term** | Shown in the main flow as the "Copy from existing term" branch of step 1. |
+1. Accounting Admin selects the existing fee version and initiates the replacement.
+2. PMS checks the billing usage of that version. ◇ Already used in Student Billing?
+   - **Yes** → replacement is blocked in Fee Setup and existing billing records are preserved. Already-billed students are handled by the Accounting Officer through **Billing Adjustment** in Student Billing.
+   - **No** → PMS creates a **new Draft version** with the copied details.
+3. Accounting Admin corrects the fee details → PMS validates (◇ Valid? **No** → correct again).
+4. Accounting Admin reviews and activates the replacement. The old version stays for history.
+
+Rules: never overwrite an existing fee version; the correction is always a new version; there is no separate approval step.
+
+## 3. Supporting: Close Academic Term
+
+1. Accounting Admin initiates term closure.
+2. PMS checks for pending Draft fee versions. ◇ Pending drafts? **Yes** → Accounting Admin activates or archives them, then the check runs again.
+3. **No** → PMS closes the academic term → PMS locks the fee schedule → Term closed.
+4. PMS notifies Student Billing that **no new billing is allowed for the closed term** (message flow).
+
+The term cannot close while any Draft fee version is unresolved.
 
 ## Business rules
 
@@ -52,19 +63,24 @@ Activating a fee **does not bill any student**. It only makes the fee available 
 | Optional | Included only when selected by the authorized billing user |
 | Fixed | Uses the configured fixed amount |
 | Per Unit | Uses enrolled units × configured rate |
-| Fee replacement | Allowed only if no student has been billed against the affected fee version |
-| Historical billing | Previously billed amounts never change when the fee configuration changes |
-| Copy from Term | Creates a new term's fee configuration; never modifies the source term's records |
-| Closed term | Fee schedule is locked (no add, edit or activate) and **Student Billing cannot create new assessments for that term**, including late enrollees. Existing billings, payments and history stay as they are |
+| Copy existing schedule | Creates new Draft versions for the new term; never modifies the source schedule |
+| Fee replacement | Always a new version, never an overwrite; blocked in Fee Setup if the version was already used in billing |
+| Historical billing | Previously billed amounts and payments never change when the fee configuration changes |
+| Billed with a wrong fee | Corrected by the Accounting Officer through Billing Adjustment in Student Billing |
+| Closed term | Fee schedule is locked and Student Billing cannot create new assessments for that term, including late enrollees |
+
+## Open decision
+
+**Replacing a fee version that was already used in billing.** The current diagram follows the written flow: such a replacement is **blocked**. The alternative is to still allow a new version for future assessments, leave old assessments untouched, and fix already-billed students through Billing Adjustment. If we choose that, the "Yes" branch changes from *blocked* to *continue with a new Draft version, plus a notice to Student Billing*.
 
 ## Differences from the current (as-is) system
 
-These To-Be items do not exist in the code yet and will need design and implementation work:
+These To-Be items do not exist in the code yet:
 
-- An **academic term workspace** with copy-from-term and term closure. Today versions are only tagged with an academic year and semester.
-- The **Superseded** status and a **replacement** flow. Today each fee can have only one version per term, even archived, so a wrong active fee cannot be replaced within the same term.
+- An **academic term schedule** with copy-existing and term closure. Today versions are only tagged with an academic year and semester.
+- **Replacement versions** and the **Superseded** status. Today each fee can have only one version per term, even archived.
 - **System-generated fee codes**. Today the Admin types the code.
 - **Per Unit** calculation (units × rate). Today every amount is fixed.
-- Fee **behavior** is reduced to Standard / One-Time, and the Required/Optional flag takes over the role of the old Optional/Manual behaviors.
 - **Batch activation**. Today versions are activated one at a time.
 - **Term closure that blocks billing**. Today nothing stops a billing run for an old term.
+- **Billing Adjustment** in Student Billing. Today there is no void, reversal or adjustment flow.
