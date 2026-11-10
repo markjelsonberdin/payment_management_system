@@ -1,0 +1,391 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_Level2FeeSetup" targetNamespace="https://bestlink.edu.ph/pms/bpa" exporter="PMS BPA" exporterVersion="3.0">
+  <bpmn:collaboration id="Collaboration_Level2FeeSetup">
+    <bpmn:participant id="Participant_FeeSetup" name="Fee Setup Configuration and Management (To-Be)" processRef="Process_FeeSetup" />
+    <bpmn:participant id="Participant_CloseTerm" name="Supporting: Close Academic Term" processRef="Process_CloseTerm" />
+    <bpmn:participant id="Participant_Replacement" name="Supporting: Fee Version Replacement" processRef="Process_Replacement" />
+    <bpmn:participant id="Participant_StudentBilling" name="Student Billing and Assessment (Accounting Officer) - separate process: applies fees to students, rollback of unpaid assessments, Billing Adjustment and Student Credit" />
+    <bpmn:messageFlow id="m_publish" name="Active fee configurations" sourceRef="t_publish" targetRef="Participant_StudentBilling" />
+    <bpmn:messageFlow id="m_closed" name="Term closed: no new billing" sourceRef="c_lock" targetRef="Participant_StudentBilling" />
+    <bpmn:messageFlow id="m_affected" name="Affected assessments (rollback or adjustment)" sourceRef="r_notify" targetRef="Participant_StudentBilling" />
+    <bpmn:textAnnotation id="ann_steps"><bpmn:text>Step 3: Tuition, Miscellaneous, Supplementary, Departmental (final list to confirm); PMS auto-generates fee codes. Step 4: Fixed amount or Per Unit rate (enrolled units x rate, e.g. Tuition). Step 5: all eligible students, program, year level, enrollment conditions, plus exclusions.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="as_ann_steps" sourceRef="ann_steps" targetRef="t_amounts" />
+    <bpmn:textAnnotation id="ann_copy"><bpmn:text>Copy creates NEW Draft configurations for the target term. The source schedule is never changed.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="as_ann_copy" sourceRef="ann_copy" targetRef="t_copy" />
+    <bpmn:textAnnotation id="ann_validate"><bpmn:text>Validation checks: required fields, amounts and calculation parameters, duplicate fee codes, applicability rules, conflicting or overlapping configurations.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="ann_activate"><bpmn:text>Activation does NOT bill students. Batch activation only if supported. Previous versions stay for history.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="ann_close"><bpmn:text>The term cannot close while unresolved Draft versions remain. Drafts are completed only through validation and review (steps 7-8).</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="ann_allowed"><bpmn:text>Allowed even if the previous version was already used in billing. Never overwrite: the correction is a new version; the previous one becomes Superseded and stays for history.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="ann_handover"><bpmn:text>Fee Setup never edits existing assessments. Student Billing rolls back unpaid assessments (no transactions) or applies Billing Adjustment / Student Credit when already paid.</bpmn:text></bpmn:textAnnotation>
+  </bpmn:collaboration>
+  <bpmn:process id="Process_FeeSetup" name="Fee Setup Configuration and Management (To-Be)" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_Process_FeeSetup">
+      <bpmn:lane id="Lane_Admin" name="Accounting Admin">
+        <bpmn:flowNodeRef>start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_source</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_source_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_categories</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_amounts</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_applic</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_act</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_single</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_batch</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_act_merge</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_PMS" name="Payment Management System">
+        <bpmn:flowNodeRef>t_copy</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_save</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_validate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>t_publish</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start" name="1. Fee schedule preparation (AY and semester)">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:exclusiveGateway id="gw_source" name="2. Create new or copy existing?">
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="t_copy" name="Copy existing schedule into new Draft configurations">
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="gw_source_merge">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="t_categories" name="3. Configure fee categories">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:incoming>f11</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="t_amounts" name="4. Define amounts and parameters">
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="t_applic" name="5. Define applicability rules">
+      <bpmn:incoming>f7</bpmn:incoming>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="t_save" name="6. Save as Draft fee versions">
+      <bpmn:incoming>f8</bpmn:incoming>
+      <bpmn:outgoing>f9</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="t_validate" name="7. Validate fee configurations">
+      <bpmn:incoming>f9</bpmn:incoming>
+      <bpmn:outgoing>f10</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="gw_valid" name="Valid configuration?">
+      <bpmn:incoming>f10</bpmn:incoming>
+      <bpmn:outgoing>f11</bpmn:outgoing>
+      <bpmn:outgoing>f12</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="t_review" name="8. Review fee schedule">
+      <bpmn:incoming>f12</bpmn:incoming>
+      <bpmn:outgoing>f13</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_act" name="9. Activation type?">
+      <bpmn:incoming>f13</bpmn:incoming>
+      <bpmn:outgoing>f14</bpmn:outgoing>
+      <bpmn:outgoing>f15</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="t_single" name="Activate individual fee version">
+      <bpmn:incoming>f14</bpmn:incoming>
+      <bpmn:outgoing>f16</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="t_batch" name="Batch-activate eligible fee versions">
+      <bpmn:incoming>f15</bpmn:incoming>
+      <bpmn:outgoing>f17</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="gw_act_merge">
+      <bpmn:incoming>f16</bpmn:incoming>
+      <bpmn:incoming>f17</bpmn:incoming>
+      <bpmn:outgoing>f18</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="t_publish" name="10. Publish Active fee configurations">
+      <bpmn:incoming>f18</bpmn:incoming>
+      <bpmn:outgoing>f19</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="end" name="11. Fee schedule ready for student assessment">
+      <bpmn:incoming>f19</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="f1" sourceRef="start" targetRef="gw_source" />
+    <bpmn:sequenceFlow id="f2" name="Copy existing" sourceRef="gw_source" targetRef="t_copy" />
+    <bpmn:sequenceFlow id="f3" name="Create new" sourceRef="gw_source" targetRef="gw_source_merge" />
+    <bpmn:sequenceFlow id="f4" sourceRef="t_copy" targetRef="gw_source_merge" />
+    <bpmn:sequenceFlow id="f5" sourceRef="gw_source_merge" targetRef="t_categories" />
+    <bpmn:sequenceFlow id="f6" sourceRef="t_categories" targetRef="t_amounts" />
+    <bpmn:sequenceFlow id="f7" sourceRef="t_amounts" targetRef="t_applic" />
+    <bpmn:sequenceFlow id="f8" sourceRef="t_applic" targetRef="t_save" />
+    <bpmn:sequenceFlow id="f9" sourceRef="t_save" targetRef="t_validate" />
+    <bpmn:sequenceFlow id="f10" sourceRef="t_validate" targetRef="gw_valid" />
+    <bpmn:sequenceFlow id="f11" name="No" sourceRef="gw_valid" targetRef="t_categories" />
+    <bpmn:sequenceFlow id="f12" name="Yes" sourceRef="gw_valid" targetRef="t_review" />
+    <bpmn:sequenceFlow id="f13" sourceRef="t_review" targetRef="gw_act" />
+    <bpmn:sequenceFlow id="f14" name="Individual" sourceRef="gw_act" targetRef="t_single" />
+    <bpmn:sequenceFlow id="f15" name="Batch" sourceRef="gw_act" targetRef="t_batch" />
+    <bpmn:sequenceFlow id="f16" sourceRef="t_single" targetRef="gw_act_merge" />
+    <bpmn:sequenceFlow id="f17" sourceRef="t_batch" targetRef="gw_act_merge" />
+    <bpmn:sequenceFlow id="f18" sourceRef="gw_act_merge" targetRef="t_publish" />
+    <bpmn:sequenceFlow id="f19" sourceRef="t_publish" targetRef="end" />
+  </bpmn:process>
+  <bpmn:process id="Process_CloseTerm" name="Supporting: Close Academic Term" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_Process_CloseTerm">
+      <bpmn:lane id="Lane_C_Admin" name="Accounting Admin">
+        <bpmn:flowNodeRef>c_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>c_init</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>c_resolve</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_C_PMS" name="Payment Management System">
+        <bpmn:flowNodeRef>c_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>c_gw</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>c_close</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>c_lock</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>c_end</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="c_start" name="Fee setup for the term complete">
+      <bpmn:outgoing>c1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="c_init" name="Initiate term closure">
+      <bpmn:incoming>c1</bpmn:incoming>
+      <bpmn:outgoing>c2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="c_check" name="Check for pending Draft versions">
+      <bpmn:incoming>c2</bpmn:incoming>
+      <bpmn:incoming>c5</bpmn:incoming>
+      <bpmn:outgoing>c3</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="c_gw" name="Pending Drafts?">
+      <bpmn:incoming>c3</bpmn:incoming>
+      <bpmn:outgoing>c4</bpmn:outgoing>
+      <bpmn:outgoing>c6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="c_resolve" name="Complete or archive remaining Drafts">
+      <bpmn:incoming>c4</bpmn:incoming>
+      <bpmn:outgoing>c5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="c_close" name="Close academic term">
+      <bpmn:incoming>c6</bpmn:incoming>
+      <bpmn:outgoing>c7</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="c_lock" name="Lock fee schedule">
+      <bpmn:incoming>c7</bpmn:incoming>
+      <bpmn:outgoing>c8</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="c_end" name="Term closed">
+      <bpmn:incoming>c8</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="c1" sourceRef="c_start" targetRef="c_init" />
+    <bpmn:sequenceFlow id="c2" sourceRef="c_init" targetRef="c_check" />
+    <bpmn:sequenceFlow id="c3" sourceRef="c_check" targetRef="c_gw" />
+    <bpmn:sequenceFlow id="c4" name="Yes" sourceRef="c_gw" targetRef="c_resolve" />
+    <bpmn:sequenceFlow id="c5" sourceRef="c_resolve" targetRef="c_check" />
+    <bpmn:sequenceFlow id="c6" name="No" sourceRef="c_gw" targetRef="c_close" />
+    <bpmn:sequenceFlow id="c7" sourceRef="c_close" targetRef="c_lock" />
+    <bpmn:sequenceFlow id="c8" sourceRef="c_lock" targetRef="c_end" />
+  </bpmn:process>
+  <bpmn:process id="Process_Replacement" name="Supporting: Fee Version Replacement" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_Process_Replacement">
+      <bpmn:lane id="Lane_R_Admin" name="Accounting Admin">
+        <bpmn:flowNodeRef>r_start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_select</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_init</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_correct</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_activate</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_R_PMS" name="Payment Management System">
+        <bpmn:flowNodeRef>r_draft</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_validate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_gw_valid</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_supersede</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_check</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_gw_used</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_notify</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_end_notified</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>r_end_ok</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="r_start" name="Incorrect fee configuration found">
+      <bpmn:outgoing>r1</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="r_select" name="Select existing fee version">
+      <bpmn:incoming>r1</bpmn:incoming>
+      <bpmn:outgoing>r2</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:userTask id="r_init" name="Initiate fee version replacement">
+      <bpmn:incoming>r2</bpmn:incoming>
+      <bpmn:outgoing>r3</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="r_draft" name="Create new Draft from previous version">
+      <bpmn:incoming>r3</bpmn:incoming>
+      <bpmn:outgoing>r4</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="r_correct" name="Correct amount or applicability">
+      <bpmn:incoming>r4</bpmn:incoming>
+      <bpmn:incoming>r7</bpmn:incoming>
+      <bpmn:outgoing>r5</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="r_validate" name="Validate replacement">
+      <bpmn:incoming>r5</bpmn:incoming>
+      <bpmn:outgoing>r6</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="r_gw_valid" name="Valid?">
+      <bpmn:incoming>r6</bpmn:incoming>
+      <bpmn:outgoing>r7</bpmn:outgoing>
+      <bpmn:outgoing>r8</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="r_activate" name="Review and activate replacement">
+      <bpmn:incoming>r8</bpmn:incoming>
+      <bpmn:outgoing>r9</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:serviceTask id="r_supersede" name="Supersede previous version">
+      <bpmn:incoming>r9</bpmn:incoming>
+      <bpmn:outgoing>r10</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="r_check" name="Check billing usage of previous version">
+      <bpmn:incoming>r10</bpmn:incoming>
+      <bpmn:outgoing>r11</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="r_gw_used" name="Already used in Student Billing?">
+      <bpmn:incoming>r11</bpmn:incoming>
+      <bpmn:outgoing>r12</bpmn:outgoing>
+      <bpmn:outgoing>r14</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="r_notify" name="Send affected assessments to Student Billing">
+      <bpmn:incoming>r12</bpmn:incoming>
+      <bpmn:outgoing>r13</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:endEvent id="r_end_notified" name="Replacement active; affected bills handed over">
+      <bpmn:incoming>r13</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="r_end_ok" name="Replacement active">
+      <bpmn:incoming>r14</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="r1" sourceRef="r_start" targetRef="r_select" />
+    <bpmn:sequenceFlow id="r2" sourceRef="r_select" targetRef="r_init" />
+    <bpmn:sequenceFlow id="r3" sourceRef="r_init" targetRef="r_draft" />
+    <bpmn:sequenceFlow id="r4" sourceRef="r_draft" targetRef="r_correct" />
+    <bpmn:sequenceFlow id="r5" sourceRef="r_correct" targetRef="r_validate" />
+    <bpmn:sequenceFlow id="r6" sourceRef="r_validate" targetRef="r_gw_valid" />
+    <bpmn:sequenceFlow id="r7" name="No" sourceRef="r_gw_valid" targetRef="r_correct" />
+    <bpmn:sequenceFlow id="r8" name="Yes" sourceRef="r_gw_valid" targetRef="r_activate" />
+    <bpmn:sequenceFlow id="r9" sourceRef="r_activate" targetRef="r_supersede" />
+    <bpmn:sequenceFlow id="r10" sourceRef="r_supersede" targetRef="r_check" />
+    <bpmn:sequenceFlow id="r11" sourceRef="r_check" targetRef="r_gw_used" />
+    <bpmn:sequenceFlow id="r12" name="Yes" sourceRef="r_gw_used" targetRef="r_notify" />
+    <bpmn:sequenceFlow id="r13" sourceRef="r_notify" targetRef="r_end_notified" />
+    <bpmn:sequenceFlow id="r14" name="No" sourceRef="r_gw_used" targetRef="r_end_ok" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_Level2FeeSetup" name="BPA Level 2 - Fee Setup Configuration and Management">
+    <bpmndi:BPMNPlane id="Plane_Level2FeeSetup" bpmnElement="Collaboration_Level2FeeSetup">
+      <bpmndi:BPMNShape id="Participant_FeeSetup_di" bpmnElement="Participant_FeeSetup" isHorizontal="true"><dc:Bounds x="0" y="100" width="2810" height="540" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Admin_di" bpmnElement="Lane_Admin" isHorizontal="true"><dc:Bounds x="30" y="100" width="2780" height="320" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_PMS_di" bpmnElement="Lane_PMS" isHorizontal="true"><dc:Bounds x="30" y="420" width="2780" height="220" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start"><dc:Bounds x="132" y="242" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="85" y="283" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_source_di" bpmnElement="gw_source" isMarkerVisible="true"><dc:Bounds x="295" y="235" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="210" y="203" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_copy_di" bpmnElement="t_copy"><dc:Bounds x="425" y="450" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_source_merge_di" bpmnElement="gw_source_merge" isMarkerVisible="true"><dc:Bounds x="635" y="235" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_categories_di" bpmnElement="t_categories"><dc:Bounds x="765" y="220" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_amounts_di" bpmnElement="t_amounts"><dc:Bounds x="935" y="220" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_applic_di" bpmnElement="t_applic"><dc:Bounds x="1105" y="220" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_save_di" bpmnElement="t_save"><dc:Bounds x="1275" y="450" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_validate_di" bpmnElement="t_validate"><dc:Bounds x="1445" y="450" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_valid_di" bpmnElement="gw_valid" isMarkerVisible="true"><dc:Bounds x="1655" y="465" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1570" y="433" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_review_di" bpmnElement="t_review"><dc:Bounds x="1785" y="220" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_act_di" bpmnElement="gw_act" isMarkerVisible="true"><dc:Bounds x="1995" y="235" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1910" y="203" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_single_di" bpmnElement="t_single"><dc:Bounds x="2125" y="120" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_batch_di" bpmnElement="t_batch"><dc:Bounds x="2125" y="320" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_act_merge_di" bpmnElement="gw_act_merge" isMarkerVisible="true"><dc:Bounds x="2335" y="235" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="t_publish_di" bpmnElement="t_publish"><dc:Bounds x="2465" y="450" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_di" bpmnElement="end"><dc:Bounds x="2682" y="472" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2635" y="513" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="168" y="260" /><di:waypoint x="295" y="260" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2"><di:waypoint x="320" y="285" /><di:waypoint x="320" y="490" /><di:waypoint x="425" y="490" /><bpmndi:BPMNLabel><dc:Bounds x="326" y="378" width="91" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3"><di:waypoint x="345" y="260" /><di:waypoint x="635" y="260" /><bpmndi:BPMNLabel><dc:Bounds x="455" y="240" width="70" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4"><di:waypoint x="555" y="490" /><di:waypoint x="660" y="490" /><di:waypoint x="660" y="285" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5"><di:waypoint x="685" y="260" /><di:waypoint x="765" y="260" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6"><di:waypoint x="895" y="260" /><di:waypoint x="935" y="260" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7"><di:waypoint x="1065" y="260" /><di:waypoint x="1105" y="260" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8"><di:waypoint x="1170" y="300" /><di:waypoint x="1170" y="490" /><di:waypoint x="1275" y="490" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f9_di" bpmnElement="f9"><di:waypoint x="1405" y="490" /><di:waypoint x="1445" y="490" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f10_di" bpmnElement="f10"><di:waypoint x="1575" y="490" /><di:waypoint x="1655" y="490" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f11_di" bpmnElement="f11"><di:waypoint x="1680" y="515" /><di:waypoint x="1680" y="585" /><di:waypoint x="830" y="585" /><di:waypoint x="830" y="300" /><bpmndi:BPMNLabel><dc:Bounds x="1686" y="540" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f12_di" bpmnElement="f12"><di:waypoint x="1705" y="490" /><di:waypoint x="1850" y="490" /><di:waypoint x="1850" y="300" /><bpmndi:BPMNLabel><dc:Bounds x="1758" y="470" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f13_di" bpmnElement="f13"><di:waypoint x="1915" y="260" /><di:waypoint x="1995" y="260" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f14_di" bpmnElement="f14"><di:waypoint x="2020" y="235" /><di:waypoint x="2020" y="160" /><di:waypoint x="2125" y="160" /><bpmndi:BPMNLabel><dc:Bounds x="2026" y="188" width="70" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f15_di" bpmnElement="f15"><di:waypoint x="2020" y="285" /><di:waypoint x="2020" y="360" /><di:waypoint x="2125" y="360" /><bpmndi:BPMNLabel><dc:Bounds x="2026" y="312" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f16_di" bpmnElement="f16"><di:waypoint x="2255" y="160" /><di:waypoint x="2360" y="160" /><di:waypoint x="2360" y="235" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f17_di" bpmnElement="f17"><di:waypoint x="2255" y="360" /><di:waypoint x="2360" y="360" /><di:waypoint x="2360" y="285" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f18_di" bpmnElement="f18"><di:waypoint x="2385" y="260" /><di:waypoint x="2530" y="260" /><di:waypoint x="2530" y="450" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f19_di" bpmnElement="f19"><di:waypoint x="2595" y="490" /><di:waypoint x="2682" y="490" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="ann_steps_di" bpmnElement="ann_steps"><dc:Bounds x="640" y="108" width="720" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="as_ann_steps_di" bpmnElement="as_ann_steps"><di:waypoint x="1000" y="178" /><di:waypoint x="1000" y="220" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="ann_copy_di" bpmnElement="ann_copy"><dc:Bounds x="410" y="325" width="230" height="62" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="as_ann_copy_di" bpmnElement="as_ann_copy"><di:waypoint x="490" y="387" /><di:waypoint x="490" y="450" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="ann_validate_di" bpmnElement="ann_validate"><dc:Bounds x="1870" y="455" width="480" height="62" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_activate_di" bpmnElement="ann_activate"><dc:Bounds x="2320" y="112" width="480" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_CloseTerm_di" bpmnElement="Participant_CloseTerm" isHorizontal="true"><dc:Bounds x="0" y="730" width="1280" height="340" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_C_Admin_di" bpmnElement="Lane_C_Admin" isHorizontal="true"><dc:Bounds x="30" y="730" width="1250" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_C_PMS_di" bpmnElement="Lane_C_PMS" isHorizontal="true"><dc:Bounds x="30" y="900" width="1250" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="c_start_di" bpmnElement="c_start"><dc:Bounds x="132" y="787" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="85" y="828" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="c_init_di" bpmnElement="c_init"><dc:Bounds x="255" y="765" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="c_check_di" bpmnElement="c_check"><dc:Bounds x="425" y="935" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="c_gw_di" bpmnElement="c_gw" isMarkerVisible="true"><dc:Bounds x="635" y="950" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="550" y="918" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="c_resolve_di" bpmnElement="c_resolve"><dc:Bounds x="595" y="765" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="c_close_di" bpmnElement="c_close"><dc:Bounds x="765" y="935" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="c_lock_di" bpmnElement="c_lock"><dc:Bounds x="935" y="935" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="c_end_di" bpmnElement="c_end"><dc:Bounds x="1152" y="957" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1105" y="998" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="c1_di" bpmnElement="c1"><di:waypoint x="168" y="805" /><di:waypoint x="255" y="805" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="c2_di" bpmnElement="c2"><di:waypoint x="385" y="805" /><di:waypoint x="460" y="805" /><di:waypoint x="460" y="935" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="c3_di" bpmnElement="c3"><di:waypoint x="555" y="975" /><di:waypoint x="635" y="975" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="c4_di" bpmnElement="c4"><di:waypoint x="660" y="950" /><di:waypoint x="660" y="845" /><bpmndi:BPMNLabel><dc:Bounds x="666" y="888" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="c5_di" bpmnElement="c5"><di:waypoint x="595" y="805" /><di:waypoint x="520" y="805" /><di:waypoint x="520" y="935" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="c6_di" bpmnElement="c6"><di:waypoint x="685" y="975" /><di:waypoint x="765" y="975" /><bpmndi:BPMNLabel><dc:Bounds x="705" y="955" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="c7_di" bpmnElement="c7"><di:waypoint x="895" y="975" /><di:waypoint x="935" y="975" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="c8_di" bpmnElement="c8"><di:waypoint x="1065" y="975" /><di:waypoint x="1152" y="975" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="ann_close_di" bpmnElement="ann_close"><dc:Bounds x="790" y="773" width="330" height="64" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Replacement_di" bpmnElement="Participant_Replacement" isHorizontal="true"><dc:Bounds x="0" y="1300" width="2300" height="460" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_R_Admin_di" bpmnElement="Lane_R_Admin" isHorizontal="true"><dc:Bounds x="30" y="1300" width="2270" height="170" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_R_PMS_di" bpmnElement="Lane_R_PMS" isHorizontal="true"><dc:Bounds x="30" y="1470" width="2270" height="290" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_start_di" bpmnElement="r_start"><dc:Bounds x="132" y="1357" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="85" y="1398" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_select_di" bpmnElement="r_select"><dc:Bounds x="255" y="1335" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_init_di" bpmnElement="r_init"><dc:Bounds x="425" y="1335" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_draft_di" bpmnElement="r_draft"><dc:Bounds x="595" y="1505" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_correct_di" bpmnElement="r_correct"><dc:Bounds x="765" y="1335" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_validate_di" bpmnElement="r_validate"><dc:Bounds x="935" y="1505" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_gw_valid_di" bpmnElement="r_gw_valid" isMarkerVisible="true"><dc:Bounds x="1145" y="1520" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1060" y="1488" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_activate_di" bpmnElement="r_activate"><dc:Bounds x="1275" y="1335" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_supersede_di" bpmnElement="r_supersede"><dc:Bounds x="1445" y="1505" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_check_di" bpmnElement="r_check"><dc:Bounds x="1615" y="1505" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_gw_used_di" bpmnElement="r_gw_used" isMarkerVisible="true"><dc:Bounds x="1825" y="1520" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1740" y="1488" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_notify_di" bpmnElement="r_notify"><dc:Bounds x="1955" y="1505" width="130" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_end_notified_di" bpmnElement="r_end_notified"><dc:Bounds x="2172" y="1527" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2125" y="1568" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="r_end_ok_di" bpmnElement="r_end_ok"><dc:Bounds x="1832" y="1642" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1785" y="1683" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="r1_di" bpmnElement="r1"><di:waypoint x="168" y="1375" /><di:waypoint x="255" y="1375" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r2_di" bpmnElement="r2"><di:waypoint x="385" y="1375" /><di:waypoint x="425" y="1375" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r3_di" bpmnElement="r3"><di:waypoint x="555" y="1375" /><di:waypoint x="660" y="1375" /><di:waypoint x="660" y="1505" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r4_di" bpmnElement="r4"><di:waypoint x="725" y="1545" /><di:waypoint x="830" y="1545" /><di:waypoint x="830" y="1415" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r5_di" bpmnElement="r5"><di:waypoint x="895" y="1375" /><di:waypoint x="1000" y="1375" /><di:waypoint x="1000" y="1505" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r6_di" bpmnElement="r6"><di:waypoint x="1065" y="1545" /><di:waypoint x="1145" y="1545" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r7_di" bpmnElement="r7"><di:waypoint x="1170" y="1520" /><di:waypoint x="1170" y="1322" /><di:waypoint x="860" y="1322" /><di:waypoint x="860" y="1335" /><bpmndi:BPMNLabel><dc:Bounds x="1176" y="1411" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r8_di" bpmnElement="r8"><di:waypoint x="1195" y="1545" /><di:waypoint x="1340" y="1545" /><di:waypoint x="1340" y="1415" /><bpmndi:BPMNLabel><dc:Bounds x="1248" y="1525" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r9_di" bpmnElement="r9"><di:waypoint x="1405" y="1375" /><di:waypoint x="1510" y="1375" /><di:waypoint x="1510" y="1505" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r10_di" bpmnElement="r10"><di:waypoint x="1575" y="1545" /><di:waypoint x="1615" y="1545" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r11_di" bpmnElement="r11"><di:waypoint x="1745" y="1545" /><di:waypoint x="1825" y="1545" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r12_di" bpmnElement="r12"><di:waypoint x="1875" y="1545" /><di:waypoint x="1955" y="1545" /><bpmndi:BPMNLabel><dc:Bounds x="1895" y="1525" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r13_di" bpmnElement="r13"><di:waypoint x="2085" y="1545" /><di:waypoint x="2172" y="1545" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="r14_di" bpmnElement="r14"><di:waypoint x="1850" y="1570" /><di:waypoint x="1850" y="1642" /><bpmndi:BPMNLabel><dc:Bounds x="1856" y="1596" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="ann_allowed_di" bpmnElement="ann_allowed"><dc:Bounds x="1540" y="1340" width="440" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_handover_di" bpmnElement="ann_handover"><dc:Bounds x="1890" y="1615" width="400" height="62" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_StudentBilling_di" bpmnElement="Participant_StudentBilling" isHorizontal="true"><dc:Bounds x="0" y="1140" width="2810" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="m_publish_di" bpmnElement="m_publish"><di:waypoint x="2530" y="530" /><di:waypoint x="2530" y="1140" /><bpmndi:BPMNLabel><dc:Bounds x="2538" y="1090" width="150" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="m_closed_di" bpmnElement="m_closed"><di:waypoint x="1000" y="1015" /><di:waypoint x="1000" y="1140" /><bpmndi:BPMNLabel><dc:Bounds x="1008" y="1085" width="160" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="m_affected_di" bpmnElement="m_affected"><di:waypoint x="2020" y="1505" /><di:waypoint x="2020" y="1210" /><bpmndi:BPMNLabel><dc:Bounds x="2028" y="1220" width="260" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -1,0 +1,96 @@
+# Payment Management System: Business Process Architecture (To-Be)
+
+**Status:** working draft. Items marked *pending* are waiting for answers from Accounting, the Enrollment Department, or the Registrar (see [Open questions](#open-questions)).
+
+| Level | Diagram | Status |
+|---|---|---|
+| 1 | [`level-1-payment-management.bpmn`](level-1-payment-management.bpmn) · [PNG](level-1-payment-management.png) | Draft |
+| 2 | [`level-2-fee-setup.bpmn`](level-2-fee-setup.bpmn) · [PNG](level-2-fee-setup.png) · [notes](level-2-fee-setup.md) | Draft, ready for review |
+| 2 | Student Billing and Assessment, Payment Collection, Billing Adjustment and Student Credit | Pending (needs answers to Q1–Q4 and Q10–Q12) |
+
+All diagrams are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
+
+## Level 1 process catalog
+
+| # | Process | Owner (lane) | Trigger | Output |
+|---|---|---|---|---|
+| 1 | Fee Setup Configuration and Management | Accounting Admin | A fee schedule is needed for an academic term | Active Fee Schedule (data store) |
+| 2 | Student Billing and Assessment | Accounting Officer (PMS computes) | Enrollment Department: student reached the **Payment step** | Assessment / Statement of Account in the Student Ledger |
+| 3 | Walk-in Payment Collection | Cashier | Student pays at the cashier | Payment record; the student chooses **change or credit** for any excess |
+| 4 | Online Payment (PayMongo QR Ph) | PMS | Student pays online | Payment record; never above the balance |
+| 5 | Payment Verification and Allocation | PMS | A payment from 3 or 4 | Payment applied to assessment items in the Student Ledger |
+| 6 | Complete Enrollment Payment Step | PMS | The verified payment is the enrollment down payment | "Payment step complete" sent to the Enrollment Department |
+| 7 | Billing Adjustment and Student Credit | Accounting Officer | Wrong fee found after billing, or an overpayment | Adjustment or credit entry; the original assessment is kept |
+
+## Participants and the data they provide
+
+| Participant | Provides | Receives |
+|---|---|---|
+| **Enrollment Department** | Enrollment steps and status, academic year and semester, the "student at Payment step" signal, enrolled units | "Payment step complete" |
+| **Registrar** | Student information: student number, name, program, year level | — |
+| **Student** | Walk-in or online payment | Assessment / Statement of Account |
+
+Enrollment is a sequence of steps with no skipping. A student is **not officially enrolled** until every step, including Payment, is complete. So billing must happen **when the student reaches the Payment step**, not after enrollment.
+
+## Business rules
+
+### Fee setup (process 1)
+- Fee configurations are version-controlled. A correction is always a new version and never an overwrite.
+- Only validated configurations can be activated. Activation does **not** bill students.
+- A replacement is allowed even if the previous version was already used in billing. Fee Setup never edits existing assessments; the affected assessments are handed to Student Billing.
+- A closed term locks the fee schedule and blocks new billing for that term.
+
+### Payment rules (processes 3–6)
+
+| Situation | Rule |
+|---|---|
+| **Enrollment down payment** (student not yet officially enrolled) | Minimum **₱1,000**, or the exact balance if it is lower |
+| **During the semester** (student officially enrolled) | Any amount; no minimum |
+| **Online** | Partial payments allowed, **never above the balance**; no change or credit |
+| **Cashier** | If the cash given is more than the balance, the **student chooses**: change, or Student Credit applied to the next assessment |
+
+### Billing correction and credit (process 7)
+- Original assessments and payments are never edited. Corrections are separate adjustment entries.
+- Wrong fee, **unpaid** assessment: roll back and re-assess. Rollback is allowed only when the assessment has no transactions.
+- Wrong fee, **already paid**: Billing Adjustment. Any resulting overpayment becomes Student Credit (refund rules pending).
+- Each assessment item stores its fee version, calculation parameters (for example rate × units) and the assessed amount. Balances are computed from the ledger entries (items, payments, adjustments, credits) rather than stored as a fixed total, so a rollback recomputes them automatically.
+
+## Differences from the current system
+
+| Area | Today | To-Be |
+|---|---|---|
+| Who gets billed | Bulk billing only takes students already **"Enrolled"** (`RegistrarCohortClient.php`) | Students who reached the **Payment step**; otherwise a student can never be billed, pay, or enroll |
+| Data sources | One "Registrar" client supplies both the term or cohort and the enrollment status | Split: the **Enrollment Department** provides term, status, steps and units; the **Registrar** provides student information |
+| ₱1,000 minimum online | Applied to **every** online payment ("Universal Minimum Rule", `PaymentValidationService.php`, `student-portal/pages/account-balance.php`) | Enrollment down payment only; no minimum during the semester |
+| Cashier excess | Always returned as change | Student chooses change or credit |
+| Student Credit | Does not exist | Credit ledger, applied automatically to the next assessment |
+| Billing correction | No void, reversal, or adjustment | Rollback (unpaid) or Billing Adjustment (paid) |
+| Fee applicability | Inclusion scopes only (course × year level) | Inclusions **and exclusions** |
+| Fee versions | One version per fee per term, even archived | Replacement versions with the Superseded status |
+| Calculation | Fixed amounts only | Fixed or Per Unit (units × rate) |
+| Balances | Stored totals (`billing.total_amount`, `remaining_balance`) | Computed from ledger entries |
+| Enrollment hand-off | None | "Payment step complete" sent to the Enrollment Department |
+
+## Open questions
+
+**Enrollment Department**
+1. How many enrollment steps are there, which one is Payment, and what are the steps just before and after it?
+2. How does the PMS learn that a student reached the Payment step: does Enrollment push it, or does the PMS pull it?
+3. What completes the Payment step: a down payment of ₱1,000 or more, or the full enrollment fees?
+4. Who marks the step complete: the PMS automatically, or Enrollment after checking the receipt?
+5. Where do enrolled units come from? They are needed for per-unit tuition.
+6. How does the PMS learn about adds and drops after enrollment, so tuition can be adjusted?
+7. What are the possible enrollment statuses?
+
+**Registrar**
+
+8. Which student fields are available, and how: API or export?
+9. How does the PMS learn about a program or year-level change, for example a shiftee?
+
+**Accounting**
+
+10. For an overcharge that was already paid (₱800 billed, ₱500 correct): is the ₱300 credited or refunded? What happens for graduating or dropping students?
+11. Who approves refunds, and does credit expire?
+12. At the cashier, can an excess be split between change and credit?
+13. What is the final list of fee categories (Tuition, Miscellaneous, Supplementary, Departmental)? Where do Laboratory, Uniform and Regalia go?
+14. After a term is closed, can fees still be edited? If so, by whom?
