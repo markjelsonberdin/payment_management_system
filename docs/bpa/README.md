@@ -11,6 +11,15 @@
 | **UNRESOLVED BUSINESS POLICY** | A decision the business still has to make. Not answered here |
 | **TECHNICAL IMPLEMENTATION REQUIREMENT** | Something the system must do or change to support the rules |
 
+## Architecture decisions applied
+
+| ID | Decision | Effect on this documentation |
+|---|---|---|
+| AD-1 | **Four canonical fee categories.** Tuition, Miscellaneous, Supplementary and Departmental must all be supported. Category, applicability and requirement are separate concepts. A term does not need a fee in every category. | FS-1 to FS-3a; Level 2 step 3; hierarchy item 1.3 |
+| AD-2 | **Closed term and exceptional corrections.** Ordinary modifications and new billing stay blocked after closure. Exceptional financial corrections remain possible through controlled reversal or billing adjustment, without reopening the term. | CLS-1 to CLS-5; Close Term annotations; hierarchy item 8.8 |
+| AD-3 | **Automatic per-student billing.** The PMS generates the assessment when it receives and validates the Enrollment Department's Payment-step notification. The Accounting Officer monitors and handles exceptions. Controlled batch operations are kept for administrative use. | BILL-1 to BILL-9; Student Billing moved to the PMS lane in the BPMN models; hierarchy items 2.1 to 2.9 |
+| AD-4 | **Fee category is separate from payment allocation priority.** Categories describe the nature of a fee. Allocation priority decides how payments are distributed. Existing allocation rules are preserved until Accounting confirms the allocation policy. | ALLOC-1 to ALLOC-5; FS-12 |
+
 ## BPA Level 1: module interaction (main deliverable)
 
 **[`bpa-level-1-payment-management-system.png`](bpa-level-1-payment-management-system.png)**, editable as [`.drawio`](bpa-level-1-payment-management-system.drawio) (open at app.diagrams.net) · [`.svg`](bpa-level-1-payment-management-system.svg)
@@ -81,9 +90,10 @@ The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 |---|---|---|
 | **Main Process 1:** Fee Setup Configuration and Management | Accounting Admin | Defines configurations: the four fee categories, amounts and parameters, and applicability rules; validates, activates and publishes ([Level 2](level-2-fee-setup.md)) |
 | Supporting **A.** Fee Version Replacement | Accounting Admin | Corrects a fee with a new version, even after billing; affected assessments go to Student Billing |
-| Supporting **B.** Close Academic Term | Accounting Admin | Locks the term's fee schedule; no new billing for that term |
+| Supporting **B.** Close Academic Term | Accounting Admin | Locks the term's fee schedule; ordinary changes and new billing are blocked; exceptional corrections only (CLS) |
 | Publish active fee configurations | PMS | Writes the **Active Fee Configurations** data store |
-| **Main Process 2:** Student Billing and Assessment | Accounting Officer (PMS computes) | Evaluates eligibility, distributes applicable fees, calculates amounts, and generates assessments for students at the enrollment **Payment step** |
+| **Main Process 2:** Student Billing and Assessment | PMS (automatic per student) | Validates the Enrollment Department's Payment-step notification, evaluates eligibility, distributes applicable fees, calculates amounts, and generates the assessment (AD-3) |
+| Monitor billing results and handle exceptions | Accounting Officer | Reviews failed or exceptional assessments, investigates missing enrollment information, reprocesses eligible failed records |
 | Post assessments and balances | PMS | Writes the student ledger and sends the assessment and payable balance to the **Student Portal** |
 
 ## Context: full payment process catalog
@@ -91,7 +101,7 @@ The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 | # | Process | Owner (lane) | Trigger | Output |
 |---|---|---|---|---|
 | 1 | Fee Setup Configuration and Management | Accounting Admin | A fee schedule is needed for an academic term | Active Fee Schedule (data store) |
-| 2 | Student Billing and Assessment | Accounting Officer (PMS computes) | Enrollment Department: student reached the **Payment step** | Assessment in the Student Ledger |
+| 2 | Student Billing and Assessment | PMS (automatic); Accounting Officer monitors exceptions | Validated Enrollment Department notification: student reached the **Payment step** | One assessment per student and term in the Student Ledger |
 | 3 | Walk-in Payment Collection | Cashier | Student pays at the cashier | Payment record; the student chooses **change or credit** for any excess |
 | 4 | Online Payment (PayMongo QR Ph) | PMS | Student pays online | Payment record; never above the balance |
 | 5 | Payment Verification and Allocation | PMS | A payment from 3 or 4 | Payment applied to assessment items in the Student Ledger |
@@ -114,18 +124,29 @@ The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 
 | ID | Requirement | Classification |
 |---|---|---|
-| FS-1 | Exactly **four mandatory fee categories**: **Tuition, Miscellaneous, Supplementary, Departmental**. | CONFIRMED BUSINESS RULE |
+| FS-1 | The PMS supports exactly **four canonical fee categories**: **Tuition, Miscellaneous, Supplementary, Departmental**. Every fee item belongs to exactly one of them (AD-1). | CONFIRMED BUSINESS RULE |
+| FS-1a | "Mandatory" means all four categories must be **supported**. It does **not** require every category to have a fee entry in every academic term (AD-1). | CONFIRMED BUSINESS RULE |
+| FS-1b | A fee item is assessed to a student **only when its applicability rules are satisfied**. Belonging to a category never causes a charge by itself (AD-1). | CONFIRMED BUSINESS RULE |
 | FS-2 | **Fee Setup defines configurations only**: categories, amounts and calculation parameters, applicability rules, versions. It never evaluates students and never creates, edits, or reverses an assessment. | CONFIRMED BUSINESS RULE |
 | FS-3 | **Student Billing** evaluates student eligibility, distributes the applicable fees, calculates amounts, and generates assessments. | CONFIRMED BUSINESS RULE |
 | FS-4 | Fee rules: Standard or One-Time (never charged twice); Required (included automatically when applicable) or Optional (included when the authorized billing user selects it); Fixed amount or Per Unit (enrolled units × rate). | CONFIRMED BUSINESS RULE |
+| FS-4a | Three separate attributes of a fee item, never merged (AD-1). See the table below. | CONFIRMED BUSINESS RULE |
 | FS-5 | Applicability supports all eligible students, program, year level and enrollment conditions, **plus exclusions**. | CONFIRMED BUSINESS RULE |
 | FS-6 | Create a new schedule or copy an existing one. A copy creates new Draft versions and never modifies the source schedule. | CONFIRMED BUSINESS RULE |
 | FS-7 | The PMS generates fee codes, validates configurations before review, and only validated versions can be activated. Activation does not bill students. | CONFIRMED BUSINESS RULE |
 | FS-8 | Individual activation. | CONFIRMED BUSINESS RULE |
 | FS-9 | Batch activation, only if the business process supports it. | PROPOSED SYSTEM SOLUTION |
-| FS-10 | A term cannot close while Draft versions remain. Closing locks the term's fee schedule and blocks new billing for that term. | CONFIRMED BUSINESS RULE |
-| FS-11 | The four categories are configuration data with these four seeded and required. They are not hard-coded logic, so names can be maintained without code changes. | PROPOSED SYSTEM SOLUTION |
-| FS-12 | Map the existing taxonomy (fee groups and types such as Laboratory, Curriculum, Culinary, Uniform and Gear, Graduation Regalia) and `fee_categories` (used by payment-allocation priority) onto the four categories. | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| FS-10 | A term cannot close while Draft versions remain. Closing locks the term's fee schedule and blocks ordinary modifications and new billing for that term. Exceptional corrections: see CLS. | CONFIRMED BUSINESS RULE |
+| FS-11 | The four categories are reference data seeded once and always available. Validation must **not** reject a term schedule because a category has no fee (FS-1a). | PROPOSED SYSTEM SOLUTION |
+| FS-12 | Map every existing fee record (for example the seeded types Laboratory, Curriculum, Culinary, Uniform and Gear, Graduation Regalia) to one of the four canonical categories. The mapping must **not** change payment allocation priority (AD-4, ALLOC). | TECHNICAL IMPLEMENTATION REQUIREMENT |
+
+**Fee category, applicability and requirement (FS-4a)**
+
+| Attribute | Question it answers | Values | Effect |
+|---|---|---|---|
+| **Fee category** | What kind of fee is this? | Tuition, Miscellaneous, Supplementary, Departmental | Classification and reporting only. It decides neither who is charged nor payment order |
+| **Fee applicability** | Which students does it apply to? | All eligible students, program, year level, enrollment conditions, plus exclusions | Decides whether the fee is assessed to a given student |
+| **Fee requirement** | Is it charged automatically when applicable? | Required or Optional | Required: included automatically. Optional: included only when the authorized billing user selects it |
 
 ### REC: Preservation of history
 
@@ -169,7 +190,7 @@ These are three different things and must not be used interchangeably.
 | **Fully paid** | No reversal. A billing adjustment. A decrease creates an excess for the Student Credit Ledger, or a refund (REP-4). An increase: see REP-5. | PROPOSED SYSTEM SOLUTION |
 | REP-4 | Whether an excess caused by a fee correction is credited or refunded, and the rule for graduating or dropping students. | UNRESOLVED BUSINESS POLICY |
 | REP-5 | Whether an **increase** from a corrected fee may be charged to students who already paid or are partially paid, and when it is due. | UNRESOLVED BUSINESS POLICY |
-| REP-6 | Whether a replacement and its adjustments are allowed for a **closed** term (see [Contradictions](#contradictions-that-need-a-decision)). | UNRESOLVED BUSINESS POLICY |
+| REP-6 | For a **closed** term, a correction follows the exceptional-correction path (CLS-2 to CLS-5) and never reopens the term. | CONFIRMED BUSINESS RULE |
 
 ### CR: Student Credit Ledger
 
@@ -184,6 +205,40 @@ These are three different things and must not be used interchangeably.
 | CR-7 | Whether credit is applied automatically or only on request, whether it expires, who approves refunds, and handling for graduating or dropping students. | UNRESOLVED BUSINESS POLICY |
 | CR-8 | Whether one cash excess may be **split** between change and credit. | UNRESOLVED BUSINESS POLICY |
 
+### CLS: Closed academic term and exceptional corrections
+
+| ID | Requirement | Classification |
+|---|---|---|
+| CLS-1 | After closure, **ordinary modifications** to the term's fee schedule and **new billing** for the term stay blocked (AD-2). | CONFIRMED BUSINESS RULE |
+| CLS-2 | **Exceptional financial corrections** remain possible after closure **without reopening the term** (AD-2). | CONFIRMED BUSINESS RULE |
+| CLS-3 | Exceptional corrections preserve the original fee versions, assessments and payment records. Affected assessments go through controlled reversal (unpaid items) or billing adjustment (partially or fully paid items) (AD-2). | CONFIRMED BUSINESS RULE |
+| CLS-4 | Each exceptional correction is a separately authorized, audited action linked to the closed term and to the affected assessments. The term's lock state does not change. | PROPOSED SYSTEM SOLUTION |
+| CLS-5 | The exact authorization and approval policy for post-closure corrections: who may request, who approves, which correction types are allowed, and whether a corrective fee version may be recorded against the closed schedule. | UNRESOLVED BUSINESS POLICY |
+
+### BILL: Student Billing trigger and Accounting Officer role
+
+| ID | Requirement | Classification |
+|---|---|---|
+| BILL-1 | The PMS generates the assessment **automatically per student** when it **receives and validates** an Enrollment Department notification that the student reached the Payment step (AD-3). | CONFIRMED BUSINESS RULE |
+| BILL-2 | Manual billing initiation for each individual student is **not** required (AD-3). | CONFIRMED BUSINESS RULE |
+| BILL-3 | Accounting Officer responsibilities: monitor billing results; review failed or exceptional assessments; investigate missing enrollment information; reprocess eligible failed records; handle billing adjustments and payment concerns (AD-3). | CONFIRMED BUSINESS RULE |
+| BILL-4 | Controlled batch operations remain available for appropriate administrative purposes (AD-3). | CONFIRMED BUSINESS RULE |
+| BILL-5 | **Idempotency:** at most one assessment per student, academic year and semester. Reprocessing the same student updates nothing that already exists. | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| BILL-6 | **Duplicate event prevention:** every Enrollment notification has a unique event identifier. A repeated or replayed notification is acknowledged without creating a second assessment. | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| BILL-7 | **Reliable event processing:** validate the notification (authenticity, student identity, term, required fields) before use; persist it before processing; record its processing status; retry transient failures with backoff; send records that fail validation or keep failing to an exception queue for the Accounting Officer (BILL-3). | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| BILL-8 | Each student is processed in its own database transaction, so one failure rolls back only that student (REV-1, REV-7). | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| BILL-9 | Which administrative purposes justify a batch run, and who may start one. | UNRESOLVED BUSINESS POLICY |
+
+### ALLOC: Fee category vs payment allocation priority
+
+| ID | Requirement | Classification |
+|---|---|---|
+| ALLOC-1 | The four canonical categories describe the **nature** of a fee. **Payment allocation priority** decides how an incoming payment is distributed among outstanding fee items. They are separate concepts (AD-4). | CONFIRMED BUSINESS RULE |
+| ALLOC-2 | Mapping existing fee records to the four categories must not assume or cause a change in the existing allocation order (AD-4). | CONFIRMED BUSINESS RULE |
+| ALLOC-3 | The existing allocation rules are preserved unchanged until Accounting confirms the actual allocation policy (AD-4). Today `PaymentAllocationService.php` supports Enrollment, General, Category and Specific-item allocation contexts; the Enrollment and General contexts order items by `fee_categories.priority_order`. | CONFIRMED BUSINESS RULE |
+| ALLOC-4 | Store the canonical category separately from the allocation-priority attribute, so a change to one never changes the other. The exact schema is to be designed with the database owner. | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| ALLOC-5 | The actual payment allocation policy: order of priority, and whether it should follow the new categories. | UNRESOLVED BUSINESS POLICY |
+
 ### ENR: Enrollment Payment Step integration
 
 | ID | Requirement | Classification |
@@ -191,7 +246,7 @@ These are three different things and must not be used interchangeably.
 | ENR-1 | Enrollment is handled by the **Enrollment Department**. The **Registrar** provides student information only. | CONFIRMED BUSINESS RULE |
 | ENR-2 | Payment is a **mandatory enrollment step**, with no skipped steps. A student is not officially enrolled until the Payment step is complete. | CONFIRMED BUSINESS RULE |
 | ENR-3 | Students must be **assessable while awaiting enrollment completion**, at the Payment step, and not only after reaching Enrolled status. | CONFIRMED BUSINESS RULE |
-| ENR-4 | Billing for a student is triggered when the Enrollment Department reports that the student reached the Payment step. | PROPOSED SYSTEM SOLUTION |
+| ENR-4 | Billing for a student is triggered by a validated Enrollment Department notification that the student reached the Payment step (BILL-1). | CONFIRMED BUSINESS RULE |
 | ENR-5 | After a verified payment that satisfies the down-payment rule (PAY-1), the PMS sends "Payment step complete" to the Enrollment Department. | PROPOSED SYSTEM SOLUTION |
 | ENR-6 | Remove the "Enrolled only" eligibility filter used today by bulk billing (`RegistrarCohortClient.php` requires `enrollment_status = Enrolled`). | TECHNICAL IMPLEMENTATION REQUIREMENT |
 | ENR-7 | Separate integrations: the Enrollment Department (term, status, Payment-step signal, enrolled units, completion callback) and the Registrar (student information). Today one "Registrar" client does both. | TECHNICAL IMPLEMENTATION REQUIREMENT |
@@ -221,7 +276,9 @@ These are three different things and must not be used interchangeably.
 | Cashier excess | Always returned as change | Student chooses change or credit (CR-1) |
 | Student Credit | Does not exist | Separate traceable ledger (CR-2 to CR-5); automatic application proposed (CR-6) |
 | Billing correction | No void, reversal, or adjustment | Controlled reversal for unpaid items, billing adjustment for partially or fully paid ones (REV, REP) |
-| Fee categories | Seeded groups and types (Academic or Non-Academic, Tuition, Laboratory, …) and `fee_categories` | Four mandatory categories (FS-1, FS-12) |
+| Fee categories | Seeded groups and types (Academic or Non-Academic, Tuition, Laboratory, …) and `fee_categories`, whose priority order also drives allocation | Four canonical categories for classification (FS-1, FS-12), kept separate from allocation priority (ALLOC) |
+| Billing initiation | Accounting Officer previews and creates runs, then processes chunks | Automatic per student on a validated Enrollment notification; the Officer monitors and handles exceptions; batch runs kept for administrative use (BILL) |
+| Closed term | No term closure | Ordinary changes and new billing blocked; exceptional corrections only (CLS) |
 | Fee applicability | Inclusion scopes only (course × year level) | Inclusions **and exclusions** (FS-5) |
 | Fee versions | One version per fee per term, even archived | Replacement versions with the Superseded status (REP-1) |
 | Calculation | Fixed amounts only | Fixed or Per Unit (FS-4) |
@@ -252,12 +309,22 @@ These are three different things and must not be used interchangeably.
 13. Can one cash excess be split between change and credit? (CR-8)
 14. Does the ₱1,000 down-payment minimum also apply at the cashier? (PAY-8)
 15. Reversal procedure: who may reverse, is approval needed, is the student notified? (REV-4)
-16. Can a closed term's fees be replaced or adjusted? If so, by whom? (REP-6)
+16. Authorization and approval for exceptional post-closure corrections: who requests, who approves, which corrections are allowed, and whether a corrective fee version may be recorded against a closed schedule. (CLS-5)
 17. Where do existing fees such as Laboratory, Curriculum, Culinary, Uniform and Gear, and Graduation Regalia belong among the four categories, or do some move to School Item Sales? (FS-12)
+18. What is the actual payment allocation policy (priority order), and should it follow the new categories? (ALLOC-5)
+19. Which administrative purposes justify a batch billing run, and who may start one? (BILL-9)
 
-## Contradictions that need a decision
+## Contradictions
 
-1. **"Mandatory" categories vs applicability.** FS-1 calls all four categories mandatory, but applicability rules and exclusions (FS-5) mean a category such as Departmental may not apply to some students. Our reading: every term schedule must configure all four, but each student is charged only what applies. Please confirm.
-2. **Closed term vs replacement and adjustment.** FS-10 says a closed term is locked and blocks new billing, while REP-1 allows replacement after billing. A correction discovered after closure would need either a replacement on a locked schedule or an adjustment that may count as "new billing" (REP-6).
-3. **Who starts billing.** An earlier flow says the Accounting Officer initiates Student Billing. ENR-4 proposes that billing starts automatically when the Enrollment Department reports a student at the Payment step. The diagrams place Student Billing in the Accounting Officer lane, triggered by the Enrollment message. Choose: automatic per student, Officer-initiated batches, or automatic with Officer review.
-4. **Four categories vs the current taxonomy.** The system has seeded fee groups and types, plus a `fee_categories` table whose priority order drives payment allocation (Tuition has ID 1). Moving to exactly four categories changes allocation priorities (FS-12, Q17).
+### Resolved by the architecture decisions
+
+| Earlier contradiction | Resolution |
+|---|---|
+| "Mandatory" categories vs applicability | AD-1: all four are supported, a term need not have a fee in each, and fees are assessed only when applicable (FS-1a, FS-1b) |
+| Closed term vs replacement and adjustment | AD-2: ordinary changes and new billing are blocked; exceptional corrections are allowed without reopening the term (CLS); the authorization policy is unresolved (CLS-5) |
+| Who starts billing | AD-3: automatic per student on a validated Enrollment notification; the Officer monitors and handles exceptions (BILL) |
+| Four categories vs the current taxonomy and allocation order | AD-4: categories map to the four without changing allocation priority, which stays as-is until Accounting confirms it (ALLOC) |
+
+### Remaining
+
+None at the documentation level. The open items are policy gaps (Q1 to Q19), not contradictions.

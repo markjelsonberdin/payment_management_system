@@ -3,8 +3,8 @@
 - **Diagram:** [`level-2-fee-setup.bpmn`](level-2-fee-setup.bpmn) · [PNG](level-2-fee-setup.png)
 - **Parent:** process 1.0 in the [BPA](README.md). Requirement IDs (FS, REC, REV, REP) and their classifications are in the README's [requirements register](README.md#requirements-register).
 
-**Scope:** defining fee configurations per academic term: the four mandatory categories, amounts and calculation parameters, applicability rules, versions, validation, activation and publication.
-**Out of scope:** evaluating students, distributing fees, calculating amounts, generating assessments, reversals, billing adjustments, Student Credit, and payments. Those belong to **Student Billing and Assessment**, a separate process shown as a collapsed pool (FS-2, FS-3).
+**Scope:** defining fee configurations per academic term: classifying fees under the four canonical categories, amounts and calculation parameters, applicability rules, requirement (Required or Optional), versions, validation, activation and publication.
+**Out of scope:** evaluating students, distributing fees, calculating amounts, generating assessments, reversals, billing adjustments, Student Credit, payment allocation priority, and payments. Those belong to **Student Billing and Assessment**, a separate process shown as a collapsed pool that runs automatically per student (FS-2, FS-3, BILL-1), or to payment allocation (ALLOC).
 
 ## Lanes
 
@@ -19,11 +19,11 @@
 |---|---|---|---|
 | 1 | Fee schedule preparation (academic year and semester) | Admin | CONFIRMED BUSINESS RULE |
 | 2 | ◇ Create new or copy existing? **Copy:** PMS creates new Draft configurations and never changes the source schedule | Admin / PMS | CONFIRMED BUSINESS RULE (FS-6) |
-| 3 | Configure the **four mandatory fee categories**: Tuition, Miscellaneous, Supplementary, Departmental. PMS auto-generates fee codes | Admin | CONFIRMED BUSINESS RULE (FS-1, FS-7) |
+| 3 | **Classify each fee** under one of the four canonical categories: Tuition, Miscellaneous, Supplementary, Departmental. All four are supported, but a term does not need a fee in every category. The category describes the fee only; it does not decide who is charged or the payment order. PMS auto-generates fee codes | Admin | CONFIRMED BUSINESS RULE (FS-1, FS-1a, FS-4a, ALLOC-1, FS-7) |
 | 4 | Define amounts and parameters: Fixed amount, or Per Unit rate (enrolled units × rate) | Admin | CONFIRMED BUSINESS RULE (FS-4) |
-| 5 | Define applicability rules: all eligible students, program, year level, enrollment conditions, plus **exclusions** | Admin | CONFIRMED BUSINESS RULE (FS-5) |
+| 5 | Define applicability rules (all eligible students, program, year level, enrollment conditions, plus **exclusions**) and the requirement (Required or Optional). A fee is assessed only when its applicability is satisfied | Admin | CONFIRMED BUSINESS RULE (FS-5, FS-1b, FS-4a) |
 | 6 | Save as Draft fee versions | PMS | CONFIRMED BUSINESS RULE |
-| 7 | Validate: required fields, amounts and parameters, duplicate fee codes, applicability rules, conflicting or overlapping configurations. ◇ Invalid → back to step 3 | PMS | CONFIRMED BUSINESS RULE (FS-7) |
+| 7 | Validate: required fields, amounts and parameters, duplicate fee codes, applicability rules, conflicting or overlapping configurations. A category with no fee is **not** an error (FS-11). ◇ Invalid → back to step 3 | PMS | CONFIRMED BUSINESS RULE (FS-7); category rule PROPOSED SYSTEM SOLUTION (FS-11) |
 | 8 | Review fee schedule | Admin | CONFIRMED BUSINESS RULE |
 | 9 | ◇ Activation type: individual (CONFIRMED, FS-8) or batch, only if supported (PROPOSED, FS-9) | Admin | see step |
 | 10 | Publish Active fee configurations to Student Billing (message flow). Activation and publication do not bill students | PMS | CONFIRMED BUSINESS RULE (FS-7) |
@@ -42,16 +42,18 @@
      - **Fully paid:** billing adjustment. Same excess and increase rules as partially paid.
    - **No:** done.
 
-Replacement is allowed even after billing (REP-1, CONFIRMED BUSINESS RULE). Replacing or adjusting a **closed** term is unresolved (REP-6).
+Replacement is allowed even after billing (REP-1, CONFIRMED BUSINESS RULE). For a **closed** term, corrections follow the exceptional-correction path and never reopen the term (REP-6, CLS-2, CLS-3, CONFIRMED BUSINESS RULE). Its authorization policy is unresolved (CLS-5).
 
 ## Supporting: Close Academic Term
 
 1. Admin initiates term closure.
 2. PMS checks for pending Draft versions. ◇ Pending → Admin completes them (through validation and review) or archives them, then the check runs again.
 3. PMS closes the term and locks the fee schedule.
-4. PMS notifies Student Billing that the term is closed, so no new billing is allowed for it.
+4. PMS notifies Student Billing that the term is closed: ordinary changes and new billing are blocked.
 
-All four steps are CONFIRMED BUSINESS RULE (FS-10).
+All four steps are CONFIRMED BUSINESS RULE (FS-10, CLS-1).
+
+**After closure:** exceptional financial corrections remain possible without reopening the term. They preserve original fee versions, assessments and payments, and go through controlled reversal or billing adjustment in Student Billing (CLS-2, CLS-3, CONFIRMED BUSINESS RULE). Each one is a separately authorized, audited action, and the term stays locked (CLS-4, PROPOSED SYSTEM SOLUTION). The authorization and approval policy is UNRESOLVED BUSINESS POLICY (CLS-5).
 
 ## Version states
 
@@ -82,4 +84,4 @@ All four steps are CONFIRMED BUSINESS RULE (FS-10).
 | Add the Per Unit calculation type | TECHNICAL IMPLEMENTATION REQUIREMENT |
 | Generate fee codes automatically | TECHNICAL IMPLEMENTATION REQUIREMENT |
 | Add a term schedule with copy and close, and enforce the closed-term lock in Student Billing | TECHNICAL IMPLEMENTATION REQUIREMENT |
-| Map the existing fee taxonomy to the four categories (FS-12) | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| Map the existing fee taxonomy to the four categories without changing payment allocation priority (FS-12, ALLOC-2, ALLOC-4) | TECHNICAL IMPLEMENTATION REQUIREMENT |

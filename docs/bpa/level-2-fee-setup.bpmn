@@ -4,17 +4,17 @@
     <bpmn:participant id="Participant_FeeSetup" name="Fee Setup Configuration and Management (To-Be)" processRef="Process_FeeSetup" />
     <bpmn:participant id="Participant_CloseTerm" name="Supporting: Close Academic Term" processRef="Process_CloseTerm" />
     <bpmn:participant id="Participant_Replacement" name="Supporting: Fee Version Replacement" processRef="Process_Replacement" />
-    <bpmn:participant id="Participant_StudentBilling" name="Student Billing and Assessment (Accounting Officer) - separate process: evaluates eligibility, distributes and calculates fees, generates assessments; controlled reversal, Billing Adjustment, Student Credit ledger" />
+    <bpmn:participant id="Participant_StudentBilling" name="Student Billing and Assessment - separate process: automatic per student at the enrollment Payment step (eligibility, distribution, calculation, assessment); Accounting Officer monitors exceptions; reversal, Billing Adjustment, Student Credit" />
     <bpmn:messageFlow id="m_publish" name="Active fee configurations" sourceRef="t_publish" targetRef="Participant_StudentBilling" />
-    <bpmn:messageFlow id="m_closed" name="Term closed: no new billing" sourceRef="c_lock" targetRef="Participant_StudentBilling" />
+    <bpmn:messageFlow id="m_closed" name="Term closed: no new billing; exceptional corrections only" sourceRef="c_lock" targetRef="Participant_StudentBilling" />
     <bpmn:messageFlow id="m_affected" name="Affected assessments (reversal or adjustment)" sourceRef="r_notify" targetRef="Participant_StudentBilling" />
-    <bpmn:textAnnotation id="ann_steps"><bpmn:text>Step 3: exactly four mandatory categories: Tuition, Miscellaneous, Supplementary, Departmental; PMS auto-generates fee codes. Step 4: Fixed amount or Per Unit rate (enrolled units x rate, e.g. Tuition). Step 5: all eligible students, program, year level, enrollment conditions, plus exclusions.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="ann_steps"><bpmn:text>Step 3: each fee belongs to one of four canonical categories (Tuition, Miscellaneous, Supplementary, Departmental); a term need not have a fee in every category; PMS auto-generates fee codes; Required / Optional is set per fee. Step 4: Fixed or Per Unit (units x rate). Step 5: applicability (program, year level, conditions, exclusions) decides which students are assessed.</bpmn:text></bpmn:textAnnotation>
     <bpmn:association id="as_ann_steps" sourceRef="ann_steps" targetRef="t_amounts" />
     <bpmn:textAnnotation id="ann_copy"><bpmn:text>Copy creates NEW Draft configurations for the target term. The source schedule is never changed.</bpmn:text></bpmn:textAnnotation>
     <bpmn:association id="as_ann_copy" sourceRef="ann_copy" targetRef="t_copy" />
     <bpmn:textAnnotation id="ann_validate"><bpmn:text>Validation checks: required fields, amounts and calculation parameters, duplicate fee codes, applicability rules, conflicting or overlapping configurations.</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="ann_activate"><bpmn:text>Activation does NOT bill students. Batch activation only if supported. Previous versions stay for history.</bpmn:text></bpmn:textAnnotation>
-    <bpmn:textAnnotation id="ann_close"><bpmn:text>The term cannot close while unresolved Draft versions remain. Drafts are completed only through validation and review (steps 7-8).</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="ann_close"><bpmn:text>No unresolved Drafts at closure (complete via steps 7-8 or archive). After closure, ordinary changes and new billing are blocked; exceptional corrections go through controlled reversal or Billing Adjustment without reopening the term (authorization policy unresolved).</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="ann_allowed"><bpmn:text>Allowed even if the previous version was already used in billing. Never overwrite: the correction is a new version; the previous one becomes Superseded and stays for history.</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="ann_handover"><bpmn:text>Fee Setup never edits assessments, snapshots or payments. Student Billing handles them: unpaid = controlled reversal and re-assessment; partially or fully paid = Billing Adjustment (excess to the Student Credit ledger).</bpmn:text></bpmn:textAnnotation>
   </bpmn:collaboration>
@@ -59,7 +59,7 @@
       <bpmn:incoming>f4</bpmn:incoming>
       <bpmn:outgoing>f5</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:userTask id="t_categories" name="3. Configure the four mandatory fee categories">
+    <bpmn:userTask id="t_categories" name="3. Classify fees under the four categories">
       <bpmn:incoming>f5</bpmn:incoming>
       <bpmn:incoming>f11</bpmn:incoming>
       <bpmn:outgoing>f6</bpmn:outgoing>
@@ -323,8 +323,8 @@
       <bpmndi:BPMNEdge id="f17_di" bpmnElement="f17"><di:waypoint x="2255" y="360" /><di:waypoint x="2360" y="360" /><di:waypoint x="2360" y="285" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f18_di" bpmnElement="f18"><di:waypoint x="2385" y="260" /><di:waypoint x="2530" y="260" /><di:waypoint x="2530" y="450" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f19_di" bpmnElement="f19"><di:waypoint x="2595" y="490" /><di:waypoint x="2682" y="490" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNShape id="ann_steps_di" bpmnElement="ann_steps"><dc:Bounds x="640" y="108" width="720" height="70" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="as_ann_steps_di" bpmnElement="as_ann_steps"><di:waypoint x="1000" y="178" /><di:waypoint x="1000" y="220" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="ann_steps_di" bpmnElement="ann_steps"><dc:Bounds x="640" y="106" width="760" height="76" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="as_ann_steps_di" bpmnElement="as_ann_steps"><di:waypoint x="1000" y="182" /><di:waypoint x="1000" y="220" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="ann_copy_di" bpmnElement="ann_copy"><dc:Bounds x="410" y="325" width="230" height="62" /></bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="as_ann_copy_di" bpmnElement="as_ann_copy"><di:waypoint x="490" y="387" /><di:waypoint x="490" y="450" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="ann_validate_di" bpmnElement="ann_validate"><dc:Bounds x="1870" y="455" width="480" height="62" /></bpmndi:BPMNShape>
@@ -348,7 +348,7 @@
       <bpmndi:BPMNEdge id="c6_di" bpmnElement="c6"><di:waypoint x="685" y="975" /><di:waypoint x="765" y="975" /><bpmndi:BPMNLabel><dc:Bounds x="705" y="955" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="c7_di" bpmnElement="c7"><di:waypoint x="895" y="975" /><di:waypoint x="935" y="975" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="c8_di" bpmnElement="c8"><di:waypoint x="1065" y="975" /><di:waypoint x="1152" y="975" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNShape id="ann_close_di" bpmnElement="ann_close"><dc:Bounds x="790" y="773" width="330" height="64" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_close_di" bpmnElement="ann_close"><dc:Bounds x="790" y="753" width="430" height="100" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Participant_Replacement_di" bpmnElement="Participant_Replacement" isHorizontal="true"><dc:Bounds x="0" y="1300" width="2300" height="460" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Lane_R_Admin_di" bpmnElement="Lane_R_Admin" isHorizontal="true"><dc:Bounds x="30" y="1300" width="2270" height="170" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Lane_R_PMS_di" bpmnElement="Lane_R_PMS" isHorizontal="true"><dc:Bounds x="30" y="1470" width="2270" height="290" /></bpmndi:BPMNShape>
@@ -384,7 +384,7 @@
       <bpmndi:BPMNShape id="ann_handover_di" bpmnElement="ann_handover"><dc:Bounds x="1890" y="1610" width="400" height="76" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Participant_StudentBilling_di" bpmnElement="Participant_StudentBilling" isHorizontal="true"><dc:Bounds x="0" y="1140" width="2810" height="70" /></bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="m_publish_di" bpmnElement="m_publish"><di:waypoint x="2530" y="530" /><di:waypoint x="2530" y="1140" /><bpmndi:BPMNLabel><dc:Bounds x="2538" y="1090" width="150" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="m_closed_di" bpmnElement="m_closed"><di:waypoint x="1000" y="1015" /><di:waypoint x="1000" y="1140" /><bpmndi:BPMNLabel><dc:Bounds x="1008" y="1085" width="160" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="m_closed_di" bpmnElement="m_closed"><di:waypoint x="1000" y="1015" /><di:waypoint x="1000" y="1140" /><bpmndi:BPMNLabel><dc:Bounds x="1008" y="1082" width="190" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="m_affected_di" bpmnElement="m_affected"><di:waypoint x="2020" y="1505" /><di:waypoint x="2020" y="1210" /><bpmndi:BPMNLabel><dc:Bounds x="2028" y="1220" width="260" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
