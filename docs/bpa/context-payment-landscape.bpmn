@@ -14,7 +14,7 @@
     <bpmn:textAnnotation id="n_start"><bpmn:text>Student Billing starts when a student reaches the Payment step of enrollment. AY, semester and enrolled units come from the Enrollment Department; student information from the Registrar.</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_pay"><bpmn:text>Online: partial payments allowed, never above the balance. Enrollment down payment: minimum PHP 1,000 (or the exact balance if lower). During the semester: any amount. Cashier: the student chooses change or credit for any excess.</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_enrolled"><bpmn:text>Not officially enrolled until every enrollment step is complete, including Payment (no skipped steps).</bpmn:text></bpmn:textAnnotation>
-    <bpmn:textAnnotation id="n_adjust"><bpmn:text>Billing Adjustment never edits original assessments. Unpaid: roll back and re-assess. Paid: adjust, and any overpayment becomes Student Credit (refund rules pending).</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="n_adjust"><bpmn:text>Originals are never edited. Unpaid: controlled reversal and re-assessment. Partially or fully paid: Billing Adjustment; excess goes to the separate Student Credit Ledger (credit vs refund unresolved).</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_levels"><bpmn:text>Level 2 done: Fee Setup. Level 2 pending: processes 2-7.</bpmn:text></bpmn:textAnnotation>
   </bpmn:collaboration>
   <bpmn:process id="Process_PMS" name="Payment Management System - Bestlink (To-Be)" isExecutable="false">
@@ -111,12 +111,14 @@
       <bpmn:incoming>f14</bpmn:incoming>
       <bpmn:outgoing>f15</bpmn:outgoing>
       <bpmn:dataOutputAssociation id="da_ledger_a7"><bpmn:targetRef>ds_ledger</bpmn:targetRef></bpmn:dataOutputAssociation>
+      <bpmn:dataOutputAssociation id="da_credit_a7"><bpmn:targetRef>ds_credit</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:subProcess>
     <bpmn:endEvent id="e_corr" name="Ledger corrected; original kept">
       <bpmn:incoming>f15</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:dataStoreReference id="ds_fee" name="Active Fee Schedule" />
-    <bpmn:dataStoreReference id="ds_ledger" name="Student Ledger (assessments, payments, adjustments, credits)" />
+    <bpmn:dataStoreReference id="ds_ledger" name="Student Ledger (assessments, payments, adjustments)" />
+    <bpmn:dataStoreReference id="ds_credit" name="Student Credit Ledger" />
     <bpmn:sequenceFlow id="f1" sourceRef="s_term" targetRef="A1" />
     <bpmn:sequenceFlow id="f2" sourceRef="A1" targetRef="e_fee" />
     <bpmn:sequenceFlow id="f3" sourceRef="s_pay" targetRef="A2" />
@@ -159,6 +161,7 @@
       <bpmndi:BPMNShape id="e_corr_di" bpmnElement="e_corr"><dc:Bounds x="1842" y="577" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1795" y="618" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="ds_fee_di" bpmnElement="ds_fee"><dc:Bounds x="505" y="570" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="410" y="625" width="240" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="ds_ledger_di" bpmnElement="ds_ledger"><dc:Bounds x="1835" y="995" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1740" y="1050" width="240" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ds_credit_di" bpmnElement="ds_credit"><dc:Bounds x="1835" y="415" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1740" y="470" width="240" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="168" y="310" /><di:waypoint x="265" y="310" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2"><di:waypoint x="415" y="310" /><di:waypoint x="512" y="310" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3"><di:waypoint x="738" y="460" /><di:waypoint x="835" y="460" /></bpmndi:BPMNEdge>
@@ -178,6 +181,7 @@
       <bpmndi:BPMNEdge id="da_fee_in_di" bpmnElement="da_fee_in"><di:waypoint x="555" y="595" /><di:waypoint x="870" y="595" /><di:waypoint x="870" y="505" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="da_ledger_a5_di" bpmnElement="da_ledger_a5"><di:waypoint x="1860" y="940" /><di:waypoint x="1860" y="995" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="da_ledger_a7_di" bpmnElement="da_ledger_a7"><di:waypoint x="1725" y="640" /><di:waypoint x="1725" y="1020" /><di:waypoint x="1835" y="1020" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="da_credit_a7_di" bpmnElement="da_credit_a7"><di:waypoint x="1720" y="550" /><di:waypoint x="1720" y="440" /><di:waypoint x="1835" y="440" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="n_start_di" bpmnElement="n_start"><dc:Bounds x="960" y="245" width="510" height="66" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="n_pay_di" bpmnElement="n_pay"><dc:Bounds x="1500" y="245" width="720" height="66" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="n_enrolled_di" bpmnElement="n_enrolled"><dc:Bounds x="960" y="322" width="510" height="56" /></bpmndi:BPMNShape>

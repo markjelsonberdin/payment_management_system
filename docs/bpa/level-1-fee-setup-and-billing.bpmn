@@ -9,7 +9,7 @@
     <bpmn:messageFlow id="m_info" name="Student information" sourceRef="Participant_Registrar" targetRef="MP2" />
     <bpmn:messageFlow id="m_soa" name="Assessment and payable balance" sourceRef="t_post" targetRef="Participant_Student" />
     <bpmn:textAnnotation id="n_split"><bpmn:text>Fee Setup defines the fees and rules; Student Billing applies them to each eligible student. Activating a fee does not bill students.</bpmn:text></bpmn:textAnnotation>
-    <bpmn:textAnnotation id="n_support"><bpmn:text>Supporting, as needed. A: allowed even after billing; affected assessments go to Student Billing (rollback if unpaid, Billing Adjustment if paid). B: a closed term blocks new billing.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="n_support"><bpmn:text>Supporting, as needed. A: allowed even after billing; affected assessments go to Student Billing (controlled reversal if unpaid, Billing Adjustment if partially or fully paid). B: a closed term blocks new billing.</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_trigger"><bpmn:text>Billing starts when a student reaches the Payment step of enrollment, not after enrollment. The PMS checks eligibility, applies fees, and calculates amounts.</bpmn:text></bpmn:textAnnotation>
   </bpmn:collaboration>
   <bpmn:process id="Process_FeeSetupBilling" name="Fee Setup and Student Billing - BPA Level 1 (To-Be)" isExecutable="false">
