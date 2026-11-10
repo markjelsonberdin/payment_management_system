@@ -16,8 +16,8 @@
 | ID | Decision | Effect on this documentation |
 |---|---|---|
 | AD-1 | **Four canonical fee categories.** Tuition, Miscellaneous, Supplementary and Departmental must all be supported. Category, applicability and requirement are separate concepts. A term does not need a fee in every category. | FS-1 to FS-3a; Level 2 step 3; hierarchy item 1.3 |
-| AD-2 | **Closed term and exceptional corrections.** Ordinary modifications and new billing stay blocked after closure. Exceptional financial corrections remain possible through controlled reversal or billing adjustment, without reopening the term. | CLS-1 to CLS-5; Close Term annotations; hierarchy item 8.8 |
-| AD-3 | **Automatic per-student billing.** The PMS generates the assessment when it receives and validates the Enrollment Department's Payment-step notification. The Accounting Officer monitors and handles exceptions. Controlled batch operations are kept for administrative use. | BILL-1 to BILL-9; Student Billing moved to the PMS lane in the BPMN models; hierarchy items 2.1 to 2.9 |
+| AD-2 | **Closed term and exceptional corrections.** Ordinary modifications and new billing stay blocked after closure. Exceptional financial corrections remain possible through controlled reversal or billing adjustment, without reopening the term. | CLS-1 to CLS-5 (CLS-3a student-level, CLS-3b fee configuration); "Term closed?" gateway in both replacement flows; Close Term annotations; hierarchy item 8.8 |
+| AD-3 | **Automatic per-student billing.** The PMS generates the assessment when it receives and validates the Enrollment Department's Payment-step notification. The Accounting Officer monitors and handles exceptions. Controlled batch operations are kept for administrative use. | BILL-1 to BILL-11; Student Billing moved to the PMS lane in the BPMN models; hierarchy items 2.1 to 2.9 |
 | AD-4 | **Fee category is separate from payment allocation priority.** Categories describe the nature of a fee. Allocation priority decides how payments are distributed. Existing allocation rules are preserved until Accounting confirms the allocation policy. | ALLOC-1 to ALLOC-5; FS-12 |
 
 ## BPA Level 1: module interaction (main deliverable)
@@ -31,7 +31,7 @@ Solid boxes are PMS modules. Dashed boxes are external parties: the Enrollment D
 | Enrollment Department | Students at the Payment step | Student Billing and Assessment |
 | Registrar | Student information | Student Billing and Assessment |
 | Fee Setup Configuration | Active fee configurations and term status | Student Billing and Assessment |
-| Fee Setup Configuration | Affected assessments (fee version replacement) | Billing Adjustment and Student Credit |
+| Fee Setup Configuration | Affected assessments (fee version replacement) | Student Billing: Billing Adjustment (module "Billing Adjustment and Student Credit") |
 | Billing Adjustment and Student Credit | Credits and adjustments | Student Billing and Assessment |
 | Student Billing and Assessment | Assessments and payable balances | Student Account Portal |
 | Student Billing and Assessment | Student balances | Walk-in Payment Collection |
@@ -63,7 +63,7 @@ Level 0 is the Payment Management System. Level 1 processes are grouped as Manag
 | Management | 9.0 Collection Reporting and Analytics | Accounting Officer / Admin |
 | Management | 10.0 System Administration and Security | MIS Admin |
 | Core | 1.0 Fee Setup Configuration and Management | Accounting Admin |
-| Core | 2.0 Student Billing and Assessment | Accounting Officer |
+| Core | 2.0 Student Billing and Assessment | PMS (automatic) / Accounting Officer (monitoring and exceptions) |
 | Core | 3.0 Payment Collection | Cashier / Student |
 | Core | 4.0 Payment Verification and Student Ledger | Payment Management System |
 | Core | 5.0 School Sales | Accounting Admin / Cashier |
@@ -72,6 +72,26 @@ Level 0 is the Payment Management System. Level 1 processes are grouped as Manag
 | Support | 8.0 Billing Adjustment and Student Credit (new) | Accounting Officer |
 
 A focused hierarchy of 1.0 and 2.0 only is in [`bpa-fee-setup-and-billing.png`](bpa-fee-setup-and-billing.png) ([`.drawio`](bpa-fee-setup-and-billing.drawio)).
+
+**Mapping: BPA Level 1 modules to hierarchy processes**
+
+| BPA Level 1 module | Hierarchy process(es) |
+|---|---|
+| Fee Setup Configuration | 1.0 |
+| Student Billing and Assessment | 2.0 |
+| Billing Adjustment and Student Credit (Student Billing: Billing Adjustment) | 8.0 |
+| Student Account Portal | Student-facing parts of 3.0, 4.0 and 6.0 (3.3, 4.6, 6.1) |
+| Online Payment (QR Ph) | 3.0 (3.3 to 3.5) |
+| Walk-in Payment Collection | 3.0 (3.1, 3.2, 3.6) |
+| School Item Sales | 5.0 |
+| Payment Verification and Allocation | 4.0 (4.1 to 4.5) |
+| Payment Concern and Receipt Verification | 6.0 |
+| AUB Bank Reconciliation | 7.0 |
+| Collection Reports and Analytics | 9.0 |
+| User Accounts and Role Management | 10.0 (10.1, 10.2) |
+| Audit Logs | 10.0 (10.6) |
+
+Processes 10.3 to 10.5 (PayMongo and Google OCR configuration, security monitoring) have no separate module box in the Level 1 diagram.
 
 ## BPMN process models (detail behind the BPA)
 
@@ -89,7 +109,7 @@ The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 | Element | Lane | What it does |
 |---|---|---|
 | **Main Process 1:** Fee Setup Configuration and Management | Accounting Admin | Defines configurations: the four fee categories, amounts and parameters, and applicability rules; validates, activates and publishes ([Level 2](level-2-fee-setup.md)) |
-| Supporting **A.** Fee Version Replacement | Accounting Admin | Corrects a fee with a new version, even after billing; affected assessments go to Student Billing |
+| Supporting **A.** Fee Version Replacement | Accounting Admin | Open terms only: corrects a fee configuration with a new version, even after billing; affected assessments go to Student Billing: Billing Adjustment. Closed term: routed to the exceptional post-closure correction path (CLS) |
 | Supporting **B.** Close Academic Term | Accounting Admin | Locks the term's fee schedule; ordinary changes and new billing are blocked; exceptional corrections only (CLS) |
 | Publish active fee configurations | PMS | Writes the **Active Fee Configurations** data store |
 | **Main Process 2:** Student Billing and Assessment | PMS (automatic per student) | Validates the Enrollment Department's Payment-step notification, evaluates eligibility, distributes applicable fees, calculates amounts, and generates the assessment (AD-3) |
@@ -106,7 +126,7 @@ The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 | 4 | Online Payment (PayMongo QR Ph) | PMS | Student pays online | Payment record; never above the balance |
 | 5 | Payment Verification and Allocation | PMS | A payment from 3 or 4 | Payment applied to assessment items in the Student Ledger |
 | 6 | Complete Enrollment Payment Step | PMS | The verified payment satisfies the down-payment rule | "Payment step complete" sent to the Enrollment Department |
-| 7 | Billing Adjustment and Student Credit | Accounting Officer | Affected assessments from a fee version replacement, or an excess or overpayment | Reversal or adjustment entries, and Student Credit Ledger entries; originals are kept |
+| 7 | Student Billing: Billing Adjustment (Billing Adjustment and Student Credit) | Accounting Officer | Affected assessments from a fee version replacement, an exceptional post-closure correction, or an excess or overpayment | Reversal or adjustment entries, and Student Credit Ledger entries; originals are kept |
 
 ## Participants and the data they provide
 
@@ -135,7 +155,7 @@ The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 | FS-6 | Create a new schedule or copy an existing one. A copy creates new Draft versions and never modifies the source schedule. | CONFIRMED BUSINESS RULE |
 | FS-7 | The PMS generates fee codes, validates configurations before review, and only validated versions can be activated. Activation does not bill students. | CONFIRMED BUSINESS RULE |
 | FS-8 | Individual activation. | CONFIRMED BUSINESS RULE |
-| FS-9 | Batch activation, only if the business process supports it. | PROPOSED SYSTEM SOLUTION |
+| FS-9 | **Batch fee activation** (activating several validated fee versions at once), only if the business process supports it. Not to be confused with administrative batch billing runs (BILL-4). | PROPOSED SYSTEM SOLUTION |
 | FS-10 | A term cannot close while Draft versions remain. Closing locks the term's fee schedule and blocks ordinary modifications and new billing for that term. Exceptional corrections: see CLS. | CONFIRMED BUSINESS RULE |
 | FS-11 | The four categories are reference data seeded once and always available. Validation must **not** reject a term schedule because a category has no fee (FS-1a). | PROPOSED SYSTEM SOLUTION |
 | FS-12 | Map every existing fee record (for example the seeded types Laboratory, Curriculum, Culinary, Uniform and Gear, Graduation Regalia) to one of the four canonical categories. The mapping must **not** change payment allocation priority (AD-4, ALLOC). | TECHNICAL IMPLEMENTATION REQUIREMENT |
@@ -179,7 +199,7 @@ These are three different things and must not be used interchangeably.
 | ID | Requirement | Classification |
 |---|---|---|
 | REP-1 | Replacement is allowed even if the previous version was already used in billing. It creates a new version, and the previous one becomes Superseded. | CONFIRMED BUSINESS RULE |
-| REP-2 | Fee Setup hands the affected assessments to Student Billing and never edits them itself. | CONFIRMED BUSINESS RULE |
+| REP-2 | Fee Setup hands the affected assessments to **Student Billing: Billing Adjustment** and never edits them itself. | CONFIRMED BUSINESS RULE |
 | REP-3 | Handling by assessment state: see the table below. | PROPOSED SYSTEM SOLUTION, except where marked |
 
 | State of the affected assessment item | Handling | Classification |
@@ -190,7 +210,7 @@ These are three different things and must not be used interchangeably.
 | **Fully paid** | No reversal. A billing adjustment. A decrease creates an excess for the Student Credit Ledger, or a refund (REP-4). An increase: see REP-5. | PROPOSED SYSTEM SOLUTION |
 | REP-4 | Whether an excess caused by a fee correction is credited or refunded, and the rule for graduating or dropping students. | UNRESOLVED BUSINESS POLICY |
 | REP-5 | Whether an **increase** from a corrected fee may be charged to students who already paid or are partially paid, and when it is due. | UNRESOLVED BUSINESS POLICY |
-| REP-6 | For a **closed** term, a correction follows the exceptional-correction path (CLS-2 to CLS-5) and never reopens the term. | CONFIRMED BUSINESS RULE |
+| REP-6 | Fee Version Replacement as modeled applies to **open terms only**. Both replacement flows check "Term closed?" first; for a **closed** term the request is routed to the exceptional post-closure correction path (CLS-2 to CLS-5) and never reopens the term. | CONFIRMED BUSINESS RULE |
 
 ### CR: Student Credit Ledger
 
@@ -211,8 +231,9 @@ These are three different things and must not be used interchangeably.
 |---|---|---|
 | CLS-1 | After closure, **ordinary modifications** to the term's fee schedule and **new billing** for the term stay blocked (AD-2). | CONFIRMED BUSINESS RULE |
 | CLS-2 | **Exceptional financial corrections** remain possible after closure **without reopening the term** (AD-2). | CONFIRMED BUSINESS RULE |
-| CLS-3 | Exceptional corrections preserve the original fee versions, assessments and payment records. Affected assessments go through controlled reversal (unpaid items) or billing adjustment (partially or fully paid items) (AD-2). | CONFIRMED BUSINESS RULE |
-| CLS-4 | Each exceptional correction is a separately authorized, audited action linked to the closed term and to the affected assessments. The term's lock state does not change. | PROPOSED SYSTEM SOLUTION |
+| CLS-3a | **Student-level financial correction** (Student Billing: Billing Adjustment, Accounting Officer): after closure, affected student assessments go through controlled reversal (unpaid items) or billing adjustment (partially or fully paid items). Original fee versions, assessments and payment records are preserved (AD-2). | CONFIRMED BUSINESS RULE |
+| CLS-3b | **Fee configuration correction** (Fee Setup, Accounting Admin): whether a corrective fee version may be recorded against a closed term's schedule. It is part of CLS-5 and is not decided here. | UNRESOLVED BUSINESS POLICY |
+| CLS-4 | Each exceptional correction is a separately authorized, audited action. It references the closed term, the original assessment line and fee version, any affected payments, the reason, the requester and the approver. The term's lock state does not change. | PROPOSED SYSTEM SOLUTION |
 | CLS-5 | The exact authorization and approval policy for post-closure corrections: who may request, who approves, which correction types are allowed, and whether a corrective fee version may be recorded against the closed schedule. | UNRESOLVED BUSINESS POLICY |
 
 ### BILL: Student Billing trigger and Accounting Officer role
@@ -222,12 +243,27 @@ These are three different things and must not be used interchangeably.
 | BILL-1 | The PMS generates the assessment **automatically per student** when it **receives and validates** an Enrollment Department notification that the student reached the Payment step (AD-3). | CONFIRMED BUSINESS RULE |
 | BILL-2 | Manual billing initiation for each individual student is **not** required (AD-3). | CONFIRMED BUSINESS RULE |
 | BILL-3 | Accounting Officer responsibilities: monitor billing results; review failed or exceptional assessments; investigate missing enrollment information; reprocess eligible failed records; handle billing adjustments and payment concerns (AD-3). | CONFIRMED BUSINESS RULE |
-| BILL-4 | Controlled batch operations remain available for appropriate administrative purposes (AD-3). | CONFIRMED BUSINESS RULE |
-| BILL-5 | **Idempotency:** at most one assessment per student, academic year and semester. Reprocessing the same student updates nothing that already exists. | TECHNICAL IMPLEMENTATION REQUIREMENT |
-| BILL-6 | **Duplicate event prevention:** every Enrollment notification has a unique event identifier. A repeated or replayed notification is acknowledged without creating a second assessment. | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| BILL-4 | **Administrative batch billing runs** remain available for appropriate administrative purposes (AD-3). Not to be confused with batch fee activation (FS-9). | CONFIRMED BUSINESS RULE |
+| BILL-5 | **Canonical assessment record.** Each student has exactly one canonical assessment record per academic year and semester. The initial assessment creates it, and a duplicate initial record is never created. Every later legitimate change is a separately recorded, traceable entry on that record: additional applicable fees, Optional fee selections, re-assessment after a controlled reversal, billing adjustments, and credit applications. No change creates a second record or edits an existing entry. | PROPOSED SYSTEM SOLUTION |
+| BILL-5a | **Generation idempotency.** Generation is idempotent: the same Enrollment event, or a reprocess of the same record, gives the same result. A fee version already active on the record is not added again. Database constraints enforce this, not application checks alone. | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| BILL-5b | **Financial operation idempotency is separate.** Reversals, re-assessments, adjustments and credit applications are distinct operation types, each with its own idempotency key. Generation idempotency (BILL-5a) must not block them. | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| BILL-5c | **Constraint reconciliation (PENDING VERIFICATION).** The existing key `uq_billing_items_billing_fee_version (billing_id, fee_version_id)` allows one line per fee version per record. It must be reconciled with REV-2 and REP-3 so that a fee version reversed by a controlled reversal can be re-assessed. No migration is prescribed until the future data model is designed. | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| BILL-6 | **Duplicate event prevention:** every Enrollment notification has a unique event identifier. A repeated or replayed notification is acknowledged without creating a duplicate initial record or any new entry (BILL-5a). | TECHNICAL IMPLEMENTATION REQUIREMENT |
 | BILL-7 | **Reliable event processing:** validate the notification (authenticity, student identity, term, required fields) before use; persist it before processing; record its processing status; retry transient failures with backoff; send records that fail validation or keep failing to an exception queue for the Accounting Officer (BILL-3). | TECHNICAL IMPLEMENTATION REQUIREMENT |
 | BILL-8 | Each student is processed in its own database transaction, so one failure rolls back only that student (REV-1, REV-7). | TECHNICAL IMPLEMENTATION REQUIREMENT |
-| BILL-9 | Which administrative purposes justify a batch run, and who may start one. | UNRESOLVED BUSINESS POLICY |
+| BILL-9 | Which administrative purposes justify an administrative batch billing run, and who may start one. | UNRESOLVED BUSINESS POLICY |
+| BILL-10 | **Shared generation path.** Automatic event processing, failed-record reprocessing and administrative batch billing runs all call the **same per-student generation operation**. No other operation may create assessment records directly. See the table below. | PROPOSED SYSTEM SOLUTION |
+| BILL-11 | The automatic path runs under an **authenticated service identity** (service-to-service authentication), not a user session. | TECHNICAL IMPLEMENTATION REQUIREMENT |
+
+**Billing operations and their duplicate guards (BILL-10)**
+
+| Operation | Trigger | Actor | Scope | Duplicate guard |
+|---|---|---|---|---|
+| Automatic event processing (primary) | Validated Enrollment notification | PMS, authenticated service identity (BILL-11) | One student | Event ID (BILL-6) plus the canonical student-term record (BILL-5, BILL-5a) |
+| Failed-record reprocessing | Exception-queue item | Accounting Officer (BILL-3) | That record | Same per-student operation and guards |
+| Administrative batch billing run | Administrative purpose (BILL-9, unresolved) | Unresolved (BILL-9) | Cohort | Each student goes through the same per-student operation; a batch never bypasses it |
+
+Existing and verified: today `accounting_officer` holds `billing.bulk.create`, `billing.bulk.process` and `billing.bulk.retry`; `billing.bulk.approve` is granted to `accounting_admin` but no API action uses it. This records the current state only and is not a To-Be permission rule.
 
 ### ALLOC: Fee category vs payment allocation priority
 
@@ -277,7 +313,7 @@ These are three different things and must not be used interchangeably.
 | Student Credit | Does not exist | Separate traceable ledger (CR-2 to CR-5); automatic application proposed (CR-6) |
 | Billing correction | No void, reversal, or adjustment | Controlled reversal for unpaid items, billing adjustment for partially or fully paid ones (REV, REP) |
 | Fee categories | Seeded groups and types (Academic or Non-Academic, Tuition, Laboratory, …) and `fee_categories`, whose priority order also drives allocation | Four canonical categories for classification (FS-1, FS-12), kept separate from allocation priority (ALLOC) |
-| Billing initiation | Accounting Officer previews and creates runs, then processes chunks | Automatic per student on a validated Enrollment notification; the Officer monitors and handles exceptions; batch runs kept for administrative use (BILL) |
+| Billing initiation | Accounting Officer previews and creates runs, then processes chunks | Automatic per student on a validated Enrollment notification; the Officer monitors and handles exceptions; administrative batch billing runs kept for administrative use (BILL) |
 | Closed term | No term closure | Ordinary changes and new billing blocked; exceptional corrections only (CLS) |
 | Fee applicability | Inclusion scopes only (course × year level) | Inclusions **and exclusions** (FS-5) |
 | Fee versions | One version per fee per term, even archived | Replacement versions with the Superseded status (REP-1) |

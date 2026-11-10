@@ -11,7 +11,7 @@
     <bpmn:messageFlow id="m_walkin" name="Walk-in payment" sourceRef="Participant_Student" targetRef="A3" />
     <bpmn:messageFlow id="m_online" name="Online payment (QR Ph)" sourceRef="Participant_Student" targetRef="A4" />
     <bpmn:messageFlow id="m_done" name="Payment step complete" sourceRef="A6" targetRef="Participant_Enrollment" />
-    <bpmn:textAnnotation id="n_start"><bpmn:text>Student Billing runs automatically per student once the PMS validates the Enrollment notification (Payment step). Idempotent: one assessment per student and term; duplicate events ignored.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="n_start"><bpmn:text>Student Billing runs automatically per student once the PMS validates the Enrollment notification (Payment step). One canonical assessment record per student and term; duplicate events add nothing; later changes are separate entries.</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_pay"><bpmn:text>Online: partial payments allowed, never above the balance. Enrollment down payment: minimum PHP 1,000 (or the exact balance if lower). During the semester: any amount. Cashier: the student chooses change or credit for any excess.</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_enrolled"><bpmn:text>Not officially enrolled until every enrollment step is complete, including Payment (no skipped steps).</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_adjust"><bpmn:text>Originals are never edited. Unpaid: controlled reversal and re-assessment. Partially or fully paid: Billing Adjustment; excess goes to the separate Student Credit Ledger (credit vs refund unresolved). Closed term: exceptional corrections only.</bpmn:text></bpmn:textAnnotation>

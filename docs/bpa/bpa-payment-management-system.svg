@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1738" height="1826" viewBox="0 0 1738 1826" font-family="Arial, Helvetica, sans-serif">
-<rect width="1738" height="1826" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1738" height="1874" viewBox="0 0 1738 1874" font-family="Arial, Helvetica, sans-serif">
+<rect width="1738" height="1874" fill="#ffffff"/>
 <text x="869" y="48" text-anchor="middle" font-size="26" font-weight="bold" fill="#1b2a3a">Business Process Architecture (To-Be): Payment Management System</text>
 <rect x="40" y="190" width="1678" height="346" rx="10" fill="#f4f1fb" stroke="#c5cfdb"/>
 <rect x="40" y="190" width="44" height="346" rx="10" fill="#1f3a5f"/>
 <text x="62" y="363" transform="rotate(-90 62 363)" text-anchor="middle" dominant-baseline="middle" font-size="14" font-weight="bold" letter-spacing="1.5" fill="#ffffff">MANAGEMENT PROCESSES</text>
-<rect x="40" y="554" width="1678" height="642" rx="10" fill="#eef5ff" stroke="#c5cfdb"/>
-<rect x="40" y="554" width="44" height="642" rx="10" fill="#1f3a5f"/>
-<text x="62" y="875" transform="rotate(-90 62 875)" text-anchor="middle" dominant-baseline="middle" font-size="14" font-weight="bold" letter-spacing="1.5" fill="#ffffff">CORE PROCESSES</text>
-<rect x="40" y="1214" width="1678" height="514" rx="10" fill="#f3f7f2" stroke="#c5cfdb"/>
-<rect x="40" y="1214" width="44" height="514" rx="10" fill="#1f3a5f"/>
-<text x="62" y="1471" transform="rotate(-90 62 1471)" text-anchor="middle" dominant-baseline="middle" font-size="14" font-weight="bold" letter-spacing="1.5" fill="#ffffff">SUPPORT PROCESSES</text>
+<rect x="40" y="554" width="1678" height="674" rx="10" fill="#eef5ff" stroke="#c5cfdb"/>
+<rect x="40" y="554" width="44" height="674" rx="10" fill="#1f3a5f"/>
+<text x="62" y="891" transform="rotate(-90 62 891)" text-anchor="middle" dominant-baseline="middle" font-size="14" font-weight="bold" letter-spacing="1.5" fill="#ffffff">CORE PROCESSES</text>
+<rect x="40" y="1246" width="1678" height="530" rx="10" fill="#f3f7f2" stroke="#c5cfdb"/>
+<rect x="40" y="1246" width="44" height="530" rx="10" fill="#1f3a5f"/>
+<text x="62" y="1511" transform="rotate(-90 62 1511)" text-anchor="middle" dominant-baseline="middle" font-size="14" font-weight="bold" letter-spacing="1.5" fill="#ffffff">SUPPORT PROCESSES</text>
 <path d="M116,292 L116,330 L122,330" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M116,292 L116,382 L122,382" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M116,292 L116,426 L122,426" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
@@ -29,10 +29,10 @@
 <path d="M116,656 L116,946 L122,946" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M116,656 L116,982 L122,982" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M116,656 L116,1018 L122,1018" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M116,656 L116,1054 L122,1054" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M116,656 L116,1090 L122,1090" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M116,656 L116,1126 L122,1126" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M116,656 L116,1162 L122,1162" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M116,656 L116,1062 L122,1062" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M116,656 L116,1106 L122,1106" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M116,656 L116,1150 L122,1150" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M116,656 L116,1194 L122,1194" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M442,656 L442,702 L448,702" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M442,656 L442,762 L448,762" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M442,656 L442,814 L448,814" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
@@ -60,25 +60,25 @@
 <path d="M1420,656 L1420,794 L1426,794" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M1420,656 L1420,830 L1426,830" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M1420,656 L1420,866 L1426,866" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M116,1316 L116,1354 L122,1354" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M116,1316 L116,1398 L122,1398" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M116,1316 L116,1442 L122,1442" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M116,1316 L116,1494 L122,1494" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M116,1316 L116,1538 L122,1538" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M116,1316 L116,1574 L122,1574" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M442,1316 L442,1346 L448,1346" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M442,1316 L442,1390 L448,1390" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M442,1316 L442,1434 L448,1434" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M442,1316 L442,1478 L448,1478" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M442,1316 L442,1522 L448,1522" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,1316 L768,1354 L774,1354" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,1316 L768,1406 L774,1406" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,1316 L768,1458 L774,1458" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,1316 L768,1510 L774,1510" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,1316 L768,1562 L774,1562" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,1316 L768,1606 L774,1606" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,1316 L768,1642 L774,1642" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,1316 L768,1686 L774,1686" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M116,1348 L116,1386 L122,1386" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M116,1348 L116,1430 L122,1430" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M116,1348 L116,1474 L122,1474" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M116,1348 L116,1526 L122,1526" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M116,1348 L116,1570 L122,1570" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M116,1348 L116,1606 L122,1606" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M442,1348 L442,1378 L448,1378" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M442,1348 L442,1422 L448,1422" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M442,1348 L442,1466 L448,1466" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M442,1348 L442,1510 L448,1510" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M442,1348 L442,1554 L448,1554" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,1348 L768,1386 L774,1386" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,1348 L768,1438 L774,1438" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,1348 L768,1490 L774,1490" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,1348 L768,1542 L774,1542" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,1348 L768,1594 L774,1594" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,1348 L768,1638 L774,1638" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,1348 L768,1674 L774,1674" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,1348 L768,1726 L774,1726" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <rect x="349" y="80" width="1040" height="74" rx="7" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="869" y="110" text-anchor="middle" font-size="20" font-weight="bold" fill="#ffffff">Payment Management System (PMS) - Bestlink College of the Philippines</text>
 <text x="869" y="134" text-anchor="middle" font-size="13" fill="#dce8f8">Accounting Admin · Accounting Officer · Cashier · MIS Admin · Student  |  Enrollment Department · Registrar · PayMongo · Google OCR</text>
@@ -139,14 +139,16 @@
 <text x="260" y="984" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">1.7 Validate Fee Configurations</text>
 <rect x="122" y="1004" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="260" y="1020" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">1.8 Review Fee Schedule</text>
-<rect x="122" y="1040" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="260" y="1056" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">1.9 Activate Fee Versions</text>
-<rect x="122" y="1076" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="260" y="1092" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">1.10 Publish Active Fee Configurations</text>
-<rect x="122" y="1112" width="276" height="28" rx="7" fill="#fff7e6" stroke="#1f3a5f" stroke-width="1.4" stroke-dasharray="6,4"/>
-<text x="260" y="1128" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">1.11 Fee Version Replacement</text>
-<rect x="122" y="1148" width="276" height="28" rx="7" fill="#fff7e6" stroke="#1f3a5f" stroke-width="1.4" stroke-dasharray="6,4"/>
-<text x="260" y="1164" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">1.12 Close Academic Term</text>
+<rect x="122" y="1040" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="260" y="1056" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">1.9 Activate Fee Versions (individual or</text>
+<text x="260" y="1073" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">batch fee activation)</text>
+<rect x="122" y="1092" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="260" y="1108" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">1.10 Publish Active Fee Configurations</text>
+<rect x="122" y="1128" width="276" height="44" rx="7" fill="#fff7e6" stroke="#1f3a5f" stroke-width="1.4" stroke-dasharray="6,4"/>
+<text x="260" y="1144" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">1.11 Fee Version Replacement (open</text>
+<text x="260" y="1161" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">terms)</text>
+<rect x="122" y="1180" width="276" height="28" rx="7" fill="#fff7e6" stroke="#1f3a5f" stroke-width="1.4" stroke-dasharray="6,4"/>
+<text x="260" y="1196" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">1.12 Close Academic Term</text>
 <rect x="430" y="578" width="300" height="78" rx="7" fill="#2f6db5" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="580" y="601" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">2.0 Student Billing and</text>
 <text x="580" y="620" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">Assessment</text>
@@ -164,8 +166,8 @@
 <rect x="448" y="844" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="586" y="860" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.4 Calculate Student-Specific Fees</text>
 <rect x="448" y="880" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="586" y="896" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.5 Generate One Assessment per Student</text>
-<text x="586" y="913" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">and Term (idempotent)</text>
+<text x="586" y="896" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.5 Create the Canonical Assessment</text>
+<text x="586" y="913" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Record (once per student and term)</text>
 <rect x="448" y="932" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="586" y="948" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.6 Post to Student Ledger and Student</text>
 <text x="586" y="965" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Portal</text>
@@ -176,8 +178,8 @@
 <text x="586" y="1052" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.8 Reprocess Eligible Failed Records</text>
 <text x="586" y="1069" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(Accounting Officer)</text>
 <rect x="448" y="1088" width="276" height="44" rx="7" fill="#fff7e6" stroke="#1f3a5f" stroke-width="1.4" stroke-dasharray="6,4"/>
-<text x="586" y="1104" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.9 Controlled Batch Operations</text>
-<text x="586" y="1121" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(administrative)</text>
+<text x="586" y="1104" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.9 Administrative Batch Billing Runs</text>
+<text x="586" y="1121" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(same per-student operation)</text>
 <rect x="756" y="578" width="300" height="78" rx="7" fill="#2f6db5" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="906" y="611" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">3.0 Payment Collection</text>
 <text x="906" y="630" text-anchor="middle" font-size="12" fill="#dce8f8">Cashier / Student</text>
@@ -233,74 +235,75 @@
 <text x="1564" y="832" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">5.5 Process School Item Sale (Cashier)</text>
 <rect x="1426" y="852" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="1564" y="868" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">5.6 Issue Receipt and Sale Notification</text>
-<rect x="104" y="1238" width="300" height="78" rx="7" fill="#2f6db5" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="254" y="1271" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">6.0 Payment Concern Handling</text>
-<text x="254" y="1290" text-anchor="middle" font-size="12" fill="#dce8f8">Student / Accounting Officer</text>
-<rect x="122" y="1332" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="260" y="1348" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.1 Submit Payment Concern with Receipt</text>
-<text x="260" y="1365" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(Student Portal)</text>
-<rect x="122" y="1384" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="260" y="1400" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.2 Scan Receipt with Google OCR</text>
-<rect x="122" y="1420" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="260" y="1436" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.3 Evaluate OCR Result (amount,</text>
-<text x="260" y="1453" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">reference, duplicates)</text>
-<rect x="122" y="1472" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="260" y="1488" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.4 Review Evidence and Decide (Verify /</text>
-<text x="260" y="1505" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Hold / Reject)</text>
-<rect x="122" y="1524" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="260" y="1540" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.5 Post Verified Concern Payment</text>
-<rect x="122" y="1560" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="260" y="1576" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.6 Notify Student of the Decision</text>
-<rect x="430" y="1238" width="300" height="78" rx="7" fill="#2f6db5" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="580" y="1271" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">7.0 AUB Bank Reconciliation</text>
-<text x="580" y="1290" text-anchor="middle" font-size="12" fill="#dce8f8">Accounting Officer / Admin</text>
-<rect x="448" y="1332" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="586" y="1348" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">7.1 Import AUB Bank Statement</text>
-<rect x="448" y="1368" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="586" y="1384" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">7.2 Match Bank Records to Payments and</text>
-<text x="586" y="1401" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Concerns</text>
-<rect x="448" y="1420" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="586" y="1436" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">7.3 Review Matching Exceptions</text>
-<rect x="448" y="1456" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="586" y="1472" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">7.4 Approve Reconciliation Exceptions</text>
-<text x="586" y="1489" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(Accounting Admin)</text>
-<rect x="448" y="1508" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="586" y="1524" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">7.5 Confirm Reconciled Records</text>
-<rect x="756" y="1238" width="300" height="78" rx="7" fill="#2f6db5" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="906" y="1261" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">8.0 Billing Adjustment and</text>
-<text x="906" y="1280" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">Student Credit</text>
-<text x="906" y="1299" text-anchor="middle" font-size="12" fill="#dce8f8">Accounting Officer</text>
-<rect x="774" y="1332" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="1348" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.1 Receive Affected Assessments (Fee</text>
-<text x="912" y="1365" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Version Replacement)</text>
-<rect x="774" y="1384" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="1400" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.2 Reverse Unpaid Assessment Items</text>
-<text x="912" y="1417" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(controlled reversal)</text>
-<rect x="774" y="1436" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="1452" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.3 Adjust Partially or Fully Paid</text>
-<text x="912" y="1469" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Assessments</text>
-<rect x="774" y="1488" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="1504" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.4 Record Student Credit Sources</text>
-<text x="912" y="1521" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(cashier excess, overpayment)</text>
-<rect x="774" y="1540" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="1556" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.5 Apply Student Credit (automatic</text>
-<text x="912" y="1573" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">application proposed)</text>
-<rect x="774" y="1592" width="276" height="28" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="1608" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.6 Track Student Credit Balances</text>
-<rect x="774" y="1628" width="276" height="28" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="1644" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.7 Process Refund (policy unresolved)</text>
-<rect x="774" y="1664" width="276" height="44" rx="7" fill="#fff7e6" stroke="#1f3a5f" stroke-width="1.4" stroke-dasharray="6,4"/>
-<text x="912" y="1680" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.8 Exceptional Post-Closure Corrections</text>
-<text x="912" y="1697" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(authorization policy unresolved)</text>
-<rect x="104" y="1756" width="26" height="18" rx="3" fill="#1f3a5f" stroke="#1f3a5f"/>
-<text x="138" y="1770" font-size="13" fill="#1b2a3a">Level 0: System</text>
-<rect x="283.0" y="1756" width="26" height="18" rx="3" fill="#2f6db5" stroke="#1f3a5f"/>
-<text x="317.0" y="1770" font-size="13" fill="#1b2a3a">Level 1: Business process (owner)</text>
-<rect x="588.0" y="1756" width="26" height="18" rx="3" fill="#e8f0fb" stroke="#1f3a5f"/>
-<text x="622.0" y="1770" font-size="13" fill="#1b2a3a">Level 2: Sub-process</text>
-<rect x="802.0" y="1756" width="26" height="18" rx="3" fill="#e6f5ea" stroke="#1f3a5f"/>
-<text x="836.0" y="1770" font-size="13" fill="#1b2a3a">Level 2: New in the To-Be</text>
-<rect x="1051.0" y="1756" width="26" height="18" rx="3" fill="#fff7e6" stroke="#1f3a5f" stroke-dasharray="6,4"/>
-<text x="1085.0" y="1770" font-size="13" fill="#1b2a3a">Level 2: Supporting, as needed (new)</text>
-<text x="104" y="1804" font-size="12" fill="#5b6773">Process flow detail is in the BPMN models (docs/bpa). Items marked new are To-Be changes that the current system does not have yet.</text>
+<rect x="104" y="1270" width="300" height="78" rx="7" fill="#2f6db5" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="254" y="1303" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">6.0 Payment Concern Handling</text>
+<text x="254" y="1322" text-anchor="middle" font-size="12" fill="#dce8f8">Student / Accounting Officer</text>
+<rect x="122" y="1364" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="260" y="1380" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.1 Submit Payment Concern with Receipt</text>
+<text x="260" y="1397" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(Student Portal)</text>
+<rect x="122" y="1416" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="260" y="1432" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.2 Scan Receipt with Google OCR</text>
+<rect x="122" y="1452" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="260" y="1468" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.3 Evaluate OCR Result (amount,</text>
+<text x="260" y="1485" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">reference, duplicates)</text>
+<rect x="122" y="1504" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="260" y="1520" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.4 Review Evidence and Decide (Verify /</text>
+<text x="260" y="1537" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Hold / Reject)</text>
+<rect x="122" y="1556" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="260" y="1572" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.5 Post Verified Concern Payment</text>
+<rect x="122" y="1592" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="260" y="1608" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">6.6 Notify Student of the Decision</text>
+<rect x="430" y="1270" width="300" height="78" rx="7" fill="#2f6db5" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="580" y="1303" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">7.0 AUB Bank Reconciliation</text>
+<text x="580" y="1322" text-anchor="middle" font-size="12" fill="#dce8f8">Accounting Officer / Admin</text>
+<rect x="448" y="1364" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="586" y="1380" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">7.1 Import AUB Bank Statement</text>
+<rect x="448" y="1400" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="586" y="1416" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">7.2 Match Bank Records to Payments and</text>
+<text x="586" y="1433" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Concerns</text>
+<rect x="448" y="1452" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="586" y="1468" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">7.3 Review Matching Exceptions</text>
+<rect x="448" y="1488" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="586" y="1504" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">7.4 Approve Reconciliation Exceptions</text>
+<text x="586" y="1521" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(Accounting Admin)</text>
+<rect x="448" y="1540" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="586" y="1556" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">7.5 Confirm Reconciled Records</text>
+<rect x="756" y="1270" width="300" height="78" rx="7" fill="#2f6db5" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="906" y="1293" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">8.0 Billing Adjustment and</text>
+<text x="906" y="1312" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">Student Credit</text>
+<text x="906" y="1331" text-anchor="middle" font-size="12" fill="#dce8f8">Accounting Officer</text>
+<rect x="774" y="1364" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="1380" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.1 Receive Affected Assessments from</text>
+<text x="912" y="1397" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Fee Version Replacement</text>
+<rect x="774" y="1416" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="1432" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.2 Reverse Unpaid Assessment Items</text>
+<text x="912" y="1449" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(controlled reversal)</text>
+<rect x="774" y="1468" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="1484" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.3 Adjust Partially or Fully Paid</text>
+<text x="912" y="1501" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Assessments</text>
+<rect x="774" y="1520" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="1536" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.4 Record Student Credit Sources</text>
+<text x="912" y="1553" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(cashier excess, overpayment)</text>
+<rect x="774" y="1572" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="1588" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.5 Apply Student Credit (automatic</text>
+<text x="912" y="1605" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">application proposed)</text>
+<rect x="774" y="1624" width="276" height="28" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="1640" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.6 Track Student Credit Balances</text>
+<rect x="774" y="1660" width="276" height="28" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="1676" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.7 Process Refund (policy unresolved)</text>
+<rect x="774" y="1696" width="276" height="60" rx="7" fill="#fff7e6" stroke="#1f3a5f" stroke-width="1.4" stroke-dasharray="6,4"/>
+<text x="912" y="1712" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">8.8 Exceptional Post-Closure</text>
+<text x="912" y="1728" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Student-Level Corrections (authorization</text>
+<text x="912" y="1745" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">unresolved)</text>
+<rect x="104" y="1804" width="26" height="18" rx="3" fill="#1f3a5f" stroke="#1f3a5f"/>
+<text x="138" y="1818" font-size="13" fill="#1b2a3a">Level 0: System</text>
+<rect x="283.0" y="1804" width="26" height="18" rx="3" fill="#2f6db5" stroke="#1f3a5f"/>
+<text x="317.0" y="1818" font-size="13" fill="#1b2a3a">Level 1: Business process (owner)</text>
+<rect x="588.0" y="1804" width="26" height="18" rx="3" fill="#e8f0fb" stroke="#1f3a5f"/>
+<text x="622.0" y="1818" font-size="13" fill="#1b2a3a">Level 2: Sub-process</text>
+<rect x="802.0" y="1804" width="26" height="18" rx="3" fill="#e6f5ea" stroke="#1f3a5f"/>
+<text x="836.0" y="1818" font-size="13" fill="#1b2a3a">Level 2: New in the To-Be</text>
+<rect x="1051.0" y="1804" width="26" height="18" rx="3" fill="#fff7e6" stroke="#1f3a5f" stroke-dasharray="6,4"/>
+<text x="1085.0" y="1818" font-size="13" fill="#1b2a3a">Level 2: Supporting, as needed (new)</text>
+<text x="104" y="1852" font-size="12" fill="#5b6773">Process flow detail is in the BPMN models (docs/bpa). Items marked new are To-Be changes that the current system does not have yet.</text>
 </svg>

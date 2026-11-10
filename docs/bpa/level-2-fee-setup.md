@@ -25,24 +25,27 @@
 | 6 | Save as Draft fee versions | PMS | CONFIRMED BUSINESS RULE |
 | 7 | Validate: required fields, amounts and parameters, duplicate fee codes, applicability rules, conflicting or overlapping configurations. A category with no fee is **not** an error (FS-11). ◇ Invalid → back to step 3 | PMS | CONFIRMED BUSINESS RULE (FS-7); category rule PROPOSED SYSTEM SOLUTION (FS-11) |
 | 8 | Review fee schedule | Admin | CONFIRMED BUSINESS RULE |
-| 9 | ◇ Activation type: individual (CONFIRMED, FS-8) or batch, only if supported (PROPOSED, FS-9) | Admin | see step |
+| 9 | ◇ Activation type: individual (CONFIRMED, FS-8) or **batch fee activation**, only if supported (PROPOSED, FS-9). Batch fee activation is not batch billing (BILL-4) | Admin | see step |
 | 10 | Publish Active fee configurations to Student Billing (message flow). Activation and publication do not bill students | PMS | CONFIRMED BUSINESS RULE (FS-7) |
 | 11 | End: fee schedule ready for student assessment | — | — |
 
 ## Supporting: Fee Version Replacement
 
 1. Admin selects the existing fee version and starts the replacement.
-2. PMS creates a new Draft from the previous version. Admin corrects the amount or applicability.
-3. PMS validates the Draft. ◇ Invalid → correct again.
-4. Admin reviews and activates the replacement. PMS marks the previous version **Superseded** and keeps it for history (REC-1).
-5. PMS checks the previous version's billing usage. ◇ Already used in Student Billing?
-   - **Yes:** the affected assessments are sent to Student Billing (REP-2). Fee Setup never edits assessments, snapshots, or payments. Student Billing handles each affected item by its state (REP-3, proposed):
+2. ◇ **Term closed?** (REP-6)
+   - **No (open term):** continue with step 3.
+   - **Yes (closed term):** the request is routed to the exceptional post-closure correction path. Ordinary fee changes are not made. Student-level corrections go to Student Billing: Billing Adjustment (CLS-3a, CONFIRMED BUSINESS RULE). Whether a corrective fee version may be recorded against the closed schedule is UNRESOLVED BUSINESS POLICY (CLS-3b, CLS-5).
+3. PMS creates a new Draft from the previous version. Admin corrects the amount or applicability.
+4. PMS validates the Draft. ◇ Invalid → correct again.
+5. Admin reviews and activates the replacement. PMS marks the previous version **Superseded** and keeps it for history (REC-1).
+6. PMS checks the previous version's billing usage. ◇ Already used in Student Billing?
+   - **Yes:** the affected assessments are sent to **Student Billing: Billing Adjustment** (REP-2). Fee Setup never edits assessments, snapshots, or payments. Student Billing: Billing Adjustment handles each affected item by its state (REP-3, proposed):
      - **Unpaid:** controlled reversal, then re-assessment with the new version.
      - **Partially paid:** billing adjustment for the difference. Any excess goes to the Student Credit Ledger or is refunded (REP-4, unresolved). An increase is REP-5 (unresolved).
      - **Fully paid:** billing adjustment. Same excess and increase rules as partially paid.
    - **No:** done.
 
-Replacement is allowed even after billing (REP-1, CONFIRMED BUSINESS RULE). For a **closed** term, corrections follow the exceptional-correction path and never reopen the term (REP-6, CLS-2, CLS-3, CONFIRMED BUSINESS RULE). Its authorization policy is unresolved (CLS-5).
+In an open term, replacement is allowed even after billing (REP-1, CONFIRMED BUSINESS RULE). For a **closed** term, the "Term closed?" gateway routes the request to the exceptional-correction path, which never reopens the term (REP-6, CLS-2, CLS-3a, CONFIRMED BUSINESS RULE). Its authorization policy is unresolved (CLS-5).
 
 ## Supporting: Close Academic Term
 
@@ -53,7 +56,7 @@ Replacement is allowed even after billing (REP-1, CONFIRMED BUSINESS RULE). For 
 
 All four steps are CONFIRMED BUSINESS RULE (FS-10, CLS-1).
 
-**After closure:** exceptional financial corrections remain possible without reopening the term. They preserve original fee versions, assessments and payments, and go through controlled reversal or billing adjustment in Student Billing (CLS-2, CLS-3, CONFIRMED BUSINESS RULE). Each one is a separately authorized, audited action, and the term stays locked (CLS-4, PROPOSED SYSTEM SOLUTION). The authorization and approval policy is UNRESOLVED BUSINESS POLICY (CLS-5).
+**After closure:** exceptional financial corrections remain possible without reopening the term. They preserve original fee versions, assessments and payments, and student-level corrections go through controlled reversal or billing adjustment in Student Billing: Billing Adjustment (CLS-2, CLS-3a, CONFIRMED BUSINESS RULE). A fee configuration correction on a closed schedule is unresolved (CLS-3b). Each one is a separately authorized, audited action, and the term stays locked (CLS-4, PROPOSED SYSTEM SOLUTION). The authorization and approval policy is UNRESOLVED BUSINESS POLICY (CLS-5).
 
 ## Version states
 
