@@ -4,13 +4,25 @@
 
 | Level | Diagram | Status |
 |---|---|---|
-| 1 | [`level-1-payment-management.bpmn`](level-1-payment-management.bpmn) · [PNG](level-1-payment-management.png) | Draft |
+| 1 | [`level-1-fee-setup-and-billing.bpmn`](level-1-fee-setup-and-billing.bpmn) · [PNG](level-1-fee-setup-and-billing.png) | Draft. Follows the agreed structure: Main Process 1 (Fee Setup, with supporting A and B) → published active fee configurations → Main Process 2 (Student Billing) → Student Portal and Financial Records |
 | 2 | [`level-2-fee-setup.bpmn`](level-2-fee-setup.bpmn) · [PNG](level-2-fee-setup.png) · [notes](level-2-fee-setup.md) | Draft, ready for review |
-| 2 | Student Billing and Assessment, Payment Collection, Billing Adjustment and Student Credit | Pending (needs answers to Q1–Q4 and Q10–Q12) |
+| 2 | Student Billing and Assessment | Pending (needs answers to Q1–Q5) |
+| Context | [`context-payment-landscape.bpmn`](context-payment-landscape.bpmn) · [PNG](context-payment-landscape.png) | Wider view: payments, Billing Adjustment and Student Credit, and the enrollment hand-off. These are outside Fee Setup and Student Billing; Level 2 is pending (needs answers to Q10–Q12) |
 
 All diagrams are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 
-## Level 1 process catalog
+## Level 1: Fee Setup and Student Billing
+
+| Element | Lane | What it does |
+|---|---|---|
+| **Main Process 1:** Fee Setup Configuration and Management | Accounting Admin | Configures categories, amounts and parameters, and applicability rules; validates, activates and publishes ([Level 2](level-2-fee-setup.md)) |
+| Supporting **A.** Fee Version Replacement | Accounting Admin | Corrects a fee with a new version, even after billing; affected assessments go to Student Billing |
+| Supporting **B.** Close Academic Term | Accounting Admin | Locks the term's fee schedule; no new billing for that term |
+| Publish active fee configurations | PMS | Writes the **Active Fee Configurations** data store |
+| **Main Process 2:** Student Billing and Assessment | Accounting Officer (PMS computes) | Starts when the Enrollment Department reports a student at the **Payment step**; uses Registrar student information and the active configurations to check eligibility, apply fees and calculate amounts |
+| Post assessments and balances | PMS | Writes **Financial Records (student ledger)** and sends the assessment and payable balance to the **Student Portal** |
+
+## Context: full payment process catalog
 
 | # | Process | Owner (lane) | Trigger | Output |
 |---|---|---|---|---|
