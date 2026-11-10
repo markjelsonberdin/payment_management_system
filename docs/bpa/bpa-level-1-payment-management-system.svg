@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1500" viewBox="0 0 2000 1500" font-family="DejaVu Sans, Arial, sans-serif">
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,1 L10,5 L0,9 z" fill="#111"/></marker></defs>
+<rect width="2000" height="1500" fill="#fff"/>
+<path d="M620,163 L620,280 L683,280 A7,7 0 0 1 697,280 L960,280 L960,377" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M690,163 L690,330 L953,330 A7,7 0 0 1 967,330 L993,330 A7,7 0 0 1 1007,330 L1053,330 A7,7 0 0 1 1067,330 L1163,330 A7,7 0 0 1 1177,330 L1360,330 L1360,377" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1000,163 L1000,377" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M1400,163 L1400,245 L1177,245 A7,7 0 0 0 1163,245 L1060,245 L1060,377" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M1120,990 L1170,990 L1170,120 L1120,120" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M880,420 L720,420" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1000,463 L1000,677" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1280,430 L1177,430 A7,7 0 0 0 1163,430 L1120,430" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M600,463 L600,677" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M480,440 L430,440 L430,950 L520,950 L520,977" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M480,700 L437,700 A7,7 0 0 0 423,700 L295,700" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M175,763 L175,905 L423,905 A7,7 0 0 1 437,905 L793,905 A7,7 0 0 1 807,905 L905,905 L905,977" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M660,763 L660,860 L793,860 A7,7 0 0 1 807,860 L940,860 L940,977" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1000,763 L1000,977" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1080,677 L1080,560 L1163,560 A7,7 0 0 1 1177,560 L1360,560 L1360,463" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M880,1000 L800,1000 L800,520 L660,520 L660,463" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M720,1040 L880,1040" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M480,1000 L295,1000" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M295,1040 L480,1040" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M1120,1040 L1280,1040" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1400,763 L1400,977" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1520,700 L1700,700" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M1100,977 L1100,880 L1163,880 A7,7 0 0 1 1177,880 L1393,880 A7,7 0 0 1 1407,880 L1640,880 L1640,745 L1700,745" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M1000,1063 L1000,1277" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M920,1277 L920,1170 L640,1170 L640,1063" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M880,1330 L720,1330" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M175,1363 L175,1440 L1000,1440 L1000,1363" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M1400,1363 L1400,1410 L1007,1410 A7,7 0 0 0 993,1410 L600,1410 L600,1363" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1520,1320 L1820,1320 L1820,763" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<rect x="480" y="77" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="600.0" y="115" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">FEE SETUP</text>
+<text x="600.0" y="134" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">CONFIGURATION</text>
+<rect x="880" y="77" width="240" height="86" fill="#fff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="1000.0" y="107" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">ENROLLMENT</text>
+<text x="1000.0" y="126" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">DEPARTMENT</text>
+<text x="1000.0" y="143" text-anchor="middle" font-size="11" fill="#111">(enrollment steps, status, units)</text>
+<rect x="1280" y="77" width="240" height="86" fill="#fff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="1400.0" y="117" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">REGISTRAR</text>
+<text x="1400.0" y="134" text-anchor="middle" font-size="11" fill="#111">(student information)</text>
+<rect x="480" y="377" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="600.0" y="415" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">STUDENT ACCOUNT</text>
+<text x="600.0" y="434" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">PORTAL</text>
+<rect x="880" y="377" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1000.0" y="415" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">STUDENT BILLING</text>
+<text x="1000.0" y="434" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">AND ASSESSMENT</text>
+<rect x="1280" y="377" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1400.0" y="415" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">BILLING ADJUSTMENT</text>
+<text x="1400.0" y="434" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">AND STUDENT CREDIT</text>
+<rect x="55" y="677" width="240" height="86" fill="#fff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="175.0" y="717" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">PAYMONGO</text>
+<text x="175.0" y="734" text-anchor="middle" font-size="11" fill="#111">(QR Ph)</text>
+<rect x="480" y="677" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="600.0" y="715" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">ONLINE PAYMENT</text>
+<text x="600.0" y="734" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">(QR PH)</text>
+<rect x="880" y="677" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1000.0" y="715" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">WALK-IN PAYMENT</text>
+<text x="1000.0" y="734" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">COLLECTION</text>
+<rect x="1280" y="677" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1400.0" y="715" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">SCHOOL ITEM</text>
+<text x="1400.0" y="734" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">SALES</text>
+<rect x="1700" y="677" width="240" height="86" fill="#fff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="1820.0" y="717" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">EMAIL SERVICE</text>
+<text x="1820.0" y="734" text-anchor="middle" font-size="11" fill="#111">(SMTP)</text>
+<rect x="55" y="977" width="240" height="86" fill="#fff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="175.0" y="1015" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">GOOGLE CLOUD</text>
+<text x="175.0" y="1034" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">VISION OCR</text>
+<rect x="480" y="977" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="600.0" y="1015" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">PAYMENT CONCERN AND</text>
+<text x="600.0" y="1034" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">RECEIPT VERIFICATION</text>
+<rect x="880" y="977" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1000.0" y="1015" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">PAYMENT VERIFICATION</text>
+<text x="1000.0" y="1034" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">AND ALLOCATION</text>
+<rect x="1280" y="977" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1400.0" y="1015" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">COLLECTION REPORTS</text>
+<text x="1400.0" y="1034" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">AND ANALYTICS</text>
+<rect x="55" y="1277" width="240" height="86" fill="#fff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="175.0" y="1317" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">AUB BANK</text>
+<text x="175.0" y="1334" text-anchor="middle" font-size="11" fill="#111">(bank statements)</text>
+<rect x="480" y="1277" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="600.0" y="1317" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">AUDIT LOGS</text>
+<text x="600.0" y="1334" text-anchor="middle" font-size="11" fill="#111">(every module records its actions)</text>
+<rect x="880" y="1277" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1000.0" y="1315" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">AUB BANK</text>
+<text x="1000.0" y="1334" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">RECONCILIATION</text>
+<rect x="1280" y="1277" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="1400.0" y="1315" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">USER ACCOUNTS AND</text>
+<text x="1400.0" y="1334" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">ROLE MANAGEMENT</text>
+<text x="790" y="248" text-anchor="middle" font-size="12.5" fill="#111">Active Fee Configurations</text>
+<text x="790" y="262" text-anchor="middle" font-size="12.5" fill="#111">&amp; Term Status</text>
+<text x="1305" y="298" text-anchor="middle" font-size="12.5" fill="#111">Affected Assessments</text>
+<text x="1305" y="312" text-anchor="middle" font-size="12.5" fill="#111">(Fee Version Replacement)</text>
+<text x="938" y="198" text-anchor="middle" font-size="12.5" fill="#111">Students at</text>
+<text x="938" y="212" text-anchor="middle" font-size="12.5" fill="#111">Payment Step</text>
+<text x="1300" y="233" text-anchor="middle" font-size="12.5" fill="#111">Student Information</text>
+<text x="1188" y="640" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1188 640)">Payment Step Complete</text>
+<text x="800" y="390" text-anchor="middle" font-size="12.5" fill="#111">Assessments &amp;</text>
+<text x="800" y="406" text-anchor="middle" font-size="12.5" fill="#111">Payable Balances</text>
+<text x="1015" y="580" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1015 580)">Student Balances</text>
+<text x="1228" y="392" text-anchor="middle" font-size="12.5" fill="#111">Credits &amp;</text>
+<text x="1228" y="408" text-anchor="middle" font-size="12.5" fill="#111">Adjustments</text>
+<text x="585" y="580" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 585 580)">Pay Online Request</text>
+<text x="403" y="812" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 403 820)">Payment Concern &amp;</text>
+<text x="403" y="828" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 403 820)">Receipt Upload</text>
+<text x="390" y="660" text-anchor="middle" font-size="12.5" fill="#111">QR Ph Payment</text>
+<text x="390" y="676" text-anchor="middle" font-size="12.5" fill="#111">Request</text>
+<text x="300" y="893" text-anchor="middle" font-size="12.5" fill="#111">Payment Status Webhook</text>
+<text x="800" y="848" text-anchor="middle" font-size="12.5" fill="#111">Pending QR Payments</text>
+<text x="1021" y="820" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1021 820)">Walk-in Payments</text>
+<text x="1285" y="524" text-anchor="middle" font-size="12.5" fill="#111">Excess Cash</text>
+<text x="1285" y="540" text-anchor="middle" font-size="12.5" fill="#111">as Student Credit</text>
+<text x="777" y="712" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 777 720)">Payment History &amp;</text>
+<text x="777" y="728" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 777 720)">Updated Balance</text>
+<text x="800" y="1058" text-anchor="middle" font-size="12.5" fill="#111">Verified Concern</text>
+<text x="800" y="1072" text-anchor="middle" font-size="12.5" fill="#111">Payments</text>
+<text x="388" y="990" text-anchor="middle" font-size="12.5" fill="#111">Receipt Images</text>
+<text x="388" y="1052" text-anchor="middle" font-size="12.5" fill="#111">Extracted Receipt</text>
+<text x="388" y="1068" text-anchor="middle" font-size="12.5" fill="#111">Text</text>
+<text x="1240" y="1030" text-anchor="middle" font-size="12.5" fill="#111">Collections</text>
+<text x="1421" y="818" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1421 818)">School Item Sales</text>
+<text x="1610" y="660" text-anchor="middle" font-size="12.5" fill="#111">Sale</text>
+<text x="1610" y="676" text-anchor="middle" font-size="12.5" fill="#111">Notifications</text>
+<text x="1560" y="788" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1560 795)">Payment Confirmations</text>
+<text x="1560" y="802" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1560 795)">&amp; Receipts</text>
+<text x="1015" y="1170" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1015 1170)">Recorded Payments</text>
+<text x="780" y="1142" text-anchor="middle" font-size="12.5" fill="#111">Matched Bank</text>
+<text x="780" y="1158" text-anchor="middle" font-size="12.5" fill="#111">Records</text>
+<text x="800" y="1300" text-anchor="middle" font-size="12.5" fill="#111">Reconciliation</text>
+<text x="800" y="1316" text-anchor="middle" font-size="12.5" fill="#111">Decisions</text>
+<text x="560" y="1458" text-anchor="middle" font-size="12.5" fill="#111">Bank Statement File</text>
+<text x="1200" y="1398" text-anchor="middle" font-size="12.5" fill="#111">Logins &amp; Account Changes</text>
+<text x="1797" y="1052" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1797 1060)">Login &amp; Password</text>
+<text x="1797" y="1068" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1797 1060)">Reset Emails</text>
+</svg>

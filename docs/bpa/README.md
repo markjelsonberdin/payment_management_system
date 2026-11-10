@@ -2,7 +2,39 @@
 
 **Status:** working draft. Items marked *pending* are waiting for answers from Accounting, the Enrollment Department, or the Registrar (see [Open questions](#open-questions)).
 
-## Business Process Architecture: whole system
+## BPA Level 1: module interaction (main deliverable)
+
+**[`bpa-level-1-payment-management-system.png`](bpa-level-1-payment-management-system.png)**, editable as [`.drawio`](bpa-level-1-payment-management-system.drawio) (open at app.diagrams.net) · [`.svg`](bpa-level-1-payment-management-system.svg)
+
+Solid boxes are PMS modules. Dashed boxes are external parties: the Enrollment Department, Registrar, PayMongo, Google Cloud Vision OCR, AUB Bank and the email service. Each arrow is a labeled data flow; dashed arrows touch an external party.
+
+| From | Data | To |
+|---|---|---|
+| Enrollment Department | Students at the Payment step | Student Billing and Assessment |
+| Registrar | Student information | Student Billing and Assessment |
+| Fee Setup Configuration | Active fee configurations and term status | Student Billing and Assessment |
+| Fee Setup Configuration | Affected assessments (fee version replacement) | Billing Adjustment and Student Credit |
+| Billing Adjustment and Student Credit | Credits and adjustments | Student Billing and Assessment |
+| Student Billing and Assessment | Assessments and payable balances | Student Account Portal |
+| Student Billing and Assessment | Student balances | Walk-in Payment Collection |
+| Walk-in Payment Collection | Excess cash as Student Credit | Billing Adjustment and Student Credit |
+| Student Account Portal | Pay online request | Online Payment (QR Ph) |
+| Online Payment (QR Ph) | QR Ph payment request | PayMongo |
+| PayMongo | Payment status webhook | Payment Verification and Allocation |
+| Online Payment / Walk-in / Payment Concern | Pending QR payments, walk-in payments, verified concern payments | Payment Verification and Allocation |
+| Payment Verification and Allocation | Payment step complete | Enrollment Department |
+| Payment Verification and Allocation | Payment history and updated balance | Student Account Portal |
+| Payment Verification and Allocation | Collections | Collection Reports and Analytics |
+| Payment Verification and Allocation | Recorded payments | AUB Bank Reconciliation |
+| Payment Verification and Allocation / School Item Sales / User Accounts | Confirmations and receipts, sale notifications, login and password-reset emails | Email service |
+| Student Account Portal | Payment concern and receipt upload | Payment Concern and Receipt Verification |
+| Payment Concern and Receipt Verification ↔ Google Cloud Vision OCR | Receipt images → extracted receipt text | — |
+| AUB Bank | Bank statement file | AUB Bank Reconciliation |
+| AUB Bank Reconciliation | Matched bank records | Payment Concern and Receipt Verification |
+| AUB Bank Reconciliation / User Accounts | Reconciliation decisions, logins and account changes | Audit Logs (every module records its actions) |
+| School Item Sales | School item sales | Collection Reports and Analytics |
+
+## Process hierarchy (decomposition of the Level 1 modules)
 
 **[`bpa-payment-management-system.png`](bpa-payment-management-system.png)**, editable as [`.drawio`](bpa-payment-management-system.drawio) (open at app.diagrams.net) · [`.svg`](bpa-payment-management-system.svg)
 
