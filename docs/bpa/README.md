@@ -2,16 +2,28 @@
 
 **Status:** working draft. Items marked *pending* are waiting for answers from Accounting, the Enrollment Department, or the Registrar (see [Open questions](#open-questions)).
 
-| Level | Diagram | Status |
+## Business Process Architecture
+
+**[`bpa-fee-setup-and-billing.png`](bpa-fee-setup-and-billing.png)**, editable as [`.drawio`](bpa-fee-setup-and-billing.drawio) (open at app.diagrams.net) · [`.svg`](bpa-fee-setup-and-billing.svg)
+
+| Level | Content |
+|---|---|
+| 0 | Payment Management System: Fee Setup and Student Billing scope |
+| 1 | **1.0 Fee Setup Configuration and Management** (Accounting Admin) → active fee configurations → **2.0 Student Billing and Assessment** (Accounting Officer) |
+| 2 | 1.1–1.10 Fee Setup sub-processes, plus supporting 1.11 Fee Version Replacement and 1.12 Close Academic Term; 2.1–2.6 Student Billing sub-processes |
+
+## BPMN process models (detail behind the BPA)
+
+| Model | Diagram | Status |
 |---|---|---|
-| 1 | [`level-1-fee-setup-and-billing.bpmn`](level-1-fee-setup-and-billing.bpmn) · [PNG](level-1-fee-setup-and-billing.png) | Draft. Follows the agreed structure: Main Process 1 (Fee Setup, with supporting A and B) → published active fee configurations → Main Process 2 (Student Billing) → Student Portal and Financial Records |
-| 2 | [`level-2-fee-setup.bpmn`](level-2-fee-setup.bpmn) · [PNG](level-2-fee-setup.png) · [notes](level-2-fee-setup.md) | Draft, ready for review |
-| 2 | Student Billing and Assessment | Pending (needs answers to Q1–Q5) |
-| Context | [`context-payment-landscape.bpmn`](context-payment-landscape.bpmn) · [PNG](context-payment-landscape.png) | Wider view: payments, Billing Adjustment and Student Credit, and the enrollment hand-off. These are outside Fee Setup and Student Billing; Level 2 is pending (needs answers to Q10–Q12) |
+| Overview of 1.0 → 2.0, with the Enrollment Department, Registrar and Student | [`level-1-fee-setup-and-billing.bpmn`](level-1-fee-setup-and-billing.bpmn) · [PNG](level-1-fee-setup-and-billing.png) | Draft |
+| 1.0 Fee Setup Configuration and Management | [`level-2-fee-setup.bpmn`](level-2-fee-setup.bpmn) · [PNG](level-2-fee-setup.png) · [notes](level-2-fee-setup.md) | Draft, ready for review |
+| 2.0 Student Billing and Assessment | — | Pending (needs answers to Q1–Q5) |
+| Context: payments, Billing Adjustment and Student Credit, enrollment hand-off | [`context-payment-landscape.bpmn`](context-payment-landscape.bpmn) · [PNG](context-payment-landscape.png) | Draft; detail pending (needs answers to Q10–Q12) |
 
-All diagrams are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
+The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 
-## Level 1: Fee Setup and Student Billing
+## BPMN overview: Fee Setup and Student Billing
 
 | Element | Lane | What it does |
 |---|---|---|
