@@ -2,15 +2,26 @@
 
 **Status:** working draft. Items marked *pending* are waiting for answers from Accounting, the Enrollment Department, or the Registrar (see [Open questions](#open-questions)).
 
-## Business Process Architecture
+## Business Process Architecture: whole system
 
-**[`bpa-fee-setup-and-billing.png`](bpa-fee-setup-and-billing.png)**, editable as [`.drawio`](bpa-fee-setup-and-billing.drawio) (open at app.diagrams.net) · [`.svg`](bpa-fee-setup-and-billing.svg)
+**[`bpa-payment-management-system.png`](bpa-payment-management-system.png)**, editable as [`.drawio`](bpa-payment-management-system.drawio) (open at app.diagrams.net) · [`.svg`](bpa-payment-management-system.svg)
 
-| Level | Content |
-|---|---|
-| 0 | Payment Management System: Fee Setup and Student Billing scope |
-| 1 | **1.0 Fee Setup Configuration and Management** (Accounting Admin) → active fee configurations → **2.0 Student Billing and Assessment** (Accounting Officer) |
-| 2 | 1.1–1.10 Fee Setup sub-processes, plus supporting 1.11 Fee Version Replacement and 1.12 Close Academic Term; 2.1–2.6 Student Billing sub-processes |
+Level 0 is the Payment Management System. Level 1 processes are grouped as Management, Core and Support, each with its Level 2 sub-processes. Green items are new in the To-Be, and dashed items are supporting (run as needed).
+
+| Group | Level 1 process | Owner |
+|---|---|---|
+| Management | 9.0 Collection Reporting and Analytics | Accounting Officer / Admin |
+| Management | 10.0 System Administration and Security | MIS Admin |
+| Core | 1.0 Fee Setup Configuration and Management | Accounting Admin |
+| Core | 2.0 Student Billing and Assessment | Accounting Officer |
+| Core | 3.0 Payment Collection | Cashier / Student |
+| Core | 4.0 Payment Verification and Student Ledger | Payment Management System |
+| Core | 5.0 School Sales | Accounting Admin / Cashier |
+| Support | 6.0 Payment Concern Handling | Student / Accounting Officer |
+| Support | 7.0 AUB Bank Reconciliation | Accounting Officer / Admin |
+| Support | 8.0 Billing Adjustment and Student Credit (new) | Accounting Officer |
+
+A focused BPA of 1.0 and 2.0 only is in [`bpa-fee-setup-and-billing.png`](bpa-fee-setup-and-billing.png) ([`.drawio`](bpa-fee-setup-and-billing.drawio)).
 
 ## BPMN process models (detail behind the BPA)
 
