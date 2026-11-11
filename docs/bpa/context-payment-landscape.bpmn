@@ -8,12 +8,13 @@
     <bpmn:messageFlow id="m_step" name="Student at Payment step" sourceRef="Participant_Enrollment" targetRef="s_pay" />
     <bpmn:messageFlow id="m_info" name="Student information" sourceRef="Participant_Registrar" targetRef="A2" />
     <bpmn:messageFlow id="m_soa" name="Assessment / Statement of Account" sourceRef="A2" targetRef="Participant_Student" />
-    <bpmn:messageFlow id="m_walkin" name="Walk-in payment" sourceRef="Participant_Student" targetRef="A3" />
-    <bpmn:messageFlow id="m_online" name="Online payment (QR Ph)" sourceRef="Participant_Student" targetRef="A4" />
+    <bpmn:messageFlow id="m_walkin" name="Walk-in payment" sourceRef="Participant_Student" targetRef="s_walk" />
+    <bpmn:messageFlow id="m_online" name="Online payment request" sourceRef="Participant_Student" targetRef="s_online" />
+    <bpmn:messageFlow id="m_receipt" name="Receipt and updated balance" sourceRef="A5" targetRef="Participant_Student" />
     <bpmn:messageFlow id="m_done" name="Payment step complete" sourceRef="A6" targetRef="Participant_Enrollment" />
-    <bpmn:textAnnotation id="n_start"><bpmn:text>Student Billing runs automatically per student once the PMS validates the Enrollment notification (Payment step). One canonical assessment record per student and term; duplicate events add nothing; later changes are separate entries.</bpmn:text></bpmn:textAnnotation>
-    <bpmn:textAnnotation id="n_pay"><bpmn:text>Online: partial payments allowed, never above the balance. Enrollment down payment: minimum PHP 1,000 (or the exact balance if lower). During the semester: any amount. Cashier: the student chooses change or credit for any excess.</bpmn:text></bpmn:textAnnotation>
-    <bpmn:textAnnotation id="n_enrolled"><bpmn:text>Not officially enrolled until every enrollment step is complete, including Payment (no skipped steps).</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="n_start"><bpmn:text>Billing runs automatically per student on a validated Enrollment notification (Payment step) or an authorized billing operation. It publishes the assessment and balance; no immediate payment is required. One canonical assessment record per student and term.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="n_pay"><bpmn:text>Payment is a separate, student-initiated event (Student Portal or cashier). Partial and subsequent payments are allowed throughout the term, subject to approved payment rules (PAY-1, PAY-2). Online: never above the balance. Cashier: change or credit for any excess. Deadlines and schedules: unresolved (SET-10).</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="n_enrolled"><bpmn:text>Payment-step completion meets the enrollment requirement only (PAY-1); it is not full settlement. Not officially enrolled until every enrollment step is complete.</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_adjust"><bpmn:text>Originals are never edited. Unpaid: controlled reversal and re-assessment. Partially or fully paid: Billing Adjustment; excess goes to the separate Student Credit Ledger (credit vs refund unresolved). Closed term: exceptional corrections only.</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_levels"><bpmn:text>Level 2 done: Fee Setup. Level 2 pending: processes 2-7.</bpmn:text></bpmn:textAnnotation>
   </bpmn:collaboration>
@@ -33,19 +34,23 @@
         <bpmn:flowNodeRef>e_corr</bpmn:flowNodeRef>
       </bpmn:lane>
       <bpmn:lane id="Lane_Cashier" name="Cashier">
+        <bpmn:flowNodeRef>s_walk</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>A3</bpmn:flowNodeRef>
       </bpmn:lane>
       <bpmn:lane id="Lane_System" name="Payment Management System">
         <bpmn:flowNodeRef>s_pay</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>A2</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>gw_channel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_billed</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>s_online</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>A4</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>gw_merge</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>A5</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>gw_dp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_step</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>A6</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>e_step</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>e_bal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_join</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_bal</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_full</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_partial</bpmn:flowNodeRef>
       </bpmn:lane>
     </bpmn:laneSet>
     <bpmn:startEvent id="s_term" name="Fee schedule needed for an academic term">
@@ -69,11 +74,9 @@
       <bpmn:property id="Property_A2" name="__targetRef_placeholder" />
       <bpmn:dataInputAssociation id="da_fee_in"><bpmn:sourceRef>ds_fee</bpmn:sourceRef><bpmn:targetRef>Property_A2</bpmn:targetRef></bpmn:dataInputAssociation>
     </bpmn:subProcess>
-    <bpmn:exclusiveGateway id="gw_channel" name="Payment channel?">
+    <bpmn:endEvent id="e_billed" name="Assessment and balance published (no immediate payment required)">
       <bpmn:incoming>f4</bpmn:incoming>
-      <bpmn:outgoing>f5</bpmn:outgoing>
-      <bpmn:outgoing>f6</bpmn:outgoing>
-    </bpmn:exclusiveGateway>
+    </bpmn:endEvent>
     <bpmn:startEvent id="s_exc" name="Billing exception or failed record">
       <bpmn:outgoing>f16</bpmn:outgoing>
     </bpmn:startEvent>
@@ -84,10 +87,18 @@
     <bpmn:endEvent id="e_exc" name="Resolved or reprocessed">
       <bpmn:incoming>f17</bpmn:incoming>
     </bpmn:endEvent>
+    <bpmn:startEvent id="s_walk" name="Student presents at the cashier">
+      <bpmn:outgoing>f5</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MED_s_walk" />
+    </bpmn:startEvent>
     <bpmn:subProcess id="A3" name="3. Walk-in Payment Collection">
       <bpmn:incoming>f5</bpmn:incoming>
       <bpmn:outgoing>f7</bpmn:outgoing>
     </bpmn:subProcess>
+    <bpmn:startEvent id="s_online" name="Student initiates online payment">
+      <bpmn:outgoing>f6</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MED_s_online" />
+    </bpmn:startEvent>
     <bpmn:subProcess id="A4" name="4. Online Payment (PayMongo QR Ph)">
       <bpmn:incoming>f6</bpmn:incoming>
       <bpmn:outgoing>f8</bpmn:outgoing>
@@ -102,20 +113,30 @@
       <bpmn:outgoing>f10</bpmn:outgoing>
       <bpmn:dataOutputAssociation id="da_ledger_a5"><bpmn:targetRef>ds_ledger</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:subProcess>
-    <bpmn:exclusiveGateway id="gw_dp" name="Enrollment down payment?">
+    <bpmn:exclusiveGateway id="gw_step" name="Payment step newly met?">
       <bpmn:incoming>f10</bpmn:incoming>
       <bpmn:outgoing>f11</bpmn:outgoing>
-      <bpmn:outgoing>f13</bpmn:outgoing>
-    </bpmn:exclusiveGateway>
-    <bpmn:subProcess id="A6" name="6. Complete Enrollment Payment Step">
-      <bpmn:incoming>f11</bpmn:incoming>
       <bpmn:outgoing>f12</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:subProcess id="A6" name="6. Complete Enrollment Payment Step (not full settlement)">
+      <bpmn:incoming>f11</bpmn:incoming>
+      <bpmn:outgoing>f13</bpmn:outgoing>
     </bpmn:subProcess>
-    <bpmn:endEvent id="e_step" name="Student proceeds to the next enrollment step">
+    <bpmn:exclusiveGateway id="gw_join">
       <bpmn:incoming>f12</bpmn:incoming>
-    </bpmn:endEvent>
-    <bpmn:endEvent id="e_bal" name="Student balance updated">
       <bpmn:incoming>f13</bpmn:incoming>
+      <bpmn:outgoing>f18</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="gw_bal" name="Balance fully settled?">
+      <bpmn:incoming>f18</bpmn:incoming>
+      <bpmn:outgoing>f19</bpmn:outgoing>
+      <bpmn:outgoing>f20</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="e_full" name="Fully settled">
+      <bpmn:incoming>f19</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="e_partial" name="Partially settled; may pay again later">
+      <bpmn:incoming>f20</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:startEvent id="s_corr" name="Billing correction or overpayment">
       <bpmn:outgoing>f14</bpmn:outgoing>
@@ -135,45 +156,52 @@
     <bpmn:sequenceFlow id="f1" sourceRef="s_term" targetRef="A1" />
     <bpmn:sequenceFlow id="f2" sourceRef="A1" targetRef="e_fee" />
     <bpmn:sequenceFlow id="f3" sourceRef="s_pay" targetRef="A2" />
-    <bpmn:sequenceFlow id="f4" sourceRef="A2" targetRef="gw_channel" />
-    <bpmn:sequenceFlow id="f5" name="Walk-in" sourceRef="gw_channel" targetRef="A3" />
-    <bpmn:sequenceFlow id="f6" name="Online" sourceRef="gw_channel" targetRef="A4" />
+    <bpmn:sequenceFlow id="f4" sourceRef="A2" targetRef="e_billed" />
+    <bpmn:sequenceFlow id="f5" sourceRef="s_walk" targetRef="A3" />
+    <bpmn:sequenceFlow id="f6" sourceRef="s_online" targetRef="A4" />
     <bpmn:sequenceFlow id="f16" sourceRef="s_exc" targetRef="A2x" />
     <bpmn:sequenceFlow id="f17" sourceRef="A2x" targetRef="e_exc" />
     <bpmn:sequenceFlow id="f7" sourceRef="A3" targetRef="gw_merge" />
     <bpmn:sequenceFlow id="f8" sourceRef="A4" targetRef="gw_merge" />
     <bpmn:sequenceFlow id="f9" sourceRef="gw_merge" targetRef="A5" />
-    <bpmn:sequenceFlow id="f10" sourceRef="A5" targetRef="gw_dp" />
-    <bpmn:sequenceFlow id="f11" name="Yes" sourceRef="gw_dp" targetRef="A6" />
-    <bpmn:sequenceFlow id="f12" sourceRef="A6" targetRef="e_step" />
-    <bpmn:sequenceFlow id="f13" name="No (during semester)" sourceRef="gw_dp" targetRef="e_bal" />
+    <bpmn:sequenceFlow id="f10" sourceRef="A5" targetRef="gw_step" />
+    <bpmn:sequenceFlow id="f11" name="Yes" sourceRef="gw_step" targetRef="A6" />
+    <bpmn:sequenceFlow id="f12" name="No" sourceRef="gw_step" targetRef="gw_join" />
+    <bpmn:sequenceFlow id="f13" sourceRef="A6" targetRef="gw_join" />
+    <bpmn:sequenceFlow id="f18" sourceRef="gw_join" targetRef="gw_bal" />
+    <bpmn:sequenceFlow id="f19" name="Yes" sourceRef="gw_bal" targetRef="e_full" />
+    <bpmn:sequenceFlow id="f20" name="No" sourceRef="gw_bal" targetRef="e_partial" />
     <bpmn:sequenceFlow id="f14" sourceRef="s_corr" targetRef="A7" />
     <bpmn:sequenceFlow id="f15" sourceRef="A7" targetRef="e_corr" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="Diagram_Level1PaymentBPA" name="BPA Level 1 - Payment Management">
     <bpmndi:BPMNPlane id="Plane_Level1PaymentBPA" bpmnElement="Collaboration_Level1PaymentBPA">
-      <bpmndi:BPMNShape id="Participant_PMS_di" bpmnElement="Participant_PMS" isHorizontal="true"><dc:Bounds x="0" y="230" width="2560" height="870" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_Admin_di" bpmnElement="Lane_Admin" isHorizontal="true"><dc:Bounds x="30" y="230" width="2530" height="160" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_Officer_di" bpmnElement="Lane_Officer" isHorizontal="true"><dc:Bounds x="30" y="390" width="2530" height="280" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_Cashier_di" bpmnElement="Lane_Cashier" isHorizontal="true"><dc:Bounds x="30" y="670" width="2530" height="150" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Lane_System_di" bpmnElement="Lane_System" isHorizontal="true"><dc:Bounds x="30" y="820" width="2530" height="280" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_PMS_di" bpmnElement="Participant_PMS" isHorizontal="true"><dc:Bounds x="0" y="230" width="2940" height="870" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Admin_di" bpmnElement="Lane_Admin" isHorizontal="true"><dc:Bounds x="30" y="230" width="2910" height="160" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Officer_di" bpmnElement="Lane_Officer" isHorizontal="true"><dc:Bounds x="30" y="390" width="2910" height="280" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Cashier_di" bpmnElement="Lane_Cashier" isHorizontal="true"><dc:Bounds x="30" y="670" width="2910" height="150" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_System_di" bpmnElement="Lane_System" isHorizontal="true"><dc:Bounds x="30" y="820" width="2910" height="280" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="s_term_di" bpmnElement="s_term"><dc:Bounds x="132" y="292" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="85" y="333" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="A1_di" bpmnElement="A1" isExpanded="false"><dc:Bounds x="265" y="265" width="150" height="90" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="e_fee_di" bpmnElement="e_fee"><dc:Bounds x="512" y="292" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="465" y="333" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="s_pay_di" bpmnElement="s_pay"><dc:Bounds x="702" y="1002" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="655" y="1043" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="A2_di" bpmnElement="A2" isExpanded="false"><dc:Bounds x="835" y="975" width="150" height="90" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="gw_channel_di" bpmnElement="gw_channel" isMarkerVisible="true"><dc:Bounds x="1075" y="870" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="990" y="838" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_billed_di" bpmnElement="e_billed"><dc:Bounds x="1042" y="1002" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="995" y="1043" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="s_exc_di" bpmnElement="s_exc"><dc:Bounds x="987" y="442" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="940" y="483" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="A2x_di" bpmnElement="A2x" isExpanded="false"><dc:Bounds x="1120" y="415" width="150" height="90" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="e_exc_di" bpmnElement="e_exc"><dc:Bounds x="1367" y="442" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1320" y="483" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s_walk_di" bpmnElement="s_walk"><dc:Bounds x="1122" y="727" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1010" y="725" width="108" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="A3_di" bpmnElement="A3" isExpanded="false"><dc:Bounds x="1215" y="700" width="150" height="90" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="s_online_di" bpmnElement="s_online"><dc:Bounds x="1272" y="877" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1160" y="875" width="108" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="A4_di" bpmnElement="A4" isExpanded="false"><dc:Bounds x="1405" y="850" width="150" height="90" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="gw_merge_di" bpmnElement="gw_merge" isMarkerVisible="true"><dc:Bounds x="1645" y="870" width="50" height="50" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="A5_di" bpmnElement="A5" isExpanded="false"><dc:Bounds x="1785" y="850" width="150" height="90" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="gw_dp_di" bpmnElement="gw_dp" isMarkerVisible="true"><dc:Bounds x="2025" y="870" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1940" y="838" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="A6_di" bpmnElement="A6" isExpanded="false"><dc:Bounds x="2165" y="850" width="150" height="90" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="e_step_di" bpmnElement="e_step"><dc:Bounds x="2412" y="877" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2365" y="918" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="e_bal_di" bpmnElement="e_bal"><dc:Bounds x="2032" y="1002" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1985" y="1043" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_step_di" bpmnElement="gw_step" isMarkerVisible="true"><dc:Bounds x="2025" y="870" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1900" y="837" width="175" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="A6_di" bpmnElement="A6" isExpanded="false"><dc:Bounds x="2165" y="975" width="150" height="90" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_join_di" bpmnElement="gw_join" isMarkerVisible="true"><dc:Bounds x="2405" y="870" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_bal_di" bpmnElement="gw_bal" isMarkerVisible="true"><dc:Bounds x="2595" y="870" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="2510" y="838" width="100" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_full_di" bpmnElement="e_full"><dc:Bounds x="2792" y="877" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2745" y="918" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_partial_di" bpmnElement="e_partial"><dc:Bounds x="2602" y="1002" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2555" y="1043" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="s_corr_di" bpmnElement="s_corr"><dc:Bounds x="1462" y="577" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1415" y="618" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="A7_di" bpmnElement="A7" isExpanded="false"><dc:Bounds x="1595" y="550" width="150" height="90" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="e_corr_di" bpmnElement="e_corr"><dc:Bounds x="1842" y="577" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1795" y="618" width="130" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
@@ -183,18 +211,21 @@
       <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="168" y="310" /><di:waypoint x="265" y="310" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2"><di:waypoint x="415" y="310" /><di:waypoint x="512" y="310" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3"><di:waypoint x="738" y="1020" /><di:waypoint x="835" y="1020" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4"><di:waypoint x="985" y="1020" /><di:waypoint x="1100" y="1020" /><di:waypoint x="1100" y="920" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5"><di:waypoint x="1100" y="870" /><di:waypoint x="1100" y="745" /><di:waypoint x="1215" y="745" /><bpmndi:BPMNLabel><dc:Bounds x="1106" y="798" width="49" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6"><di:waypoint x="1125" y="895" /><di:waypoint x="1405" y="895" /><bpmndi:BPMNLabel><dc:Bounds x="1244" y="875" width="42" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4"><di:waypoint x="985" y="1020" /><di:waypoint x="1042" y="1020" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5"><di:waypoint x="1158" y="745" /><di:waypoint x="1215" y="745" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6"><di:waypoint x="1308" y="895" /><di:waypoint x="1405" y="895" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f16_di" bpmnElement="f16"><di:waypoint x="1023" y="460" /><di:waypoint x="1120" y="460" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f17_di" bpmnElement="f17"><di:waypoint x="1270" y="460" /><di:waypoint x="1367" y="460" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7"><di:waypoint x="1365" y="745" /><di:waypoint x="1670" y="745" /><di:waypoint x="1670" y="870" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8"><di:waypoint x="1555" y="895" /><di:waypoint x="1645" y="895" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f9_di" bpmnElement="f9"><di:waypoint x="1695" y="895" /><di:waypoint x="1785" y="895" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f10_di" bpmnElement="f10"><di:waypoint x="1935" y="895" /><di:waypoint x="2025" y="895" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f11_di" bpmnElement="f11"><di:waypoint x="2075" y="895" /><di:waypoint x="2165" y="895" /><bpmndi:BPMNLabel><dc:Bounds x="2100" y="875" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f12_di" bpmnElement="f12"><di:waypoint x="2315" y="895" /><di:waypoint x="2412" y="895" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f13_di" bpmnElement="f13"><di:waypoint x="2050" y="920" /><di:waypoint x="2050" y="1002" /><bpmndi:BPMNLabel><dc:Bounds x="2056" y="951" width="140" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f11_di" bpmnElement="f11"><di:waypoint x="2050" y="920" /><di:waypoint x="2050" y="1020" /><di:waypoint x="2165" y="1020" /><bpmndi:BPMNLabel><dc:Bounds x="2056" y="960" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f12_di" bpmnElement="f12"><di:waypoint x="2075" y="895" /><di:waypoint x="2405" y="895" /><bpmndi:BPMNLabel><dc:Bounds x="2220" y="875" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f13_di" bpmnElement="f13"><di:waypoint x="2315" y="1020" /><di:waypoint x="2430" y="1020" /><di:waypoint x="2430" y="920" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f18_di" bpmnElement="f18"><di:waypoint x="2455" y="895" /><di:waypoint x="2595" y="895" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f19_di" bpmnElement="f19"><di:waypoint x="2645" y="895" /><di:waypoint x="2792" y="895" /><bpmndi:BPMNLabel><dc:Bounds x="2698" y="875" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f20_di" bpmnElement="f20"><di:waypoint x="2620" y="920" /><di:waypoint x="2620" y="1002" /><bpmndi:BPMNLabel><dc:Bounds x="2626" y="951" width="40" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f14_di" bpmnElement="f14"><di:waypoint x="1498" y="595" /><di:waypoint x="1595" y="595" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f15_di" bpmnElement="f15"><di:waypoint x="1745" y="595" /><di:waypoint x="1842" y="595" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="da_fee_out_di" bpmnElement="da_fee_out"><di:waypoint x="340" y="355" /><di:waypoint x="340" y="595" /><di:waypoint x="505" y="595" /></bpmndi:BPMNEdge>
@@ -203,19 +234,20 @@
       <bpmndi:BPMNEdge id="da_ledger_a7_di" bpmnElement="da_ledger_a7"><di:waypoint x="1725" y="640" /><di:waypoint x="1725" y="1020" /><di:waypoint x="1835" y="1020" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="da_credit_a7_di" bpmnElement="da_credit_a7"><di:waypoint x="1720" y="550" /><di:waypoint x="1720" y="440" /><di:waypoint x="1835" y="440" /></bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="n_start_di" bpmnElement="n_start"><dc:Bounds x="960" y="245" width="510" height="66" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="n_pay_di" bpmnElement="n_pay"><dc:Bounds x="1500" y="245" width="720" height="66" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="n_pay_di" bpmnElement="n_pay"><dc:Bounds x="1500" y="245" width="670" height="66" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="n_enrolled_di" bpmnElement="n_enrolled"><dc:Bounds x="960" y="322" width="510" height="56" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="n_adjust_di" bpmnElement="n_adjust"><dc:Bounds x="1500" y="322" width="720" height="56" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="n_adjust_di" bpmnElement="n_adjust"><dc:Bounds x="1500" y="322" width="670" height="62" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="n_levels_di" bpmnElement="n_levels"><dc:Bounds x="2270" y="245" width="270" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Participant_Enrollment_di" bpmnElement="Participant_Enrollment" isHorizontal="true"><dc:Bounds x="0" y="20" width="2560" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Enrollment_di" bpmnElement="Participant_Enrollment" isHorizontal="true"><dc:Bounds x="0" y="20" width="2940" height="70" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Participant_Registrar_di" bpmnElement="Participant_Registrar" isHorizontal="true"><dc:Bounds x="800" y="130" width="360" height="60" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="Participant_Student_di" bpmnElement="Participant_Student" isHorizontal="true"><dc:Bounds x="0" y="1150" width="2560" height="70" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Student_di" bpmnElement="Participant_Student" isHorizontal="true"><dc:Bounds x="0" y="1150" width="2940" height="70" /></bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="m_step_di" bpmnElement="m_step"><di:waypoint x="720" y="90" /><di:waypoint x="720" y="1002" /><bpmndi:BPMNLabel><dc:Bounds x="595" y="100" width="118" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="m_info_di" bpmnElement="m_info"><di:waypoint x="910" y="190" /><di:waypoint x="910" y="975" /><bpmndi:BPMNLabel><dc:Bounds x="918" y="196" width="110" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="m_soa_di" bpmnElement="m_soa"><di:waypoint x="940" y="1065" /><di:waypoint x="940" y="1150" /><bpmndi:BPMNLabel><dc:Bounds x="948" y="1110" width="120" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="m_walkin_di" bpmnElement="m_walkin"><di:waypoint x="1290" y="1150" /><di:waypoint x="1290" y="790" /><bpmndi:BPMNLabel><dc:Bounds x="1298" y="1120" width="100" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="m_online_di" bpmnElement="m_online"><di:waypoint x="1480" y="1150" /><di:waypoint x="1480" y="940" /><bpmndi:BPMNLabel><dc:Bounds x="1488" y="1120" width="140" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="m_done_di" bpmnElement="m_done"><di:waypoint x="2240" y="850" /><di:waypoint x="2240" y="90" /><bpmndi:BPMNLabel><dc:Bounds x="2248" y="150" width="130" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="m_walkin_di" bpmnElement="m_walkin"><di:waypoint x="1140" y="1150" /><di:waypoint x="1140" y="763" /><bpmndi:BPMNLabel><dc:Bounds x="1148" y="1120" width="100" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="m_online_di" bpmnElement="m_online"><di:waypoint x="1290" y="1150" /><di:waypoint x="1290" y="913" /><bpmndi:BPMNLabel><dc:Bounds x="1298" y="1120" width="140" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="m_receipt_di" bpmnElement="m_receipt"><di:waypoint x="1910" y="940" /><di:waypoint x="1910" y="1150" /><bpmndi:BPMNLabel><dc:Bounds x="1918" y="1120" width="160" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="m_done_di" bpmnElement="m_done"><di:waypoint x="2190" y="975" /><di:waypoint x="2190" y="90" /><bpmndi:BPMNLabel><dc:Bounds x="2198" y="150" width="130" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
 </bpmn:definitions>

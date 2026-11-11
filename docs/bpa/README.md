@@ -19,6 +19,7 @@
 | AD-2 | **Closed term and exceptional corrections.** Ordinary modifications and new billing stay blocked after closure. Exceptional financial corrections remain possible through controlled reversal or billing adjustment, without reopening the term. | CLS-1 to CLS-5 (CLS-3a student-level, CLS-3b fee configuration); "Term closed?" gateway in both replacement flows; Close Term annotations; hierarchy item 8.8 |
 | AD-3 | **Automatic per-student billing.** The PMS generates the assessment when it receives and validates the Enrollment Department's Payment-step notification. The Accounting Officer monitors and handles exceptions. Controlled batch operations are kept for administrative use. | BILL-1 to BILL-11; Student Billing moved to the PMS lane in the BPMN models; hierarchy items 2.1 to 2.9 |
 | AD-4 | **Fee category is separate from payment allocation priority.** Categories describe the nature of a fee. Allocation priority decides how payments are distributed. Existing allocation rules are preserved until Accounting confirms the allocation policy. | ALLOC-1 to ALLOC-5; FS-12 |
+| AD-5 | **Billing is separate from balance settlement.** Generating or updating an assessment publishes the obligations and outstanding balance to the Student Portal. It does not demand immediate full payment. Payment is a separate, student-initiated event, and students may settle progressively during the term, subject to approved payment policies, deadlines and enrollment requirements. | SET-1 to SET-11; context BPMN payment flow redrawn (no billing-to-channel link, student-initiated payment events, partial vs full settlement); hierarchy 2.6, 3.0, 4.4 |
 
 ## BPA Level 1: module interaction (main deliverable)
 
@@ -64,7 +65,7 @@ Level 0 is the Payment Management System. Level 1 processes are grouped as Manag
 | Management | 10.0 System Administration and Security | MIS Admin |
 | Core | 1.0 Fee Setup Configuration and Management | Accounting Admin |
 | Core | 2.0 Student Billing and Assessment | PMS (automatic) / Accounting Officer (monitoring and exceptions) |
-| Core | 3.0 Payment Collection | Cashier / Student |
+| Core | 3.0 Student Payment and Balance Settlement | Student / Cashier |
 | Core | 4.0 Payment Verification and Student Ledger | Payment Management System |
 | Core | 5.0 School Sales | Accounting Admin / Cashier |
 | Support | 6.0 Payment Concern Handling | Student / Accounting Officer |
@@ -80,9 +81,9 @@ A focused hierarchy of 1.0 and 2.0 only is in [`bpa-fee-setup-and-billing.png`](
 | Fee Setup Configuration | 1.0 |
 | Student Billing and Assessment | 2.0 |
 | Billing Adjustment and Student Credit (Student Billing: Billing Adjustment) | 8.0 |
-| Student Account Portal | Student-facing parts of 3.0, 4.0 and 6.0 (3.3, 4.6, 6.1) |
-| Online Payment (QR Ph) | 3.0 (3.3 to 3.5) |
-| Walk-in Payment Collection | 3.0 (3.1, 3.2, 3.6) |
+| Student Account Portal | Student-facing parts of 2.0, 3.0, 4.0 and 6.0 (2.6, 3.1, 3.4, 4.6, 6.1) |
+| Online Payment (QR Ph) | 3.0 (3.1, 3.4, 3.5, 3.6, 3.8) |
+| Walk-in Payment Collection | 3.0 (3.1, 3.2, 3.3, 3.5, 3.7, 3.8) |
 | School Item Sales | 5.0 |
 | Payment Verification and Allocation | 4.0 (4.1 to 4.5) |
 | Payment Concern and Receipt Verification | 6.0 |
@@ -100,7 +101,7 @@ Processes 10.3 to 10.5 (PayMongo and Google OCR configuration, security monitori
 | Overview of 1.0 → 2.0, with the Enrollment Department, Registrar and Student | [`level-1-fee-setup-and-billing.bpmn`](level-1-fee-setup-and-billing.bpmn) · [PNG](level-1-fee-setup-and-billing.png) | Draft |
 | 1.0 Fee Setup Configuration and Management | [`level-2-fee-setup.bpmn`](level-2-fee-setup.bpmn) · [PNG](level-2-fee-setup.png) · [notes](level-2-fee-setup.md) | Draft, ready for review |
 | 2.0 Student Billing and Assessment | — | Pending (needs answers in [Unresolved business policies](#unresolved-business-policies)) |
-| Context: payments, Billing Adjustment, the Student Credit Ledger, and the enrollment hand-off | [`context-payment-landscape.bpmn`](context-payment-landscape.bpmn) · [PNG](context-payment-landscape.png) | Draft; detail pending |
+| Context: Student Billing (publication only), separate student-initiated payment and balance settlement (partial or full), Billing Adjustment, the Student Credit Ledger, and the enrollment hand-off | [`context-payment-landscape.bpmn`](context-payment-landscape.bpmn) · [PNG](context-payment-landscape.png) | Draft; detail pending |
 
 The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 
@@ -121,11 +122,11 @@ The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 | # | Process | Owner (lane) | Trigger | Output |
 |---|---|---|---|---|
 | 1 | Fee Setup Configuration and Management | Accounting Admin | A fee schedule is needed for an academic term | Active Fee Schedule (data store) |
-| 2 | Student Billing and Assessment | PMS (automatic); Accounting Officer monitors exceptions | Validated Enrollment Department notification: student reached the **Payment step** | One assessment per student and term in the Student Ledger |
-| 3 | Walk-in Payment Collection | Cashier | Student pays at the cashier | Payment record; the student chooses **change or credit** for any excess |
-| 4 | Online Payment (PayMongo QR Ph) | PMS | Student pays online | Payment record; never above the balance |
-| 5 | Payment Verification and Allocation | PMS | A payment from 3 or 4 | Payment applied to assessment items in the Student Ledger |
-| 6 | Complete Enrollment Payment Step | PMS | The verified payment satisfies the down-payment rule | "Payment step complete" sent to the Enrollment Department |
+| 2 | Student Billing and Assessment | PMS (automatic); Accounting Officer monitors exceptions | Validated Enrollment Department notification (Payment step), or an authorized billing operation (BILL-4, BILL-10) | One canonical assessment record per student and term; obligations and outstanding balance published to the Student Portal. **No payment is demanded at this point** (SET-1, SET-2) |
+| 3 | Walk-in Payment Collection | Cashier | **Student-initiated:** the student presents at the cashier, at any time in the term (SET-4) | Payment record; the student chooses **change or credit** for any excess |
+| 4 | Online Payment (PayMongo QR Ph) | PMS | **Student-initiated** from the Student Portal (SET-4) | Payment record; never above the balance |
+| 5 | Payment Verification and Allocation | PMS | A payment from 3 or 4 | Payment applied to assessment items; remaining balance updated; ends **partially settled** (further payments allowed) or **fully settled** (SET-5, SET-6) |
+| 6 | Complete Enrollment Payment Step | PMS | The verified payment newly satisfies the down-payment rule (PAY-1) | "Payment step complete" sent to the Enrollment Department. **Not full settlement**: the remaining balance stays payable (SET-7) |
 | 7 | Student Billing: Billing Adjustment (Billing Adjustment and Student Credit) | Accounting Officer | Affected assessments from a fee version replacement, an exceptional post-closure correction, or an excess or overpayment | Reversal or adjustment entries, and Student Credit Ledger entries; originals are kept |
 
 ## Participants and the data they provide
@@ -275,6 +276,24 @@ Existing and verified: today `accounting_officer` holds `billing.bulk.create`, `
 | ALLOC-4 | Store the canonical category separately from the allocation-priority attribute, so a change to one never changes the other. The exact schema is to be designed with the database owner. | TECHNICAL IMPLEMENTATION REQUIREMENT |
 | ALLOC-5 | The actual payment allocation policy: order of priority, and whether it should follow the new categories. | UNRESOLVED BUSINESS POLICY |
 
+### SET: Student payment and balance settlement
+
+| ID | Requirement | Classification |
+|---|---|---|
+| SET-1 | Once an assessment is generated or updated, the PMS publishes the student's current financial obligations and outstanding balance to the Student Portal (AD-5). | CONFIRMED BUSINESS RULE |
+| SET-2 | Billing generation or a balance update does **not** require immediate full payment. Students may settle progressively throughout the term, subject to the applicable payment policies, deadlines and enrollment requirements (AD-5). | CONFIRMED BUSINESS RULE |
+| SET-3 | Students may review their assessment and outstanding balance without being forced into a payment transaction (AD-5). | CONFIRMED BUSINESS RULE |
+| SET-4 | Payment processing starts **only** when the student initiates a payment (Student Portal) or presents at the cashier. Billing never starts a payment (AD-5). | CONFIRMED BUSINESS RULE |
+| SET-5 | After successful payment verification and allocation, the PMS updates the remaining balance (AD-5). | CONFIRMED BUSINESS RULE |
+| SET-6 | Students may make subsequent payments throughout the term until the balance is fully settled or the applicable payment deadline is reached (AD-5). | CONFIRMED BUSINESS RULE |
+| SET-7 | **Enrollment payment-step completion** (PAY-1) is distinct from **full settlement** of all assessed fees. Completing the step leaves the remaining balance payable (AD-5). | CONFIRMED BUSINESS RULE |
+| SET-8 | Student Billing is triggered by a validated Enrollment notification or an authorized billing operation (BILL-1, BILL-4, BILL-10), never by a payment. | CONFIRMED BUSINESS RULE |
+| SET-9 | Model payment as separate, student-initiated events (walk-in, online) that end as **partially settled** or **fully settled**, with no sequence flow from billing to payment-channel selection. | PROPOSED SYSTEM SOLUTION |
+| SET-10 | Payment deadlines (per term or period), consequences when a deadline passes (holds, penalties, access restrictions), installment schedules (for example per grading period), and whether a deadline affects enrollment status. None exist in the current code. | UNRESOLVED BUSINESS POLICY |
+| SET-11 | A formal policy reference for PAY-1 and PAY-2. Both are recorded as confirmed by the project owner, but no school policy document has been cited. Diagrams therefore reference the rule IDs instead of hard-coding amounts. | UNRESOLVED BUSINESS POLICY |
+
+Existing and verified: billing does not start a payment today. The student starts each payment from the Student Portal (`student-portal/pages/account-balance.php`) or at the cashier (`payment-collection-portal.php`), and both accept partial payments. Online payments are validated against a universal ₱1,000 minimum (PAY-6). No due dates, deadlines or installment schedules exist in the code.
+
 ### ENR: Enrollment Payment Step integration
 
 | ID | Requirement | Classification |
@@ -315,6 +334,7 @@ Existing and verified: today `accounting_officer` holds `billing.bulk.create`, `
 | Fee categories | Seeded groups and types (Academic or Non-Academic, Tuition, Laboratory, …) and `fee_categories`, whose priority order also drives allocation | Four canonical categories for classification (FS-1, FS-12), kept separate from allocation priority (ALLOC) |
 | Billing initiation | Accounting Officer previews and creates runs, then processes chunks | Automatic per student on a validated Enrollment notification; the Officer monitors and handles exceptions; administrative batch billing runs kept for administrative use (BILL) |
 | Closed term | No term closure | Ordinary changes and new billing blocked; exceptional corrections only (CLS) |
+| Billing vs payment | Already separate: payments are student-initiated and partial payments are accepted | Kept separate (SET-4, SET-9); settlement is tracked as partially or fully settled; payment-step completion is distinguished from full settlement (SET-7); deadlines unresolved (SET-10) |
 | Fee applicability | Inclusion scopes only (course × year level) | Inclusions **and exclusions** (FS-5) |
 | Fee versions | One version per fee per term, even archived | Replacement versions with the Superseded status (REP-1) |
 | Calculation | Fixed amounts only | Fixed or Per Unit (FS-4) |
@@ -349,6 +369,8 @@ Existing and verified: today `accounting_officer` holds `billing.bulk.create`, `
 17. Where do existing fees such as Laboratory, Curriculum, Culinary, Uniform and Gear, and Graduation Regalia belong among the four categories, or do some move to School Item Sales? (FS-12)
 18. What is the actual payment allocation policy (priority order), and should it follow the new categories? (ALLOC-5)
 19. Which administrative purposes justify a batch billing run, and who may start one? (BILL-9)
+20. Payment deadlines, consequences of missing them, installment schedules, and whether deadlines affect enrollment status. (SET-10)
+21. Which school policy document formally establishes PAY-1 (₱1,000 enrollment down payment) and PAY-2 (any amount during the semester)? (SET-11)
 
 ## Contradictions
 

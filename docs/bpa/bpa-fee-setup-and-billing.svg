@@ -68,13 +68,13 @@
 <rect x="860" y="582" width="480" height="44" rx="8" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.6"/>
 <text x="1100.0" y="609" text-anchor="middle" font-size="14" font-weight="normal" fill="#1b2a3a">2.5 Create the Canonical Assessment Record (once per student and term)</text>
 <rect x="860" y="640" width="480" height="44" rx="8" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.6"/>
-<text x="1100.0" y="667" text-anchor="middle" font-size="14" font-weight="normal" fill="#1b2a3a">2.6 Post to Financial Records and Student Portal</text>
+<text x="1100.0" y="667" text-anchor="middle" font-size="14" font-weight="normal" fill="#1b2a3a">2.6 Publish Assessment and Outstanding Balance (no immediate payment)</text>
 <rect x="860" y="698" width="480" height="44" rx="8" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.6"/>
 <text x="1100.0" y="725" text-anchor="middle" font-size="14" font-weight="normal" fill="#1b2a3a">2.7 Monitor Billing Results and Review Exceptions</text>
 <rect x="860" y="756" width="480" height="44" rx="8" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.6"/>
 <text x="1100.0" y="783" text-anchor="middle" font-size="14" font-weight="normal" fill="#1b2a3a">2.8 Reprocess Eligible Failed Records</text>
 <rect x="860" y="814" width="480" height="44" rx="8" fill="#fff7e6" stroke="#1f3a5f" stroke-width="1.6" stroke-dasharray="6,4"/>
-<text x="1100.0" y="841" text-anchor="middle" font-size="14" font-weight="normal" fill="#1b2a3a">2.9 Administrative Batch Billing Runs (same per-student operation)  (supporting)</text>
+<text x="1100.0" y="841" text-anchor="middle" font-size="14" font-weight="normal" fill="#1b2a3a">2.9 Administrative Batch Billing Runs  (supporting)</text>
 <defs><marker id="arr" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f3a5f"/></marker></defs>
 <line x1="640" y1="268.0" x2="798" y2="268.0" stroke="#1f3a5f" stroke-width="1.8" stroke-dasharray="7,5" marker-end="url(#arr)"/>
 <text x="720.0" y="258.0" text-anchor="middle" font-size="12" fill="#1b2a3a">Active fee</text>

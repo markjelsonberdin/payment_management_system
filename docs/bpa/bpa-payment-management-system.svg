@@ -38,16 +38,18 @@
 <path d="M442,656 L442,814 L448,814" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M442,656 L442,858 L448,858" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M442,656 L442,902 L448,902" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M442,656 L442,954 L448,954" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M442,656 L442,1006 L448,1006" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M442,656 L442,1058 L448,1058" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M442,656 L442,1110 L448,1110" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,656 L768,686 L774,686" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,656 L768,730 L774,730" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M442,656 L442,962 L448,962" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M442,656 L442,1022 L448,1022" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M442,656 L442,1074 L448,1074" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M442,656 L442,1126 L448,1126" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,656 L768,694 L774,694" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,656 L768,738 L774,738" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M768,656 L768,782 L774,782" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,656 L768,842 L774,842" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,656 L768,902 L774,902" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
-<path d="M768,656 L768,946 L774,946" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,656 L768,834 L774,834" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,656 L768,886 L774,886" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,656 L768,938 L774,938" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,656 L768,982 L774,982" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
+<path d="M768,656 L768,1026 L774,1026" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M1094,656 L1094,694 L1100,694" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M1094,656 L1094,738 L1100,738" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
 <path d="M1094,656 L1094,782 L1100,782" fill="none" stroke="#1f3a5f" stroke-width="1.4"/>
@@ -168,38 +170,45 @@
 <rect x="448" y="880" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="586" y="896" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.5 Create the Canonical Assessment</text>
 <text x="586" y="913" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Record (once per student and term)</text>
-<rect x="448" y="932" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="586" y="948" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.6 Post to Student Ledger and Student</text>
-<text x="586" y="965" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Portal</text>
-<rect x="448" y="984" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="586" y="1000" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.7 Monitor Billing Results and Review</text>
-<text x="586" y="1017" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Exceptions (Accounting Officer)</text>
-<rect x="448" y="1036" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="586" y="1052" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.8 Reprocess Eligible Failed Records</text>
-<text x="586" y="1069" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(Accounting Officer)</text>
-<rect x="448" y="1088" width="276" height="44" rx="7" fill="#fff7e6" stroke="#1f3a5f" stroke-width="1.4" stroke-dasharray="6,4"/>
-<text x="586" y="1104" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.9 Administrative Batch Billing Runs</text>
-<text x="586" y="1121" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(same per-student operation)</text>
+<rect x="448" y="932" width="276" height="60" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="586" y="948" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.6 Publish Assessment and Outstanding</text>
+<text x="586" y="964" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Balance to the Student Portal (no</text>
+<text x="586" y="981" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">immediate payment required)</text>
+<rect x="448" y="1000" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="586" y="1016" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.7 Monitor Billing Results and Review</text>
+<text x="586" y="1033" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Exceptions (Accounting Officer)</text>
+<rect x="448" y="1052" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="586" y="1068" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.8 Reprocess Eligible Failed Records</text>
+<text x="586" y="1085" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(Accounting Officer)</text>
+<rect x="448" y="1104" width="276" height="44" rx="7" fill="#fff7e6" stroke="#1f3a5f" stroke-width="1.4" stroke-dasharray="6,4"/>
+<text x="586" y="1120" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">2.9 Administrative Batch Billing Runs</text>
+<text x="586" y="1137" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(same per-student operation)</text>
 <rect x="756" y="578" width="300" height="78" rx="7" fill="#2f6db5" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="906" y="611" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">3.0 Payment Collection</text>
-<text x="906" y="630" text-anchor="middle" font-size="12" fill="#dce8f8">Cashier / Student</text>
-<rect x="774" y="672" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="688" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.1 Collect Walk-in Payment (Cashier)</text>
-<rect x="774" y="708" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="724" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.2 Handle Excess Cash: Change or</text>
-<text x="912" y="741" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Student Credit</text>
-<rect x="774" y="760" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="776" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.3 Pay Online via PayMongo QR Ph</text>
-<text x="912" y="793" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(Student Portal)</text>
-<rect x="774" y="812" width="276" height="60" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="828" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.4 Validate Payment Amount (PHP 1,000</text>
-<text x="912" y="844" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">enrollment down payment; any amount</text>
-<text x="912" y="861" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">during semester; never above balance)</text>
-<rect x="774" y="880" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="896" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.5 Maintain Online Convenience Fee</text>
-<text x="912" y="913" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Policy</text>
-<rect x="774" y="932" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
-<text x="912" y="948" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.6 Issue and Print Official Receipt</text>
+<text x="906" y="601" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">3.0 Student Payment and Balance</text>
+<text x="906" y="620" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">Settlement</text>
+<text x="906" y="639" text-anchor="middle" font-size="12" fill="#dce8f8">Student / Cashier</text>
+<rect x="774" y="672" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="688" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.1 Student Initiates Payment (Student</text>
+<text x="912" y="705" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Portal or Cashier)</text>
+<rect x="774" y="724" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="740" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.2 Collect Walk-in Payment (Cashier)</text>
+<rect x="774" y="760" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="776" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.3 Handle Excess Cash: Change or</text>
+<text x="912" y="793" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Student Credit</text>
+<rect x="774" y="812" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="828" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.4 Pay Online via PayMongo QR Ph</text>
+<text x="912" y="845" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(Student Portal)</text>
+<rect x="774" y="864" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="880" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.5 Validate Payment Amount against</text>
+<text x="912" y="897" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Approved Payment Rules (PAY-1, PAY-2)</text>
+<rect x="774" y="916" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="932" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.6 Maintain Online Convenience Fee</text>
+<text x="912" y="949" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Policy</text>
+<rect x="774" y="968" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="984" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.7 Issue and Print Official Receipt</text>
+<rect x="774" y="1004" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
+<text x="912" y="1020" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">3.8 Accept Partial and Subsequent</text>
+<text x="912" y="1037" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Payments within the Term</text>
 <rect x="1082" y="578" width="300" height="78" rx="7" fill="#2f6db5" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="1232" y="601" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">4.0 Payment Verification and</text>
 <text x="1232" y="620" text-anchor="middle" font-size="15" font-weight="bold" fill="#ffffff">Student Ledger</text>
@@ -214,7 +223,7 @@
 <text x="1238" y="793" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">Status</text>
 <rect x="1100" y="812" width="276" height="44" rx="7" fill="#e6f5ea" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="1238" y="828" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">4.4 Complete Enrollment Payment Step</text>
-<text x="1238" y="845" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(Enrollment Dept.)</text>
+<text x="1238" y="845" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">(not full settlement)</text>
 <rect x="1100" y="864" width="276" height="28" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>
 <text x="1238" y="880" text-anchor="middle" font-size="12.5" font-weight="normal" fill="#1b2a3a">4.5 Send Payment Confirmation</text>
 <rect x="1100" y="900" width="276" height="44" rx="7" fill="#e8f0fb" stroke="#1f3a5f" stroke-width="1.4"/>

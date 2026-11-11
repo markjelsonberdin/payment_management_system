@@ -7,11 +7,11 @@
     <bpmn:participant id="Participant_Student" name="Student (Student Portal)" />
     <bpmn:messageFlow id="m_step" name="Student at Payment step" sourceRef="Participant_Enrollment" targetRef="s_pay" />
     <bpmn:messageFlow id="m_info" name="Student information" sourceRef="Participant_Registrar" targetRef="MP2" />
-    <bpmn:messageFlow id="m_soa" name="Assessment and payable balance" sourceRef="t_post" targetRef="Participant_Student" />
+    <bpmn:messageFlow id="m_soa" name="Assessment and balance" sourceRef="t_post" targetRef="Participant_Student" />
     <bpmn:textAnnotation id="n_split"><bpmn:text>Fee Setup defines configurations. Student Billing (PMS, automatic per student) validates the Enrollment notification, evaluates eligibility, distributes fees, calculates amounts and generates the assessment. Activating a fee does not bill students.</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_support"><bpmn:text>Supporting, as needed. A (open terms): allowed even after billing; affected assessments go to Student Billing: Billing Adjustment (controlled reversal if unpaid, adjustment if partially or fully paid). Closed term: exceptional post-closure correction route. B: after closure, ordinary changes and new billing are blocked; exceptional corrections never reopen the term (policy unresolved, CLS-5).</bpmn:text></bpmn:textAnnotation>
     <bpmn:textAnnotation id="n_officer"><bpmn:text>Accounting Officer: monitors billing results, reviews failed or exceptional assessments, investigates missing enrollment information, reprocesses eligible failed records, handles billing adjustments and payment concerns. Administrative batch billing runs use the same per-student generation operation (BILL-10).</bpmn:text></bpmn:textAnnotation>
-    <bpmn:textAnnotation id="n_idem"><bpmn:text>One canonical assessment record per student and term; duplicate events add nothing; later changes are separate entries.</bpmn:text></bpmn:textAnnotation>
+    <bpmn:textAnnotation id="n_idem"><bpmn:text>No immediate payment required. One canonical assessment record per student and term; duplicate events add nothing; later changes are separate entries.</bpmn:text></bpmn:textAnnotation>
   </bpmn:collaboration>
   <bpmn:process id="Process_FeeSetupBilling" name="Fee Setup and Student Billing - BPA Level 1 (To-Be)" isExecutable="false">
     <bpmn:laneSet id="LaneSet_Process_FeeSetupBilling">
@@ -112,7 +112,7 @@
       <bpmn:outgoing>f10</bpmn:outgoing>
       <bpmn:dataOutputAssociation id="da_post"><bpmn:targetRef>ds_records</bpmn:targetRef></bpmn:dataOutputAssociation>
     </bpmn:serviceTask>
-    <bpmn:endEvent id="e_done" name="Assessment available to the student">
+    <bpmn:endEvent id="e_done" name="Assessment and balance published">
       <bpmn:incoming>f10</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:dataStoreReference id="ds_fee" name="Active Fee Configurations" />
@@ -181,7 +181,7 @@
       <bpmndi:BPMNShape id="n_split_di" bpmnElement="n_split"><dc:Bounds x="1390" y="240" width="400" height="92" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="n_support_di" bpmnElement="n_support"><dc:Bounds x="1390" y="380" width="400" height="116" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="n_officer_di" bpmnElement="n_officer"><dc:Bounds x="770" y="610" width="360" height="140" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="n_idem_di" bpmnElement="n_idem"><dc:Bounds x="1620" y="898" width="220" height="92" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="n_idem_di" bpmnElement="n_idem"><dc:Bounds x="1620" y="905" width="225" height="92" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Participant_Enrollment_di" bpmnElement="Participant_Enrollment" isHorizontal="true"><dc:Bounds x="0" y="20" width="1850" height="70" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Participant_Registrar_di" bpmnElement="Participant_Registrar" isHorizontal="true"><dc:Bounds x="1170" y="130" width="360" height="60" /></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Participant_Student_di" bpmnElement="Participant_Student" isHorizontal="true"><dc:Bounds x="0" y="1050" width="1850" height="70" /></bpmndi:BPMNShape>
