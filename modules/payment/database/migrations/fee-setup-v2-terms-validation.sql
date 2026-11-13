@@ -7,6 +7,10 @@
 -- The script ends with SQLSTATE 45000 if any check fails, so the mysql client exits non-zero.
 -- Note: InnoDB AUTO_INCREMENT counters advance during Part 2 even though the rows are rolled back.
 
+-- Run under the production session sql_mode (HostForge, owner-captured 2026-11-13), whatever the
+-- local server default is. Session only; the server setting is not changed.
+SET SESSION sql_mode = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION';
+
 DELIMITER //
 BEGIN NOT ATOMIC
     IF DATABASE() IS NULL OR DATABASE() <> 'pms_payment_db' THEN
@@ -268,6 +272,11 @@ SELECT 'S7', 'no year, term, or history rows after rollback', '0',
 INSERT INTO fs_t3_results
 SELECT 'S8', 'calendar lock still exactly one row', '1',
        CAST(COUNT(*) AS CHAR) FROM academic_calendar_lock;
+
+INSERT INTO fs_t3_results
+SELECT 'S9', 'tests ran under the production session sql_mode', 'production',
+       IF(@@SESSION.sql_mode = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION',
+          'production', @@SESSION.sql_mode);
 
 SELECT test_no, test_name, expected, actual,
        IF(expected = actual, 'PASS', 'FAIL') AS result

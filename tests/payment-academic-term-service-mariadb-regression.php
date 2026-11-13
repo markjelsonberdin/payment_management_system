@@ -20,6 +20,7 @@ define('ROOT_PATH', dirname(__DIR__));
 require_once ROOT_PATH . '/modules/payment/includes/AcademicTermService.php';
 require_once ROOT_PATH . '/modules/payment/includes/BillingTermActivityReader.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentTermCloseBlockerReader.php';
+require_once __DIR__ . '/helpers/academic-term-test-db.php'; // sql_mode helper only (production session mode by default)
 
 const ALLOWED_DBS = ['pms_payment_db', 'pms_payment_db_test']; // local dev DB, or the isolated FS-T4b test DB
 
@@ -95,6 +96,7 @@ $user = (string) (getenv('ACADEMIC_TERM_DEV_USER') ?: 'root');
 $pass = (string) (getenv('ACADEMIC_TERM_DEV_PASS') ?: '');
 
 $probe = new PDO($dsn, $user, $pass, $options);
+academicTestApplySqlMode($probe);
 $identity = $probe->query('SELECT DATABASE() AS db, USER() AS session_user, VERSION() AS version')->fetch();
 $host = substr((string) $identity['session_user'], strrpos((string) $identity['session_user'], '@') + 1);
 if (!in_array($identity['db'], ALLOWED_DBS, true) || $identity['db'] !== $m[1] || !in_array($host, ['localhost', '127.0.0.1', '::1'], true)) {
@@ -181,6 +183,7 @@ $denied = [
 ];
 
 $pdo = new RollbackOnlyPdo($dsn, $user, $pass, $options);
+academicTestApplySqlMode($pdo);
 $blockers = new FakeCloseBlockers();
 $svc = makeService($pdo, $blockers);
 $report = [];
@@ -578,6 +581,7 @@ try {
 
     // ------------------------------------------------------------ M. concurrency with a second connection
     $pdo2 = new PDO($dsn, $user, $pass, $options);
+    academicTestApplySqlMode($pdo2);
     $pdo2->exec('SET SESSION innodb_lock_wait_timeout = 1');
     $svc2 = makeService($pdo2, new PaymentTermCloseBlockerReader($pdo2));
     $c2 = cid();
@@ -618,4 +622,5 @@ if (!empty($testFailed) || !$clean) {
     echo "FAIL after $checks passing checks.\n";
     exit(1);
 }
-echo "PASS: $checks AcademicTermService checks on {$identity['db']} ({$identity['version']}). All test rows were rolled back.\n";
+echo "PASS: $checks AcademicTermService checks on {$identity['db']} ({$identity['version']}), sql_mode "
+    . $probe->query('SELECT @@SESSION.sql_mode')->fetchColumn() . ". All test rows were rolled back.\n";

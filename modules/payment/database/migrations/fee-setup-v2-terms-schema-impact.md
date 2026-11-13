@@ -52,6 +52,8 @@ These tighten the proposal; none relaxes an approved rule. D1–D6 approved by t
 | `pms_payment_db_test` | Built from this file (schema only, FS-T4b). Validation **46/46 PASS**, including T37 and T38. The FS-T4b preflight confirms both CHECK clauses read `end_date > start_date`. |
 | `pms_payment_db` | **Updated 2026-11-13** after owner approval. Term tables confirmed empty (0 years, 0 terms, 0 history). Backup `D:\Payment-Rebuild-Lab\backups\pms_payment_db-pre-I6-20261113-211051.sql` confirmed current: a fresh dump was identical apart from its timestamp line. Rollback → preflight PASS → migration → validation **46/46**. Both CHECK clauses read `end_date > start_date`. The 50 other tables were identical (row counts and `CHECKSUM TABLE`) before and after. |
 
+**Production sql_mode (2026-11-13, later):** the validation script now sets the production session `sql_mode` (`STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION`) and adds check S9, which confirms the mode. Result: **47/47** on `pms_payment_db` and on `pms_payment_db_test`. Production is MariaDB 11.8.8, and every migration must also pass there before production use (`docs/payment-rebuild/02-db-and-security/PRODUCTION_DB_FACTS.md`).
+
 ## Rules left to the service (FS-T4), as FS-T1 planned
 
 No date overlap between terms (inclusive dates, OR-08); term dates inside AY dates (J5.20); allowed transitions only and no reopen; field edit allow-list per status; date lock after financial activity (OR-09); AY derived status; audit outbox row in the same transaction. A CHECK cannot compare rows or tables, so these cannot be database constraints.

@@ -61,6 +61,10 @@ function runMysql(string $sql, string $label): string
         '--default-character-set=utf8mb4', ACADEMIC_TERM_TEST_DB];
     $proc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env, ['bypass_shell' => true]);
     if (!is_resource($proc)) throw new RuntimeException("Cannot start mysql for $label.");
+    // Same session sql_mode as production (default), so schema load, migration A, and validation
+    // run under strict rules. ACADEMIC_TERM_TEST_SQL_MODE=SERVER keeps the server default.
+    $mode = academicTestSqlMode();
+    if ($mode !== null) fwrite($pipes[0], "SET SESSION sql_mode = '" . str_replace("'", '', $mode) . "';\n");
     fwrite($pipes[0], $sql);
     fclose($pipes[0]);
     $out = (string) stream_get_contents($pipes[1]);

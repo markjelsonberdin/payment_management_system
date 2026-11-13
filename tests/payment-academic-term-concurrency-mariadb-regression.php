@@ -24,7 +24,7 @@ if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
     exit(0);
 }
 $pdo = academicTestPdo();
-$identity = $pdo->query('SELECT DATABASE() AS db, VERSION() AS version')->fetch();
+$identity = $pdo->query('SELECT DATABASE() AS db, VERSION() AS version, @@SESSION.sql_mode AS mode')->fetch();
 $svc = academicTestService($pdo);
 $admin = academicTestAdmin();
 $worker = __DIR__ . '/helpers/academic-term-concurrency-worker.php';
@@ -187,5 +187,5 @@ foreach (['a' => 'parallel Open on two Upcoming terms', 'b' => 'parallel overlap
         . "loser finished after winner {$summary[$k]['waited']}/$iterations; loser codes: $codes\n";
 }
 $ok = $failures === [] && $summary['a']['parallel'] === $iterations && $summary['b']['parallel'] === $iterations;
-echo ($ok ? 'PASS' : 'FAIL') . ": FS-T4b concurrency on {$identity['db']} ({$identity['version']}). Test tables emptied afterwards.\n";
+echo ($ok ? 'PASS' : 'FAIL') . ": FS-T4b concurrency on {$identity['db']} ({$identity['version']}), sql_mode {$identity['mode']}. Test tables emptied afterwards.\n";
 exit($ok ? 0 : 1);

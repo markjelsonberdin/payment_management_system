@@ -12,6 +12,23 @@ declare(strict_types=1);
 
 const ACADEMIC_TERM_TEST_DB = 'pms_payment_db_test';
 
+/** Production session sql_mode (HostForge, owner-captured 2026-11-13). Test runs use it by default. */
+const ACADEMIC_TERM_PRODUCTION_SQL_MODE = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION';
+
+/** The sql_mode for test sessions: production by default; ACADEMIC_TERM_TEST_SQL_MODE=SERVER keeps the server default. */
+function academicTestSqlMode(): ?string
+{
+    $mode = getenv('ACADEMIC_TERM_TEST_SQL_MODE');
+    if ($mode === false || $mode === '') return ACADEMIC_TERM_PRODUCTION_SQL_MODE;
+    return strtoupper($mode) === 'SERVER' ? null : $mode;
+}
+
+function academicTestApplySqlMode(PDO $pdo): void
+{
+    $mode = academicTestSqlMode();
+    if ($mode !== null) $pdo->prepare('SET SESSION sql_mode = ?')->execute([$mode]);
+}
+
 if (!defined('ROOT_PATH')) define('ROOT_PATH', dirname(__DIR__, 2));
 require_once ROOT_PATH . '/modules/payment/includes/AcademicTermService.php';
 require_once ROOT_PATH . '/modules/payment/includes/BillingTermActivityReader.php';
@@ -46,6 +63,7 @@ function academicTestPdo(): PDO
     $pdo = new PDO("mysql:host={$s['host']};port={$s['port']};dbname=" . ACADEMIC_TERM_TEST_DB . ';charset=utf8mb4',
         $s['user'], $s['pass'], academicTestPdoOptions());
     academicTestAssertTarget($pdo);
+    academicTestApplySqlMode($pdo);
     return $pdo;
 }
 
