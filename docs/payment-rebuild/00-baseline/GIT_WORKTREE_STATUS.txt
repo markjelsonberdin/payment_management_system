@@ -1,0 +1,13 @@
+Source checkout: C:\xampp\htdocs\SMS2_system
+Branch: codex/hostforge-image-optimization
+HEAD: 4447a59a28499a51e01409dd404366d8e5df18ae
+Captured: 2026-10-27 (local source verification)
+
+Working-tree status (paths only; no file contents):
+ M .gitignore  M assets/js/password-strength.js ?? docs/payment-rebuild/ ?? docs/qa/apply-payment-history-cashier-uat-schema-patch.php ?? docs/qa/payment_history_cashier_uat_schema_patch.sql ?? docs/qa/seed-cashier-sale-fixture.php ?? docs/qa/seed-payment-history-fixtures.php ?? docs/qa/sms2_core_test_schema.proposed.sql ?? docs/qa/sms2_core_uat_roles_seed.proposed.sql
+
+Interpretation:
+- Existing pre-Phase-0 work observed earlier: modified .gitignore and assets/js/password-strength.js; untracked docs/qa artifacts listed above.
+- docs/payment-rebuild/ is the user-requested documentation archive, added during this task sequence; it remains unstaged/uncommitted.
+- No files were reset, cleaned, staged, committed, or pushed during Phase 0 source review.
+- This local HEAD is not confirmed as the deployed HostForge revision.

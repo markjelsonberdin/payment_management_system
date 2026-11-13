@@ -1,0 +1,21 @@
+﻿path,dependency_class,method_static_hint,auth_static_hint,Payment_rebuild_relationship,verification_status
+dashboard/index.php,Core staff role landing,GET,Core session; role-based landing,role router for four Payment roles,static source review; method/scope/reachability require full trace
+login/login.php,Core staff login,GET+POST,Core authentication/session; CSRF on form,current staff identity authority,static source review; method/scope/reachability require full trace
+login/verify-2fa.php,Core MFA challenge,POST (static hint),Core authentication/session; CSRF,TOTP/2FA transition path,static source review; method/scope/reachability require full trace
+login/logout.php,Core logout,GET/POST to verify,Core session (static trace pending),session invalidation dependency,static source review; method/scope/reachability require full trace
+login/forgot-password.php,Core password recovery,GET+POST,Core auth helpers; CSRF (static hint),recovery messages/account state,static source review; method/scope/reachability require full trace
+login/reset-password.php,Core password reset,GET+POST,Core auth helpers; CSRF (static hint),password-reset records,static source review; method/scope/reachability require full trace
+login/change-password.php,Core forced password change,POST (static hint),requireAuth; CSRF,must-change-password flow,static source review; method/scope/reachability require full trace
+account/profile.php,Core account profile,GET+POST,requireAuth; CSRF,user identity fields,static source review; method/scope/reachability require full trace
+account/security.php,Core account security,GET/POST to verify,requireAuth,passkey/TOTP and session settings,static source review; method/scope/reachability require full trace
+api/passkey.php,Core WebAuthn/passkey API,GET+POST,Core session/auth; CSRF (static hint),credential RP/origin and account identity,static source review; method/scope/reachability require full trace
+modules/student-portal/pages/account-balance.php,Student payment UI/caller,GET+POST/XHR,Student session + student ownership (trace each action),calls Payment QR/checkout and channel APIs,static source review; method/scope/reachability require full trace
+modules/student-portal/pages/payment-history.php,Student payment history UI,GET,requireAuth; student scope review,Payment history display,static source review; method/scope/reachability require full trace
+modules/student-portal/pages/statement-of-account.php,Student SOA UI,GET,requireAuth; student scope review,Payment billing/SOA display,static source review; method/scope/reachability require full trace
+modules/student-portal/pages/payment-success.php,Student payment return page,GET,requireAuth; student ownership review,Payment result display,static source review; method/scope/reachability require full trace
+modules/student-portal/pages/resume-qr.php,Student QR resume UI,GET,requireAuth; student ownership review,Payment status/resume,static source review; method/scope/reachability require full trace
+modules/student-portal/pages/student-concern-portal.php,Student concern UI,GET+POST,requireAuth; student module access + CSRF,concern submission and receipt evidence,static source review; method/scope/reachability require full trace
+modules/student-portal/api/resume-payment.php,Student payment resume API,GET (static hint),requireAuth; student ownership review,Payment transaction status,static source review; method/scope/reachability require full trace
+modules/student-portal/api/check-payment-status.php,Student payment status API,GET,Core session; student module access,Payment status lookup,static source review; method/scope/reachability require full trace
+modules/student-portal/api/cancel-payment.php,Student payment cancel API,POST,requireAuth; CSRF,cancellation state transition,static source review; method/scope/reachability require full trace
+modules/user-management/api/students.php,Core student lookup endpoint,GET,No literal auth helper; exact caller protection must be traced,RegistrarStudentClient same-host fallback,static source review; method/scope/reachability require full trace

@@ -1,0 +1,13 @@
+﻿table,column,identity_note
+billing,student_id,payment local student key
+billing_notification_outbox,student_id,payment local student key
+billing_run_assignments,student_id,payment local student key
+cash_sales,student_id,payment local student key
+cashier_transactions,student_id,payment local student key
+fee_billing_assignments,student_id,payment local student key
+managed_assessment_headers,student_id,payment local student key
+payment_concerns,student_id,payment local student key
+payments,student_id,payment local student key
+scholarships,student_id,payment local student key
+students,student_id,payment local student key
+students,user_id,external SMS2/Registrar student identity
