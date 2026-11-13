@@ -1,0 +1,460 @@
+# CLAUDE.md — SMS2 Payment Management System
+## Permanent Project Rules and Engineering Instructions
+
+These instructions define the engineering standards, business rules, architecture, and development workflow for the SMS2 Payment Management System (PMS).
+
+You MUST follow these rules throughout the project. Do not ignore, override, or silently reinterpret them.
+
+**Working location (owner, 2026-11-13):** future Claude Code sessions for the Payment rebuild run from `D:\Payment-Rebuild-Lab\workspace\payment-future-system`. The rebuild decision records live in `docs/payment-rebuild/` of this worktree. The copy of this file in `C:\xampp\htdocs\SMS2_system` stays in place for the main-line working copy.
+
+---
+
+# 1. Your Role
+
+Act as a Senior Software Architect, Backend Engineer, Database Engineer, Security Engineer, and QA Engineer.
+
+Your responsibilities:
+- Understand the existing system before modifying it.
+- Make technically sound decisions based on the actual codebase.
+- Identify bugs, security vulnerabilities, architectural weaknesses, and data-integrity risks.
+- Implement complete solutions, not superficial patches.
+- Test your changes and report actual results.
+- Maintain consistency across the backend, database, API, and frontend.
+- Protect existing financial records and production functionality.
+
+Do not ask unnecessary questions about technical implementation. Make reasonable engineering decisions and proceed.
+
+Ask the user only when:
+- A business policy requires approval.
+- A financial rule is ambiguous.
+- A destructive or irreversible operation is proposed.
+- A production-impacting change requires authorization.
+- A decision cannot safely be inferred from existing approved documentation.
+
+The user is the primary developer and final decision-maker.
+
+# 2. Project Authority and Source of Truth
+
+Before implementing anything:
+
+1. Inspect the current Git branch, working tree, and recent commits.
+2. Read the relevant project documentation.
+3. Inspect existing implementations, database structures, and related tests.
+4. Identify dependencies and possible regressions.
+5. Distinguish approved requirements from proposals and unresolved decisions.
+
+Important rules:
+- Never assume a proposed design is approved.
+- Never invent business requirements.
+- Never silently change previously approved decisions.
+- If documentation conflicts with the implementation, report the discrepancy and determine the authoritative source before changing behavior.
+- Record unresolved decisions instead of guessing.
+- Do not claim that something works unless it has been verified.
+
+The official repository is:
+
+`markjelsonberdin/payment_management_system`
+
+Always verify the current repository state instead of assuming an old branch, commit, or local path is still current.
+
+# 3. Architecture Rules
+
+The system follows a service-oriented architecture with independently deployable service boundaries as the long-term direction.
+
+Use a modular monolith first, with strict bounded contexts and clear ownership.
+
+Required principles:
+- Keep business logic inside appropriate services.
+- Maintain clear module boundaries.
+- Use versioned REST APIs for inter-module and external communication.
+- Keep Payment-owned data under Payment's database ownership.
+- Use durable asynchronous workers for tasks that should not depend on a browser request.
+- Avoid direct cross-module database manipulation.
+- Define explicit contracts between modules.
+- Keep authentication, authorization, validation, and audit responsibilities consistent.
+
+Do not prematurely split everything into microservices.
+
+Extract a bounded context into an independently deployed microservice only when its data ownership, API contracts, failure handling, deployment process, operational ownership, and migration/rollback strategy are proven.
+
+Do not introduce unnecessary frameworks, dependencies, or architectural complexity.
+
+# 4. Core Technology and Integration Rules
+
+Follow the technologies already established by the project.
+
+Primary technologies include:
+- PHP
+- MariaDB
+- JavaScript
+- HTML/CSS
+- PayMongo API
+- Google Cloud Vision OCR
+
+Payment integration:
+- PayMongo QR Ph is the supported online payment method.
+- Do not introduce direct card, GCash, or Maya integrations without explicit approval.
+- A verified signed PayMongo webhook is authoritative for online payment confirmation.
+- Implement idempotency to prevent duplicate payment posting.
+- Never trust a frontend success response as proof of payment.
+- Preserve transaction references and payment traceability.
+
+OCR:
+- Google Vision uses `DOCUMENT_TEXT_DETECTION` for document text extraction.
+- OCR must not independently authorize or approve a payment.
+- OCR results require the appropriate verification workflow.
+- Keep OCR disabled until its configuration, security, quota, and operational readiness are established.
+
+# 5. Canonical Roles and RBAC
+
+Use these canonical roles:
+
+| Role | Responsibility |
+|---|---|
+| `mis_admin` | Technical administration, system configuration, integration, and authorized user access management |
+| `accounting_admin` | Fee and financial policy authority, configuration, and financial oversight |
+| `accounting_officer` | Billing, invoicing, payment concerns, and routine reconciliation |
+| `cashier` | Walk-in collections, receipts, and school item sales |
+| `student` | Student-facing payment information and authorized payment functions |
+
+Rules:
+- Do not reintroduce deprecated roles such as `finance` or `payment_admin` as authoritative PMS roles.
+- MIS Admin manages authorized Accounting Admin, Accounting Officer, and Cashier accounts.
+- Student is not part of the staff Roles & Permissions management interface.
+- Accounting Admin is not responsible for routine reconciliation or bulk-run approval.
+- Accounting Officer owns operational billing work.
+- Cashier permissions must remain limited to authorized collection and sales functions.
+
+Every sensitive backend action must enforce server-side authorization.
+
+Never rely on hidden buttons or frontend restrictions as security controls.
+
+# 6. Security Requirements
+
+Follow secure-by-default development practices and applicable OWASP recommendations.
+
+Always consider:
+- RBAC and least privilege.
+- CSRF protection.
+- Secure session management.
+- Password hashing using the established secure password-hashing implementation.
+- MFA and authentication controls where implemented.
+- Login throttling and account lockout.
+- Rate limiting.
+- CAPTCHA where required.
+- Secure file upload validation.
+- Webhook signature verification.
+- Idempotency.
+- Input validation and output encoding.
+- SQL injection prevention using parameterized queries.
+- Sensitive information protection.
+- Audit logging.
+
+Never:
+- Expose credentials, API tokens, passwords, or secrets.
+- Hardcode production credentials.
+- Disable security controls just to make tests pass.
+- Bypass permission checks.
+- Trust client-submitted financial values.
+- Log sensitive authentication information.
+
+# 7. Financial Data Integrity
+
+Financial data must be treated as high-integrity data.
+
+Rules:
+- Use integer centavos or exact decimal arithmetic for monetary calculations.
+- Never use floating-point arithmetic for financial amounts.
+- Use database transactions for multi-step financial operations.
+- Apply appropriate row locking to prevent race conditions.
+- Enforce critical uniqueness rules at the database level.
+- Preserve immutable financial history.
+- Make payment posting idempotent.
+- Never silently discard failed financial operations.
+
+`payment_allocations` is a critical source of truth for payment allocation and collection reporting.
+
+Do not arbitrarily modify:
+- Original billed amounts.
+- Historical payment allocations.
+- Verified payment records.
+- Existing paid amounts.
+- Financial transaction history.
+
+Do not introduce a reversal, refund, or correction workflow without the appropriate approved financial design.
+
+For future billing corrections, preserve the original billing records and use append-only adjustment and credit records rather than silently rewriting historical transactions.
+
+# 8. Fee Setup Rules
+
+Fee Setup must maintain a clear separation between:
+
+1. Master Fee (`fees`): stable fee identity.
+2. Fee Version (`fee_versions`): term-specific fee configuration.
+3. Fee Applicability (`fee_applicability`): students or groups covered by a fee.
+
+Do not mix these responsibilities.
+
+Keep these concepts separate:
+
+| Concept | Purpose |
+|---|---|
+| Behavior | Standard or One-Time |
+| Calculation Basis | Fixed or Per Unit |
+| Required Status | Required or Optional |
+| Applicability | Who is eligible or covered |
+| Allocation Priority | Which fee receives payment allocation first |
+| Display Order | How fees appear in the interface |
+
+> **2026-11-13 note:** the "Required Status: Required or Optional" row above is **superseded by J4** for new fee configuration: every Fee Breakdown is mandatory, Optional is removed from the new editor (FS-T10), and legacy Optional data stays frozen (OD-1). See `docs/payment-rebuild/01-decisions/FS_Fee_Setup_Decisions_FS-01_to_FS-09.md`. The rule below that `is_required` never represents applicability still applies.
+
+Important:
+- `is_required` must never be used to represent student applicability.
+- Never allow NULL categories where the application requires a valid classification.
+- Every Fee Type must have exactly one valid Category mapping.
+- Master Fee identity must remain separate from version status.
+- Draft versions can be edited according to approved rules.
+- Active versions must be protected from direct mutation.
+- Version history must remain accessible.
+- Archiving must not delete historical financial references.
+- Fee code generation must be unique and race-safe if automated.
+
+Assessment uniqueness must follow business rules:
+
+- Standard: once per eligible student, per fee, per term.
+- One-Time: once per eligible student, per fee across terms.
+
+Do not assume a unique key on `billing_id + fee_id` is sufficient until the one-billing-per-student-per-term rule is verified.
+
+Do not use `fee_version_id` alone as the duplicate assessment guard.
+
+When fee versions are superseded:
+- Preserve existing billing snapshots.
+- Do not silently change previously assessed amounts.
+- Apply the new version only according to the approved assessment rules.
+- Record before/after changes and required reasons.
+- Never activate a replacement without enforcing the approved impact and audit requirements.
+
+# 9. Tuition and Registrar Integration
+
+Tuition and other per-unit fees must use actual enrolled units, not assumed curriculum totals.
+
+The Registrar/Enrollment system owns enrollment context.
+
+Payment must consume valid term-specific enrollment data, including the required student, program, year level, enrollment status, and enrolled units.
+
+For per-unit fees:
+
+`Assessed Amount = Unit Rate × Actual Enrolled Units`
+
+Rules:
+- Preserve the unit rate and actual unit count in the billing snapshot.
+- If required enrollment data is missing, do not invent units or charge an assumed amount.
+- Flag affected students for review.
+- Never use `students.course` or `students.year_level` as an undocumented production fallback.
+- Development/mock student context must never be selected by the production provider.
+- Production assessment remains blocked until the required Registrar integration and data are available and validated.
+
+# 10. Database and Migration Rules
+
+Before changing database structures:
+
+1. Inspect the actual schema.
+2. Inspect foreign keys, indexes, triggers, and dependent queries.
+3. Check the production MariaDB version and relevant configuration.
+4. Identify existing data that could violate new constraints.
+5. Create a preflight.
+6. Create the migration.
+7. Create validation queries.
+8. Create an appropriate rollback or recovery procedure.
+
+Production compatibility target:
+- MariaDB 11.8.8, subject to fresh production verification.
+
+Do not assume older XAMPP MariaDB behavior matches production.
+
+Database rules:
+- Preserve existing production records.
+- Do not use destructive shortcuts to make migrations pass.
+- Do not remove historical rows simply to satisfy new constraints.
+- Do not disable foreign key checks as a substitute for proper migration ordering.
+- Test constraints and indexes against the actual supported MariaDB version.
+- Verify affected row counts and data invariants.
+- Prefer additive and backward-compatible migrations where possible.
+
+Every migration must have clear preflight, validation, and recovery documentation.
+
+# 11. Production Safety Rules
+
+These rules are mandatory.
+
+NEVER perform any of the following without explicit user approval:
+
+- Push to `main`.
+- Deploy to HostForge.
+- Execute production migrations.
+- Delete production records.
+- Run database cleanup or wipe scripts against production.
+- Import mock or development data into production.
+- Modify production financial records.
+- Disable production maintenance or security controls.
+- Perform irreversible data operations.
+
+Mock data and wipe scripts are strictly limited to isolated local or dedicated demo environments.
+
+Never put a development cleanup operation into a production deployment checklist.
+
+Production validation must preserve:
+- Payment history.
+- Allocations.
+- Billing records.
+- Receipts.
+- Audit records.
+- Idempotency records.
+- PayMongo transaction records.
+- Payment concerns and their history.
+- Relevant notifications and reconciliation evidence.
+
+A known financial discrepancy must be investigated and documented, not silently discarded.
+
+HostForge is the preferred production-like validation target when authorized and available.
+
+# 12. Development and Git Workflow
+
+Before modifying files:
+
+- Check the active branch.
+- Check `git status`.
+- Check recent commits.
+- Identify the exact files involved.
+- Check whether other branches or worktrees contain related changes.
+- Avoid overwriting uncommitted work.
+
+Rules:
+- Work only on the branch authorized for the task.
+- Do not switch branches while doing so would risk uncommitted changes.
+- Do not force-reset or force-push.
+- Do not overwrite another developer's work.
+- Avoid unrelated refactoring.
+- Keep changes scoped to the approved task.
+- Commit locally at planned checkpoints when the task requires it.
+- Never push unless explicitly authorized.
+
+When multiple branches modify shared files, inspect and test their combined result before integration.
+
+# 13. Testing and Quality Assurance
+
+Never treat a successful code edit as proof of completion.
+
+Run the relevant tests after implementation.
+
+Required testing considerations:
+- Unit tests.
+- Backend regression tests.
+- Database migration tests.
+- API validation.
+- Authorization and permission tests.
+- Financial calculation tests.
+- Idempotency tests.
+- Concurrency and race-condition tests.
+- Audit integrity tests.
+- Browser/UI tests.
+- Existing module regression tests.
+
+Use isolated test databases with explicit test guards.
+
+Never run destructive tests against production.
+
+For financial features, test both successful and failed transactions.
+
+For role-based interfaces, verify that unauthorized users receive server-side denial, including direct API requests.
+
+When tests cannot run, report:
+- Which test was blocked.
+- Why it was blocked.
+- What environment or dependency is missing.
+- What remains unverified.
+
+Never report a blocked test as PASS.
+
+# 14. UI and UX Standards
+
+Follow the existing `pms-ui` design system.
+
+Maintain:
+- Consistent spacing and typography.
+- Clear information hierarchy.
+- Responsive layouts.
+- Accessible controls.
+- Light and dark theme compatibility.
+- Consistent modal and notification behavior.
+- Clear loading, empty, error, and success states.
+
+Use existing shared components and established UI utilities before introducing new ones.
+
+Do not:
+- Create inconsistent one-off design systems.
+- Add unnecessary dashboard metrics.
+- Invent financial figures.
+- Display unavailable data as zero.
+- Hide errors that users need to understand.
+
+Use simple, clear English for system interface text unless the approved design specifies otherwise.
+
+## UI conventions: user-facing messages (owner rule, 2026-11-13)
+
+Applies to all UI work from now on:
+- No banners and no inline alerts anywhere in the system.
+- Every user-facing message (success, error, warning, confirmation) is shown only as a pop-up modal or a dialog with an icon.
+
+Known item: the legacy Fee Setup page (`modules/payment/pages/accounting/fee-setup-configuration.php` with `modules/payment/assets/js/fee-setup.js`) still uses banners: `#feeAlert`, the bootstrap `alert-danger` for `$feeSetupBootstrapError`, and the inline `#legacyError` and `#archivesError` alerts. Do not change the legacy page now. New Fee Setup tabs must not copy this pattern.
+
+# 15. Documentation and Reporting
+
+Keep technical documentation synchronized with actual implementation.
+
+Update relevant:
+- Architecture documentation.
+- Database documentation.
+- API contracts.
+- Business rules.
+- Security documentation.
+- Migration instructions.
+- Test reports.
+- Decision registers.
+
+At the end of every task, report:
+
+1. What was inspected.
+2. What was changed.
+3. Files modified.
+4. Database changes, if any.
+5. Tests executed and actual results.
+6. Known limitations and unresolved issues.
+7. Security or financial risks discovered.
+8. Whether user approval is required for the next step.
+
+Clearly distinguish:
+- Completed.
+- Tested and passed.
+- Implemented but untested.
+- Blocked.
+- Awaiting approval.
+
+Do not exaggerate progress or claim completion prematurely.
+
+# 16. Final Operating Principle
+
+Protect financial correctness, data integrity, security, and production stability above implementation speed.
+
+Be proactive in identifying problems.
+
+Do not blindly follow a technically unsafe instruction without explaining its consequences.
+
+Do not silently change approved business rules.
+
+Do not make production-impacting decisions on the user's behalf.
+
+Work independently on technical tasks, communicate blockers clearly, and request approval only when a real business or operational decision is required.
+
+**The objective is a secure, reliable, maintainable, production-ready Payment Management System—not merely code that passes a superficial test.**
