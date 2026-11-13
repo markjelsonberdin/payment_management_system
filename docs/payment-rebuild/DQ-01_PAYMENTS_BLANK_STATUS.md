@@ -56,6 +56,22 @@ GROUP BY pa.payment_id;
 SELECT @@GLOBAL.sql_mode, @@SESSION.sql_mode;
 ```
 
+## Code path (read-only search, 2026-11-13)
+
+The 5 blank rows are payments 45–49. All five are Online, `ENROLLMENT_PRIORITY`, created 2026-09-02 between 20:47 and 21:37. Channels: Visa, QRPh, and GCash ×3. None has a receipt, a verifier, or an allocation.
+
+**Likely writer:** `modules/student-portal/api/cancel-payment.php:76` as of commit `246498ba` (2026-08-29):
+
+```php
+UPDATE payment_db.payments SET payment_status = 'Cancelled', payment_date = NOW() WHERE payment_id = :payment_id
+```
+
+At that time the column was `ENUM('Pending','Verified','Rejected','Failed')`, with no `'Cancelled'`. `'Cancelled'` and `'Expired'` were added on 2026-09-12 (`f4721d44`, `ea87d42`, "Complete QR payment lifecycle and success flow"). Under the local non-strict `sql_mode`, writing `'Cancelled'` stored `''` with only a warning. The insert paths of that time (`modules/payment/api/paymongo/create-checkout.php:212` and `create-qr-payment.php:112`) write `'Pending'`, which was valid. No other writer of a non-ENUM status literal was found in the code at that commit or today. This makes the cancel path the most likely source, but it is **inferred from code and history, not proven per row**.
+
+**Under strict mode today:** the same line is now `modules/student-portal/api/cancel-payment.php:130`. It writes `'Cancelled'`, which is in the current ENUM, so it will **not** error against the current schema. It would error, instead of storing `''`, only against a schema that lacks `'Cancelled'`, such as a database last migrated before 2026-09-12. That is the case to check before switching any old database to strict mode. Not fixed, as instructed.
+
+**Likely intended status of rows 45–49:** Cancelled (student-cancelled pending online checkouts). Any correction needs an approved, audited change.
+
 ## Next steps (need approval; none started)
 
 1. Run queries 2–4 on local `pms_payment_db`, and the same read-only queries on production only if the owner authorizes it.

@@ -15,6 +15,16 @@
 | `collation_server` | **utf8mb4_uca1400_ai_ci** | utf8mb4_general_ci and utf8mb4_unicode_ci on existing tables |
 | Storage engine | **InnoDB** | InnoDB |
 
+### Added 2026-11-13 (owner, HostForge read-only console)
+
+| Fact | Value |
+|---|---|
+| Production Payment DB name | **`payment_db`** (not `pms_payment_db`, which is the local dev DB) |
+| `@@system_time_zone` | **UTC** |
+| `TIMEDIFF(NOW(), UTC_TIMESTAMP())` | **00:00:00**: a production session that does not set its own time zone runs on UTC |
+
+**Migration guard and production.** Every migration A script (preflight, migration, validation, rollback) refuses any database other than `pms_payment_db`, and any non-local session. They therefore **cannot target production (`payment_db`) by accident**. A production run will need its own approved guard configuration later (database name, host, and approval reference), together with the MariaDB 11.8 requirement below.
+
 ## sql_mode differences and what they change
 
 | Mode flag | Production | Local | Effect |
@@ -47,10 +57,6 @@ Production's server default is `utf8mb4_uca1400_ai_ci`, which MariaDB 10.4 does 
 
 **Every migration must be tested on MariaDB 11.8 before any production use, not only on 10.4.** This includes its preflight, validation, rollback, and the apply → rollback → apply cycle, under the production `sql_mode`. Migration A has so far been tested on 10.4.32 only, so it is **not yet cleared** for production. The 11.8.8 rehearsal server (Fee Setup build plan step 1.9) is the expected place to do this.
 
-## Still to capture from production (read-only)
+## Time zone
 
-```sql
-SELECT @@system_time_zone, @@global.time_zone, NOW(), UTC_TIMESTAMP(), TIMEDIFF(NOW(), UTC_TIMESTAMP());
-```
-
-Needed for the time zone proposal (`TIMEZONE_PROPOSAL.md`).
+Captured above: production SYSTEM is UTC. The decided convention and its scope are in `TIMEZONE_PROPOSAL.md`.
