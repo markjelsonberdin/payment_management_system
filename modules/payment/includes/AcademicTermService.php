@@ -15,6 +15,10 @@ require_once __DIR__ . '/AcademicTermContracts.php';
  * Rejected lifecycle attempts and authorization failures are audited separately after the
  * rollback (J5.44, D.9).
  *
+ * Clock (owner decision 2026-11-13): every time this service stores comes from the database clock,
+ * NOW(), on the Payment connection, which runs at time_zone '+08:00' (Asia/Manila, no DST). The
+ * service never formats times in PHP, so there is one clock source.
+ *
  * Boundary (FS-06): this service reads and writes only the academic_* tables and the shared
  * audit outbox. Billing activity and close blockers come only through the read-only
  * TermActivityReader and TermCloseBlockerReader interfaces, implemented on the Billing and
@@ -261,10 +265,10 @@ final class AcademicTermService
                 }
                 $stmt = $this->pdo->prepare(
                     'UPDATE academic_years
-                     SET archived_at = ?, archived_by = ?, archive_reason = ?, row_version = row_version + 1
+                     SET archived_at = NOW(), archived_by = ?, archive_reason = ?, row_version = row_version + 1
                      WHERE academic_year_id = ?'
                 );
-                $stmt->execute([$this->now(), $this->actorId($actor), $reason, $academicYearId]);
+                $stmt->execute([$this->actorId($actor), $reason, $academicYearId]);
                 $after = $this->year($academicYearId);
                 return new CatalogMutationOutcome($after, [
                     'detail' => 'Academic year ' . $after['ay_code'] . ' archived. Reason: ' . $this->clip($reason, 300),
@@ -398,10 +402,10 @@ final class AcademicTermService
 
                 $stmt = $this->pdo->prepare(
                     "UPDATE academic_terms
-                     SET status = 'OPEN', opened_at = ?, opened_by = ?, row_version = row_version + 1
+                     SET status = 'OPEN', opened_at = NOW(), opened_by = ?, row_version = row_version + 1
                      WHERE academic_term_id = ? AND status = 'UPCOMING'"
                 );
-                $stmt->execute([$this->now(), $this->actorId($actor), $academicTermId]);
+                $stmt->execute([$this->actorId($actor), $academicTermId]);
                 if ($stmt->rowCount() !== 1) throw new AcademicTermConflictException('ACADEMIC_TERM_CONCURRENCY_CONFLICT');
                 $this->history($academicTermId, 'UPCOMING', 'OPEN', null, $actor, $correlationId);
                 $after = $this->term($academicTermId);
@@ -433,11 +437,11 @@ final class AcademicTermService
 
                 $stmt = $this->pdo->prepare(
                     "UPDATE academic_terms
-                     SET status = 'CLOSED', closed_at = ?, closed_by = ?, close_reason = ?, not_assessed_confirmed = 1,
+                     SET status = 'CLOSED', closed_at = NOW(), closed_by = ?, close_reason = ?, not_assessed_confirmed = 1,
                          row_version = row_version + 1
                      WHERE academic_term_id = ? AND status = 'OPEN'"
                 );
-                $stmt->execute([$this->now(), $this->actorId($actor), $reason, $academicTermId]);
+                $stmt->execute([$this->actorId($actor), $reason, $academicTermId]);
                 if ($stmt->rowCount() !== 1) throw new AcademicTermConflictException('ACADEMIC_TERM_CONCURRENCY_CONFLICT');
                 $this->history($academicTermId, 'OPEN', 'CLOSED', $reason, $actor, $correlationId);
                 $after = $this->term($academicTermId);
@@ -468,10 +472,10 @@ final class AcademicTermService
 
                 $stmt = $this->pdo->prepare(
                     "UPDATE academic_terms
-                     SET status = 'ARCHIVED', archived_at = ?, archived_by = ?, archive_reason = ?, row_version = row_version + 1
+                     SET status = 'ARCHIVED', archived_at = NOW(), archived_by = ?, archive_reason = ?, row_version = row_version + 1
                      WHERE academic_term_id = ? AND status = ?"
                 );
-                $stmt->execute([$this->now(), $this->actorId($actor), $reason, $academicTermId, $before['status']]);
+                $stmt->execute([$this->actorId($actor), $reason, $academicTermId, $before['status']]);
                 if ($stmt->rowCount() !== 1) throw new AcademicTermConflictException('ACADEMIC_TERM_CONCURRENCY_CONFLICT');
                 $this->history($academicTermId, $before['status'], 'ARCHIVED', $reason, $actor, $correlationId);
                 $after = $this->term($academicTermId);
@@ -978,8 +982,4 @@ final class AcademicTermService
         return mb_substr(trim($value), 0, $max);
     }
 
-    private function now(): string
-    {
-        return gmdate('Y-m-d H:i:s');
-    }
 }

@@ -65,6 +65,7 @@ function runMysql(string $sql, string $label): string
     // run under strict rules. ACADEMIC_TERM_TEST_SQL_MODE=SERVER keeps the server default.
     $mode = academicTestSqlMode();
     if ($mode !== null) fwrite($pipes[0], "SET SESSION sql_mode = '" . str_replace("'", '', $mode) . "';\n");
+    fwrite($pipes[0], "SET SESSION time_zone = '" . ACADEMIC_TERM_SESSION_TIME_ZONE . "';\n");
     fwrite($pipes[0], $sql);
     fclose($pipes[0]);
     $out = (string) stream_get_contents($pipes[1]);

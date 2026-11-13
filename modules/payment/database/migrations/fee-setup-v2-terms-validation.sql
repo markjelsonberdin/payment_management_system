@@ -10,6 +10,8 @@
 -- Run under the production session sql_mode (HostForge, owner-captured 2026-11-13), whatever the
 -- local server default is. Session only; the server setting is not changed.
 SET SESSION sql_mode = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION';
+-- Payment session time zone (Asia/Manila, no DST), same as modules/payment/database/db_connect.php.
+SET SESSION time_zone = '+08:00';
 
 DELIMITER //
 BEGIN NOT ATOMIC

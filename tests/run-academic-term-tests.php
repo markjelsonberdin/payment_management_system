@@ -34,7 +34,10 @@ $suite = [
 $failed = 0;
 foreach ($suite as $label => $args) {
     echo "=== $label\n";
-    $proc = proc_open(array_merge([PHP_BINARY], $args), [1 => STDOUT, 2 => STDOUT], $pipes, null, $env, ['bypass_shell' => true]);
+    // Capture and relay each child's output, so a redirected log keeps every line in order.
+    $proc = proc_open(array_merge([PHP_BINARY], $args), [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, null, $env, ['bypass_shell' => true]);
+    echo (string) stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
     $code = proc_close($proc);
     if ($code !== 0) $failed++;
 }

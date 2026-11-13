@@ -23,10 +23,15 @@ function academicTestSqlMode(): ?string
     return strtoupper($mode) === 'SERVER' ? null : $mode;
 }
 
-function academicTestApplySqlMode(PDO $pdo): void
+/** Payment session time zone (owner decision 2026-11-13): Asia/Manila, no DST, same as db_connect.php. */
+const ACADEMIC_TERM_SESSION_TIME_ZONE = '+08:00';
+
+/** Every test connection: production sql_mode (unless SERVER) and the Payment time zone. */
+function academicTestApplySession(PDO $pdo): void
 {
     $mode = academicTestSqlMode();
     if ($mode !== null) $pdo->prepare('SET SESSION sql_mode = ?')->execute([$mode]);
+    $pdo->prepare('SET SESSION time_zone = ?')->execute([ACADEMIC_TERM_SESSION_TIME_ZONE]);
 }
 
 if (!defined('ROOT_PATH')) define('ROOT_PATH', dirname(__DIR__, 2));
@@ -63,7 +68,7 @@ function academicTestPdo(): PDO
     $pdo = new PDO("mysql:host={$s['host']};port={$s['port']};dbname=" . ACADEMIC_TERM_TEST_DB . ';charset=utf8mb4',
         $s['user'], $s['pass'], academicTestPdoOptions());
     academicTestAssertTarget($pdo);
-    academicTestApplySqlMode($pdo);
+    academicTestApplySession($pdo);
     return $pdo;
 }
 

@@ -96,7 +96,7 @@ $user = (string) (getenv('ACADEMIC_TERM_DEV_USER') ?: 'root');
 $pass = (string) (getenv('ACADEMIC_TERM_DEV_PASS') ?: '');
 
 $probe = new PDO($dsn, $user, $pass, $options);
-academicTestApplySqlMode($probe);
+academicTestApplySession($probe);
 $identity = $probe->query('SELECT DATABASE() AS db, USER() AS session_user, VERSION() AS version')->fetch();
 $host = substr((string) $identity['session_user'], strrpos((string) $identity['session_user'], '@') + 1);
 if (!in_array($identity['db'], ALLOWED_DBS, true) || $identity['db'] !== $m[1] || !in_array($host, ['localhost', '127.0.0.1', '::1'], true)) {
@@ -183,7 +183,7 @@ $denied = [
 ];
 
 $pdo = new RollbackOnlyPdo($dsn, $user, $pass, $options);
-academicTestApplySqlMode($pdo);
+academicTestApplySession($pdo);
 $blockers = new FakeCloseBlockers();
 $svc = makeService($pdo, $blockers);
 $report = [];
@@ -312,6 +312,14 @@ try {
     $c = cid();
     $t1 = $svc->openTerm($t1['academic_term_id'], $c, ['row_version' => 2, 'confirm' => true], $admin)['result'];
     check($t1['status'] === 'OPEN' && $t1['opened_by'] === 990101 && $t1['opened_at'] !== null, 'term opened by Accounting Admin (J5.41)');
+    // One clock (owner decision 2026-11-13): the Payment session runs at +08:00, and opened_at
+    // (DATETIME, written with NOW()) agrees with created_at (TIMESTAMP default) and with NOW().
+    check($pdo->query('SELECT @@SESSION.time_zone')->fetchColumn() === '+08:00', 'test session runs at time_zone +08:00');
+    $clock = $pdo->query('SELECT TIMESTAMPDIFF(SECOND, created_at, opened_at) AS since_created,
+                                 ABS(TIMESTAMPDIFF(SECOND, opened_at, NOW())) AS from_now
+                          FROM academic_terms WHERE academic_term_id = ' . (int) $t1['academic_term_id'])->fetch();
+    check((int) $clock['since_created'] >= 0 && (int) $clock['since_created'] < 600 && (int) $clock['from_now'] < 600,
+        "opened_at uses the same Manila clock as created_at and NOW() (gap {$clock['since_created']}s)");
     check($svc->year($ay1['academic_year_id'])['status'] === 'ACTIVE', 'AY becomes Active once a term opens (OR-13)');
     $hist = $svc->statusHistory($t1['academic_term_id']);
     check(end($hist)['from_status'] === 'UPCOMING' && end($hist)['to_status'] === 'OPEN' && end($hist)['correlation_id'] === $c, 'open recorded in status history');
@@ -581,7 +589,7 @@ try {
 
     // ------------------------------------------------------------ M. concurrency with a second connection
     $pdo2 = new PDO($dsn, $user, $pass, $options);
-    academicTestApplySqlMode($pdo2);
+    academicTestApplySession($pdo2);
     $pdo2->exec('SET SESSION innodb_lock_wait_timeout = 1');
     $svc2 = makeService($pdo2, new PaymentTermCloseBlockerReader($pdo2));
     $c2 = cid();
