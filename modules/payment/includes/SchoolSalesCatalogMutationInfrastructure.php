@@ -228,14 +228,19 @@ final class SchoolSalesCatalogMutationInfrastructure
      * @param array<string,mixed> $request
      * @param array<string,mixed> $auditEvent
      * @param callable(PDO):mixed $mutation Future domain services supply the locked business mutation.
+     * @param (callable(PDO):void)|null $acquireLocks Optional. Runs first inside the transaction, before the
+     *        outbox lookup, so a caller's serializing lock is always taken before any outbox gap lock.
+     *        Without it, two writers can deadlock: each holds an outbox gap lock while waiting on the
+     *        caller's lock, and the winner's outbox insert needs the loser's gap lock (found in FS-T4b).
      * @return array<string,mixed>
      */
-    public function execute(string $correlationId, array $request, array $auditEvent, callable $mutation): array
+    public function execute(string $correlationId, array $request, array $auditEvent, callable $mutation, ?callable $acquireLocks = null): array
     {
         CatalogCorrelationId::assertValid($correlationId);
         $fingerprint = CatalogCanonicalJson::fingerprint($request);
         $this->paymentPdo->beginTransaction();
         try {
+            if ($acquireLocks !== null) $acquireLocks($this->paymentPdo);
             $existing = $this->outbox->find($correlationId, true);
             if ($existing !== null) {
                 if (!hash_equals((string) $existing['request_fingerprint'], $fingerprint)) {
