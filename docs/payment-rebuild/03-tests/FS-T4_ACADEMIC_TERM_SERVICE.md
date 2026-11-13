@@ -4,7 +4,7 @@
 |---|---|
 | Date | 2026-11-13 (finalized the same day) |
 | Authorization | Owner: FS-T4 (service + tests, no UI), local only. G0 stays NO-GO. No push. Finalization approvals 1–8 of 2026-11-13. |
-| Status | Implemented. Tested on the isolated `pms_payment_db_test`: **158/158 PASS**. Earlier version: 150/150 on `pms_payment_db`. The final version was **not re-run on `pms_payment_db`** (see "Not verified"). |
+| Status | Implemented. Final code tested: **157/157 on `pms_payment_db`** (after I6 was applied there) and **158/158 on `pms_payment_db_test`** (adds synthetic Payment fixtures). |
 
 ## Files
 
@@ -49,7 +49,9 @@ On `pms_payment_db_test` it also inserts **synthetic** Payment rows (a test stud
 | Run | Result |
 |---|---|
 | `pms_payment_db_test`, final code | **PASS 158**. Synthetic fixtures: four blocker types with exact items; unrelated term blocked only by unplaced concerns; I4 locks on dates, semester, AY association, AY label; Term Name editable |
-| `pms_payment_db`, earlier code (before items 2–6) | PASS 150; DB left unchanged (50 tables identical, outbox 24) |
+| `pms_payment_db`, final code, after I6 | **PASS 157** (synthetic fixtures skipped; real data used for the I4 lock and blockers: 7 pending payments; unplaced concerns 1, 3, 5). 50 legacy tables and the outbox identical before and after (row counts and `CHECKSUM TABLE`; outbox 24) |
+| `pms_payment_db`, earlier code (before items 2–6) | PASS 150; DB left unchanged |
+| Calendar lock first, every write path | 8/8. While another connection held the calendar lock, each of `createYear`, `updateYear`, `archiveYear`, `createTerm`, `updateTerm`, `openTerm`, `closeTerm`, `archiveTerm` was seen in `INNODB_TRX` waiting on `academic_calendar_lock` with `trx_tables_locked = 1` (no other table locked), then failed cleanly with `ACADEMIC_TERM_CONCURRENCY_CONFLICT`; no rows written (on `pms_payment_db_test`) |
 | School Sales regressions after the shared change | 12 PASS; 1 NOT RUN (needs its own `_test` DSNs, unchanged) |
 | Test DB afterwards | All 54 tables empty except the calendar lock row |
 
@@ -66,6 +68,4 @@ On `pms_payment_db_test` it also inserts **synthetic** Payment rows (a test stud
 
 ## Not verified
 
-- Final code against `pms_payment_db` (stopped: the FS-T4b message said not to touch it).
-- `pms_payment_db` still has migration A without D7.
 - MariaDB 11.8.8. Core delivery of audit rows.

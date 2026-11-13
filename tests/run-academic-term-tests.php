@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * FS-T4 test run on the isolated test database (pms_payment_db_test), in order:
+ *   1. AcademicTermService regression (single connection, rolled back, synthetic fixtures)
+ *   2. Lock-order regression (every write path takes the calendar lock first)
+ *   3. FS-T4b real concurrency races (two processes, default 30 iterations each)
+ * All use the production session sql_mode unless ACADEMIC_TERM_TEST_SQL_MODE=SERVER.
+ *
+ * Usage: ACADEMIC_TERM_TEST_PORT=... ACADEMIC_TERM_TEST_USER=... ACADEMIC_TERM_TEST_PASS=... \
+ *        php tests/run-academic-term-tests.php [--iterations=30]
+ */
+
+require_once __DIR__ . '/helpers/academic-term-test-db.php';
+
+if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
+    echo "NOT RUN: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
+    exit(0);
+}
+$iterations = max(1, (int) (getopt('', ['iterations:'])['iterations'] ?? 30));
+$server = academicTestServer();
+$env = getenv();
+$env['ACADEMIC_TERM_DEV_DSN'] = "mysql:host={$server['host']};port={$server['port']};dbname=" . ACADEMIC_TERM_TEST_DB . ';charset=utf8mb4';
+$env['ACADEMIC_TERM_DEV_USER'] = $server['user'];
+$env['ACADEMIC_TERM_DEV_PASS'] = $server['pass'];
+
+$suite = [
+    'service regression' => [__DIR__ . '/payment-academic-term-service-mariadb-regression.php'],
+    'lock order' => [__DIR__ . '/payment-academic-term-lock-order-mariadb-regression.php'],
+    'concurrency' => [__DIR__ . '/payment-academic-term-concurrency-mariadb-regression.php', "--iterations=$iterations"],
+];
+$failed = 0;
+foreach ($suite as $label => $args) {
+    echo "=== $label\n";
+    $proc = proc_open(array_merge([PHP_BINARY], $args), [1 => STDOUT, 2 => STDOUT], $pipes, null, $env, ['bypass_shell' => true]);
+    $code = proc_close($proc);
+    if ($code !== 0) $failed++;
+}
+echo $failed === 0 ? "SUITE PASS: 3/3\n" : "SUITE FAIL: $failed of 3 failed\n";
+exit($failed === 0 ? 0 : 1);

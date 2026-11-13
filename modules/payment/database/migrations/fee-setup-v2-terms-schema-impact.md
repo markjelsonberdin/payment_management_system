@@ -4,7 +4,7 @@
 |---|---|
 | Task | FS-T3 (FS-T1 section 7, migration A) |
 | Authorization | Owner, 2026-11-13: FS-T3 only, local dev DB `pms_payment_db` only. **G0 stays NO-GO for production.** No HostForge, no push. |
-| Status | **Current file (with D7):** applied to the isolated test DB `pms_payment_db_test` only; validation 46/46. **Local `pms_payment_db` still holds the earlier version** (date CHECKs `>=`): its rollback and re-apply were not run, pending owner confirmation (see D7). Not applied anywhere else. |
+| Status | **Current file (with D7)** applied to local `pms_payment_db` (2026-11-13, owner-approved) and to the isolated `pms_payment_db_test`. Validation 46/46 on both. Not applied anywhere else. |
 | Module owner | Fee Catalogue & Policy service → Academic Year & Term (FS-06) |
 | Decisions | J5 Master Register Rev 4 (OR-01 to OR-15), FS-02, FS-T1 section 6.2 |
 
@@ -50,7 +50,7 @@ These tighten the proposal; none relaxes an approved rule. D1–D6 approved by t
 | Database | State |
 |---|---|
 | `pms_payment_db_test` | Built from this file (schema only, FS-T4b). Validation **46/46 PASS**, including T37 and T38. The FS-T4b preflight confirms both CHECK clauses read `end_date > start_date`. |
-| `pms_payment_db` | **Not yet updated.** Backup taken first (`D:\Payment-Rebuild-Lab\backups\pms_payment_db-pre-I6-20261113-211051.sql`, 54/54 tables). The rollback and re-apply step was stopped because the next owner message said not to touch `pms_payment_db`. Needs: rollback (term tables are empty) → preflight → migration → validation. |
+| `pms_payment_db` | **Updated 2026-11-13** after owner approval. Term tables confirmed empty (0 years, 0 terms, 0 history). Backup `D:\Payment-Rebuild-Lab\backups\pms_payment_db-pre-I6-20261113-211051.sql` confirmed current: a fresh dump was identical apart from its timestamp line. Rollback → preflight PASS → migration → validation **46/46**. Both CHECK clauses read `end_date > start_date`. The 50 other tables were identical (row counts and `CHECKSUM TABLE`) before and after. |
 
 ## Rules left to the service (FS-T4), as FS-T1 planned
 
