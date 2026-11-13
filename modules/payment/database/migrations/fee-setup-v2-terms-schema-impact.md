@@ -4,7 +4,7 @@
 |---|---|
 | Task | FS-T3 (FS-T1 section 7, migration A) |
 | Authorization | Owner, 2026-11-13: FS-T3 only, local dev DB `pms_payment_db` only. **G0 stays NO-GO for production.** No HostForge, no push. |
-| Status | **Applied to local `pms_payment_db` (MariaDB 10.4.32) on 2026-11-13. Not applied anywhere else.** |
+| Status | **Current file (with D7):** applied to the isolated test DB `pms_payment_db_test` only; validation 46/46. **Local `pms_payment_db` still holds the earlier version** (date CHECKs `>=`): its rollback and re-apply were not run, pending owner confirmation (see D7). Not applied anywhere else. |
 | Module owner | Fee Catalogue & Policy service → Academic Year & Term (FS-06) |
 | Decisions | J5 Master Register Rev 4 (OR-01 to OR-15), FS-02, FS-T1 section 6.2 |
 
@@ -41,7 +41,16 @@ No legacy table is altered. `payment_audit_outbox` already exists and is not tou
 | D5 | Added `chk_term_status_history_change` and `chk_term_status_history_correlation` | History rows must record a real change and a usable correlation id |
 | D6 | `payment_audit_outbox` is not created by this migration | It already exists in `pms_payment_db`; preflight requires it instead |
 
-These tighten the proposal; none relaxes an approved rule.
+| D7 | `chk_academic_years_dates` and `chk_academic_terms_dates` are `end_date > start_date` (was `>=`). Validation adds T37 (AY) and T38 (term) equal-date rejects | Owner I6 (2026-11-13): align the DB with J5.19 and J5.20, "End later than Start" |
+
+These tighten the proposal; none relaxes an approved rule. D1–D6 approved by the owner on 2026-11-13 as implemented; D7 added the same day.
+
+### D7 rollout
+
+| Database | State |
+|---|---|
+| `pms_payment_db_test` | Built from this file (schema only, FS-T4b). Validation **46/46 PASS**, including T37 and T38. The FS-T4b preflight confirms both CHECK clauses read `end_date > start_date`. |
+| `pms_payment_db` | **Not yet updated.** Backup taken first (`D:\Payment-Rebuild-Lab\backups\pms_payment_db-pre-I6-20261113-211051.sql`, 54/54 tables). The rollback and re-apply step was stopped because the next owner message said not to touch `pms_payment_db`. Needs: rollback (term tables are empty) → preflight → migration → validation. |
 
 ## Rules left to the service (FS-T4), as FS-T1 planned
 

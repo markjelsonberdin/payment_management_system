@@ -48,7 +48,7 @@ CREATE TABLE academic_years (
     PRIMARY KEY (academic_year_id),
     UNIQUE KEY uq_academic_years_code (ay_code),
     KEY idx_academic_years_dates (start_date, end_date),
-    CONSTRAINT chk_academic_years_dates CHECK (end_date >= start_date),
+    CONSTRAINT chk_academic_years_dates CHECK (end_date > start_date),         -- J5.19: End later than Start
     CONSTRAINT chk_academic_years_code CHECK (ay_code REGEXP '^[0-9]{4}-[0-9]{4}$'),
     -- NULL-safe: a NULL reason must fail, so IS NOT NULL is tested explicitly.
     CONSTRAINT chk_academic_years_archive CHECK (
@@ -91,7 +91,7 @@ CREATE TABLE academic_terms (
     KEY idx_academic_terms_status (status),
     CONSTRAINT fk_academic_terms_year FOREIGN KEY (academic_year_id)
         REFERENCES academic_years (academic_year_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT chk_academic_terms_dates CHECK (end_date >= start_date),
+    CONSTRAINT chk_academic_terms_dates CHECK (end_date > start_date),        -- J5.20: End later than Start
     CONSTRAINT chk_academic_terms_name CHECK (CHAR_LENGTH(TRIM(term_name)) > 0),
     CONSTRAINT chk_academic_terms_open_pair CHECK ((opened_at IS NULL) = (opened_by IS NULL)),
     CONSTRAINT chk_academic_terms_close_pair CHECK ((closed_at IS NULL) = (closed_by IS NULL)),

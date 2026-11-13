@@ -117,6 +117,10 @@ BEGIN NOT ATOMIC
     INSERT INTO fs_t3_results VALUES ('T03', 'AY end date before start date', 'reject', IF(v_err, 'reject', 'accept')); SET v_err = 0;
 
     INSERT INTO academic_years (ay_code, start_date, end_date, created_by)
+    VALUES ('2097-2098', '2097-06-01', '2097-06-01', 1);
+    INSERT INTO fs_t3_results VALUES ('T37', 'AY end date equal to start date (J5.19)', 'reject', IF(v_err, 'reject', 'accept')); SET v_err = 0;
+
+    INSERT INTO academic_years (ay_code, start_date, end_date, created_by)
     VALUES ('2096/2097', '2096-06-01', '2097-05-31', 1);
     INSERT INTO fs_t3_results VALUES ('T04', 'AY code not YYYY-YYYY', 'reject', IF(v_err, 'reject', 'accept')); SET v_err = 0;
 
@@ -150,6 +154,10 @@ BEGIN NOT ATOMIC
     INSERT INTO academic_terms (academic_year_id, semester_type, term_name, start_date, end_date, created_by)
     VALUES (v_ay1, 'Summer', 'Summer 2098-2099', '2099-05-31', '2099-04-01', 1);
     INSERT INTO fs_t3_results VALUES ('T11', 'term end date before start date', 'reject', IF(v_err, 'reject', 'accept')); SET v_err = 0;
+
+    INSERT INTO academic_terms (academic_year_id, semester_type, term_name, start_date, end_date, created_by)
+    VALUES (v_ay1, 'Summer', 'Summer 2098-2099', '2099-04-01', '2099-04-01', 1);
+    INSERT INTO fs_t3_results VALUES ('T38', 'term end date equal to start date (J5.20)', 'reject', IF(v_err, 'reject', 'accept')); SET v_err = 0;
 
     INSERT INTO academic_terms (academic_year_id, semester_type, term_name, start_date, end_date, created_by)
     VALUES (v_ay1, 'Summer', '   ', '2099-04-01', '2099-05-31', 1);
