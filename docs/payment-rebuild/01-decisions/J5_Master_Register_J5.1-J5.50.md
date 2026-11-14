@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Document type | Consolidated decision register, owner resolutions, traceability matrix, issue register, and specification annexes |
-| Revision | **5 — 2026-11-14.** Resolves ISS-18: J5.1 wins over the 2026-11-06 Fee Setup wording. Revision 4 (2026-11-13) recorded owner resolution OR-15 (Draft Fee Group Versions in an Upcoming term). Revision 3 (2026-11-13) recorded OR-12 to OR-14. Revision 2 (2026-11-12) recorded OR-01 to OR-11. Revision 1 (2026-11-12) consolidated J5.1–J5.50. |
+| Revision | **6 — 2026-11-14.** Resolves ISS-25 (term visibility for accounting_officer), places Archive Academic Year in the Academic Terms tab, and records the archive readiness scope while ISS-06 stays deferred. Revision 5 (2026-11-14) resolved ISS-18: J5.1 wins over the 2026-11-06 Fee Setup wording. Revision 4 (2026-11-13) recorded owner resolution OR-15 (Draft Fee Group Versions in an Upcoming term). Revision 3 (2026-11-13) recorded OR-12 to OR-14. Revision 2 (2026-11-12) recorded OR-01 to OR-11. Revision 1 (2026-11-12) consolidated J5.1–J5.50. |
 | Governing instruction | Master Prompt — J5.1–J5.50 Documentation Revision (S9) |
 | Decision authority | Project owner. Every decision marked APPROVED and every owner resolution (OR) was selected by the project owner. |
 | Scope | Documentation only. No code, schema, migration, or database was modified. |
@@ -153,6 +153,7 @@ No J5 number is reused or invented. Owner resolutions carry their own IDs, becau
 - **Approved choice:** Option A.
 - **Rules:** An AY can be archived only when all its terms are Closed or Archived. An AY with an Open term cannot be archived, and neither can the current operational AY. Outstanding balances do not block archiving.
 - **Updated by OR-04:** The AY must have at least one term. An AY with no terms cannot be archived.
+- **Screen (owner, 2026-11-14):** Archive Academic Year is included in the Academic Terms tab (FS-T5), with a mandatory reason, a confirmation, and a permanent warning.
 - **Source:** S4 §3, S13
 
 ### J5.17 — Academic Year Restoration Controls
@@ -213,6 +214,7 @@ S5 records J5.24–J5.27 as summaries without option letters.
 - **Rules:** Non-critical pending activities keep their original term, submission dates, and references. Authorized personnel may continue processing them after closure. Nothing is moved to another term automatically.
 - **Updated by OR-06:** All of them must be finished before the term can be archived.
 - **Open:** The list of activity types is deferred by the owner (ISS-06).
+- **Archive readiness while ISS-06 is deferred (owner, 2026-11-14):** archiving uses only confirmed checks. Term: status Closed, or Upcoming and never opened (OR-12); mandatory reason; confirmation. Academic Year: at least one term, every term Closed or Archived (J5.16, OR-04); mandatory reason; confirmation. **Gap:** the OR-06 check for remaining non-critical pending activity is not enforced until ISS-06 lists the activity types.
 - **Source:** S5 §4, S13
 
 ### J5.28 — Academic Term Archiving Policy
@@ -414,7 +416,7 @@ All resolutions below are **APPROVED** by the project owner (S13, S14, S15).
 | ISS-03 | Contradiction | Initial term status undefined | **RESOLVED** | OR-01 |
 | ISS-04 | Contradiction | J5.3, J5.6, J5.9 rule 4, J5.11 rule 5, S2 §3 depended on reopen or restore | **RESOLVED** | S9 §3.1 |
 | ISS-05 | Contradiction | J5.4 archiving of incorrect or unused terms vs J5.28 | **RESOLVED** | S9 §6. Remaining gap moved to ISS-22 |
-| ISS-06 | Omission | No list of non-critical pending activity types | **DEFERRED** | Owner deferred it to last (item 11) |
+| ISS-06 | Omission | No list of non-critical pending activity types | **DEFERRED** | Owner deferred it to last (item 11). Confirmed again 2026-11-14: archive readiness uses only confirmed checks; the OR-06 pending-activity check is a documented gap (see J5.27) |
 | ISS-07 | Owner decision | Archiving vs pending workflows | **RESOLVED** | OR-06 |
 | ISS-08 | Omission | No correction path for a term created under the wrong AY | **RESOLVED** | OR-05 |
 | ISS-09 | Omission | Date-boundary semantics | **RESOLVED** | OR-08 |
@@ -433,7 +435,7 @@ All resolutions below are **APPROVED** by the project owner (S13, S14, S15).
 | **ISS-22** | **Omission** | **Unused Upcoming term has no exit.** An Upcoming term that will never be used (for example, a Summer not offered) cannot be deleted (J5.36) or archived (J5.28, Closed only). It keeps its AY from ever becoming Completed or being archived (OR-04). | **RESOLVED** | OR-12 |
 | **ISS-23** | **Omission** | **AY status between semesters.** With 1st Closed, 2nd Upcoming, and nothing Open, the AY is not Upcoming (a term was opened), not Completed (a term is Upcoming), and not Active (J5.18 needs an Open term). | **RESOLVED** | OR-13 |
 | **ISS-24** | **Contradiction** | **Semester type vs AY correction.** OR-05 lets a wrong AY be fixed while Upcoming, but OR-10a fixes the semester type at creation. A term created as "1st" instead of "2nd" cannot be fixed, and archiving it (if ISS-22 allows) would block that AY + 1st combination forever (J5.9). | **RESOLVED** | OR-14 |
-| **ISS-25** | **Contradiction** | **Fee Setup visibility vs OR-11.** FS-08 limits the Fee Setup screens to Accounting Admin, but OR-11 lets accounting_officer view terms. Proposed reading: accounting_officer sees term name and status inside Billing screens, but not the Fee Setup or Term Management screens. | **OPEN** | Owner to confirm the reading |
+| **ISS-25** | **Contradiction** | **Fee Setup visibility vs OR-11.** FS-08 limits the Fee Setup screens to Accounting Admin, but OR-11 lets accounting_officer view terms. Proposed reading: accounting_officer sees term name and status inside Billing screens, but not the Fee Setup or Term Management screens. | **RESOLVED** | Owner, 2026-11-14: the proposed reading is confirmed. accounting_officer sees term name and status only inside Billing screens, never the Fee Setup tab or Term Management (FS-08, OR-11). Nothing to build now |
 | **ISS-26** | **Operational gap (new)** | **Next-term fees could not be prepared in advance.** Under J5.7 rule 6 and OR-01, versions existed only in the Open term, and only one term can be Open. Fees for the next term could be prepared only after the current term closed, and closing a real term waits for ISS-15. Raised by the FS-T1 review (fix #2). | **RESOLVED** | OR-15 |
 
 **Owner decisions C1–C3** (resolved 2026-11-13, all Option A → OR-12, OR-13, OR-14. Kept for history.)
@@ -634,7 +636,7 @@ Legend: ✔ granted · ✘ not granted · own = own records only. Sources: S4 §
 | Collect payment against historical billing | ✘ | ✔ | ✔ | ✘ | ✘ |
 | View centralized outstanding balances | ✔ | ✔ | ✔ | ✘ | own, through the Student Portal |
 
-**Pending ISS-25:** The accounting_officer "View terms" right (OR-11) is read as seeing term name and status inside Billing screens only. The Fee Setup and Term Management screens are Accounting Admin only (FS-08).
+**ISS-25 resolved (owner, 2026-11-14):** The accounting_officer "View terms" right (OR-11) means seeing term name and status inside Billing screens only. The Fee Setup tab and Term Management screens are Accounting Admin only (FS-08). Nothing to build now.
 
 **Server-side validation on every state-changing request:**
 - authenticated identity and permission (Project §6);
@@ -684,7 +686,7 @@ Hiding or disabling a UI control is never sufficient.
 | Payment Collection | Historical billing collectible through new transactions | **PASS** (S2 §4, D.4) |
 | AR Management | Historical balances visible | **BLOCKED** (ISS-17) |
 | BPMN/BPA | Matches approved behaviour | **BLOCKED**. Not accessible |
-| RBAC | Correct authority | **PASS** (OR-11), with ISS-25 open |
+| RBAC | Correct authority | **PASS** (OR-11; ISS-25 resolved 2026-11-14) |
 | API specification | Server-side enforcement | **BLOCKED** (ISS-20) |
 | Database specification | Integrity and retention | **BLOCKED** (ISS-20) |
 | Audit specification | Complete traceability | **PASS** for established fields |
@@ -702,3 +704,4 @@ All results are document-review results. Implementation status for every item is
 | 3 | 2026-11-13 | Recorded OR-12–OR-14 (C1–C3, all Option A). Resolved ISS-22, -23, -24. Added ISS-25. Never-opened Upcoming terms are archivable; AY Active defined; semester type correctable while Upcoming |
 | 4 | 2026-11-13 | Recorded OR-15: Draft Fee Group Versions may be prepared in an Upcoming term; activation and assessments stay Open-only. Added and resolved ISS-26. Amended J5.7 rule 6 and OR-01; clarified J5.39; updated D.1, D.2, D.5, D.6, D.8 |
 | 5 | 2026-11-14 | Owner resolved ISS-18: J5.1 wins. Closing a term locks Fee Setup configuration and new assessments and billing for that term. Collection on outstanding balances continues (D.4). D.12 Fee Setup row changed from BLOCKED to PASS. Repository-only revision; the Project copy is not updated |
+| 6 | 2026-11-14 | Owner resolved ISS-25 (accounting_officer: term name and status in Billing screens only, never the Fee Setup tab). Archive Academic Year placed in the Academic Terms tab (J5.16). ISS-06 stays deferred; archive readiness uses only confirmed checks, and the OR-06 gap is documented (J5.27, ISS-06). Repository-only revision |

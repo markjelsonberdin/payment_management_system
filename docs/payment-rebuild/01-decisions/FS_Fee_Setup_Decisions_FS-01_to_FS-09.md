@@ -10,7 +10,7 @@
 | Current build focus | **Fee Setup only (FS-T2 to FS-T10).** Billing and Registrar hand-off (FS-T11 onward) are set aside by the owner (2026-11-13). Billing-side rules below are recorded so Fee Setup does not block them later. |
 | Governance | G0: NO-GO, P1: UNAUTHORIZED. Unchanged. |
 | Source of truth | **This repository file** (`docs/payment-rebuild/01-decisions/`). The Project copy (`decisions/Fee_Setup_Decisions_FS-01_FS-06.md`) mirrors it. Where the two differ, the repository wins after owner review. |
-| Related | `J5_Master_Register_J5.1-J5.50.md` in this folder, Revision 4 (Academic Year and Term rules, including OR-01–OR-15) |
+| Related | `J5_Master_Register_J5.1-J5.50.md` in this folder, Revision 6 (Academic Year and Term rules, including OR-01–OR-15) |
 
 ## Established Context
 
@@ -149,7 +149,7 @@ Fee configuration and student-specific financial treatment stay separate.
 **Rules:**
 1. AY & Term Management, Fee Catalogue, and Fee Schedule screens are Accounting Admin only. No read-only mode is needed in the UI.
 2. Other roles see fee information only inside their own modules, for example billing snapshots in Billing.
-3. **Open:** how this fits with OR-11, which lets accounting_officer view terms (J5 ISS-25).
+3. **Resolved 2026-11-14 (J5 ISS-25):** accounting_officer sees term name and status only inside Billing screens, never the Fee Setup tab (OR-11 read with FS-08). Nothing to build now.
 
 ## FS-09 — Tuition Computation, EJA Foundation Coverage, Enrollment Priority, and Payment Channels
 
@@ -229,4 +229,4 @@ Additional owner choices from the same review: tuition and EJA released together
 | How annual fees are charged to mid-year transferees (FS-03) | Client |
 | Reversal semantics for One-Time charges (FS-03) | To be decided with the adjustment workflow (ISS-15) |
 | List of non-critical pending activities (J5 ISS-06) | Owner, deferred to last |
-| Confirm the reading of term visibility for accounting_officer (J5 ISS-25) | Owner |
+| ~~Confirm the reading of term visibility for accounting_officer (J5 ISS-25)~~ **Resolved 2026-11-14** | Owner |
