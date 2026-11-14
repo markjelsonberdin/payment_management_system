@@ -97,3 +97,58 @@ Recorded in `../01-decisions/J5_Master_Register_J5.1-J5.50.md` Rev 6.
 | No Reopen or Restore control | PASS (the word appears only in a code comment) |
 | Click-through flows (save, open, close, archive changing the sample data) | **Not tested.** The state jumps call the same functions the buttons call, and `#error-fields` runs the term Save handler, but the confirm handlers that change the sample data were not exercised in a browser |
 | Narrow phone width below 500 px | Not captured. Headless Chrome on this machine will not render narrower than about 500 px |
+
+---
+
+# FS-T7–T9: Fee Schedule, Fee Catalogue, Copy Schedule — Static Mockup
+
+| Field | Value |
+|---|---|
+| Date | 2026-11-14 |
+| Basis | The owner's preferred design (`code.html` + screenshot, 2026-11-14), built from the UI prompt for frames 1, 2, 5, 6 |
+| Status | Built and screenshotted. **Awaiting owner review.** Not wired to `FeeCatalogService` or a version service. |
+| Data | **All synthetic** (codes such as `GRP-4F21A9`, names such as "Sample Admin A"). |
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `fs-t7-t9-fee-setup-mockup.html` | The mockup. Open it directly (`file://`). **Review states** (bottom-right) jumps to every state; the Dark theme switch is inside it |
+| `assets/fs-t7-mockup.css` | Page styles on top of `fs-t5-mockup.css`; existing tokens and the payment-status palette only |
+| `assets/fs-t7-mockup.js` | Sample data, rules, and review states. Money is handled as strings and whole centavos (no floating point) |
+| `screenshots/fs-t7-t9/*.png` | 27 states + 4 dark + 3 phone (390 px). Gitignored |
+
+## What was kept from the preferred design
+
+Header with Copy Schedule; term bar (AY, semester, status pill); categories as headings with "N groups scheduled"; group cards with priority chip, name, code, version pill, "Applies to", group total on the right, and actions; the Draft card tinted amber; lines table; the dashed "no schedule yet" card; Edit Draft with live total and reason; Activate confirmation; version history drawer; Copy Schedule; Add group; archive with reason; payment priority; reorder breakdowns; program codes drawer; loading, empty, error, and view-only states; light, dark, and phone.
+
+## What was changed, and why (approved rules win)
+
+| Preferred design | Mockup | Rule |
+|---|---|---|
+| Tailwind CDN, its own colours | Bootstrap + `theme.css` + `app-redesign.css` + `payment-components.css` + `sms-popup` | Batch UI rule: existing kit only, no new colours |
+| Own pop-up markup | The real `smsPopup.notify` / `smsPopup.confirm` | CLAUDE.md §14 |
+| Activate: "Zero-Billing Integrity… will immediately make this breakdown effective for upcoming student enrollment bills"; "Previous version archived" | "Activating does not bill anyone. Bills already made stay the same. The current active version becomes **Superseded**"; summary, lines, and four checks; not-ready view | FS-02 rules 3, 6; FS-07 rule 2 |
+| Activate asks for a reason | Confirmation only | No reason rule for activation in FS-02 (reason is required for edits and archives) |
+| Edit Draft: applicability shown as fixed chips; amounts only | Programs and Year levels each chosen explicitly ("All" or exact values), nothing pre-selected; behaviour, per-line "Same as group / Narrow" (inside the group's choice), order up/down, add and remove lines | FS-07 rule 1, J2, J4, FS-05 |
+| Number inputs summed with `parseFloat` | Text inputs parsed as strings into centavos; 0 and more than 2 decimals rejected | FS-04, FS-T1 review fix #3 |
+| Per-line "Status" column (Active / Pending Activation) | Removed; the version has the status | Lines have no status of their own |
+| Top "History Drawer" button | History per group (clock button on each card) | History belongs to one group |
+| Activate always enabled | Disabled in an Upcoming term with the hint "Activate when the term is open" | OR-15 |
+| Copy Schedule: one step, fixed target | Step 1: source (Closed/Archived only, same semester of the previous year suggested) and target (Upcoming/Open); step 2: what is copied, groups skipped, archived breakdowns skipped (warning) | FS-02 Copy Schedule rules 1–7 |
+| Archive item: "This is permanent" | Catalogue archive: "You can restore it later"; draft archive: permanent | FS-01 rules 3–4 vs FS-02 rule 4 |
+| Add group: "Exclude…" checkbox (unchecked by default) | Yes / No radio, nothing pre-selected; category fixed note | FS-09 rule 10 (explicit choice) |
+| Payment priority: a fixed list | Number per group, duplicates rejected, blank allowed | FS-05 |
+| Program codes: "Active Registrar Programs", `BSCrim` | Admin list with add (capitals, no spaces) and archive | OD-2, OD-11 |
+| Tuition: "Billed directly upon course assessment generation" | "Tuition is per unit… set up later… Until then, tuition is not billed." | FS-09 rule 3 |
+| Empty term: "start with default groups"; error: "central accounting database" | Plain wording; no default groups exist | Plain English rule |
+| Academic Terms tab redesigned (Archive on an Open term, "Setup Schedule", "Audit Logs") | Kept as built in FS-T5b | Approved FS-T5a mockup; J5.28 (an Open term cannot be archived) |
+
+## Verification
+
+| Check | Result |
+|---|---|
+| 27 review states + dark + 390 px captured with headless Chrome over CDP | Done |
+| Console errors across all states | 0 |
+| `.alert` elements | none |
+| Click-through flows (save, activate, copy, catalogue actions) | Work in the page with sample data; reset on reload. Not connected to any service |
