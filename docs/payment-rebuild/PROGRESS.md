@@ -4,3 +4,4 @@ One line per task, newest last. Details are in each task's report under `docs/pa
 
 - 2026-11-14 Run E: lock-order test made reliable (150 ms polling, InnoDB information_schema cache rule); 50/50 runs, 3 restart cycles, full suite 5/5 PASS; no service change. Report: `03-tests/RUN-E_LOCK_ORDER_RELIABILITY.md`.
 - 2026-11-14 FS-T5b: Academic Terms tab (API + tabbed Fee Setup page behind PAYMENT_FEE_SETUP_TABS_ENABLED); academic_term.manage explicit grant (local pms_core_db only); J5.16 current-AY rule added; suite 4/4, API 60, static 39, browser 26 PASS. Report: `03-tests/FS-T5b_REPORT.md`.
+- 2026-11-14 FS-T1 Rev 4 (docs): OR-15, FS-01, FS-07, FS-09, OD-11, review fixes #1/#3/#4, NULL-passes-CHECK rule, row_version scope applied to the body. Report: `03-tests/FS-T1-Rev4_REPORT.md`.

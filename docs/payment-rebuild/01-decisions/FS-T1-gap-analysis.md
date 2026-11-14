@@ -7,7 +7,7 @@
 | Gate | G0 = NO-GO, P1 = UNAUTHORIZED. This document authorizes nothing. |
 | Status of every proposal below | PROPOSED, pending review by the project owner |
 | Code, SQL, or database changes made | None |
-| Revision | **Rev 3, 2026-11-13**: answers to OD-2, OD-5, OD-7, OD-8, OD-9. Rev 2 applied the owner's review "FS-T1 Review — Mga Sagot at Puna". See section 13 for what changed. |
+| Revision | **Rev 4, 2026-11-14**: the later decisions (OR-15, FS-01, FS-07, FS-09) are applied to the body; OD-11 answered; review fixes #1 (L5 scope), #3 (no float), #4 (line order) added; the NULL-passes-CHECK rule made general; `row_version` kept only where it is needed. Rev 3 (2026-11-13) answered OD-2, OD-5, OD-7, OD-8, OD-9. Rev 2 applied the owner's review "FS-T1 Review — Mga Sagot at Puna". See section 13 for what changed. |
 | Commit target | A branch made from `rebuild/future-payment-system`, **not** `claude/adoring-shannon-5re0km` / PR #21 (OD-10, answered). |
 
 > **Repository copy, 2026-11-13.** Copied from the Project document (Rev 3). Two changes were made, both marked "updated 2026-11-13 (OR-15)": the FS-T8 and FS-T9 rows of the test plan (section 8), as the owner's handoff required. Everything else is the Rev 3 text.
@@ -26,7 +26,9 @@
 > | Tuition and EJA (not covered in Rev 3) | **Added.** EJA is a built-in Tuition rule: an automatic Billing grant line = min(tuition, cap), cap ₱10,500 per student per semester (configuration), snapshotted on each billing. Tuition billing and the grant line ship in the same release. Cashier overpayment: credit (applied in the same transaction) or change; no stored credit | FS-09 rules 4 to 8 and 12 |
 > | FS-01 rows (section 5.2) | **Extended.** Accounting Admin may also **create** Fee Groups under the two fixed categories | FS-01 rule 1 |
 > | J4 and the removal of Optional, Manual, Required (sections 5.1, 5.6, FS-T10) | **Confirmed.** J4 supersedes the 2026-11-08 Required/Optional decision | FS reconciliation #1 |
-> | OD-11 (who maintains the program list) | **Still open.** Not decided by the later records | — |
+> | OD-11 (who maintains the program list) | **Answered 2026-11-14 (owner):** accounting_admin, through `fee.manage` | FS-08 |
+>
+> **Rev 4 (2026-11-14):** the rows above are now applied in the body (sections 5, 6, 8, 10, 11), marked "Rev 4". Section 13 lists every change. The Rev 3 wording that they replace is kept only where it explains history.
 
 Labels used throughout:
 - **ACTUAL**: verified by reading the file at the commit named in section 1.
@@ -185,12 +187,14 @@ Columns: approved rule (TARGET) → current behaviour (ACTUAL, file:line) → ch
 | J1: Misc and Supplementary are **groups** | `fee_types`: MISCELLANEOUS (Non-Academic), SUPPLEMENTARY under **Academic**, LABORATORY as its own type (foundation `:108-123`) | New `fee_catalog_groups`. Do not reuse `fee_types` (wrong seed, and its name clashes). | Medium: seed confusion if reused |
 | J1: breakdowns sit under a group | `fees` rows link to a `fee_type`, but each has its **own** version and amount (L1) | Reuse `fees` as the **breakdown master** (keeps `billing_items.fee_id` FK and One-Time history keyed by `fee_id`). Add `fee_catalog_group_id`. | Medium: `fees` carries legacy columns |
 | J1: group total always computed | No group total exists anywhere (service, API, JS) | Computed as `SUM(amount)` of the version's lines; never stored, never editable | Low |
-| J2: group applicability on program and year level, default All; breakdown may only narrow | Per-fee-version (course, year) **pairs** (`fee_applicability`, foundation `:72-102`); matching in `ManagedStandardAssessmentService.php:107-116` | Per-dimension scope on the group version; line-level "inherit or narrow"; subset check in the service at save and at activation | Medium: subset rule is service-only |
+| J2 + **FS-07 (Rev 4): group applicability on program and year level, no default; each dimension is chosen explicitly (specific values or "All"); blank never means All**; breakdown may only narrow | Per-fee-version (course, year) **pairs** (`fee_applicability`, foundation `:72-102`); matching in `ManagedStandardAssessmentService.php:107-116` | Per-dimension scope on the group version; line-level "inherit or narrow"; subset check in the service at save and at activation | Medium: subset rule is service-only |
 | J3: one amount per breakdown per version | One amount per fee version | Amount on the breakdown line | Low |
-| **OD-5 (Rev 3): tuition is per unit (₱529 per unit, owner-stated), but configured as a Fixed amount for now** | No per-unit support; no units source (N13) | Phase 1: tuition is an ordinary Fixed line. Later: additive migration D for per-unit lines (section 6.4.1). ₱529 is entered by Accounting Admin in Fee Setup, **never hardcoded or seeded**. | Medium: per-unit is blocked by Registrar units (DEF-11) |
-| **OD-5 (Rev 3): tuition can be paid online** | Blocked in four places (N12) | Remove the `category_id = 1` blocks in a separate payment task (FS-T15). Not a Fee Setup change. | **High**: changes a money path and an explicit legacy rule |
+| **FS-09 rules 1–3, 9 (Rev 4; supersedes OD-5's "Fixed amount for now"): tuition = billable units × rate per unit; units are whole numbers; units are outside the Payment system (Registrar owns them); until the Registrar units contract exists, tuition is not assessed** | No per-unit support; no units source (N13) | **No tuition line is assessed** before the units contract (FS-T13 must skip tuition). Per-unit lines come only with migration D (section 6.4.1, FS-T16). The rate is entered by Accounting Admin, **never hardcoded or seeded**. The Payment system never creates, encodes, or edits units. | Medium: tuition excess is not billed until DEF-11 |
+| **FS-09 rule 10 (Rev 4): enrollment priority excludes tuition through a Fee Group flag** | Legacy `category_id = 1` checks (N12) | `fee_catalog_groups.excluded_from_enrollment_priority` (section 6.3), set by Accounting Admin on the Tuition group, snapshotted on each billing item in migration C (section 6.4). It replaces the `category_id = 1` checks in FS-T13/FS-T15. | Medium |
+| **FS-09 rules 14–15 (Rev 4; clarifies OD-5 "tuition can be paid online"): online is post-enrollment only; the amount equals the outstanding balance of the selected items exactly; never enrollment priority** | Blocked in four places (N12) | Remove the `category_id = 1` blocks in a separate payment task (FS-T15). Not a Fee Setup change. | **High**: changes a money path and an explicit legacy rule |
 | J4: all mandatory; behavior Standard or One-Time only | `behavior` ENUM has Optional and Manual; `is_required` column (foundation `:50-51`; service `:24`; page `:111`); assessment branches for Optional, Manual, and Reviewable (`ManagedStandardAssessmentService.php:99-102`) | `behavior ENUM('Standard','One-Time')`, no `is_required` on the new tables; the new assessment path has no reviewable branch | Medium: two billing paths during transition |
 | FS-04: amount > 0 | Accepts 0: `FeeSetupService.php:729-731`, `CHECK (amount >= 0)` (foundation `:68`), UI `min="0"`. Assessment later flags ≤ 0 as a config error (`:93`). | `CHECK (amount > 0)` on lines; service rejects more than 2 decimals instead of rounding | Low |
+| **Review fix #3 (Rev 4): no float anywhere in money** | `round((float) …)` in parsing and header recalculation (L9) | Amounts travel as **strings** (API in and out) and are stored as `DECIMAL(10,2)`. The service parses with a pattern (`^[0-9]{1,8}(\.[0-9]{1,2})?$`), rejects more than 2 decimals, rejects JSON numbers (PHP would decode them as float), and rejects 0. Sums (group total) are computed by MariaDB in DECIMAL, never in PHP float. | Low |
 
 ### 5.2 Catalogue and versions (FS-01, FS-02, FS-03)
 
@@ -198,20 +202,22 @@ Columns: approved rule (TARGET) → current behaviour (ACTUAL, file:line) → ch
 |---|---|---|---|
 | FS-01: rename with reason and audit. **OD-9 (Rev 3): Draft lines follow the catalogue name; the snapshot is taken at activation; Active and Superseded never change.** | Rename blocked after first activation (N1) | Allow rename. `*_name_snapshot` columns stay NULL while Draft and are filled inside the activation transaction. | Low |
 | FS-01: archive and restore; restore blocked by a non-archived duplicate name | Archive requires no Draft/Active versions; no restore (N2) | `status` Active/Archived plus a generated `active_name_key` with a UNIQUE index. The database itself blocks restoring onto a duplicate name. | Low |
+| **FS-01 rule 1 (Rev 4): Accounting Admin also creates Fee Groups**, under one of the two fixed categories, with a mandatory reason | No group CRUD (groups are seeded `fee_groups` rows) | `FeeCatalogService::createGroup` (FS-T7). `group_code` is system-generated and never changes; the category is chosen at creation and never changes. | Low |
 | FS-02: Draft → Active → Superseded / Archived | No `Superseded`; enum is Draft/Active/Archived | New enum; supersede happens only inside the activation transaction | Medium |
-| FS-02: versions only in the Open term | Any AY string (N3) | `academic_term_id` FK; the service checks the term is OPEN under a row lock | Medium |
+| FS-02 rules 1, 8 + **OR-15 (Rev 4): Drafts in an Upcoming or Open term; activation in the Open term only** | Any AY string (N3) | `academic_term_id` FK. Under a term row lock, the service allows Draft create and edit while the term is Upcoming or Open, and allows activation only while it is Open. Drafts in an Upcoming term bill nothing, do not lock term dates, follow the term on an AY or semester correction (same `academic_term_id`), stay Drafts when the term opens, and are **archived together with an Upcoming term archived unused** (OR-12): `AcademicTermService::archiveTerm` calls the version service in the same transaction (FS-T8). | Medium |
 | FS-02: Active immutable; change = duplicate → Draft → activate | Active rows can't be edited ✓; no duplicate function | `duplicateVersion` creates a Draft with `source_version_id` | Low |
 | FS-02: replacement in the same term | **Blocked** by `uq_fee_versions_term` (L6) | New table has only "one Active" and (proposed) "one Draft" per group per term; Superseded and Archived are not reserved | **High** if L5 is not fixed first (double charge) |
 | FS-02: activation never bills | ✓ `activateVersion` updates only `fee_versions` (`:426-466`) | Keep | — |
-| FS-02: Copy Schedule into the Open term as Drafts, skip existing groups, skip archived breakdowns with a warning | Not implemented | `copySchedule(sourceTermId)`; idempotent because of the skip rule | Low |
+| FS-02: Copy Schedule as Drafts, skip existing groups, skip archived breakdowns with a warning. **Rev 4 (OR-15, Copy Schedule rules 1–2): source is a Closed or Archived term (default offered: the same semester of the previous AY); target is an Upcoming or Open term** | Not implemented | `copySchedule(sourceTermId, targetTermId)`; idempotent because of the skip rule | Low |
 | FS-03: One-Time charged once per student over the whole stay, keyed by breakdown ID | History check by `fee_id` ✓ but compares names for legacy rows (`:118`); needs Accounting selection (N4); no database guarantee | Append-only `one_time_fee_ledger` (CHARGE and REVERSAL entries), written in the assessment transaction. No `UNIQUE(student_id, fee_id)`, so the open FS-03 reversal question stays open (Rev 2). | Medium |
-| FS-03: retries idempotent per student and breakdown | Idempotent per `fee_version_id` only (L5) | `UNIQUE(billing_id, term_breakdown_key)` on `billing_items` (section 6.4) | **High** |
+| FS-03: retries idempotent per student and breakdown | Idempotent per `fee_version_id` only (L5) | `UNIQUE(billing_id, term_breakdown_key)` on `billing_items` (section 6.4), **plus one assessment billing per student-term (Rev 4, review fix #1, section 6.4)** | **High** |
 
 ### 5.3 Ownership, allocation, access (FS-05, FS-06, FS-08)
 
 | Rule | Current | Change | Risk |
 |---|---|---|---|
 | FS-05: oldest term → group priority → breakdown order | `ORDER BY fc.priority_order, bi.billing_item_id`, legacy categories (`PaymentAllocationService.php:200-224`) | Snapshot `group_priority_snapshot` and `line_order_snapshot` on items now; switch allocation only after Accounting gives the order | **High** until switched (see L4) |
+| **Review fix #4 (Rev 4): breakdown order inside a Draft** | — | `UNIQUE(fee_group_version_id, sort_order)` makes a one-row-at-a-time reorder collide (two lines briefly share a number). The Draft's lines are therefore **replaced as a whole in one transaction**: the service locks the Draft, deletes its lines and line scopes, and inserts the full new list with `sort_order` 1..n. A Draft's lines are working content, not history; Active, Superseded, and Archived lines are never touched. | Low |
 | FS-06: one Fee Catalogue & Policy service, three modules owning their tables; Billing reads only | One `FeeSetupService` mixes catalogue and versions; no term module; billing reads `fee_versions`, `fee_types`, `fee_groups` directly (`ManagedStandardAssessmentService.php:72-75`) | Three services (`AcademicTermService`, `FeeCatalogService`, `FeeScheduleVersionService`) plus one read contract `PublishedFeeScheduleReader`. Billing calls only the reader. | Medium |
 | FS-08: Fee Setup screens for Accounting Admin only | ✓ Only `accounting_admin` has `fee.*` (`authentication.php:1812`); `fee.activate` needs an explicit grant (`:382`) | Add term permissions (section 6.6); keep accounting-admin-only | Low |
 | OR-11: officer and cashier see term name and status inside Billing and Collections only | N/A (no terms) | Billing pages read term via the reader, with no `fee.*` permission | ISS-25 open |
@@ -377,6 +383,10 @@ CREATE TABLE academic_term_status_history (
 > - `chk_fgv_state` (Archived branch)
 >
 > Migration B must write each as `archive_reason IS NOT NULL AND CHAR_LENGTH(TRIM(archive_reason)) > 0`, and its validation must include a NULL-reason insert that is expected to fail, beside the blank-reason test. `chk_fgv_scope_value` and `chk_fbl_scope_value` are not affected because `scope_value` is `NOT NULL`.
+>
+> **Rev 4: general rule for every migration from now on.** Any CHECK that requires a value must test `column IS NOT NULL` explicitly, and the validation script must try a NULL for that column and expect a failure. The SQL below is rewritten this way (Rev 4).
+>
+> **Rev 4: `row_version` only where it is needed.** It stays on `fee_group_versions` (Drafts are edited in long-lived dialogs; a stale save must get 409) and on the AY and term tables already applied. It is **dropped from `fee_catalog_groups`**: rename and archive carry a reason and are short single-field changes, duplicate names are stopped by the unique key, and the group row is locked during each change. Lines and scope rows have none, because they are replaced as a whole under the version's `row_version` (review fix #4).
 
 ```sql
 -- PROPOSED. Fee Group master (stable identity). Category is a fixed ENUM.
@@ -387,9 +397,11 @@ CREATE TABLE fee_catalog_groups (
   group_name      VARCHAR(100) NOT NULL,              -- renamable (FS-01)
   description     VARCHAR(500) NULL,
   allocation_priority SMALLINT UNSIGNED NULL,         -- FS-05; NULL until Accounting gives the order
+  excluded_from_enrollment_priority TINYINT(1) NOT NULL DEFAULT 0,  -- Rev 4, FS-09 rule 10 (Tuition group = 1).
+                                                      -- The API requires an explicit value on create.
   status          ENUM('Active','Archived') NOT NULL DEFAULT 'Active',
   archived_at DATETIME NULL, archived_by INT UNSIGNED NULL, archive_reason VARCHAR(500) NULL,
-  row_version     INT UNSIGNED NOT NULL DEFAULT 1,
+  -- Rev 4: no row_version here (see the note above).
   created_by      INT UNSIGNED NOT NULL,
   created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -399,9 +411,12 @@ CREATE TABLE fee_catalog_groups (
   PRIMARY KEY (fee_catalog_group_id),
   UNIQUE KEY uq_fee_catalog_groups_code (group_code),
   UNIQUE KEY uq_fee_catalog_groups_active_name (active_name_key),   -- OD-8: system-wide, non-archived only (answered)
-  CONSTRAINT chk_fee_catalog_groups_archive CHECK (
-    (status = 'Active' AND archived_at IS NULL)
-    OR (status = 'Archived' AND archived_at IS NOT NULL AND CHAR_LENGTH(TRIM(archive_reason)) > 0))
+  CONSTRAINT chk_fee_catalog_groups_archive CHECK (           -- Rev 4: IS NOT NULL (NULL-passes-CHECK)
+    (status = 'Active' AND archived_at IS NULL AND archived_by IS NULL AND archive_reason IS NULL)
+    OR (status = 'Archived' AND archived_at IS NOT NULL AND archived_by IS NOT NULL
+        AND archive_reason IS NOT NULL AND CHAR_LENGTH(TRIM(archive_reason)) > 0)),
+  CONSTRAINT chk_fee_catalog_groups_name CHECK (group_name IS NOT NULL AND CHAR_LENGTH(TRIM(group_name)) > 0),
+  CONSTRAINT chk_fee_catalog_groups_flag CHECK (excluded_from_enrollment_priority IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- PROPOSED. Reuse fees as the Fee Breakdown master. Legacy rows keep fee_catalog_group_id = NULL
@@ -426,8 +441,10 @@ CREATE TABLE fee_group_versions (
   status ENUM('Draft','Active','Superseded','Archived') NOT NULL DEFAULT 'Draft',
   category_code_snapshot ENUM('ACADEMIC','NON_ACADEMIC') NOT NULL,
   group_name_snapshot  VARCHAR(100) NULL,             -- NULL while Draft; set at activation (OD-9)
-  applies_to_all_programs    TINYINT(1) NOT NULL DEFAULT 1,  -- J2 default All
-  applies_to_all_year_levels TINYINT(1) NOT NULL DEFAULT 1,
+  -- Rev 4, FS-07 rule 1: NO default. NULL = "not chosen yet" (a Draft may be saved before the
+  -- choice); 1 = All; 0 = the listed scope values. Activation requires both chosen (chk_fgv_state).
+  applies_to_all_programs    TINYINT(1) NULL,
+  applies_to_all_year_levels TINYINT(1) NULL,
   source_kind ENUM('NEW','DUPLICATE','COPY_SCHEDULE') NOT NULL DEFAULT 'NEW',
   source_version_id    BIGINT UNSIGNED NULL,
   superseded_by_version_id BIGINT UNSIGNED NULL,
@@ -449,11 +466,18 @@ CREATE TABLE fee_group_versions (
   CONSTRAINT fk_fgv_term   FOREIGN KEY (academic_term_id) REFERENCES academic_terms (academic_term_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_fgv_source FOREIGN KEY (source_version_id) REFERENCES fee_group_versions (fee_group_version_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT fk_fgv_superseded_by FOREIGN KEY (superseded_by_version_id) REFERENCES fee_group_versions (fee_group_version_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-  CONSTRAINT chk_fgv_state CHECK (
-       (status = 'Draft'      AND activated_at IS NULL)
-    OR (status = 'Active'     AND activated_at IS NOT NULL AND superseded_at IS NULL AND group_name_snapshot IS NOT NULL)
-    OR (status = 'Superseded' AND activated_at IS NOT NULL AND superseded_at IS NOT NULL AND superseded_by_version_id IS NOT NULL)
-    OR (status = 'Archived'   AND archived_at IS NOT NULL AND CHAR_LENGTH(TRIM(archive_reason)) > 0))
+  CONSTRAINT chk_fgv_state CHECK (                            -- Rev 4: IS NOT NULL everywhere a value is required
+       (status = 'Draft'      AND activated_at IS NULL AND archived_at IS NULL)
+    OR (status = 'Active'     AND activated_at IS NOT NULL AND activated_by IS NOT NULL AND superseded_at IS NULL
+        AND group_name_snapshot IS NOT NULL
+        AND applies_to_all_programs IS NOT NULL AND applies_to_all_year_levels IS NOT NULL)
+    OR (status = 'Superseded' AND activated_at IS NOT NULL AND superseded_at IS NOT NULL AND superseded_by_version_id IS NOT NULL
+        AND applies_to_all_programs IS NOT NULL AND applies_to_all_year_levels IS NOT NULL)
+    OR (status = 'Archived'   AND archived_at IS NOT NULL AND archived_by IS NOT NULL
+        AND archive_reason IS NOT NULL AND CHAR_LENGTH(TRIM(archive_reason)) > 0)),
+  CONSTRAINT chk_fgv_applicability_flags CHECK (
+    (applies_to_all_programs IS NULL OR applies_to_all_programs IN (0, 1))
+    AND (applies_to_all_year_levels IS NULL OR applies_to_all_year_levels IN (0, 1)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- PROPOSED. Fee Breakdown line inside a version. One amount (J3), > 0 (FS-04).
@@ -528,7 +552,7 @@ CREATE TABLE fee_program_codes (
 - **One interface, two sources.** Add `FeeApplicabilityScopeProvider` with the same method names as the School Sales interface (`isCanonicalProgram`, `isCanonicalYearLevel`). Implement it first with `AdminProgramListScopeProvider` (reads `fee_program_codes`). When Registrar is connected, swap in a Registrar-backed provider. Fee Setup code does not change.
 - **Archiving a program code** blocks new scope rows only. Existing versions keep their scope values; nothing is rewritten.
 - **When Registrar arrives:** run a reconciliation report listing admin codes that Registrar does not return. Keep them blocked until reviewed; never auto-rename (R11).
-- **Who maintains the list:** PROPOSED `accounting_admin` through `fee.manage`, because FS-08 keeps Fee Setup Accounting-Admin-only (OD-11).
+- **Who maintains the list: ANSWERED (OD-11, owner 2026-11-14):** `accounting_admin` through `fee.manage`, because FS-08 keeps Fee Setup Accounting-Admin-only.
 
 **Applicability matching (PROPOSED, J2):**
 - A student matches a group version if both hold:
@@ -549,7 +573,12 @@ CREATE TABLE fee_program_codes (
 | A Draft that contains an archived breakdown cannot be activated | **Service**: activation rejects it and names the line to remove. This matches Copy Schedule, which skips archived breakdowns. |
 | Scope values are valid program codes and year levels (OD-2) | **Service**, through `FeeApplicabilityScopeProvider` (section 6.3.1) |
 | Restore blocked by a duplicate active name | **DB**: generated `active_name_key` / `catalog_active_name_key` + UNIQUE |
-| Versions only in an OPEN term | **Service**, under a term row lock |
+| ~~Versions only in an OPEN term~~ **Rev 4 (OR-15):** Draft create/edit in an Upcoming or Open term; activation in the Open term only | **Service**, under a term row lock (lock order: calendar → AY → term → group → version) |
+| Applicability chosen explicitly on both dimensions before activation (FS-07) | **DB**: `chk_fgv_state` requires both flags NOT NULL on Active and Superseded. **Service**: activation rejects a NULL flag (`APPLICABILITY_NOT_CHOSEN`) and a flag of 0 with no scope rows. The activation confirmation states the applicability in plain words (FS-07 rule 2). |
+| Money never in float (review fix #3) | **Service** parses amount strings by pattern, rejects JSON numbers, more than 2 decimals, and 0. **API** returns amounts as strings. **Read query** computes group totals in DECIMAL. |
+| Line order without collisions (review fix #4) | **Service** replaces the Draft's whole line list in one transaction (delete Draft lines and line scopes, insert 1..n). |
+| Group may be excluded from enrollment priority (FS-09 rule 10) | **DB** column; **Service** requires an explicit value on group create; snapshotted per billing item in migration C. |
+| Drafts of an Upcoming term archived with it (OR-12, OR-15) | **Service**: `AcademicTermService::archiveTerm` calls the version service inside its own transaction (FS-T8). |
 | Active, Superseded, Archived versions and their lines immutable | **Service** (all writes check `status = 'Draft'` under a lock). Optional trigger guard after Phase 0. |
 | Activation needs at least one line, and at least one scope value where a flag is 0 | **Service** |
 | Narrow-only applicability | **Service** |
@@ -575,6 +604,7 @@ ALTER TABLE billing_items
   ADD COLUMN behavior_snapshot      ENUM('Standard','One-Time') NULL,
   ADD COLUMN group_priority_snapshot SMALLINT UNSIGNED NULL,
   ADD COLUMN line_order_snapshot    SMALLINT UNSIGNED NULL,
+  ADD COLUMN excluded_from_enrollment_priority_snapshot TINYINT(1) NULL,   -- Rev 4, FS-09 rule 10
   -- Equals fee_id only for items created from the new schedule. With UNIQUE(billing_id, key),
   -- the same breakdown can never be charged twice on one student-term billing, whichever
   -- version produced it. This fixes L5.
@@ -585,7 +615,8 @@ ALTER TABLE billing_items
     fee_breakdown_line_id IS NULL OR (
       fee_group_version_id IS NOT NULL AND category_code_snapshot IS NOT NULL
       AND fee_catalog_group_id_snapshot IS NOT NULL AND group_name_snapshot IS NOT NULL
-      AND behavior_snapshot IS NOT NULL AND line_order_snapshot IS NOT NULL));
+      AND behavior_snapshot IS NOT NULL AND line_order_snapshot IS NOT NULL
+      AND excluded_from_enrollment_priority_snapshot IS NOT NULL));
 
 -- PROPOSED (Rev 2). FS-03: One-Time is charged once per student over the whole stay.
 -- Append-only ledger: a reversal is a NEW row pointing at the charge it reverses; no row is
@@ -612,9 +643,12 @@ CREATE TABLE one_time_fee_ledger (
   CONSTRAINT fk_otfl_reverses FOREIGN KEY (reverses_entry_id) REFERENCES one_time_fee_ledger (ledger_entry_id) ON DELETE RESTRICT ON UPDATE RESTRICT,
   CONSTRAINT chk_otfl_shape CHECK (
        (entry_type = 'CHARGE'   AND reverses_entry_id IS NULL)
-    OR (entry_type = 'REVERSAL' AND reverses_entry_id IS NOT NULL AND CHAR_LENGTH(TRIM(reason)) > 0))
+    OR (entry_type = 'REVERSAL' AND reverses_entry_id IS NOT NULL
+        AND reason IS NOT NULL AND CHAR_LENGTH(TRIM(reason)) > 0))   -- Rev 4: IS NOT NULL (NULL-passes-CHECK)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 ```
+
+**Review fix #1 (Rev 4, owner text, 2026-11-14): the scope of the L5 fix.** `UNIQUE(billing_id, term_breakdown_key)` only prevents a double charge inside one billing row. FS-T12 (migration C) acceptance must explicitly require **one assessment billing per student-term**, and must include a test proving that a second billing row for the same student and term (for example an Adjustment billing or a rerun) cannot carry the same breakdown charge again. Billing work is out of the FS-T5b to FS-T10 batch, so this is only documented here (see the FS-T12 row in section 8 and R2).
 
 **How the One-Time rule is enforced (Rev 2):**
 
@@ -649,7 +683,7 @@ ALTER TABLE billing_items
 
 ### 6.4.1 Future: per-unit tuition (migration D, not part of phase 1)
 
-OD-5 (Rev 3): tuition is per unit, ₱529 per unit (owner-stated), and needs enrolled units from Registrar. Until units exist, tuition is configured as a **Fixed** line. Per-unit is designed now only so phase 1 does not block it; it is **not built** in FS-T3 to FS-T14.
+OD-5 (Rev 3): tuition is per unit, ₱529 per unit (owner-stated), and needs enrolled units from Registrar. ~~Until units exist, tuition is configured as a **Fixed** line.~~ **Rev 4 (FS-09 rule 3): there is no Fixed tuition. Until the Registrar units contract exists, tuition is not assessed at all; units are whole numbers (no rounding rule, `units_snapshot` can be `SMALLINT UNSIGNED`); the Payment system never creates or edits units.** Per-unit is designed now only so phase 1 does not block it; it is **not built** in FS-T3 to FS-T14. Tuition billing and the EJA grant line ship together (FS-09 rule 8).
 
 ```sql
 -- PROPOSED, later. Additive; existing Fixed lines are unaffected.
@@ -681,7 +715,7 @@ ALTER TABLE billing_items
 - **Failed attempts**, for example a failed Open: the main transaction rolls back, then one outbox row with `action = 'term_open_failed'` is written in its own short transaction.
 - **Dependency:** Phase 0 must confirm `payment_audit_outbox` exists in the dev DB. If it does not, migration A creates it with the identical Phase 5B DDL, and **its rollback must never drop it**, because School Sales shares it.
 
-### 6.6 Permissions (PROPOSED)
+### 6.6 Permissions (PROPOSED; `academic_term.manage` implemented in FS-T5b, 2026-11-14)
 
 The admin program list (section 6.3.1) uses `fee.manage`; no new permission is needed for it.
 
@@ -729,12 +763,12 @@ Environment for all database tests: a dedicated MariaDB `_test` database, the sa
 | FS-T3 migration A | tables, keys, CHECKs exist | second OPEN insert fails; duplicate AY + semester fails (even when ARCHIVED); `end < start` fails; CLOSED without reason fails | — | apply → rollback → apply leaves the same schema | rollback refuses when rows exist |
 | FS-T4 term service | create, edit (each status), open, close, archive; AY derived status for each case | overlap (all statuses, inclusive ends); term dates outside AY dates rejected, and AY date edit that would push a term outside rejected (J5.20); adjacent next-day allowed; reopen, restore, delete rejected; edit AY while Open rejected; date edit after any billing or payment rejected; close with blockers rejected; archive an opened Upcoming term rejected | officer, cashier, mis_admin, student → 403 on every write | two parallel Open requests: exactly one succeeds; two parallel date edits: no overlap results | failed Open writes no partial change; audit outbox row exists for every success, and for failed attempts |
 | FS-T5 term API and UI | frames 3, 4, 7 render; confirmation summary shown | specific error messages; CSRF missing → 403 | menu and page hidden from non-admin; direct URL → 403 | double-click Open sends one request | — |
-| FS-T6 migration B | as A | line `amount = 0` fails; duplicate breakdown in version fails; restore onto an active duplicate name fails; second Active per group-term fails | — | apply → rollback → apply | legacy `fees` rows unchanged (row count and checksum before and after) |
-| FS-T7 catalogue | create, rename, archive, restore groups and breakdowns, with reason; add and archive program codes | restore with active duplicate name (system-wide among non-archived, OD-8); rename without reason; move breakdown to another group; program code with lowercase or spaces rejected | 403 for non-admin | parallel rename to the same name: one wins | rename changes the name shown in **Drafts** but not in any Active, Superseded, or billing snapshot (OD-9) |
-| FS-T8 versions *(updated 2026-11-13, OR-15)* | create Draft (**Upcoming or Open term**), edit, duplicate, activate (Open term only), supersede, archive; group total equals the sum of lines; activation fills every name snapshot; Drafts in an Upcoming term stay Drafts when the term opens | **Draft in a Closed or Archived term**; **activate a Draft in an Upcoming term → rejected**; activate with no lines; amount with 3 decimals; line widening group scope; edit Active, Superseded, Archived; activate a Draft containing an archived breakdown; scope value not in the program list or not in `'1'`–`'4'` | `fee.activate` without explicit grant → 403 | stale `row_version` → 409; two parallel activations of different Drafts for one group: one wins, one Active remains | activation creates zero billing rows (count before = after); a Draft in an Upcoming term does not lock term dates (OR-15) |
+| FS-T6 migration B *(Rev 4)* | as A | line `amount = 0` fails; duplicate breakdown in version fails; restore onto an active duplicate name fails; second Active per group-term fails; **Archived group or version with a NULL reason fails, beside the blank-reason test (NULL-passes-CHECK)**; **Active version with a NULL applicability flag fails (FS-07)** | — | apply → rollback → apply | legacy `fees` rows unchanged (row count and checksum before and after) |
+| FS-T7 catalogue *(Rev 4)* | **create** groups (FS-01 rule 1) with the enrollment-priority flag chosen explicitly; rename, archive, restore groups and breakdowns, with reason; set allocation priority and breakdown order; add and archive program codes | restore with active duplicate name (system-wide among non-archived, OD-8); rename without reason; move breakdown to another group; program code with lowercase or spaces rejected; year level outside `'1'`–`'4'` rejected | 403 for non-admin | parallel rename to the same name: one wins | rename changes the name shown in **Drafts** but not in any Active, Superseded, or billing snapshot (OD-9) |
+| FS-T8 versions *(updated 2026-11-13, OR-15)* | create Draft (**Upcoming or Open term**), edit, duplicate, activate (Open term only), supersede, archive; group total equals the sum of lines; activation fills every name snapshot; Drafts in an Upcoming term stay Drafts when the term opens; **(Rev 4) reorder by replacing the whole line list; an Upcoming term archived unused archives its Drafts** | **Draft in a Closed or Archived term**; **activate a Draft in an Upcoming term → rejected**; activate with no lines; amount with 3 decimals; **(Rev 4) amount sent as a JSON number, amount 0, applicability not chosen at activation, behavior other than Standard or One-Time**; line widening group scope; edit Active, Superseded, Archived; activate a Draft containing an archived breakdown; scope value not in the program list or not in `'1'`–`'4'` | `fee.activate` without explicit grant → 403 | stale `row_version` → 409; two parallel activations of different Drafts for one group: one wins, one Active remains | activation creates zero billing rows (count before = after); a Draft in an Upcoming term does not lock term dates (OR-15) |
 | FS-T9 copy schedule *(updated 2026-11-13, OR-15)* | Drafts created in the target term (**Upcoming or Open**) from a Closed or Archived source | source is Open or Upcoming; **target is Closed or Archived** | 403 for non-admin | re-run creates nothing (skip rule); archived breakdowns skipped with a warning | nothing auto-activated; source unchanged |
 | FS-T11 read contract | returns Active versions, lines, and scopes for a term | unknown term; Draft and Superseded never returned | — | — | amounts returned as strings or centavos, never float |
-| FS-T12 migration C | as A | second item for the same breakdown on one billing fails; second CHARGE row for the same item fails; second REVERSAL of one charge fails; REVERSAL without reason fails; `DELETE FROM billing` with items now fails (RESTRICT) | — | apply → rollback → apply; two parallel assessments for one student: one One-Time CHARGE only | existing billing rows unchanged; reversed One-Time is **not** charged again while FS-03 is open |
+| FS-T12 migration C *(Rev 4: review fix #1)* | as A; **one assessment billing per student-term is enforced (acceptance criterion)** | **a second billing row for the same student and term (for example an Adjustment billing or a rerun) cannot carry the same breakdown charge again**; second item for the same breakdown on one billing fails; REVERSAL with a NULL reason fails; second CHARGE row for the same item fails; second REVERSAL of one charge fails; REVERSAL without reason fails; `DELETE FROM billing` with items now fails (RESTRICT) | — | apply → rollback → apply; two parallel assessments for one student: one One-Time CHARGE only | existing billing rows unchanged; reversed One-Time is **not** charged again while FS-03 is open |
 | FS-T13 assessment switch | one item per applicable breakdown with full snapshot | narrowed line excluded for a non-matching student | — | retry adds nothing; replacement version does **not** double-charge | managed items visible in cashier fetch, allocation, and online validation |
 
 ---
@@ -752,7 +786,7 @@ Every task below except FS-T2 needs **G0 authorization**. FS-T2 is preparation w
 | **FS-T4** | `AcademicTermService` + tests | FS-T3 | ISS-06 for the full close/archive blocker list (can ship with the confirmed blockers and the manual checkbox) |
 | **FS-T5** | Term API + Academic Terms tab (frames 3, 4, 7) | FS-T4 | — |
 | **FS-T6** | Migration B (catalogue and versions), dev only | FS-T3 | G0 |
-| **FS-T7** | `FeeCatalogService` + API + Fee Catalogue tab (frame 5); admin program list + `FeeApplicabilityScopeProvider` | FS-T6 | OD-11 (who maintains the list) |
+| **FS-T7** | `FeeCatalogService` + API + Fee Catalogue tab (frame 5); admin program list + `FeeApplicabilityScopeProvider` | FS-T6 | — (OD-11 answered, Rev 4) |
 | **FS-T8** | `FeeScheduleVersionService` + API + Fee Schedule tab and edit modal (frames 1, 2) | FS-T5, FS-T7 | — |
 | **FS-T9** | Copy Schedule (frame 6) | FS-T8 | — |
 | **FS-T10** | Retire legacy editor controls: remove Optional, Manual, Required, free-text AY, and the Legacy button; old endpoints become read-only (OD-1: keep and freeze) | FS-T8 | — |
@@ -773,11 +807,11 @@ Every task below except FS-T2 needs **G0 authorization**. FS-T2 is preparation w
 | # | Severity | Risk | Mitigation |
 |---|---|---|---|
 | R1 | High | L4: new-schedule items invisible to cashier, allocation, and online validation | Hard ordering rule (section 9); FS-T13 acceptance test |
-| R2 | High | L5: double charge once Superseded exists | `uq_billing_items_term_breakdown`; ship migration C before any replacement is used in billing |
+| R2 | High | L5: double charge once Superseded exists | `uq_billing_items_term_breakdown`; ship migration C before any replacement is used in billing. **Rev 4 (review fix #1):** that key works only inside one billing row, so FS-T12 must also enforce one assessment billing per student-term and test a second billing row for the same student-term |
 | R3 | High | Deployed schema unknown; migrations marked PREPARE ONLY | FS-T2 before FS-T3 |
 | R4 | Medium | Date overlap is service-enforced only | Calendar lock row; concurrency test |
 | R5 | Medium | Two billing paths (legacy and managed) coexist | FS-T10 makes legacy setup read-only; billing switch is a separate approved task |
-| R6 | Low (accepted) | "Versions only for the Open term" means next-term fees can be prepared only after the current term is closed and the next one opened | **Accepted in J5.7 and J5.8.** Flow: close the current term → open the next one early (J5.42) → configure fees. After closing, the old term can no longer be assessed. |
+| R6 | ~~Low (accepted)~~ **Closed (Rev 4)** | ~~"Versions only for the Open term" means next-term fees can be prepared only after the current term is closed and the next one opened~~ | **Resolved by OR-15:** Drafts can be prepared in an Upcoming term while the current term runs; only activation waits for the term to open. |
 | R7 | Medium | Writer rewrites billing totals (N6) | Out of FS scope; ISS-16 |
 | R8 | Medium | Rebuild branch not visible here | Re-verify step in section 1.3 |
 | R9 | Low | Collation mix (`general_ci` vs `uca1400`) | Match related tables; Phase 0 confirms the version |
@@ -803,13 +837,13 @@ These need an owner decision before the task that depends on them. Answers come 
 | OD-8 | Scope of group-name uniqueness | — | **ANSWERED: system-wide, non-archived only.** Matches `uq_fee_catalog_groups_active_name`. | — |
 | OD-9 | Does a rename update existing Drafts? | — | **ANSWERED: yes. Draft lines read the name from the catalogue; the snapshot is taken at activation; Active and Superseded never change.** Applied to group names too, for consistency. | — |
 | OD-10 | Commit target for this document | — | **ANSWERED: a branch made from `rebuild/future-payment-system`, never PR #21.** Not committed by this session, because that branch is not on the remote yet. | — |
-| OD-11 | Who maintains the admin program list? | accounting_admin (`fee.manage`) / mis_admin | accounting_admin, because FS-08 keeps Fee Setup Accounting-Admin-only | FS-T7 |
-| OD-12 | Can enrolled units be fractional (e.g. 1.5)? Which units count for tuition (lecture, lab, both)? | whole units only / decimals allowed | ask Registrar and Accounting; decides the rounding rule | FS-T16 |
-| OD-13 | Now that tuition is payable online, does **enrollment-priority** allocation include tuition? Today it excludes tuition (N12). | include / keep excluded | needs Accounting; linked to FS-05 order | FS-T15 |
+| OD-11 | Who maintains the admin program list? | accounting_admin (`fee.manage`) / mis_admin | **ANSWERED (owner, 2026-11-14): accounting_admin maintains the admin program code list through `fee.manage`** (FS-08: Fee Setup is Accounting Admin only) | — |
+| OD-12 | Can enrolled units be fractional (e.g. 1.5)? Which units count for tuition (lecture, lab, both)? | whole units only / decimals allowed | **ANSWERED (FS-09 rules 2–3): whole numbers only. Which units count is the Registrar's decision, outside the Payment system.** | — |
+| OD-13 | Now that tuition is payable online, does **enrollment-priority** allocation include tuition? Today it excludes tuition (N12). | include / keep excluded | **ANSWERED (FS-09 rule 10): no.** The Fee Group flag `excluded_from_enrollment_priority` replaces the `category_id = 1` checks | — |
 
-Still open from the handoff: ISS-25, ISS-01, ISS-06, ISS-15, ISS-16, FS-03 re-charge after reversal (the Rev 2 ledger keeps this open on purpose), FS-05 order, DEF-11, Phase 0.
+Still open from the handoff: ISS-01, ISS-06, ISS-15, ISS-16, FS-03 re-charge after reversal (the Rev 2 ledger keeps this open on purpose), FS-05 order, DEF-11, Phase 0. ISS-25 was resolved on 2026-11-14 (FS-08 rule 3).
 
-**Still waiting for an answer (Rev 3):** OD-11, OD-12, OD-13 (new, raised by the Rev 3 answers).
+**Still waiting for an answer (Rev 4):** none of the OD items. Open FS items are listed in `FS_Fee_Setup_Decisions_FS-01_to_FS-09.md` ("Still Pending"): EJA cap for Summer and where the cap is configured, mid-year transferees (FS-03), the real group priority and breakdown order (FS-05).
 
 ---
 
@@ -856,3 +890,19 @@ Still open from the handoff: ISS-25, ISS-01, ISS-06, ISS-15, ISS-16, FS-03 re-ch
 | FS-T8 row: Draft allowed in an Upcoming or Open term; negative case is now "Draft in a Closed or Archived term"; added "activate a Draft in an Upcoming term → rejected"; Draft does not lock term dates | J5 OR-15, as the owner's handoff required |
 | FS-T9 row: target may be Upcoming or Open; negative case is now "target is Closed or Archived" | J5 OR-15, as the owner's handoff required |
 | Header note listing later decisions that supersede or clarify this text | FS reconciliation and J5 Rev 4 (2026-11-13) |
+
+### Rev 4 (2026-11-14): later decisions applied, OD-11, review fixes (owner, autonomous batch)
+
+| Item | Change in this document |
+|---|---|
+| OR-15 (FS-02 rules 1, 8; Copy Schedule rules 1–2) | Section 5.2 rows: Drafts in an Upcoming or Open term, activation Open only, Drafts archived with an unused Upcoming term, Copy Schedule source and target. Enforcement table in 6.3. FS-T8 test row. R6 closed |
+| FS-01 rule 1 | Section 5.2: Accounting Admin creates Fee Groups. FS-T7 test row |
+| FS-07 rule 1 | Section 5.1 J2 row; `applies_to_all_*` have **no default** (NULL = not chosen); `chk_fgv_state` requires both on Active and Superseded; FS-T6 and FS-T8 test rows |
+| FS-09 (rules 1–3, 9, 10, 14–15) | Section 5.1: no Fixed tuition, tuition not assessed until the units contract, units out of scope; `excluded_from_enrollment_priority` on `fee_catalog_groups` and its billing snapshot; section 6.4.1 note. OD-12 and OD-13 answered |
+| OD-11 | Answered: accounting_admin through `fee.manage` (section 6.3.1, section 11) |
+| Review fix #1 (L5 scope, owner text) | Section 6.4 note; FS-T12 row requires one assessment billing per student-term and a second-billing test; R2 |
+| Review fix #3 (no float) | Section 5.1 row; enforcement row in 6.3: amounts as strings, pattern parsing, DECIMAL sums |
+| Review fix #4 (line order) | Section 5.3 row; enforcement row in 6.3: a Draft's lines are replaced as a whole in one transaction |
+| NULL-passes-CHECK | Made a general rule for every migration; `chk_fee_catalog_groups_archive`, `chk_fgv_state`, `chk_otfl_shape` rewritten with `IS NOT NULL`; NULL tests added to the FS-T6 and FS-T12 rows |
+| `row_version` | Kept on `fee_group_versions` (and the applied AY and term tables); dropped from `fee_catalog_groups` (note in 6.3) |
+| ISS-25 | Marked resolved (2026-11-14) in section 11 |
