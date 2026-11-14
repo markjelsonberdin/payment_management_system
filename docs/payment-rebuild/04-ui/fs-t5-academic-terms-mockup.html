@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-bs-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MOCKUP – Fee Setup › Academic Terms (FS-T5a, synthetic data)</title>
+    <!-- Same stylesheets, in the same order, as includes/header.php. -->
+    <link href="../../../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+    <link href="../../../assets/vendor/fonts/inter.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+    <link href="../../../assets/css/theme.css" rel="stylesheet">
+    <link href="../../../assets/css/app-redesign.css" rel="stylesheet">
+    <link href="../../../modules/payment/assets/css/payment-components.css" rel="stylesheet">
+    <link href="assets/fs-t5-mockup.css" rel="stylesheet">
+</head>
+<body class="sms-app">
+<div class="mock-shell">
+    <!-- Simplified sidebar (mockup only). One Fee Setup menu item. -->
+    <aside class="mock-sidebar" aria-label="Main navigation (mockup)">
+        <div class="mock-sidebar-brand"><i class="ti ti-building-bank" aria-hidden="true"></i><span>Payment Management</span></div>
+        <div class="mock-sidebar-label">Accounting Admin</div>
+        <a href="#" data-noop><i class="ti ti-layout-dashboard" aria-hidden="true"></i>Dashboard</a>
+        <a href="#overview" class="active" aria-current="page"><i class="ti ti-adjustments-dollar" aria-hidden="true"></i>Fee Setup</a>
+        <a href="#" data-noop><i class="ti ti-percentage" aria-hidden="true"></i>Fee Policies</a>
+        <a href="#" data-noop><i class="ti ti-report-analytics" aria-hidden="true"></i>Reports</a>
+    </aside>
+
+    <div class="mock-content">
+        <div class="mock-topbar">
+            <div class="mock-crumbs">Accounting Admin › <strong>Fee Setup</strong> › Academic Terms</div>
+            <span class="mock-sample-pill"><i class="ti ti-flask" aria-hidden="true"></i>Mockup · synthetic data</span>
+        </div>
+
+        <main class="container-fluid payment-page py-4" id="feeSetupPage">
+            <header class="payment-page-header">
+                <div class="payment-page-header-text">
+                    <h1 class="h3 payment-page-title"><i class="ti ti-adjustments-dollar me-2" aria-hidden="true"></i>Fee Setup</h1>
+                    <p class="payment-page-lede">Set up academic years, terms, and the fee schedule for each term.</p>
+                </div>
+                <div class="payment-page-actions" id="pageActions">
+                    <button type="button" class="btn btn-outline-primary" data-action="create-term"><i class="ti ti-calendar-plus me-1" aria-hidden="true"></i>Add Term</button>
+                    <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Academic Year</button>
+                </div>
+            </header>
+
+            <ul class="nav fs-tabs" role="tablist">
+                <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" data-tab="schedule" aria-selected="false"><i class="ti ti-list-details" aria-hidden="true"></i>Fee Schedule</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" data-tab="catalogue" aria-selected="false"><i class="ti ti-category" aria-hidden="true"></i>Fee Catalogue</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link active" type="button" role="tab" data-tab="terms" aria-selected="true"><i class="ti ti-calendar-event" aria-hidden="true"></i>Academic Terms</button></li>
+            </ul>
+
+            <!-- Placeholder tabs (built in later tasks) -->
+            <section id="tab-schedule" class="fs-card" hidden>
+                <div class="payment-empty-state"><i class="ti ti-list-details" aria-hidden="true"></i>
+                    <p class="fw-semibold mb-1">Fee Schedule</p>
+                    <p class="mb-0">Not part of this mockup. Built in FS-T8.</p></div>
+            </section>
+            <section id="tab-catalogue" class="fs-card" hidden>
+                <div class="payment-empty-state"><i class="ti ti-category" aria-hidden="true"></i>
+                    <p class="fw-semibold mb-1">Fee Catalogue</p>
+                    <p class="mb-0">Not part of this mockup. Built in FS-T7.</p></div>
+            </section>
+
+            <!-- Academic Terms tab -->
+            <section id="tab-terms">
+                <div class="fs-card fs-toolbar">
+                    <div class="payment-filter-bar">
+                        <div>
+                            <label class="form-label" for="fAy">Academic Year</label>
+                            <input class="form-control" id="fAy" type="search" placeholder="Search, e.g. 2026">
+                        </div>
+                        <div>
+                            <label class="form-label" for="fStatus">Term status</label>
+                            <select class="form-select" id="fStatus">
+                                <option value="">All statuses</option>
+                                <option>Upcoming</option><option>Open</option><option>Closed</option><option>Archived</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="fSort">Sort</label>
+                            <select class="form-select" id="fSort"><option value="new">Newest first</option><option value="old">Oldest first</option></select>
+                        </div>
+                    </div>
+                </div>
+                <div id="ayList"></div>
+                <div id="ayEmpty" class="fs-card" hidden>
+                    <div class="payment-empty-state">
+                        <i class="ti ti-calendar-off" aria-hidden="true"></i>
+                        <p class="fw-semibold mb-1">No academic years yet</p>
+                        <p class="mb-3">Add an academic year first. Then add its terms.</p>
+                        <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Academic Year</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<!-- ============ Academic Year form ============ -->
+<div class="modal fade fs-dialog" id="ayModal" tabindex="-1" aria-labelledby="ayModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker" id="ayModalKicker">Academic Year</span><h2 class="modal-title" id="ayModalTitle">Add Academic Year</h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="mb-3">
+                <label class="form-label" for="ayLabel">Academic Year <span class="fs-required">*</span></label>
+                <input class="form-control" id="ayLabel" placeholder="2027-2028">
+                <div class="fs-lock-hint" id="ayLabelLock" hidden><i class="ti ti-lock" aria-hidden="true"></i><span></span></div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6"><label class="form-label" for="ayStart">Start date <span class="fs-required">*</span></label><input class="form-control" id="ayStart" type="date"></div>
+                <div class="col-sm-6"><label class="form-label" for="ayEnd">End date <span class="fs-required">*</span></label><input class="form-control" id="ayEnd" type="date"></div>
+                <div class="col-12"><div class="fs-lock-hint" id="ayDatesHint" hidden><i class="ti ti-info-circle" aria-hidden="true"></i><span></span></div></div>
+            </div>
+            <div class="mb-3"><label class="form-label" for="ayDesc">Description</label><textarea class="form-control" id="ayDesc" rows="2"></textarea></div>
+            <div id="ayReasonWrap" hidden><label class="form-label" for="ayReason">Reason for change <span class="fs-required">*</span></label><textarea class="form-control" id="ayReason" rows="2" placeholder="Why is this changing?"></textarea></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary" id="aySave"><i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Term form ============ -->
+<div class="modal fade fs-dialog" id="termModal" tabindex="-1" aria-labelledby="termModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker" id="termModalKicker">Academic Term</span><h2 class="modal-title" id="termModalTitle">Add Term</h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="tAy">Academic Year <span class="fs-required">*</span></label>
+                    <select class="form-select" id="tAy"></select>
+                    <div class="fs-lock-hint" data-lock="ay" hidden><i class="ti ti-lock" aria-hidden="true"></i><span></span></div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="tSem">Semester <span class="fs-required">*</span></label>
+                    <select class="form-select" id="tSem"><option>1st Semester</option><option>2nd Semester</option><option>Summer</option></select>
+                    <div class="fs-lock-hint" data-lock="sem" hidden><i class="ti ti-lock" aria-hidden="true"></i><span></span></div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="tName">Term name <span class="fs-required">*</span></label>
+                    <input class="form-control" id="tName" maxlength="100" placeholder="1st Semester, AY 2027-2028">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="tStart">Start date <span class="fs-required">*</span></label>
+                    <input class="form-control" id="tStart" type="date">
+                    <div class="fs-lock-hint" data-lock="start" hidden><i class="ti ti-lock" aria-hidden="true"></i><span></span></div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="tEnd">End date <span class="fs-required">*</span></label>
+                    <input class="form-control" id="tEnd" type="date">
+                    <div class="fs-lock-hint" data-lock="end" hidden><i class="ti ti-lock" aria-hidden="true"></i><span></span></div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="tDesc">Description / remarks</label>
+                    <textarea class="form-control" id="tDesc" rows="2" maxlength="500"></textarea>
+                </div>
+                <div class="col-12" id="tReasonWrap" hidden>
+                    <label class="form-label" for="tReason">Reason for change <span class="fs-required">*</span></label>
+                    <textarea class="form-control" id="tReason" rows="2" placeholder="Why is this changing?"></textarea>
+                </div>
+            </div>
+            <p class="fs-dialog-sub mb-0 mt-3" id="tHelp">Dates are calendar days in Manila time. Start and end days are included.</p>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary" id="termSave"><i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Open term: confirmation (J5.43) ============ -->
+<div class="modal fade fs-dialog" id="openModal" tabindex="-1" aria-labelledby="openModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker">Confirm</span><h2 class="modal-title" id="openModalTitle">Open this term?</h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-info"><i class="ti ti-door-enter" aria-hidden="true"></i></span>
+                <div><p class="fs-dialog-msg">Opening lets Accounting activate fees and start billing for this term.</p>
+                    <p class="fs-dialog-sub">Only one term can be open at a time. Check the details below.</p></div></div>
+            <div class="fs-section-title">Term</div>
+            <dl class="fs-summary" id="openSummary"></dl>
+            <div class="fs-section-title">Checks</div>
+            <ul class="fs-checks" id="openChecks"></ul>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary" id="openConfirm"><i class="ti ti-door-enter me-1" aria-hidden="true"></i>Yes, open term</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Open term: failure (J5.44) ============ -->
+<div class="modal fade fs-dialog" id="openFailModal" tabindex="-1" aria-labelledby="openFailTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker">Not opened</span><h2 class="modal-title" id="openFailTitle">This term cannot be opened yet</h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-danger"><i class="ti ti-circle-x" aria-hidden="true"></i></span>
+                <div><p class="fs-dialog-msg" id="openFailMsg"></p>
+                    <p class="fs-dialog-sub">Nothing was changed. The term is still Upcoming. Fix the items marked below, then try again.</p></div></div>
+            <ul class="fs-checks" id="openFailChecks"></ul>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Close term ============ -->
+<div class="modal fade fs-dialog" id="closeModal" tabindex="-1" aria-labelledby="closeModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker" id="closeKicker">Confirm</span><h2 class="modal-title" id="closeModalTitle">Close this term?</h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon" id="closeIcon"><i class="ti ti-lock" aria-hidden="true"></i></span>
+                <div><p class="fs-dialog-msg" id="closeMsg"></p><p class="fs-dialog-sub" id="closeSub"></p></div></div>
+            <dl class="fs-summary mb-0" id="closeSummary"></dl>
+            <div class="fs-section-title" id="closeChecksTitle">Items that must be finished first</div>
+            <ul class="fs-checks" id="closeBlockers"></ul>
+            <div id="closeBlockedNote" class="fs-dialog-sub mt-2" hidden>The <strong>Yes, close term</strong> button turns on when every item above is finished.</div>
+            <div id="closeForm">
+                <div id="closeInputs">
+                <div class="fs-section-title">Confirm and give a reason</div>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="closeAssessed">
+                    <label class="form-check-label" for="closeAssessed">I confirm that every enrolled student in this term has been assessed.</label>
+                    <div class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Needed until the Registrar enrollment list is connected. Your confirmation is recorded.</span></div>
+                </div>
+                <label class="form-label" for="closeReason">Reason for closing <span class="fs-required">*</span></label>
+                <textarea class="form-control mb-3" id="closeReason" rows="2" placeholder="Why is this term being closed?"></textarea>
+                </div>
+                <div class="fs-dialog-note mt-3"><i class="ti ti-alert-octagon" aria-hidden="true"></i>
+                    <div><strong>Closing is permanent.</strong> A closed term cannot be opened again. Its fees can no longer change, and no new assessments or billing can be made for it. Payments on unpaid balances still continue.</div></div>
+            </div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-danger" id="closeConfirm"><i class="ti ti-lock me-1" aria-hidden="true"></i>Yes, close term</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Archive term ============ -->
+<div class="modal fade fs-dialog" id="archiveModal" tabindex="-1" aria-labelledby="archiveModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker">Confirm</span><h2 class="modal-title" id="archiveModalTitle">Archive this term?</h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-warning"><i class="ti ti-archive" aria-hidden="true"></i></span>
+                <div><p class="fs-dialog-msg" id="archiveMsg"></p><p class="fs-dialog-sub">The term stays visible as history. Nothing is deleted.</p></div></div>
+            <div class="fs-dialog-note is-warning mb-3" id="archiveRetireNote" hidden><i class="ti ti-alert-triangle" aria-hidden="true"></i>
+                <div id="archiveRetireText"></div></div>
+            <label class="form-label" for="archiveReason">Reason for archiving <span class="fs-required">*</span></label>
+            <textarea class="form-control mb-3" id="archiveReason" rows="2" placeholder="Why is this term being archived?"></textarea>
+            <div class="fs-dialog-note"><i class="ti ti-alert-octagon" aria-hidden="true"></i>
+                <div><strong>Archiving is permanent.</strong> An archived term cannot be restored or changed.</div></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-danger" id="archiveConfirm"><i class="ti ti-archive me-1" aria-hidden="true"></i>Yes, archive term</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Message dialog (success, error, warning, info) ============ -->
+<div class="modal fade fs-dialog" id="msgModal" tabindex="-1" aria-labelledby="msgTitle" aria-hidden="true" role="alertdialog">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker" id="msgKicker"></span><h2 class="modal-title" id="msgTitle"></h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body"><div class="fs-dialog-hero"><span class="fs-dialog-icon" id="msgIcon"></span>
+            <div><p class="fs-dialog-msg" id="msgText"></p><div class="fs-dialog-sub" id="msgSub"></div></div></div></div>
+        <div class="modal-footer"><button type="button" class="btn btn-primary" data-bs-dismiss="modal" id="msgOk">OK</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Term details panel ============ -->
+<div class="offcanvas offcanvas-end fs-panel" tabindex="-1" id="detailsPanel" aria-labelledby="detailsTitle">
+    <div class="offcanvas-header"><div><span class="fs-dialog-kicker">Term details</span><h2 class="offcanvas-title h5" id="detailsTitle"></h2></div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
+    <div class="offcanvas-body">
+        <div class="d-flex align-items-center gap-2 mb-3" id="detailsBadges"></div>
+        <dl class="fs-summary" id="detailsSummary"></dl>
+        <div class="fs-section-title">Status history</div>
+        <div class="table-responsive"><table class="table fs-history mb-0">
+            <thead><tr><th>When</th><th>Action</th><th>By</th><th>Reason</th></tr></thead>
+            <tbody id="detailsHistory"></tbody></table></div>
+        <p class="fs-dialog-sub mt-2 mb-0">History is permanent. It cannot be edited or deleted.</p>
+    </div>
+    <div class="fs-panel-footer" id="detailsActions"></div>
+</div>
+
+<!-- ============ Review panel (mockup chrome, not part of the design) ============ -->
+<button class="btn btn-dark mock-review-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#reviewPanel"><i class="ti ti-eye me-1" aria-hidden="true"></i>Review states</button>
+<div class="offcanvas offcanvas-start mock-review" tabindex="-1" id="reviewPanel" aria-labelledby="reviewTitle">
+    <div class="offcanvas-header"><h2 class="offcanvas-title h6" id="reviewTitle">Mockup review states</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
+    <div class="offcanvas-body">
+        <p class="small text-muted">Not part of the design. Jumps to each state with its sample data. All data is synthetic.</p>
+        <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="themeToggle"><label class="form-check-label" for="themeToggle">Dark theme</label></div>
+        <div class="list-group" id="reviewList"></div>
+    </div>
+</div>
+
+<script src="../../../assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="assets/fs-t5-mockup.js"></script>
+</body>
+</html>

@@ -22,3 +22,6 @@ payment_db_production.sql
 # Legacy webroot receipt directory: keep access control only; never track receipt evidence
 /uploads/receipts/*
 !/uploads/receipts/.htaccess
+
+# FS-T5a mockup screenshots: kept on disk for review, not committed (about 4 MB)
+/docs/payment-rebuild/04-ui/screenshots/
