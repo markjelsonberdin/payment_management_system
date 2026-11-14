@@ -392,19 +392,19 @@ Never report a blocked test as PASS.
 
 # 14. UI and UX Standards
 
-Follow the existing UI kit. On this branch it is:
+Follow the existing UI kit:
 - Bootstrap 5 (`assets/vendor/bootstrap`)
 - `assets/css/theme.css` (light and dark tokens)
 - `assets/css/app-redesign.css`
 - `modules/payment/assets/css/payment-components.css` (`payment-page-header`, `payment-status`, `payment-empty-state`, `payment-modal`, and related classes)
+- `pms-ui`: `assets/css/pms-ui.css`, `assets/js/pms-ui.js`, and `includes/ui-components.php` (cards, panels, filters, tables, pills, pagers; `pmsUiPill`, `pmsUiStat`, `pmsUiPager`)
+- `sms-popup`: `assets/css/sms-popup.css` and `assets/js/sms-popup.js`. **Use it for every user-facing message:** `smsPopup.notify()` for results (success, error, warning, info) and `smsPopup.confirm()` for decisions. `smsPopup.details()` shows a read-only record.
 
-Shared parts that exist on `main` (`80dcc2b1`) but **not yet on this branch** (2026-11-14):
-- `assets/css/pms-ui.css`, `assets/js/pms-ui.js`, `includes/ui-components.php`: the `pms-ui` kit (cards, panels, filters, tables, pills, pagers), added in `e32b3ab8`.
-- `assets/css/sms-popup.css`, `assets/js/sms-popup.js`: the shared pop-up (`smsPopup.notify()` for results, `smsPopup.confirm()` for decisions), added in `a4982b53`. This is the modal convention for every user-facing message.
+`pms-ui` and `sms-popup` were ported from `main` `80dcc2b1` on 2026-11-14 (see `docs/payment-rebuild/04-ui/SHARED_UI_PORT.md`). Staff pages get the `pms-staff` body class.
 
-Use them once they are ported to this branch. Until then, new screens follow the same structure with the kit above.
+Still **no banners and no inline alerts** (see the owner rule below).
 
-`assets/css/components.css` (`.sms-confirm-modal`, used by `assets/js/sms-confirm.js`) does **not** exist on this branch or on `main`. Use it only if it is restored on this branch; otherwise use `sms-popup`.
+`assets/css/components.css` (`.sms-confirm-modal`, used by `assets/js/sms-confirm.js`) does **not** exist on this branch or on `main`. Do not use `sms-confirm`; use `sms-popup`.
 
 Maintain:
 - Consistent spacing and typography.
