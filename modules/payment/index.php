@@ -37,6 +37,7 @@ $roleTitles = [
     'accounting/payment-history-ledger-system' => 'History',
     'accounting_admin/payment-fee-policy' => 'Fee Policies',
     'accounting/fee-setup-configuration' => 'Fee Setup Configuration',
+    'accounting/fee-setup' => 'Fee Setup',
     'accounting_admin/school-sales-catalog' => 'School Item Configuration',
 ];
 $pageDescriptions = [
@@ -44,6 +45,7 @@ $pageDescriptions = [
     'accounting_admin/dashboard' => 'Verified collections and financial oversight.',
     'accounting_admin/payment-fee-policy' => 'Set processing fee responsibility for online payments.',
     'accounting/fee-setup-configuration' => 'Manage fee definitions and effective versions.',
+    'accounting/fee-setup' => 'Set up academic years, terms, and the fee schedule for each term.',
     'accounting/student-billing-invoicing' => 'Create individual and managed billing runs.',
     'accounting/discount-scholarship-application' => 'Review eligible discounts and scholarships.',
     'accounting/payment-history-ledger-system' => 'Review official payments and student ledgers.',

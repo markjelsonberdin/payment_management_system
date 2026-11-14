@@ -27,7 +27,7 @@ require_once __DIR__ . '/AcademicTermContracts.php';
  * Not in scope here (recorded so they are not forgotten):
  * - OR-06 / ISS-06 non-critical pending activities before archiving: list deferred by the owner.
  * - OR-15 archiving a never-opened term's Draft Fee Group Versions: those tables arrive in FS-T6/FS-T8.
- * - Granting `academic_term.manage` to a role bundle: done with the API in FS-T5.
+ * - Granting `academic_term.manage`: done in FS-T5b (accounting_admin bundle + explicit grant, like fee.activate).
  */
 
 final class AcademicTermValidationException extends RuntimeException
@@ -128,6 +128,20 @@ final class AcademicTermService
         );
         $stmt->execute([$academicTermId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * The current operational academic year (J5.16, OD-7 answered 2026-11-13): the AY of the Open
+     * term; if no term is Open, the AY of the most recently opened term (by opened_at). Null when no
+     * term has ever been opened. Archiving the current AY is refused. Changes nothing.
+     */
+    public function currentAcademicYearId(): ?int
+    {
+        $open = $this->pdo->query("SELECT academic_year_id FROM academic_terms WHERE status = 'OPEN' LIMIT 1")->fetchColumn();
+        if ($open !== false) return (int) $open;
+        $last = $this->pdo->query('SELECT academic_year_id FROM academic_terms WHERE opened_at IS NOT NULL
+                                   ORDER BY opened_at DESC, academic_term_id DESC LIMIT 1')->fetchColumn();
+        return $last === false ? null : (int) $last;
     }
 
     /** Opening summary for the confirmation screen (J5.43). Changes nothing. @return array<string,mixed> */
@@ -262,6 +276,12 @@ final class AcademicTermService
                 $unfinished = array_values(array_filter($terms, fn(array $t): bool => !in_array($t['status'], ['CLOSED', 'ARCHIVED'], true)));
                 if ($unfinished !== []) {
                     throw new AcademicTermValidationException('ACADEMIC_YEAR_HAS_UNFINISHED_TERMS', ['terms' => $this->termRefs($unfinished)]);
+                }
+                // J5.16: the current operational AY cannot be archived (OD-7 defines "current"). Read under
+                // the calendar lock, so no term can be opened or closed between this check and the update.
+                // Added in FS-T5b: the FS-T4 service checked only the term statuses (docs win over code).
+                if ($this->currentAcademicYearId() === $academicYearId) {
+                    throw new AcademicTermValidationException('ACADEMIC_YEAR_IS_CURRENT');
                 }
                 $stmt = $this->pdo->prepare(
                     'UPDATE academic_years

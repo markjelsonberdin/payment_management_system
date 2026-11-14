@@ -126,6 +126,7 @@ $permRows = [
         'payment',
         'payment.reconciliation.exception.approve',
         'fee.activate',
+        'academic_term.manage', // FS-T5b: explicit grant, like fee.activate
         'report.export',
         'ledger.export',
     ],

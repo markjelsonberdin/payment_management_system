@@ -1,0 +1,166 @@
+/*
+ * New Fee Setup page (FS-T5b onward): tabs, Academic Terms layout, form dialogs.
+ * Ported from the approved FS-T5a mockup (docs/payment-rebuild/04-ui/assets/fs-t5-mockup.css)
+ * without the mockup-only shell and review panel. Uses only existing tokens (theme.css,
+ * app-redesign.css) and the payment-status colours from payment-components.css. No new colours.
+ * Messages (success, error) are sms-popup pop-ups; nothing here styles a banner.
+ */
+
+/* ---------- Fee Setup tabs ---------- */
+.fs-tabs { border-bottom: 1px solid var(--sms-border); margin-bottom: 1.25rem; gap: .25rem; }
+.fs-tabs .nav-link {
+    display: inline-flex; align-items: center; gap: .45rem;
+    border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+    color: var(--sms-text-muted); font-weight: 650; padding: .7rem 1rem;
+    background: transparent;
+}
+.fs-tabs .nav-link:hover { color: var(--sms-primary); }
+.fs-tabs .nav-link.active { color: var(--sms-primary); border-bottom-color: var(--sms-primary); background: transparent; }
+
+/* ---------- Cards and AY groups ---------- */
+.fs-card {
+    background: var(--sms-surface-solid);
+    border: 1px solid var(--sms-border-soft);
+    border-radius: var(--sms-radius, 12px);
+    box-shadow: var(--sms-shadow-sm);
+}
+.fs-toolbar { padding: 1rem 1.1rem; margin-bottom: 1rem; }
+.fs-ay { margin-bottom: 1rem; overflow: hidden; transition: var(--sms-transition); }
+.fs-ay:hover { box-shadow: var(--sms-shadow-md); }
+.fs-ay-head {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem;
+    padding: .95rem 1.1rem; background: var(--sms-surface-muted);
+    border-bottom: 1px solid var(--sms-border-soft);
+}
+.fs-ay-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--sms-heading); }
+.fs-ay-meta { font-size: .84rem; color: var(--sms-text-muted); display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.fs-ay-meta .ti { vertical-align: -.12em; }
+.fs-ay-actions { margin-left: auto; display: flex; gap: .4rem; flex-wrap: wrap; }
+.fs-ay table { margin: 0; }
+.fs-ay .table thead th {
+    font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--sms-text-muted); background: transparent; white-space: nowrap;
+}
+.fs-ay .table td { vertical-align: middle; color: var(--sms-text); }
+.fs-ay .table tbody tr { transition: var(--sms-transition); }
+.fs-ay .table tbody tr:hover { background: var(--sms-surface-muted); }
+.fs-term-name { font-weight: 650; color: var(--sms-text-strong); }
+.fs-term-desc { font-size: .8rem; color: var(--sms-text-muted); }
+.fs-row-actions { display: flex; gap: .35rem; justify-content: flex-end; flex-wrap: wrap; }
+.fs-ay-empty { padding: 1rem 1.1rem; color: var(--sms-text-muted); font-size: .88rem; }
+.fs-dates { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---------- Dialogs (modal convention: header, icon, message, footer) ---------- */
+.fs-dialog .modal-content {
+    border: 0; border-radius: var(--sms-radius-lg, 16px); overflow: hidden;
+    background: var(--sms-surface-elevated, var(--sms-surface-solid)); color: var(--sms-text);
+}
+.fs-dialog .modal-header { border-bottom: 1px solid var(--sms-border-soft); padding: 1rem 1.25rem; }
+.fs-dialog .modal-title { font-weight: 800; color: var(--sms-heading); font-size: 1.05rem; }
+.fs-dialog .modal-footer { border-top: 1px solid var(--sms-border-soft); padding: .85rem 1.25rem; gap: .5rem; }
+.fs-dialog .modal-body { padding: 1.1rem 1.25rem; }
+.fs-dialog-kicker {
+    display: block; font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--sms-text-muted);
+}
+.fs-dialog-hero { display: flex; gap: 1rem; align-items: flex-start; }
+.fs-dialog-icon {
+    flex: 0 0 3rem; width: 3rem; height: 3rem; border-radius: 50%;
+    display: inline-grid; place-items: center; font-size: 1.45rem; border: 1px solid transparent;
+}
+.fs-dialog-icon.is-success { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
+.fs-dialog-icon.is-warning { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+.fs-dialog-icon.is-danger  { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
+.fs-dialog-icon.is-info    { color: #075985; background: #f0f9ff; border-color: #bae6fd; }
+.fs-dialog-msg { margin: .15rem 0 0; color: var(--sms-text-strong); }
+.fs-dialog-sub { margin: .35rem 0 0; color: var(--sms-text-muted); font-size: .88rem; }
+
+
+/* Summary rows (J5.43 summary, read-only details) */
+.fs-summary { border: 1px solid var(--sms-border); border-radius: var(--sms-radius-sm, 9px); overflow: hidden; margin: 0; }
+.fs-summary > div { display: flex; gap: .75rem; padding: .55rem .85rem; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-summary > div:last-child { border-bottom: 0; }
+.fs-summary dt {
+    flex: 0 0 9.5rem; margin: 0; font-size: .72rem; font-weight: 800; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--sms-text-muted); padding-top: .1rem;
+}
+.fs-summary dd { margin: 0; color: var(--sms-text-strong); font-weight: 550; word-break: break-word; }
+
+/* Check lists (open checks, close blockers) */
+.fs-checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--sms-border); border-radius: var(--sms-radius-sm, 9px); }
+.fs-checks > li { display: flex; gap: .65rem; padding: .65rem .85rem; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-checks > li:last-child { border-bottom: 0; }
+.fs-checks .is-note .fs-check-icon { color: var(--sms-info); }
+.fs-checks .fs-check-icon { font-size: 1.15rem; line-height: 1.3; }
+.fs-checks .is-pass .fs-check-icon { color: var(--sms-success); }
+.fs-checks .is-fail .fs-check-icon { color: var(--sms-danger); }
+.fs-check-title { font-weight: 650; color: var(--sms-text-strong); }
+.fs-check-detail { font-size: .84rem; color: var(--sms-text-muted); }
+.fs-check-detail ul { margin: .25rem 0 0; padding-left: 1.1rem; }
+.fs-section-title {
+    font-size: .72rem; letter-spacing: .5px; font-weight: 800; text-transform: uppercase;
+    color: var(--sms-text-muted); margin: 1rem 0 .5rem;
+}
+.fs-section-title:first-child { margin-top: 0; }
+
+/* Permanent-action notice inside a confirmation dialog (part of the dialog, not a page banner) */
+.fs-dialog-note {
+    display: flex; gap: .65rem; align-items: flex-start;
+    padding: .7rem .85rem; border-radius: var(--sms-radius-sm, 9px);
+    border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; font-size: .88rem;
+}
+.fs-dialog-note .ti { font-size: 1.2rem; line-height: 1.2; }
+.fs-dialog-note.is-warning { border-color: #fde68a; background: #fffbeb; color: #92400e; }
+
+/* Forms */
+.fs-dialog .form-label { font-weight: 650; font-size: .85rem; color: var(--sms-text-strong); }
+.fs-dialog .form-control, .fs-dialog .form-select {
+    background-color: var(--sms-input-bg, var(--sms-surface-solid)); color: var(--sms-text-strong);
+    border-color: var(--sms-input-border, var(--sms-border));
+}
+.fs-dialog .form-control:disabled, .fs-dialog .form-select:disabled {
+    background-color: var(--sms-surface-muted); color: var(--sms-text-muted); cursor: not-allowed;
+}
+.fs-lock-hint { display: flex; gap: .3rem; align-items: center; font-size: .78rem; color: var(--sms-text-muted); margin-top: .3rem; }
+.fs-lock-hint .ti { font-size: .95rem; }
+.fs-required { color: var(--sms-danger); }
+
+/* Details panel */
+.fs-panel.offcanvas { width: min(560px, 100vw); background: var(--sms-surface-solid); color: var(--sms-text); }
+.fs-panel .offcanvas-header { border-bottom: 1px solid var(--sms-border-soft); }
+.fs-panel .offcanvas-title { font-weight: 800; color: var(--sms-heading); }
+.fs-panel-footer { border-top: 1px solid var(--sms-border-soft); padding: .85rem 1rem; display: flex; gap: .5rem; justify-content: flex-end; flex-wrap: wrap; }
+.fs-history { font-size: .84rem; }
+.fs-history th { font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--sms-text-muted); white-space: nowrap; }
+.fs-history td { color: var(--sms-text); vertical-align: top; }
+
+@media (max-width: 991.98px) {
+    .fs-ay-actions { margin-left: 0; }
+}
+@media (max-width: 767.98px) {
+    .fs-ay .table thead { display: none; }
+    .fs-ay .table tbody tr { display: block; padding: .6rem .9rem; border-bottom: 1px solid var(--sms-border-soft); }
+    .fs-ay .table tbody td { display: block; border: 0; padding: .15rem 0; }
+    .fs-row-actions { justify-content: flex-start; margin-top: .35rem; }
+    .fs-summary dt { flex-basis: 7.5rem; }
+}
+
+.fs-term-table { table-layout: fixed; min-width: 860px; }
+@media (max-width: 767.98px) {
+    .fs-term-table { min-width: 0; table-layout: auto; }
+    .fs-term-table colgroup { display: none; }
+}
+
+/* Button icon inside the shared empty state keeps button sizing. */
+.payment-empty-state .btn .ti { display: inline; font-size: inherit; margin: 0; opacity: 1; }
+
+/* Dark theme: app-redesign.css fixes outline-primary text at #17477f in every theme,
+   which is hard to read on dark surfaces. Page-scoped fix with existing tokens (main fixes it in the shared CSS; not ported).
+   Reported as a kit finding; not changed in the shared CSS. */
+[data-theme="dark"] .payment-page .btn-outline-primary,
+[data-theme="dark"] .fs-panel .btn-outline-primary {
+    color: var(--sms-primary-light); border-color: var(--sms-border);
+}
+
+/* Busy state on a confirm button: one request even on a double-click (FS-T1 section 8). */
+.fs-dialog .btn[aria-busy="true"] { pointer-events: none; }

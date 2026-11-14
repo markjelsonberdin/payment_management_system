@@ -7,6 +7,7 @@ declare(strict_types=1);
  *   1. AcademicTermService regression (single connection, rolled back, synthetic fixtures)
  *   2. Lock-order regression (every write path takes the calendar lock first)
  *   3. FS-T4b real concurrency races (two processes, default 30 iterations each)
+ *   4. FS-T5b Academic Terms API (controller, CSRF, 403, idempotent writes; rolled back)
  * All use the production session sql_mode unless ACADEMIC_TERM_TEST_SQL_MODE=SERVER.
  *
  * Usage: ACADEMIC_TERM_TEST_PORT=... ACADEMIC_TERM_TEST_USER=... ACADEMIC_TERM_TEST_PASS=... \
@@ -30,6 +31,7 @@ $suite = [
     'service regression' => [__DIR__ . '/payment-academic-term-service-mariadb-regression.php'],
     'lock order' => [__DIR__ . '/payment-academic-term-lock-order-mariadb-regression.php'],
     'concurrency' => [__DIR__ . '/payment-academic-term-concurrency-mariadb-regression.php', "--iterations=$iterations"],
+    'api' => [__DIR__ . '/payment-academic-term-api-mariadb-regression.php'],
 ];
 $failed = 0;
 foreach ($suite as $label => $args) {
@@ -41,5 +43,6 @@ foreach ($suite as $label => $args) {
     $code = proc_close($proc);
     if ($code !== 0) $failed++;
 }
-echo $failed === 0 ? "SUITE PASS: 3/3\n" : "SUITE FAIL: $failed of 3 failed\n";
+$total = count($suite);
+echo $failed === 0 ? "SUITE PASS: $total/$total\n" : "SUITE FAIL: $failed of $total failed\n";
 exit($failed === 0 ? 0 : 1);

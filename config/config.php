@@ -93,6 +93,18 @@ if (!function_exists('paymentSchoolSalesSellingEnabled')) {
     }
 }
 
+if (!function_exists('paymentFeeSetupTabsEnabled')) {
+    /**
+     * FS-T5b..FS-T10: the new tabbed Fee Setup page (Fee Schedule, Fee Catalogue, Academic Terms).
+     * Fail-closed like School Sales: only the exact value "true" turns it on. When off, the sidebar keeps
+     * the legacy Fee Setup page and the new page and API refuse requests. The flag stays until FS-T10 passes.
+     */
+    function paymentFeeSetupTabsEnabled(): bool
+    {
+        return strtolower(trim((string) sms2_env('PAYMENT_FEE_SETUP_TABS_ENABLED', ''))) === 'true';
+    }
+}
+
 if (!function_exists('sms2_detect_base_url')) {
     function sms2_detect_base_url(): string
     {
@@ -637,3 +649,21 @@ $MODULES = [
         ],
     ],
 ];
+
+// FS-T5b..FS-T10: with PAYMENT_FEE_SETUP_TABS_ENABLED=true, the single Fee Setup menu item opens the new
+// tabbed page instead of the legacy one. The legacy slug above stays the default, so nothing changes
+// while the flag is off, and the legacy page file is not touched.
+if (paymentFeeSetupTabsEnabled()) {
+    foreach ($MODULES['payment']['groups'] as $paymentGroup => $paymentSlugs) {
+        $MODULES['payment']['groups'][$paymentGroup] = array_map(
+            static fn(string $slug): string => $slug === 'accounting/fee-setup-configuration' ? 'accounting/fee-setup' : $slug,
+            $paymentSlugs
+        );
+    }
+    foreach ($MODULES['payment']['pages'] as $paymentIndex => $paymentPage) {
+        if (($paymentPage['slug'] ?? '') === 'accounting/fee-setup-configuration') {
+            $MODULES['payment']['pages'][$paymentIndex] = ['slug' => 'accounting/fee-setup', 'title' => 'Fee Setup', 'permission' => 'fee.view'];
+        }
+    }
+    unset($paymentGroup, $paymentSlugs, $paymentIndex, $paymentPage);
+}

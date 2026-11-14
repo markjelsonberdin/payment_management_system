@@ -557,6 +557,20 @@ try {
         AcademicTermValidationException::class, 'ACADEMIC_YEAR_READ_ONLY', 'Completed AY is View-Only (OR-04)');
     expectFail(fn() => $svc->archiveYear($ay1['academic_year_id'], cid(), ['row_version' => $ay1['row_version'], 'confirm' => true], $admin),
         AcademicTermValidationException::class, 'REASON_REQUIRED', 'AY archive needs a reason (J5.14)');
+    // J5.16 + OD-7 (added FS-T5b): no term is Open and ay1 holds the most recently opened term, so ay1 is
+    // the current operational AY and cannot be archived yet.
+    check($svc->currentAcademicYearId() === $ay1['academic_year_id'], 'with no Open term, the AY of the most recently opened term is current (OD-7)');
+    $currentRejected = outboxCount($pdo, 'ACADEMIC_YEAR_ARCHIVE_REJECTED');
+    expectFail(fn() => $svc->archiveYear($ay1['academic_year_id'], cid(), ['row_version' => $ay1['row_version'], 'reason' => 'x', 'confirm' => true], $admin),
+        AcademicTermValidationException::class, 'ACADEMIC_YEAR_IS_CURRENT', 'the current AY cannot be archived even when Completed (J5.16)');
+    check(outboxCount($pdo, 'ACADEMIC_YEAR_ARCHIVE_REJECTED') - $currentRejected === 1, 'blocked current-AY archive is audited');
+    check($svc->year($ay1['academic_year_id'])['archived_at'] === null, 'blocked current-AY archive changes nothing');
+    // Opening a term in another AY makes that AY current; ay1 can then be archived.
+    $ayNext = $svc->createYear(cid(), ['ay_code' => '2105-2106', 'start_date' => '2105-06-01', 'end_date' => '2106-05-31'], $admin)['result'];
+    $tNext = $svc->createTerm(cid(), ['academic_year_id' => $ayNext['academic_year_id'], 'semester_type' => '1st', 'term_name' => 'Next year term',
+        'start_date' => '2105-06-01', 'end_date' => '2105-10-31'], $admin)['result'];
+    $svc->openTerm($tNext['academic_term_id'], cid(), ['row_version' => $tNext['row_version'], 'confirm' => true], $admin);
+    check($svc->currentAcademicYearId() === $ayNext['academic_year_id'], 'the AY of the Open term is current (OD-7)');
     $ay1 = $svc->archiveYear($ay1['academic_year_id'], cid(), ['row_version' => $ay1['row_version'], 'reason' => 'Year finished', 'confirm' => true], $admin)['result'];
     check($ay1['status'] === 'ARCHIVED' && $ay1['archive_reason'] === 'Year finished', 'Completed AY archived with reason');
     expectFail(fn() => $svc->archiveYear($ay1['academic_year_id'], cid(), ['row_version' => $ay1['row_version'], 'reason' => 'x', 'confirm' => true], $admin),

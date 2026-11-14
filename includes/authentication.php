@@ -312,7 +312,7 @@ function userCanAccessModule(string $moduleKey): bool
         return true;
     }
     if (str_starts_with($moduleKey, 'payment.')
-        || preg_match('/^(billing|fee|ledger|ar|report|payment_users|integration|school_sales)\./', $moduleKey)) {
+        || preg_match('/^(billing|fee|academic_term|ledger|ar|report|payment_users|integration|school_sales)\./', $moduleKey)) {
         return paymentEffectivePermission(getCurrentUserRoleKey(), $moduleKey);
     }
     // Student portal alias
@@ -380,6 +380,9 @@ function paymentPermissionDecision(string $role, string $permission, ?bool $expl
         'payment.concern.verify',
         'ledger.export',
         'fee.activate',
+        // FS-T5b (FS-T1 section 6.6): opening, closing, and archiving terms are permanent, so the
+        // role bundle alone is not enough; a role_permissions row granted = 1 is required.
+        'academic_term.manage',
         'report.export',
     ], true);
     if ($explicitGrant === null && $requiresExplicitGrant) return false;
@@ -1809,7 +1812,7 @@ function paymentRolePermissionBundles(): array
 {
     return [
         'accounting_officer' => ['billing.individual.process','billing.bulk.create','billing.bulk.preview','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','billing.individual.review','ar.view','payment.discount','ledger.view','ledger.export','payment.concern.view','payment.concern.evidence.review','payment.concern.decision','payment.concern.verify','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view'],
-        'accounting_admin' => ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','billing.bulk.approve','payment.verify','ledger.view','ledger.export','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate'],
+        'accounting_admin' => ['fee.view','fee.manage','fee.activate','academic_term.manage','billing.individual.review','billing.bulk.view','billing.bulk.approve','payment.verify','ledger.view','ledger.export','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate'],
         'cashier' => ['payment.collection','payment.walkin_history','payment.school_sales','payment.cashier_dashboard','billing.individual.review'],
         'mis_admin' => ['payment.mis_overview','payment.permissions.manage','payment.security.view','payment_users.view','payment_users.create','payment_users.update','payment_users.role.assign','payment_users.activate','payment_users.deactivate','payment_users.unlock','payment_users.password.reset','integration.paymongo.manage','integration.ocr.manage'],
     ];
