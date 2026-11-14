@@ -529,6 +529,8 @@ CREATE TABLE fee_breakdown_line_scopes (
 
 #### 6.3.1 Program source for applicability (OD-2, ANSWERED in Rev 3)
 
+> **FS-T6 note (2026-11-14):** the applied version is `modules/payment/database/migrations/fee-setup-v2-catalog-migration.sql`. Its validation found that `program_code = UPPER(TRIM(program_code))` below is **case-insensitive** under `utf8mb4_general_ci` and accepts `'bsit'`. The applied CHECKs compare with `BINARY`. Other tightening is listed in `fee-setup-v2-catalog-schema-impact.md` (B1–B6).
+
 Answer: an admin-maintained list, in the same code format as Registrar. Checked first (N11): there is no existing local list. The only program source is Registrar active cohorts, which are not connected (DEF-11), so School Sales fails closed today.
 
 ```sql

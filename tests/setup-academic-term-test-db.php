@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * FS-T4b: create the isolated test database `pms_payment_db_test` (local only).
  *
- * Schema only: legacy tables from a schema-only SQL file plus migration A from this repository.
+ * Schema only: legacy tables from a schema-only SQL file plus migrations A and B from this repository.
  * No data is copied. The schema file must come from `mysqldump --no-data --triggers --routines`;
  * the script refuses a file that contains INSERT statements, CREATE DATABASE, or USE.
  * Migration A's own guard names pms_payment_db, so the guard literal is rewritten to the test
@@ -33,9 +33,15 @@ if (preg_match('/^\s*INSERT\s+INTO\b/mi', $schema) || preg_match('/^\s*(CREATE\s
     exit(2);
 }
 
-// Drop the legacy file's copies of the migration A tables; migration A itself creates them.
+// Drop the legacy file's copies of the migration A and B tables; the migrations themselves create them.
+// The fees table must be the pre-migration-B shape, because migration B alters it (FS-T6).
+if (str_contains($schema, '`fee_catalog_group_id`')) {
+    fwrite(STDERR, "REFUSED: the schema file already has migration B's fees columns. Use a schema dump taken before FS-T6.\n");
+    exit(2);
+}
 $sections = preg_split('/(?=^--\s*\R-- Table structure for table `)/m', $schema);
-$kept = array_filter($sections, fn(string $s): bool => !preg_match('/^--\s*\R-- Table structure for table `academic_/m', $s));
+$kept = array_filter($sections, fn(string $s): bool => !preg_match(
+    '/^--\s*\R-- Table structure for table `(academic_|fee_catalog_groups`|fee_group_version|fee_breakdown_line|fee_program_codes`)/m', $s));
 $legacySchema = implode('', $kept);
 
 $server = academicTestServer();
@@ -96,6 +102,12 @@ runMysql(forTestDb("$migrations/fee-setup-v2-terms-migration.sql"), 'migration A
 $validation = runMysql(forTestDb("$migrations/fee-setup-v2-terms-validation.sql"), 'migration A validation');
 preg_match('/\|\s+(\d+)\s+\|\s+(\d+)\s+\|\s+(\d+)\s+\|/', $validation, $m);
 echo 'Migration A validation: ' . ($m ? "{$m[2]}/{$m[1]} passed, {$m[3]} failed" : 'no summary') . "\n";
+// FS-T6: migration B (catalogue and versions), with the same in-memory guard rewrite.
+runMysql(forTestDb("$migrations/fee-setup-v2-catalog-preflight.sql"), 'migration B preflight');
+runMysql(forTestDb("$migrations/fee-setup-v2-catalog-migration.sql"), 'migration B');
+$validationB = runMysql(forTestDb("$migrations/fee-setup-v2-catalog-validation.sql"), 'migration B validation');
+preg_match('/\|\s+(\d+)\s+\|\s+(\d+)\s+\|\s+(\d+)\s+\|/', $validationB, $mb);
+echo 'Migration B validation: ' . ($mb ? "{$mb[2]}/{$mb[1]} passed, {$mb[3]} failed" : 'no summary') . "\n";
 echo trim(runMysql((string) file_get_contents(__DIR__ . '/fixtures/academic-term-test-db-preflight.sql'), 'test DB preflight')) . "\n";
 $total = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'")->fetchColumn();
 echo 'READY: ' . ACADEMIC_TERM_TEST_DB . " with $total tables.\n";
