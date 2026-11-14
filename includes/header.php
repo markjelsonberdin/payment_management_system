@@ -109,7 +109,9 @@ $bodyClass = $bodyClass ?? '';
     <?php foreach ($smsExtraHeadCss as $smsHeadHref): ?>
     <link href="<?= htmlspecialchars((string) $smsHeadHref, ENT_QUOTES, 'UTF-8') ?>" rel="stylesheet">
     <?php endforeach; ?>
-    <link href="<?= BASE_URL ?>/assets/css/app-redesign.css?v=4" rel="stylesheet">
+    <link href="<?= BASE_URL ?>/assets/css/app-redesign.css?v=7" rel="stylesheet">
+    <link href="<?= BASE_URL ?>/assets/css/sms-popup.css?v=3" rel="stylesheet">
+    <link href="<?= BASE_URL ?>/assets/css/pms-ui.css?v=4" rel="stylesheet">
     <?php if (strpos(' ' . $bodyClass . ' ', ' welcome-page ') !== false): ?>
     <link href="<?= BASE_URL ?>/assets/css/welcome.css?v=1" rel="stylesheet">
     <link href="<?= BASE_URL ?>/assets/css/welcome-site.css?v=2" rel="stylesheet">

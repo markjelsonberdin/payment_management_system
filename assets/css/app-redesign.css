@@ -152,11 +152,22 @@ body.sms-app {
 .sms-app .page-header h1,
 .sms-app .student-portal-header h1 {
     color: #172b4d;
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: clamp(1.55rem, 2.6vw, 2rem);
-    font-weight: 500;
-    letter-spacing: -0.035em;
-    line-height: 1.15;
+    font-family: inherit;
+    font-size: clamp(1.35rem, 2.6vw, 1.75rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+
+/* Every page title looks the same, whichever module stylesheet the page also loads. */
+.sms-app .sms-main h1,
+.sms-app .sms-main .payment-page-title,
+.sms-app .sms-main h2.fw-bolder {
+    font-family: inherit !important;
+    font-size: clamp(1.35rem, 2.6vw, 1.75rem) !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.02em !important;
+    line-height: 1.2 !important;
 }
 
 .sms-app .page-header p {
@@ -220,6 +231,12 @@ body.sms-app {
     box-shadow: none;
 }
 
+[data-theme="dark"] .sms-app .form-control,
+[data-theme="dark"] .sms-app .form-select {
+    border-color: var(--sms-input-border);
+    color: var(--sms-text-strong);
+}
+
 .sms-app .form-control:focus,
 .sms-app .form-select:focus {
     border-color: #78a6d5;
@@ -246,9 +263,54 @@ body.sms-app {
     color: #17477f;
 }
 
-.sms-app .btn-outline-primary:hover {
+.sms-app .btn-outline-primary:hover,
+.sms-app .btn-outline-primary:focus-visible,
+.sms-app .btn-outline-primary:active,
+.sms-app .btn-outline-primary.active {
     border-color: #17477f;
     background: #17477f;
+    color: #fff;
+}
+
+[data-theme="dark"] .sms-app .btn-outline-primary {
+    border-color: rgba(147, 197, 253, 0.45);
+    color: #93c5fd;
+}
+
+[data-theme="dark"] .sms-app .btn-outline-primary:hover,
+[data-theme="dark"] .sms-app .btn-outline-primary:focus-visible,
+[data-theme="dark"] .sms-app .btn-outline-primary:active,
+[data-theme="dark"] .sms-app .btn-outline-primary.active {
+    border-color: #1d4ed8;
+    background: #1d4ed8;
+    color: #fff;
+}
+
+[data-theme="dark"] .sms-app .sms-main a:not(.btn):not(.nav-link):not(.page-link):hover {
+    color: #93c5fd;
+}
+
+[data-theme="dark"] .sms-app .btn-light:hover {
+    border-color: var(--sms-border);
+    background: var(--sms-surface-muted);
+    color: var(--sms-text-strong);
+}
+
+[data-theme="dark"] .sms-app .btn-light.text-primary:hover {
+    color: #93c5fd !important;
+}
+
+[data-theme="dark"] .sms-app .transaction-row:hover > * {
+    background: var(--sms-surface-muted);
+    color: var(--sms-text-strong);
+}
+
+.sms-app .nav-link.text-warning:hover {
+    color: #b54708 !important;
+}
+
+[data-theme="dark"] .sms-app .nav-link.text-warning:hover {
+    color: #fec84b !important;
 }
 
 .sms-app .sms-footer {
