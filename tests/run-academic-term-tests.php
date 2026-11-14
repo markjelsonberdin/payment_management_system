@@ -8,6 +8,7 @@ declare(strict_types=1);
  *   2. Lock-order regression (every write path takes the calendar lock first)
  *   3. FS-T4b real concurrency races (two processes, default 30 iterations each)
  *   4. FS-T5b Academic Terms API (controller, CSRF, 403, idempotent writes; rolled back)
+ *   5. FS-T7 Fee Catalogue (service + API; rolled back) and a two-process rename race
  * All use the production session sql_mode unless ACADEMIC_TERM_TEST_SQL_MODE=SERVER.
  *
  * Usage: ACADEMIC_TERM_TEST_PORT=... ACADEMIC_TERM_TEST_USER=... ACADEMIC_TERM_TEST_PASS=... \
@@ -32,6 +33,7 @@ $suite = [
     'lock order' => [__DIR__ . '/payment-academic-term-lock-order-mariadb-regression.php'],
     'concurrency' => [__DIR__ . '/payment-academic-term-concurrency-mariadb-regression.php', "--iterations=$iterations"],
     'api' => [__DIR__ . '/payment-academic-term-api-mariadb-regression.php'],
+    'fee catalogue' => [__DIR__ . '/payment-fee-catalog-mariadb-regression.php'],
 ];
 $failed = 0;
 foreach ($suite as $label => $args) {

@@ -95,10 +95,29 @@ function academicTestAdmin(int $userId = 990201): array
         'permissions' => ['academic_term.manage'], 'ip_address' => '127.0.0.1', 'user_agent' => 'FS-T4b concurrency'];
 }
 
-/** Empty the term module and the audit outbox of the TEST database only. */
+/**
+ * Empty the term module, the fee catalogue and schedule tables (migration B, when present), and the audit
+ * outbox of the TEST database only. Children first, because every FK is RESTRICT. Only catalogue rows of
+ * `fees` are removed. Versions reference each other (source, superseded_by), so the links are cleared
+ * first by marking every version Archived (the one state the CHECKs allow without those links).
+ * Foreign key checks stay on.
+ */
 function academicTestReset(PDO $pdo): void
 {
     academicTestAssertTarget($pdo);
+    $hasCatalogue = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.tables
+        WHERE table_schema = DATABASE() AND table_name = 'fee_group_versions'")->fetchColumn() === 1;
+    if ($hasCatalogue) {
+        $pdo->exec('DELETE FROM fee_breakdown_line_scopes');
+        $pdo->exec('DELETE FROM fee_group_version_scopes');
+        $pdo->exec('DELETE FROM fee_breakdown_lines');
+        $pdo->exec("UPDATE fee_group_versions SET status = 'Archived', archived_at = NOW(), archived_by = 1,
+            archive_reason = 'test reset', superseded_by_version_id = NULL, source_kind = 'NEW', source_version_id = NULL");
+        $pdo->exec('DELETE FROM fee_group_versions');
+        $pdo->exec('DELETE FROM fees WHERE fee_catalog_group_id IS NOT NULL');
+        $pdo->exec('DELETE FROM fee_catalog_groups');
+        $pdo->exec('DELETE FROM fee_program_codes');
+    }
     $pdo->exec('DELETE FROM academic_term_status_history');
     $pdo->exec('DELETE FROM academic_terms');
     $pdo->exec('DELETE FROM academic_years');
