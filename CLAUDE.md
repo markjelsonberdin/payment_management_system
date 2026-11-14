@@ -59,23 +59,29 @@ Always verify the current repository state instead of assuming an old branch, co
 
 # 3. Architecture Rules
 
-The system follows a service-oriented architecture with independently deployable service boundaries as the long-term direction.
+> **2026-11-14 (owner):** This section follows the Project instructions §3. The target architecture is **microservices-first**. The earlier "modular monolith first" wording is withdrawn.
 
-Use a modular monolith first, with strict bounded contexts and clear ownership.
+The target is a microservices architecture: independently deployable services, each owning its bounded context, its data, and its versioned API.
+
+**Fee Setup (FS-06):** Fee Setup is one **Fee Catalogue & Policy service** with three internally separated modules:
+- Academic Year & Term (J5)
+- Fee Catalogue (FS-01, FS-05)
+- Fee Schedule Versions (FS-02 to FS-04)
+
+Each module owns its own tables. One module writes to another only through that module's service layer. Billing & Assessment reads the published Active schedule and term status through a contract. See `docs/payment-rebuild/01-decisions/FS_Fee_Setup_Decisions_FS-01_to_FS-09.md`.
+
+**Temporary modular step:** While code still runs inside the existing PHP application, a modular arrangement with strict service boundaries is allowed **only as a migration step** toward the service target. It is never the target, and it must not be described or designed as the end state. Code written in that step must already respect service ownership: no shared tables across services, no cross-service database writes, and communication through the service's contract.
 
 Required principles:
-- Keep business logic inside appropriate services.
-- Maintain clear module boundaries.
-- Use versioned REST APIs for inter-module and external communication.
+- Keep business logic inside the owning service.
+- Each service owns its data. No direct database access to another service's tables.
+- Use versioned REST APIs for service-to-service and external communication.
 - Keep Payment-owned data under Payment's database ownership.
 - Use durable asynchronous workers for tasks that should not depend on a browser request.
-- Avoid direct cross-module database manipulation.
-- Define explicit contracts between modules.
-- Keep authentication, authorization, validation, and audit responsibilities consistent.
+- Define explicit contracts between services, including failure handling.
+- Keep authentication, authorization, validation, and audit responsibilities consistent across services.
 
-Do not prematurely split everything into microservices.
-
-Extract a bounded context into an independently deployed microservice only when its data ownership, API contracts, failure handling, deployment process, operational ownership, and migration/rollback strategy are proven.
+Before a service is deployed on its own, its data ownership, API contracts, failure handling, deployment process, operational ownership, and migration/rollback strategy must be documented and verified. That is a readiness check for each deployment, not a reason to keep the monolith as the target.
 
 Do not introduce unnecessary frameworks, dependencies, or architectural complexity.
 
@@ -283,6 +289,13 @@ Database rules:
 - Prefer additive and backward-compatible migrations where possible.
 
 Every migration must have clear preflight, validation, and recovery documentation.
+
+## Development database authorization (owner rule, 2026-11-14)
+
+- Migrations that run **only on the local development database `pms_payment_db`** are covered by the owner's development authorization, **task by task**. When the owner authorizes a task (for example FS-T6), that authorization covers the task's dev-only migration. It does not carry over to the next task.
+- Dev-only migrations still need the preflight, migration, validation queries, and rollback described above, and the migration guard must refuse any database other than `pms_payment_db`.
+- **G0 gates production only.** Any migration, data change, or deployment on production (`payment_db` on HostForge) needs G0 GO plus the owner's explicit approval under §11.
+- **G0 stays NO-GO** until the owner changes it. A dev-only migration never changes G0 status and is never evidence that production is ready.
 
 # 11. Production Safety Rules
 

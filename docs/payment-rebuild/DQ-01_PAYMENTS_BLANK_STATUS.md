@@ -5,7 +5,7 @@
 | Type | Data-quality task (separate from Fee Setup). **Logged only; no data was changed.** |
 | Found | 2026-11-13, during FS-T4 (read-only inspection of local `pms_payment_db`) |
 | Owner decision | 2026-11-13: do not touch; log as a separate task (FS-T4 finalization item 7) |
-| Status | OPEN, not investigated |
+| Status | OPEN, not investigated. Production cancellation risk **PENDING the owner's production query** (see "Production risk", 2026-11-14) |
 
 ## Finding
 
@@ -71,6 +71,43 @@ At that time the column was `ENUM('Pending','Verified','Rejected','Failed')`, wi
 **Under strict mode today:** the same line is now `modules/student-portal/api/cancel-payment.php:130`. It writes `'Cancelled'`, which is in the current ENUM, so it will **not** error against the current schema. It would error, instead of storing `''`, only against a schema that lacks `'Cancelled'`, such as a database last migrated before 2026-09-12. That is the case to check before switching any old database to strict mode. Not fixed, as instructed.
 
 **Likely intended status of rows 45–49:** Cancelled (student-cancelled pending online checkouts). Any correction needs an approved, audited change.
+
+## Production risk: payment cancellation (owner note, 2026-11-14)
+
+**Status: PENDING the owner's production query. Read-only. Not fixed.**
+
+Production runs with `STRICT_TRANS_TABLES` (`PRODUCTION_DB_FACTS.md`). Under strict mode, an `UPDATE` that writes a value not in the ENUM is **rejected with error 1265** ("Data truncated for column 'payment_status'"), instead of storing `''` as the local server did.
+
+`modules/student-portal/api/cancel-payment.php:128-130` writes `payment_status = 'Cancelled'`. So `cancel-payment.php` **may fail in production** with error 1265, and student payment cancellation would be unusable there, if the production `payments.payment_status` ENUM does not contain `'Cancelled'`. That is the case when production never received `modules/payment/database/migrations/complete_qr_payment_lifecycle.sql` (which adds `'Cancelled'` and `'Expired'`).
+
+Against the current repository schema, the write is valid (see "Under strict mode today" above). Whether production matches is **not verified**. Only the production ENUM definition decides it.
+
+Query for the owner to run on production (read-only):
+
+```sql
+-- P1. Does production's ENUM include 'Cancelled'?
+SELECT COLUMN_TYPE
+FROM information_schema.COLUMNS
+WHERE TABLE_SCHEMA = 'payment_db'
+  AND TABLE_NAME = 'payments'
+  AND COLUMN_NAME = 'payment_status';
+
+-- P2. Session mode the Payment connection actually uses (run from the app's DB user if possible).
+SELECT @@GLOBAL.sql_mode, @@SESSION.sql_mode;
+
+-- P3. Blank or Cancelled rows on production (counts only).
+SELECT payment_status, COUNT(*) AS n
+FROM payments
+WHERE payment_status IN ('', 'Cancelled')
+GROUP BY payment_status;
+```
+
+Reading the result:
+- `COLUMN_TYPE` includes `'Cancelled'`: the 1265 risk does not apply to this write. Close this risk item.
+- `COLUMN_TYPE` lacks `'Cancelled'`: cancellation fails on production under strict mode. Raise as a production defect; the fix (an approved schema migration under G0 and §11) is a separate task.
+- P3 also shows whether production holds blank rows like local payments 45–49.
+
+`cancel-payment.php` catches `Exception` (`:145`), so a 1265 failure would most likely reach the student as a generic error rather than a crash. That is inferred from code, not tested.
 
 ## Next steps (need approval; none started)
 

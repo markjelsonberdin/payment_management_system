@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Document type | Consolidated decision register, owner resolutions, traceability matrix, issue register, and specification annexes |
-| Revision | **4 — 2026-11-13.** Records owner resolution OR-15 (Draft Fee Group Versions in an Upcoming term). Revision 3 (2026-11-13) recorded OR-12 to OR-14. Revision 2 (2026-11-12) recorded OR-01 to OR-11. Revision 1 (2026-11-12) consolidated J5.1–J5.50. |
+| Revision | **5 — 2026-11-14.** Resolves ISS-18: J5.1 wins over the 2026-11-06 Fee Setup wording. Revision 4 (2026-11-13) recorded owner resolution OR-15 (Draft Fee Group Versions in an Upcoming term). Revision 3 (2026-11-13) recorded OR-12 to OR-14. Revision 2 (2026-11-12) recorded OR-01 to OR-11. Revision 1 (2026-11-12) consolidated J5.1–J5.50. |
 | Governing instruction | Master Prompt — J5.1–J5.50 Documentation Revision (S9) |
 | Decision authority | Project owner. Every decision marked APPROVED and every owner resolution (OR) was selected by the project owner. |
 | Scope | Documentation only. No code, schema, migration, or database was modified. |
@@ -426,7 +426,7 @@ All resolutions below are **APPROVED** by the project owner (S13, S14, S15).
 | ISS-15 | Dependency | No adjustment workflow exists (S12), yet it is now the only correction path for Closed and Archived terms | **DEPENDENCY** | Must exist before any real term is closed. Billing and Ledger planning |
 | ISS-16 | Gap | Collection on Archived terms is confirmed (S2 §4). The as-is balance storage is unverified: older notes describe a trigger that updates the billing balance on payment | **OPEN** | Verify the schema. Balance must be derived (S9 §5.2) |
 | ISS-17 | Source unavailable | J5.48 and J5.49 text. S8 reports previous-term balance visibility is missing as-is (TARGET) | **OPEN** | Part of ISS-01 |
-| ISS-18 | Contradiction (reported) | The 2026-11-06 Fee Setup document says closing "locks Fee Setup" only | **OPEN** | Owner to update; file not accessible here |
+| ISS-18 | Contradiction (reported) | The 2026-11-06 Fee Setup document says closing "locks Fee Setup" only | **RESOLVED** | Owner, 2026-11-14: **J5.1 wins.** Closing a term locks Fee Setup configuration **and** new assessments and billing for that term. Payments on outstanding balances continue (D.4). "Close Term locks Fee Setup only" is superseded. Pointer notes were added to the Fee Setup design document, the build plan, and the to-be spec F8 |
 | ISS-19 | Omission (reported) | The 2026-11-11 Fee Setup planning report has a term table with Open and Closed only | **OPEN** | Treat as superseded predecessor design |
 | ISS-20 | Omission | No J5 API specification and no database-enforcement mechanisms. MariaDB has no native range-exclusion constraint | **OPEN** | Ownership now set by FS-06. Specify after schema inspection |
 | ISS-21 | Omission | RBAC for non-Admin roles | **RESOLVED** | OR-11 |
@@ -679,7 +679,7 @@ Hiding or disabling a UI control is never sufficient.
 | Owner resolutions | Recorded with affected decisions | **PASS** (OR-01–OR-15) |
 | Academic Year Management | Consistent with OR-03, OR-04, OR-13 | **PASS** |
 | Academic Term Management | Lifecycle and date rules | **PASS** |
-| Fee Setup | Term-based configuration restrictions | **BLOCKED**. 2026-11-06 document not accessible (ISS-18) |
+| Fee Setup | Term-based configuration restrictions | **PASS** (J5.1; ISS-18 resolved by the owner 2026-11-14) |
 | Billing | Original snapshots immutable | **PASS** (S9 §5.1) |
 | Payment Collection | Historical billing collectible through new transactions | **PASS** (S2 §4, D.4) |
 | AR Management | Historical balances visible | **BLOCKED** (ISS-17) |
@@ -701,3 +701,4 @@ All results are document-review results. Implementation status for every item is
 | 2 | 2026-11-12 | Recorded owner resolutions OR-01–OR-11. Resolved ISS-02, -03, -07, -08, -09, -10, -11, -12, -13, -14, -21. Deferred ISS-06. Added ISS-22, -23, -24 with decisions C1–C3. Lifecycle now `UPCOMING → OPEN → CLOSED → ARCHIVED`. AY restoration removed |
 | 3 | 2026-11-13 | Recorded OR-12–OR-14 (C1–C3, all Option A). Resolved ISS-22, -23, -24. Added ISS-25. Never-opened Upcoming terms are archivable; AY Active defined; semester type correctable while Upcoming |
 | 4 | 2026-11-13 | Recorded OR-15: Draft Fee Group Versions may be prepared in an Upcoming term; activation and assessments stay Open-only. Added and resolved ISS-26. Amended J5.7 rule 6 and OR-01; clarified J5.39; updated D.1, D.2, D.5, D.6, D.8 |
+| 5 | 2026-11-14 | Owner resolved ISS-18: J5.1 wins. Closing a term locks Fee Setup configuration and new assessments and billing for that term. Collection on outstanding balances continues (D.4). D.12 Fee Setup row changed from BLOCKED to PASS. Repository-only revision; the Project copy is not updated |

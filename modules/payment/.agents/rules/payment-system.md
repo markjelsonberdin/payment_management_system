@@ -29,7 +29,8 @@ UI only when production backend must remain.
 - Preserve user-owned dirty-worktree changes. Do not stage or commit local environment files or unrelated edits.
 
 ## 2. ARCHITECTURE
-- Modular monolith with clear boundaries.
+- Microservices-first target (CLAUDE.md §3, owner 2026-11-14). Each service owns its bounded context, its data, and its versioned API. Fee Setup is one Fee Catalogue & Policy service with three internal modules: Academic Year & Term, Fee Catalogue, and Fee Schedule Versions (FS-06).
+- A modular arrangement inside the current PHP application is allowed only as a temporary migration step, never as the target. It must still respect service data ownership and contracts.
 - Global security remains authoritative: authentication, sessions, RBAC, CSRF, audit logging.
 - `PaymentSecurityService` is a payment-specific coordinator, not a replacement for global security.
 - Responsibilities:
