@@ -29,6 +29,12 @@ $calls = [
     'archiveTerm' => fn() => $svc->archiveTerm(999999, $cid, ['row_version' => 1, 'reason' => 'x', 'confirm' => true], $actor),
 ];
 $method = (string) ($argv[1] ?? '');
+if ($method === 'warmup') {
+    // Warm-up only: PHP start, autoload, connection, and service construction. Takes no lock.
+    $pdo->query('SELECT 1')->fetchAll();
+    echo "WARMUP_OK\n";
+    exit(0);
+}
 if (!isset($calls[$method])) {
     fwrite(STDERR, "Unknown method\n");
     exit(2);
