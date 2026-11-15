@@ -54,7 +54,7 @@ Online completion comes from a validated PayMongo webhook. OCR and bank reconcil
 
 ## Architecture Rules
 
-- The repository is a modular monolith unless independently deployed services prove otherwise.
+- The current repository is a modular monolith unless independently deployed services prove otherwise. The approved **target** is microservices with REST APIs (project owner decision, 2026-11-15); distinguish the current implementation from the target.
 - REST endpoints and service classes are not automatically microservices.
 - Do not duplicate `PaymentAllocationService` or authoritative balance calculations.
 - Keep SMS2 Core identity/global security separate from Payment financial ownership.

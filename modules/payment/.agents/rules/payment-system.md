@@ -29,7 +29,8 @@ UI only when production backend must remain.
 - Preserve user-owned dirty-worktree changes. Do not stage or commit local environment files or unrelated edits.
 
 ## 2. ARCHITECTURE
-- Modular monolith with clear boundaries.
+- Target architecture: **microservices with REST APIs** (project owner decision, 2026-11-15).
+- The current code is a legacy PHP modular monolith. Migrate incrementally (strangler approach): extract one service at a time along approved boundaries, each with its own data ownership and versioned API. Never describe the current code as already being microservices.
 - Global security remains authoritative: authentication, sessions, RBAC, CSRF, audit logging.
 - `PaymentSecurityService` is a payment-specific coordinator, not a replacement for global security.
 - Responsibilities:
