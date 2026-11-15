@@ -50,29 +50,30 @@ Choices made where the docs give the rule but not the detail (reported for revie
 
 ## Rollback
 
-Revert the FS-T7 commit. No schema or data change.
+Revert the FS-T7 commits (`1d7b47e` backend, `b9f748e` tab). No schema or data change.
 
 ## Part 2: Fee Catalogue tab (2026-11-15)
 
-Design reference:  (owner-approved). The server is authoritative; the screen only offers actions the server would accept and shows its messages.
+Design reference: `docs/payment-rebuild/04-ui/fs-t7-t9-fee-setup-mockup.html` (owner approved on 2026-11-14). The server is authoritative; the screen only offers actions the server would accept and shows its messages.
 
 | File | Change |
 |---|---|
-|  | New shared helpers: escaping, request ids, pop-ups, busy buttons, JSON client with CSRF and correlation id, applicability words, peso formatting of server strings |
-|  | New. Catalogue tab: groups by category, breakdowns, show archived, add/edit/archive/restore group, add/rename/archive/restore breakdown, reorder, payment priority, program codes drawer (add, archive with ) |
-|  | Catalogue section, page actions (only with ), form dialog, program codes drawer, scripts |
-|  | Mockup styles ported (v2) |
-|  | UI rules now cover every  script; colour check compares with the shared kit files instead of a fixed list; escaping check covers catalogue fields |
+| `modules/payment/assets/js/fee-setup-common.js` | New shared helpers: escaping, request ids, pop-ups, busy buttons, JSON client with CSRF and correlation id, applicability words, peso formatting of server strings |
+| `modules/payment/assets/js/fee-setup-catalogue.js` | New. Groups by category, breakdowns, show archived, add/edit/archive/restore group, add/rename/archive/restore breakdown, reorder, payment priority, program codes drawer (add; archive through `smsPopup.confirm`) |
+| `modules/payment/pages/accounting/fee-setup.php` | Catalogue section, page actions (only with `fee.manage`), form dialog, program codes drawer, scripts |
+| `modules/payment/assets/css/fee-setup-tabs.css` | Mockup styles ported (v2) |
+| `tests/payment-fee-setup-tabs-regression.php` | UI rules now cover every `fee-setup-*.js` script; the colour check compares with the shared kit files instead of a fixed list; the escaping check covers catalogue fields |
 
 | Test | Result |
 |---|---|
 | Static Fee Setup tabs regression | PASS 39 |
-| Browser click-through (headless Chrome,  + , flag on) | **PASS 19**: actions shown for Accounting Admin; missing fields → pop-up; group added; duplicate name refused by the server; 3 breakdowns; reorder saved and shown; duplicate priority refused by the server; priorities shown; archive; restore onto a duplicate name refused (FS-01 rule 5); lowercase code refused; code added; code archived via confirm; 0 console errors; 0 alert elements. Audit rows: one per change (11) |
-| Suite  | 3 consecutive runs **SUITE PASS 5/5**; concurrency alone 5/5 PASS |
+| Browser click-through (headless Chrome, `pms_core_db` + `pms_payment_db_test`, flag on) | **PASS 19**: actions shown for Accounting Admin; missing fields → pop-up; group added; duplicate name refused by the server; 3 breakdowns; reorder saved and shown; duplicate priority refused by the server; priorities shown; archive; restore onto a duplicate name refused (FS-01 rule 5); lowercase code refused; code added; code archived through the confirm pop-up; 0 console errors; 0 alert elements. One audit row per change (11) |
+| Suite `run-academic-term-tests.php` | 3 consecutive runs **SUITE PASS 5/5**; concurrency alone 5/5 PASS |
 | RBAC regressions | role matrix 231, RBAC remediation 24: PASS |
 
-**One suite run failed once (concurrency, 2026-11-14, right after the browser flow).** Its output had no  line, so no rule check failed; the run failed the harness condition that every iteration is truly parallel (one iteration's two workers did not overlap while Chrome and the PHP server were busy). Classified as test timing; 8 consecutive passes afterwards. Not a lock or rule problem.
+**One suite run failed once** (concurrency, 2026-11-14, right after the browser flow). Its output had no `FAIL (a)/(b) iteration` line, so no rule check failed. It failed the harness condition that every iteration is truly parallel: in one iteration the two workers did not overlap while Chrome and the PHP server were busy. Classified as test timing; 8 consecutive passes afterwards. Not a lock or rule problem.
 
-Fixes found by the browser run: the success pop-up now opens only after the form dialog has fully closed (opening it during the close animation could leave the form unable to reopen); breakdown numbers show the position among active breakdowns (stored numbers may have gaps after an archive).
+Fixes found by the browser run: the success pop-up now opens only after the form dialog has fully closed (a pop-up opened during the close animation could leave the form unable to reopen); breakdown numbers show the position among active breakdowns (stored numbers may have gaps after an archive).
 
-Screenshots (10, gitignored): . Test DB reset afterwards.
+Screenshots (10, gitignored): `docs/payment-rebuild/04-ui/screenshots/fs-t7/`. Test DB reset afterwards.
+
