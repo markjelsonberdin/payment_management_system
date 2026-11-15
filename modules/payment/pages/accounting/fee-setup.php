@@ -28,6 +28,8 @@ $role = getCurrentUserRoleKey();
 $canManageTerms = paymentEffectivePermission($role, 'academic_term.manage');
 // FS-T7: the Fee Catalogue tab is readable with fee.view (already required above); changes need fee.manage.
 $canManageFees = paymentEffectivePermission($role, 'fee.manage');
+// FS-T8: activation needs fee.activate (explicit grant); the button is hidden without it, and the API refuses.
+$canActivateFees = paymentEffectivePermission($role, 'fee.activate');
 
 $pageTitle = 'Fee Setup';
 $activeModule = 'payment';
@@ -37,7 +39,7 @@ $breadcrumbs = [
     ['label' => 'Fee Setup', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=2']);
+paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=3']);
 require_once ROOT_PATH . '/includes/layout-start.php';
 $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
@@ -47,7 +49,9 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
      data-terms-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/academic-terms.php') ?>"
      data-can-manage-terms="<?= $canManageTerms ? '1' : '0' ?>"
      data-catalogue-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/fee-catalog.php') ?>"
-     data-can-manage-fees="<?= $canManageFees ? '1' : '0' ?>">
+     data-can-manage-fees="<?= $canManageFees ? '1' : '0' ?>"
+     data-schedule-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/fee-schedule.php') ?>"
+     data-can-activate-fees="<?= $canActivateFees ? '1' : '0' ?>">
     <header class="payment-page-header">
         <div class="payment-page-header-text">
             <h1 class="h3 payment-page-title"><i class="ti ti-adjustments-dollar me-2" aria-hidden="true"></i>Fee Setup</h1>
@@ -57,6 +61,9 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
             <button type="button" class="btn btn-outline-primary" data-action="create-term"><i class="ti ti-calendar-plus me-1" aria-hidden="true"></i>Add Term</button>
             <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Academic Year</button>
         </div>
+        <div class="payment-page-actions" id="schedulePageActions" hidden>
+            <button type="button" class="btn btn-primary" data-sch-action="copy"><i class="ti ti-copy me-1" aria-hidden="true"></i>Copy Schedule</button>
+        </div>
         <div class="payment-page-actions" id="cataloguePageActions" hidden>
             <button type="button" class="btn btn-outline-secondary" data-cat-action="codes"><i class="ti ti-list me-1" aria-hidden="true"></i>Program codes</button>
             <button type="button" class="btn btn-outline-secondary" data-cat-action="priority"><i class="ti ti-sort-ascending-numbers me-1" aria-hidden="true"></i>Set payment priority</button>
@@ -65,16 +72,23 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     </header>
 
     <ul class="nav fs-tabs" role="tablist">
-        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-schedule" data-tab="schedule" aria-controls="tab-schedule" aria-selected="false"><i class="ti ti-list-details" aria-hidden="true"></i>Fee Schedule</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link active" type="button" role="tab" id="tabbtn-schedule" data-tab="schedule" aria-controls="tab-schedule" aria-selected="true"><i class="ti ti-list-details" aria-hidden="true"></i>Fee Schedule</button></li>
         <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-catalogue" data-tab="catalogue" aria-controls="tab-catalogue" aria-selected="false"><i class="ti ti-category" aria-hidden="true"></i>Fee Catalogue</button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link active" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="true"><i class="ti ti-calendar-event" aria-hidden="true"></i>Academic Terms</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="false"><i class="ti ti-calendar-event" aria-hidden="true"></i>Academic Terms</button></li>
     </ul>
 
-    <!-- Built in FS-T8. Until then the tab shows an empty state, not a banner. -->
-    <section id="tab-schedule" class="fs-card" role="tabpanel" aria-labelledby="tabbtn-schedule" hidden>
-        <div class="payment-empty-state"><i class="ti ti-list-details" aria-hidden="true"></i>
-            <p class="fw-semibold mb-1">Fee Schedule</p>
-            <p class="mb-0">Not available yet.</p></div>
+    <!-- Fee Schedule (FS-T8, frames 1-2): term bar, group versions, drafts, activation. -->
+    <section id="tab-schedule" role="tabpanel" aria-labelledby="tabbtn-schedule">
+        <div class="fs-card fs-termbar">
+            <div class="fs-termbar-fields">
+                <div><label for="tbAy">Academic Year</label><select class="form-select form-select-sm d-inline-block" id="tbAy"></select></div>
+                <div><label for="tbSem">Semester</label><select class="form-select form-select-sm d-inline-block" id="tbSem"></select></div>
+                <span id="tbStatus"></span>
+            </div>
+            <span class="fs-termbar-hint" id="tbHint"></span>
+        </div>
+        <div id="scheduleLoading"><div class="fs-skeleton"></div><div class="fs-skeleton is-tall"></div></div>
+        <div id="scheduleBody" aria-live="polite"></div>
     </section>
     <!-- Fee Catalogue (FS-T7): groups, breakdowns, priority, order, program codes. -->
     <section id="tab-catalogue" role="tabpanel" aria-labelledby="tabbtn-catalogue" hidden>
@@ -92,7 +106,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
         <div id="catalogueBody" aria-live="polite"></div>
     </section>
 
-    <section id="tab-terms" role="tabpanel" aria-labelledby="tabbtn-terms">
+    <section id="tab-terms" role="tabpanel" aria-labelledby="tabbtn-terms" hidden>
         <?php if (!$canManageTerms): ?>
             <div class="fs-card"><div class="payment-empty-state">
                 <i class="ti ti-lock" aria-hidden="true"></i>
@@ -325,6 +339,93 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 </div>
 <?php endif; ?>
 
+<!-- ============ Fee Schedule: edit draft (FS-T8, frame 2) ============ -->
+<div class="modal fade fs-dialog" id="draftModal" tabindex="-1" aria-labelledby="draftTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker" id="draftKicker">Draft</span><h2 class="modal-title" id="draftTitle">Edit draft</h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="fs-section-title">Applies to</div>
+            <div class="fs-choice">
+                <div class="fs-choice-title">Programs <span class="fs-required">*</span></div>
+                <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="dProg" id="dProgAll"><label class="form-check-label" for="dProgAll">All programs</label></div>
+                <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="dProg" id="dProgSome"><label class="form-check-label" for="dProgSome">Only these programs</label></div>
+                <div class="fs-chips" id="dProgChips"></div>
+            </div>
+            <div class="fs-choice">
+                <div class="fs-choice-title">Year levels <span class="fs-required">*</span></div>
+                <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="dYear" id="dYearAll"><label class="form-check-label" for="dYearAll">All year levels</label></div>
+                <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="dYear" id="dYearSome"><label class="form-check-label" for="dYearSome">Only these year levels</label></div>
+                <div class="fs-chips" id="dYearChips"></div>
+            </div>
+            <div class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Nothing is chosen for you. Pick "All" or the exact values for each part before activating.</span></div>
+            <div class="d-flex justify-content-between align-items-end mt-3 flex-wrap gap-2">
+                <div class="fs-section-title mb-2">Fee breakdowns</div>
+                <div class="d-flex gap-2 mb-2">
+                    <select class="form-select form-select-sm" id="dAddSelect" aria-label="Breakdown to add"></select>
+                    <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="dAddBtn"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add</button>
+                </div>
+            </div>
+            <div class="fs-line-editor" id="dLines"></div>
+            <div class="fs-total-bar mt-2 rounded"><span>Group total (preview; the server computes the saved total)</span><strong id="dTotal">₱0.00</strong></div>
+            <div class="mt-3"><label class="form-label" for="dReason">Reason for change <span class="fs-required">*</span></label>
+                <textarea class="form-control" id="dReason" rows="2" maxlength="500" placeholder="Why is this changing?"></textarea></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary" id="dSave" data-busy="Saving…"><i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save draft</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Fee Schedule: activate (confirmation with checks) ============ -->
+<div class="modal fade fs-dialog" id="activateModal" tabindex="-1" aria-labelledby="actTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker" id="actKicker">Confirm</span><h2 class="modal-title" id="actTitle">Activate this draft?</h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-success" id="actIcon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
+                <div><p class="fs-dialog-msg" id="actMsg"></p><p class="fs-dialog-sub" id="actSub"></p></div></div>
+            <dl class="fs-summary mb-0" id="actSummary"></dl>
+            <div class="fs-section-title">Lines</div>
+            <ul class="fs-preview-list" id="actLines"></ul>
+            <div class="fs-section-title">Checks</div>
+            <ul class="fs-checks" id="actChecks"></ul>
+            <div class="fs-dialog-note is-info mt-3"><i class="ti ti-info-circle" aria-hidden="true"></i>
+                <div><strong>Activating does not bill anyone.</strong> Bills already made stay the same. <span id="actSupersede"></span></div></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" id="actCancel">Cancel</button>
+            <button type="button" class="btn btn-success" id="actConfirm" data-busy="Activating…"><i class="ti ti-circle-check me-1" aria-hidden="true"></i>Yes, activate</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Fee Schedule: archive a draft (permanent) ============ -->
+<div class="modal fade fs-dialog" id="fsArchiveModal" tabindex="-1" aria-labelledby="fsArchiveTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker">Confirm</span><h2 class="modal-title" id="fsArchiveTitle">Archive this draft?</h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-warning"><i class="ti ti-archive" aria-hidden="true"></i></span>
+                <div><p class="fs-dialog-msg">The draft stays in the history but can no longer be edited or activated.</p></div></div>
+            <label class="form-label" for="fsArchiveReason">Reason <span class="fs-required">*</span></label>
+            <textarea class="form-control" id="fsArchiveReason" rows="2" maxlength="500" placeholder="Why is this draft being archived?"></textarea>
+            <div class="fs-dialog-note mt-3"><i class="ti ti-alert-octagon" aria-hidden="true"></i><div><strong>This is permanent.</strong> An archived draft cannot be restored. Make a new draft if needed.</div></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-danger" id="fsArchiveConfirm" data-busy="Archiving…"><i class="ti ti-archive me-1" aria-hidden="true"></i>Yes, archive draft</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Fee Schedule: version history drawer ============ -->
+<div class="offcanvas offcanvas-end fs-panel" tabindex="-1" id="historyPanel" aria-labelledby="historyTitle">
+    <div class="offcanvas-header"><div><span class="fs-dialog-kicker">Version history</span><h2 class="offcanvas-title h5" id="historyTitle"></h2></div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
+    <div class="offcanvas-body">
+        <div class="table-responsive"><table class="table fs-history mb-0">
+            <thead><tr><th>Term</th><th>Version</th><th>Status</th><th>Activated</th><th>By</th><th class="text-end">Total</th></tr></thead>
+            <tbody id="historyRows"></tbody></table></div>
+        <p class="fs-dialog-sub mt-2 mb-0">History is permanent. Superseded and archived versions cannot be changed.</p>
+    </div>
+</div>
+
 <!-- ============ Fee Catalogue: one form dialog for every catalogue action (FS-T7) ============ -->
 <div class="modal fade fs-dialog" id="fcFormModal" tabindex="-1" aria-labelledby="fcFormTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
@@ -360,5 +461,6 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=1') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=1') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=1') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=2') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=1') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

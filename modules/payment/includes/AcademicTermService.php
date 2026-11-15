@@ -64,7 +64,10 @@ final class AcademicTermService
         private readonly SchoolSalesCatalogMutationInfrastructure $mutation,
         private readonly PaymentAuditOutboxService $outbox,
         private readonly TermActivityReader $activityReader,
-        private readonly TermCloseBlockerReader $closeBlockerReader
+        private readonly TermCloseBlockerReader $closeBlockerReader,
+        // FS-T8: archives the Drafts of an unused Upcoming term together with the term (OR-12, OR-15).
+        // Optional so older callers keep working; production entry points pass it.
+        private readonly ?TermDraftArchiver $draftArchiver = null
     ) {
     }
 
@@ -498,11 +501,16 @@ final class AcademicTermService
                 $stmt->execute([$this->actorId($actor), $reason, $academicTermId, $before['status']]);
                 if ($stmt->rowCount() !== 1) throw new AcademicTermConflictException('ACADEMIC_TERM_CONCURRENCY_CONFLICT');
                 $this->history($academicTermId, $before['status'], 'ARCHIVED', $reason, $actor, $correlationId);
+                // OR-12 + OR-15: Drafts prepared for a never-opened term are archived with it, in this transaction.
+                $draftsArchived = ($before['status'] === 'UPCOMING' && $this->draftArchiver !== null)
+                    ? $this->draftArchiver->archiveDraftsOfTerm($academicTermId, $this->actorId($actor), 'Term archived unused: ' . $reason)
+                    : 0;
                 $after = $this->term($academicTermId);
                 return new CatalogMutationOutcome($after, [
-                    'detail' => 'Academic term ' . $after['term_name'] . ' archived. Reason: ' . $this->clip($reason, 300),
+                    'detail' => 'Academic term ' . $after['term_name'] . ' archived. Reason: ' . $this->clip($reason, 300)
+                        . ($draftsArchived > 0 ? ' Draft fee schedules archived with it: ' . $draftsArchived . '.' : ''),
                     'before_state' => ['status' => $before['status']],
-                    'after_state' => ['status' => 'ARCHIVED', 'reason' => $reason],
+                    'after_state' => ['status' => 'ARCHIVED', 'reason' => $reason, 'drafts_archived' => $draftsArchived],
                 ]);
             });
     }

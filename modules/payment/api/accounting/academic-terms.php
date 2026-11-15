@@ -20,6 +20,7 @@ require_once ROOT_PATH . '/includes/StructuredActivityAuditWriter.php';
 require_once ROOT_PATH . '/modules/payment/includes/AcademicTermApiController.php';
 require_once ROOT_PATH . '/modules/payment/includes/BillingTermActivityReader.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentTermCloseBlockerReader.php';
+require_once ROOT_PATH . '/modules/payment/includes/FeeScheduleVersionService.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -76,7 +77,9 @@ try {
     $outbox = new PaymentAuditOutboxService($pdo, $coreWriter);
     $activity = new BillingTermActivityReader($pdo);
     $service = new AcademicTermService($pdo, new SchoolSalesCatalogMutationInfrastructure($pdo, $outbox), $outbox,
-        $activity, new PaymentTermCloseBlockerReader($pdo));
+        $activity, new PaymentTermCloseBlockerReader($pdo),
+        // OR-12 + OR-15: Drafts of an Upcoming term archived unused are archived with it.
+        new FeeScheduleVersionService($pdo, new SchoolSalesCatalogMutationInfrastructure($pdo, $outbox), $outbox, new AdminProgramListScopeProvider($pdo)));
 
     // History shows staff names from Core/Identity (read only). Missing names fall back to "User #id".
     $userNames = $corePdo instanceof PDO ? static function (array $ids) use ($corePdo): array {

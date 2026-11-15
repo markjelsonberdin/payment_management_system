@@ -9,6 +9,7 @@ declare(strict_types=1);
  *   3. FS-T4b real concurrency races (two processes, default 30 iterations each)
  *   4. FS-T5b Academic Terms API (controller, CSRF, 403, idempotent writes; rolled back)
  *   5. FS-T7 Fee Catalogue (service + API; rolled back) and a two-process rename race
+ *   6. FS-T8 Fee Schedule versions (service + API; rolled back) and a two-process activation race
  * All use the production session sql_mode unless ACADEMIC_TERM_TEST_SQL_MODE=SERVER.
  *
  * Usage: ACADEMIC_TERM_TEST_PORT=... ACADEMIC_TERM_TEST_USER=... ACADEMIC_TERM_TEST_PASS=... \
@@ -34,6 +35,7 @@ $suite = [
     'concurrency' => [__DIR__ . '/payment-academic-term-concurrency-mariadb-regression.php', "--iterations=$iterations"],
     'api' => [__DIR__ . '/payment-academic-term-api-mariadb-regression.php'],
     'fee catalogue' => [__DIR__ . '/payment-fee-catalog-mariadb-regression.php'],
+    'fee schedule' => [__DIR__ . '/payment-fee-schedule-mariadb-regression.php'],
 ];
 $failed = 0;
 foreach ($suite as $label => $args) {

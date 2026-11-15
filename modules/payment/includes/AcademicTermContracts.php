@@ -25,3 +25,14 @@ interface TermCloseBlockerReader
      */
     public function closeBlockers(array $term): array;
 }
+
+/**
+ * FS-T8 (OR-12, OR-15): when an Upcoming term that was never opened is archived, its Draft fee
+ * schedules are archived with it. Implemented by the Fee Schedule Versions module and called inside
+ * the term service's own transaction (lock order: calendar, term, group, version).
+ */
+interface TermDraftArchiver
+{
+    /** Archives every Draft version of the term; returns how many were archived. Must not commit. */
+    public function archiveDraftsOfTerm(int $academicTermId, int $actorUserId, string $reason): int;
+}
