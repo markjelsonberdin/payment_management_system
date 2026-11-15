@@ -15,23 +15,35 @@
 
 | ID | Decision | Effect on this documentation |
 |---|---|---|
-| AD-1 | **Four canonical fee categories.** Tuition, Miscellaneous, Supplementary and Departmental must all be supported. Category, applicability and requirement are separate concepts. A term does not need a fee in every category. | FS-1 to FS-3a; Level 2 step 3; hierarchy item 1.3 |
+| AD-1 | ~~**Four canonical fee categories.**~~ **SUPERSEDED by AD-6 (2026-11-15).** Originally: Tuition, Miscellaneous, Supplementary and Departmental must all be supported. Still valid: category, applicability and requirement are separate concepts, and a term does not need a fee in every category. | FS-1 to FS-3a; Level 2 step 3; hierarchy item 1.3 |
 | AD-2 | **Closed term and exceptional corrections.** Ordinary modifications and new billing stay blocked after closure. Exceptional financial corrections remain possible through controlled reversal or billing adjustment, without reopening the term. | CLS-1 to CLS-5 (CLS-3a student-level, CLS-3b fee configuration); "Term closed?" gateway in both replacement flows; Close Term annotations; hierarchy item 8.8 |
 | AD-3 | **Automatic per-student billing.** The PMS generates the assessment when it receives and validates the Enrollment Department's Payment-step notification. The Accounting Officer monitors and handles exceptions. Controlled batch operations are kept for administrative use. | BILL-1 to BILL-11; Student Billing moved to the PMS lane in the BPMN models; hierarchy items 2.1 to 2.9 |
 | AD-4 | **Fee category is separate from payment allocation priority.** Categories describe the nature of a fee. Allocation priority decides how payments are distributed. Existing allocation rules are preserved until Accounting confirms the allocation policy. | ALLOC-1 to ALLOC-5; FS-12 |
+| AD-6 | **Two fixed fee categories and a separate Departmental Fees price list** (project owner, 2026-11-15; J1). The only fee categories are **Academic Fee** and **Non-Academic Fee**, organised as Category → Fee Group → Fee Breakdown (for example Non-Academic → Miscellaneous Fee → Registration). Miscellaneous and Supplementary are Fee Groups, not categories. **Departmental fees are the fees for documents a student requests from the Registrar.** They are kept in a **separate price list** (not in Fee Setup, not in enrollment assessment). How they are paid and released is not yet confirmed (DEP-2, DEP-3). | Replaces AD-1's four categories; FS-1, FS-1a, FS-4a, FS-11, FS-12, ALLOC-1, ALLOC-2; new DEP requirements; BPA Level 1 |
 | AD-5 | **Billing is separate from balance settlement.** Generating or updating an assessment publishes the obligations and outstanding balance to the Student Portal. It does not demand immediate full payment. Payment is a separate, student-initiated event, and students may settle progressively during the term, subject to approved payment policies, deadlines and enrollment requirements. | SET-1 to SET-11; context BPMN payment flow redrawn (no billing-to-channel link, student-initiated payment events, partial vs full settlement); hierarchy 2.6, 3.0, 4.4 |
 
 ## BPA Level 1: module interaction (main deliverable)
 
 **[`bpa-level-1-payment-management-system.png`](bpa-level-1-payment-management-system.png)**, editable as [`.drawio`](bpa-level-1-payment-management-system.drawio) (open at app.diagrams.net) · [`.svg`](bpa-level-1-payment-management-system.svg)
 
-Solid boxes are PMS modules. Dashed boxes are external parties: the Enrollment Department, Registrar, PayMongo, Google Cloud Vision OCR, AUB Bank and the email service. Each arrow is a labeled data flow; dashed arrows touch an external party.
+Title: **BPA Payment Management System, Level 1 (To-Be)**. Revised 2026-11-15 after the FS-T1 fee-setup decisions and an architecture review.
+
+Solid boxes are PMS modules. Dashed boxes are external groups or systems we integrate with: the Enrollment Department, Registrar, Curriculum Department, PayMongo, Google Cloud Vision OCR, AUB Bank and the email service. Each arrow is a labeled data flow; dashed arrows carry data exchanged with an external group. The grey band at the bottom is a **cross-cutting control** that applies to every PMS module, so it is not drawn as one arrow per module.
+
+All flows are **To-Be**. Not yet implemented (verified against the code on 2026-11-15): Academic Year and Term Management, the Curriculum and Registrar integrations, Departmental Fees, per-unit tuition, and School Sales voids and reversals (the tables exist, but no code writes to them).
 
 | From | Data | To |
 |---|---|---|
+| Academic Year and Term Management | Open term | Fee Setup Configuration |
+| Academic Year and Term Management | Term status (Open / Closed) | Student Billing and Assessment |
+| Student Billing and Assessment | Pending activity (close-term checks only; a closed term is never reopened) | Academic Year and Term Management |
 | Enrollment Department | Students at the Payment step | Student Billing and Assessment |
-| Registrar | Student information | Student Billing and Assessment |
-| Fee Setup Configuration | Active fee configurations and term status | Student Billing and Assessment |
+| Registrar | Student information, program and year level | Student Billing and Assessment |
+| Registrar | Program and year-level codes (an admin-maintained list until Registrar is connected) | Fee Setup Configuration |
+| Registrar | Document requests (process pending confirmation) | Departmental Fees |
+| Curriculum Department | Subjects and units per program, year level and term (per-unit tuition) | Student Billing and Assessment |
+| Fee Setup Configuration | Active fee schedule | Student Billing and Assessment |
+| Payment Fee Policy | Processing fee policy (passed to the student or absorbed by the school) | Online Payment (QR Ph) |
 | Fee Setup Configuration | Affected assessments (fee version replacement) | Student Billing: Billing Adjustment (module "Billing Adjustment and Student Credit") |
 | Billing Adjustment and Student Credit | Credits and adjustments | Student Billing and Assessment |
 | Student Billing and Assessment | Assessments and payable balances | Student Account Portal |
@@ -39,7 +51,7 @@ Solid boxes are PMS modules. Dashed boxes are external parties: the Enrollment D
 | Walk-in Payment Collection | Excess cash as Student Credit | Billing Adjustment and Student Credit |
 | Student Account Portal | Pay online request | Online Payment (QR Ph) |
 | Online Payment (QR Ph) | QR Ph payment request | PayMongo |
-| PayMongo | Payment status webhook | Payment Verification and Allocation |
+| PayMongo | Signed payment status webhook | Payment Verification and Allocation |
 | Online Payment / Walk-in / Payment Concern | Pending QR payments, walk-in payments, verified concern payments | Payment Verification and Allocation |
 | Payment Verification and Allocation | Payment step complete | Enrollment Department |
 | Payment Verification and Allocation | Payment history and updated balance | Student Account Portal |
@@ -47,11 +59,16 @@ Solid boxes are PMS modules. Dashed boxes are external parties: the Enrollment D
 | Payment Verification and Allocation | Recorded payments | AUB Bank Reconciliation |
 | Payment Verification and Allocation / School Item Sales / User Accounts | Confirmations and receipts, sale notifications, login and password-reset emails | Email service |
 | Student Account Portal | Payment concern and receipt upload | Payment Concern and Receipt Verification |
-| Payment Concern and Receipt Verification ↔ Google Cloud Vision OCR | Receipt images → extracted receipt text | — |
+| Payment Concern and Receipt Verification ↔ Google Cloud Vision OCR | Receipt images → extracted text, for human review only | — |
 | AUB Bank | Bank statement file | AUB Bank Reconciliation |
-| AUB Bank Reconciliation | Matched bank records | Payment Concern and Receipt Verification |
-| AUB Bank Reconciliation / User Accounts | Reconciliation decisions, logins and account changes | Audit Logs (every module records its actions) |
-| School Item Sales | School item sales | Collection Reports and Analytics |
+| AUB Bank Reconciliation | Bank matches for Accounting review (a match is not a confirmed payment) | Payment Concern and Receipt Verification |
+| School Item Sales | School sales, net of voids and reversals (reported separately from academic collections) | Collection Reports and Analytics |
+| User Accounts and Role Management | Roles and permissions | Cross-cutting controls |
+| Cross-cutting controls (every module) | Audit events | Audit Logs |
+
+**Cross-cutting controls for every PMS module:** authentication, session management, role-based access control for `mis_admin`, `accounting_admin`, `accounting_officer`, `cashier` and `student`, and audit events.
+
+**Verified in code for the new boxes:** Payment Fee Policy is `PaymentFeePolicyService.php` (`pass_to_student` or `absorb_by_school`), applied to QR Ph in `api/paymongo/create-qr-payment.php`. The processing-fee rates themselves are hardcoded in `ConvenienceFeeService.php`. School Item Sales records `cashier_transactions` of type `SCHOOL_SALE` with an official receipt (`CashSaleService.php`).
 
 ## Process hierarchy (decomposition of the Level 1 modules)
 
@@ -78,7 +95,10 @@ A focused hierarchy of 1.0 and 2.0 only is in [`bpa-fee-setup-and-billing.png`](
 
 | BPA Level 1 module | Hierarchy process(es) |
 |---|---|
+| Academic Year and Term Management | Term items of 1.0 (for example 1.12 Close Academic Term); the hierarchy does not yet show it as its own process |
 | Fee Setup Configuration | 1.0 |
+| Payment Fee Policy | Not yet in the hierarchy |
+| Departmental Fees | Not yet in the hierarchy |
 | Student Billing and Assessment | 2.0 |
 | Billing Adjustment and Student Credit (Student Billing: Billing Adjustment) | 8.0 |
 | Student Account Portal | Student-facing parts of 2.0, 3.0, 4.0 and 6.0 (2.6, 3.1, 3.4, 4.6, 6.1) |
@@ -93,6 +113,8 @@ A focused hierarchy of 1.0 and 2.0 only is in [`bpa-fee-setup-and-billing.png`](
 | Audit Logs | 10.0 (10.6) |
 
 Processes 10.3 to 10.5 (PayMongo and Google OCR configuration, security monitoring) have no separate module box in the Level 1 diagram.
+
+**Known outdated (to update in a separate task):** the process hierarchy, the Fee Setup focused hierarchy, and the Level 2 Fee Setup model still say "four canonical categories" (AD-1) and do not show Academic Year and Term Management, Payment Fee Policy or Departmental Fees.
 
 ## BPMN process models (detail behind the BPA)
 
@@ -109,7 +131,7 @@ The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 
 | Element | Lane | What it does |
 |---|---|---|
-| **Main Process 1:** Fee Setup Configuration and Management | Accounting Admin | Defines configurations: the four fee categories, amounts and parameters, and applicability rules; validates, activates and publishes ([Level 2](level-2-fee-setup.md)) |
+| **Main Process 1:** Fee Setup Configuration and Management | Accounting Admin | Defines configurations: fee groups and breakdowns under the two fee categories (AD-6), amounts and parameters, and applicability rules; validates, activates and publishes ([Level 2](level-2-fee-setup.md)) |
 | Supporting **A.** Fee Version Replacement | Accounting Admin | Open terms only: corrects a fee configuration with a new version, even after billing; affected assessments go to Student Billing: Billing Adjustment. Closed term: routed to the exceptional post-closure correction path (CLS) |
 | Supporting **B.** Close Academic Term | Accounting Admin | Locks the term's fee schedule; ordinary changes and new billing are blocked; exceptional corrections only (CLS) |
 | Publish active fee configurations | PMS | Writes the **Active Fee Configurations** data store |
@@ -145,12 +167,12 @@ The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 
 | ID | Requirement | Classification |
 |---|---|---|
-| FS-1 | The PMS supports exactly **four canonical fee categories**: **Tuition, Miscellaneous, Supplementary, Departmental**. Every fee item belongs to exactly one of them (AD-1). | CONFIRMED BUSINESS RULE |
-| FS-1a | "Mandatory" means all four categories must be **supported**. It does **not** require every category to have a fee entry in every academic term (AD-1). | CONFIRMED BUSINESS RULE |
+| FS-1 | The PMS has exactly **two fixed fee categories**: **Academic Fee** and **Non-Academic Fee**, with no category maintenance. Fees are organised as Category → Fee Group → Fee Breakdown; a group total is always the computed sum of its breakdowns (AD-6, J1). *Replaced the earlier four categories (AD-1).* | CONFIRMED BUSINESS RULE |
+| FS-1a | "Mandatory" means both categories must be **supported**. It does **not** require every category to have a fee entry in every academic term (AD-1). | CONFIRMED BUSINESS RULE |
 | FS-1b | A fee item is assessed to a student **only when its applicability rules are satisfied**. Belonging to a category never causes a charge by itself (AD-1). | CONFIRMED BUSINESS RULE |
 | FS-2 | **Fee Setup defines configurations only**: categories, amounts and calculation parameters, applicability rules, versions. It never evaluates students and never creates, edits, or reverses an assessment. | CONFIRMED BUSINESS RULE |
 | FS-3 | **Student Billing** evaluates student eligibility, distributes the applicable fees, calculates amounts, and generates assessments. | CONFIRMED BUSINESS RULE |
-| FS-4 | Fee rules: Standard or One-Time (never charged twice); Required (included automatically when applicable) or Optional (included when the authorized billing user selects it); Fixed amount or Per Unit (enrolled units × rate). | CONFIRMED BUSINESS RULE |
+| FS-4 | Fee rules: Standard or One-Time (never charged twice); Required (included automatically when applicable) or Optional (included when the authorized billing user selects it); Fixed amount or Per Unit (enrolled units × rate). **Note (2026-11-15):** the FS-T1 decisions make every breakdown mandatory (no Optional, J4), and set tuition as per unit, configured as a Fixed amount until Curriculum units are available (OD-5). The decision documents are not yet in this repository. | CONFIRMED BUSINESS RULE |
 | FS-4a | Three separate attributes of a fee item, never merged (AD-1). See the table below. | CONFIRMED BUSINESS RULE |
 | FS-5 | Applicability supports all eligible students, program, year level and enrollment conditions, **plus exclusions**. | CONFIRMED BUSINESS RULE |
 | FS-6 | Create a new schedule or copy an existing one. A copy creates new Draft versions and never modifies the source schedule. | CONFIRMED BUSINESS RULE |
@@ -158,14 +180,14 @@ The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
 | FS-8 | Individual activation. | CONFIRMED BUSINESS RULE |
 | FS-9 | **Batch fee activation** (activating several validated fee versions at once), only if the business process supports it. Not to be confused with administrative batch billing runs (BILL-4). | PROPOSED SYSTEM SOLUTION |
 | FS-10 | A term cannot close while Draft versions remain. Closing locks the term's fee schedule and blocks ordinary modifications and new billing for that term. Exceptional corrections: see CLS. | CONFIRMED BUSINESS RULE |
-| FS-11 | The four categories are reference data seeded once and always available. Validation must **not** reject a term schedule because a category has no fee (FS-1a). | PROPOSED SYSTEM SOLUTION |
-| FS-12 | Map every existing fee record (for example the seeded types Laboratory, Curriculum, Culinary, Uniform and Gear, Graduation Regalia) to one of the four canonical categories. The mapping must **not** change payment allocation priority (AD-4, ALLOC). | TECHNICAL IMPLEMENTATION REQUIREMENT |
+| FS-11 | The two categories are fixed reference data, always available. Validation must **not** reject a term schedule because a category has no fee (FS-1a). | PROPOSED SYSTEM SOLUTION |
+| FS-12 | Map every existing fee record (for example the seeded types Laboratory, Curriculum, Culinary, Uniform and Gear, Graduation Regalia) to a Fee Group under one of the two categories, or to another price list (School Item Sales, Departmental Fees). The mapping must **not** change payment allocation priority (AD-4, ALLOC). | TECHNICAL IMPLEMENTATION REQUIREMENT |
 
 **Fee category, applicability and requirement (FS-4a)**
 
 | Attribute | Question it answers | Values | Effect |
 |---|---|---|---|
-| **Fee category** | What kind of fee is this? | Tuition, Miscellaneous, Supplementary, Departmental | Classification and reporting only. It decides neither who is charged nor payment order |
+| **Fee category** | What kind of fee is this? | Academic Fee or Non-Academic Fee (AD-6) | Classification and reporting only. It decides neither who is charged nor payment order |
 | **Fee applicability** | Which students does it apply to? | All eligible students, program, year level, enrollment conditions, plus exclusions | Decides whether the fee is assessed to a given student |
 | **Fee requirement** | Is it charged automatically when applicable? | Required or Optional | Required: included automatically. Optional: included only when the authorized billing user selects it |
 
@@ -266,12 +288,22 @@ These are three different things and must not be used interchangeably.
 
 Existing and verified: today `accounting_officer` holds `billing.bulk.create`, `billing.bulk.process` and `billing.bulk.retry`; `billing.bulk.approve` is granted to `accounting_admin` but no API action uses it. This records the current state only and is not a To-Be permission rule.
 
+### DEP: Departmental Fees (document requests)
+
+| ID | Requirement | Classification |
+|---|---|---|
+| DEP-1 | Departmental fees are the fees for **documents a student requests from the Registrar**. They have their **own price list**, separate from Fee Setup and from enrollment assessment (AD-6). | CONFIRMED BUSINESS RULE |
+| DEP-2 | How a document request is paid: cashier, online QR Ph, or both; and whether payment is required before release. | UNRESOLVED BUSINESS POLICY |
+| DEP-3 | Whether the PMS must report paid requests back to the Registrar so the document can be released, and how the Registrar sends requests to the PMS. | UNRESOLVED BUSINESS POLICY |
+| DEP-4 | Who maintains the Departmental Fees price list. | UNRESOLVED BUSINESS POLICY |
+| DEP-5 | No code, table or API for Departmental Fees exists yet (verified 2026-11-15). | TECHNICAL IMPLEMENTATION REQUIREMENT |
+
 ### ALLOC: Fee category vs payment allocation priority
 
 | ID | Requirement | Classification |
 |---|---|---|
-| ALLOC-1 | The four canonical categories describe the **nature** of a fee. **Payment allocation priority** decides how an incoming payment is distributed among outstanding fee items. They are separate concepts (AD-4). | CONFIRMED BUSINESS RULE |
-| ALLOC-2 | Mapping existing fee records to the four categories must not assume or cause a change in the existing allocation order (AD-4). | CONFIRMED BUSINESS RULE |
+| ALLOC-1 | The fee categories describe the **nature** of a fee. **Payment allocation priority** decides how an incoming payment is distributed among outstanding fee items. They are separate concepts (AD-4). | CONFIRMED BUSINESS RULE |
+| ALLOC-2 | Mapping existing fee records to the categories must not assume or cause a change in the existing allocation order (AD-4). | CONFIRMED BUSINESS RULE |
 | ALLOC-3 | The existing allocation rules are preserved unchanged until Accounting confirms the actual allocation policy (AD-4). Today `PaymentAllocationService.php` supports Enrollment, General, Category and Specific-item allocation contexts; the Enrollment and General contexts order items by `fee_categories.priority_order`. | CONFIRMED BUSINESS RULE |
 | ALLOC-4 | Store the canonical category separately from the allocation-priority attribute, so a change to one never changes the other. The exact schema is to be designed with the database owner. | TECHNICAL IMPLEMENTATION REQUIREMENT |
 | ALLOC-5 | The actual payment allocation policy: order of priority, and whether it should follow the new categories. | UNRESOLVED BUSINESS POLICY |
@@ -331,7 +363,7 @@ Existing and verified: billing does not start a payment today. The student start
 | Cashier excess | Always returned as change | Student chooses change or credit (CR-1) |
 | Student Credit | Does not exist | Separate traceable ledger (CR-2 to CR-5); automatic application proposed (CR-6) |
 | Billing correction | No void, reversal, or adjustment | Controlled reversal for unpaid items, billing adjustment for partially or fully paid ones (REV, REP) |
-| Fee categories | Seeded groups and types (Academic or Non-Academic, Tuition, Laboratory, …) and `fee_categories`, whose priority order also drives allocation | Four canonical categories for classification (FS-1, FS-12), kept separate from allocation priority (ALLOC) |
+| Fee categories | Seeded groups and types (Academic or Non-Academic, Tuition, Laboratory, …) and `fee_categories`, whose priority order also drives allocation | Two fixed categories (Academic, Non-Academic) with Fee Groups and Fee Breakdowns (FS-1, FS-12, AD-6), kept separate from allocation priority (ALLOC); document fees in a separate Departmental Fees price list (DEP) |
 | Billing initiation | Accounting Officer previews and creates runs, then processes chunks | Automatic per student on a validated Enrollment notification; the Officer monitors and handles exceptions; administrative batch billing runs kept for administrative use (BILL) |
 | Closed term | No term closure | Ordinary changes and new billing blocked; exceptional corrections only (CLS) |
 | Billing vs payment | Already separate: payments are student-initiated and partial payments are accepted | Kept separate (SET-4, SET-9); settlement is tracked as partially or fully settled; payment-step completion is distinguished from full settlement (SET-7); deadlines unresolved (SET-10) |
@@ -340,6 +372,8 @@ Existing and verified: billing does not start a payment today. The student start
 | Calculation | Fixed amounts only | Fixed or Per Unit (FS-4) |
 | Balances | Stored totals (`billing.total_amount`, `remaining_balance`) | Derived from ledger entries (REC-5, REC-6) |
 | Enrollment hand-off | None | "Payment step complete" (ENR-5) |
+| Academic terms | Free-text academic year and semester on each record | Academic Year and Term Management module: open, close, archive; no reopening (BPA Level 1) |
+| Departmental fees | None | Separate document-request price list; Registrar sends requests (DEP) |
 
 ## Unresolved business policies
 
@@ -366,11 +400,17 @@ Existing and verified: billing does not start a payment today. The student start
 14. Does the ₱1,000 down-payment minimum also apply at the cashier? (PAY-8)
 15. Reversal procedure: who may reverse, is approval needed, is the student notified? (REV-4)
 16. Authorization and approval for exceptional post-closure corrections: who requests, who approves, which corrections are allowed, and whether a corrective fee version may be recorded against a closed schedule. (CLS-5)
-17. Where do existing fees such as Laboratory, Curriculum, Culinary, Uniform and Gear, and Graduation Regalia belong among the four categories, or do some move to School Item Sales? (FS-12)
+17. Where do existing fees such as Laboratory, Curriculum, Culinary, Uniform and Gear, and Graduation Regalia belong: which Fee Group under the two categories, or School Item Sales, or Departmental Fees? (FS-12)
 18. What is the actual payment allocation policy (priority order), and should it follow the new categories? (ALLOC-5)
 19. Which administrative purposes justify a batch billing run, and who may start one? (BILL-9)
 20. Payment deadlines, consequences of missing them, installment schedules, and whether deadlines affect enrollment status. (SET-10)
 21. Which school policy document formally establishes PAY-1 (₱1,000 enrollment down payment) and PAY-2 (any amount during the semester)? (SET-11)
+
+**Registrar: Departmental Fees** (process not yet confirmed)
+
+22. How does the Registrar send document requests, how are they paid (cashier, online, or both), and must they be paid before release? (DEP-2)
+23. Does the PMS report paid requests back to the Registrar for release? (DEP-3)
+24. Who maintains the Departmental Fees price list? (DEP-4)
 
 ## Contradictions
 
@@ -381,8 +421,14 @@ Existing and verified: billing does not start a payment today. The student start
 | "Mandatory" categories vs applicability | AD-1: all four are supported, a term need not have a fee in each, and fees are assessed only when applicable (FS-1a, FS-1b) |
 | Closed term vs replacement and adjustment | AD-2: ordinary changes and new billing are blocked; exceptional corrections are allowed without reopening the term (CLS); the authorization policy is unresolved (CLS-5) |
 | Who starts billing | AD-3: automatic per student on a validated Enrollment notification; the Officer monitors and handles exceptions (BILL) |
-| Four categories vs the current taxonomy and allocation order | AD-4: categories map to the four without changing allocation priority, which stays as-is until Accounting confirms it (ALLOC) |
+| Four categories vs the current taxonomy and allocation order | AD-4: categories are mapped without changing allocation priority, which stays as-is until Accounting confirms it (ALLOC). Since AD-6 the categories are two, not four. |
+| AD-1 four categories vs the owner's two-category hierarchy (J1) | AD-6 supersedes AD-1: two categories; Miscellaneous and Supplementary are Fee Groups; Departmental fees are a separate document-request price list |
 
 ### Remaining
 
-None at the documentation level. The open items are policy gaps (Q1 to Q19), not contradictions.
+| Contradiction | Status |
+|---|---|
+| `CLAUDE.md` and the skills set a **microservices** target; `modules/payment/.agents/rules/payment-system.md` and a 2026-11-15 architecture review say **modular monolith first** | Open. Needs the project owner's decision. It does not change this BPA, which shows business processes, not deployment units. |
+| AD-1 / FS-1 "four categories" still appear in the process hierarchy and the Level 2 Fee Setup model | Open. Diagrams to be updated (see "Known outdated" above). |
+
+The other open items are policy gaps (Q1 to Q24), not contradictions.
