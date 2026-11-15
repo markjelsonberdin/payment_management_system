@@ -432,7 +432,7 @@ Applies to all UI work from now on:
 - No banners and no inline alerts anywhere in the system.
 - Every user-facing message (success, error, warning, confirmation) is shown only as a pop-up modal or a dialog with an icon.
 
-Known item: the legacy Fee Setup page (`modules/payment/pages/accounting/fee-setup-configuration.php` with `modules/payment/assets/js/fee-setup.js`) still uses banners: `#feeAlert`, the bootstrap `alert-danger` for `$feeSetupBootstrapError`, and the inline `#legacyError` and `#archivesError` alerts. Do not change the legacy page now. New Fee Setup tabs must not copy this pattern.
+~~Known item: the legacy Fee Setup page still uses banners.~~ **Resolved in FS-T10 (2026-11-15):** the legacy Fee Setup page (`modules/payment/pages/accounting/fee-setup-configuration.php` with `modules/payment/assets/js/fee-setup.js`) is now view-only (OD-1 keep and freeze); its banners (`#feeAlert`, the bootstrap `alert-danger`, `#legacyError`, `#archivesError`) were removed or replaced with pop-ups and an empty-state card, and its API refuses every write (`LEGACY_FEE_SETUP_READ_ONLY`). New fee changes are made only in the new Fee Setup tabs.
 
 # 15. Documentation and Reporting
 

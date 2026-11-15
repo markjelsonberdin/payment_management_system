@@ -10,3 +10,4 @@ One line per task, newest last. Details are in each task's report under `docs/pa
 - 2026-11-15 FS-T7 (tab): Fee Catalogue tab per the approved mockup; browser 19, static 39, suite 5/5 (x3). Report: `03-tests/FS-T7_REPORT.md`.
 - 2026-11-15 FS-T8: FeeScheduleVersionService + API + Fee Schedule tab; schedule test 50 + 10/10 activation races, browser 19, suite 6/6. Report: `03-tests/FS-T8_REPORT.md`.
 - 2026-11-15 FS-T9: Copy Schedule dialog (two steps, server preview); copy test 22, browser 8, suite 7/7. Report: `03-tests/FS-T9_REPORT.md`.
+- 2026-11-15 FS-T10: legacy Fee Setup editor read-only (API refuses writes; editor controls, Legacy button, Optional/Manual/Required/free-text AY removed; banners removed); legacy 26, browser 9, dev legacy checksums unchanged, suite 7/7. Report: `03-tests/FS-T10_REPORT.md`.

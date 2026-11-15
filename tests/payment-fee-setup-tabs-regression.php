@@ -115,8 +115,9 @@ foreach ($statements[1] as $statement) {
 }
 tabsCheck($unescaped === [], 'server text is escaped before it reaches innerHTML' . ($unescaped ? ': ' . implode(', ', $unescaped) : ''));
 
-// ---------------------------------------------------------------- legacy page untouched (FS-T10 changes it, not FS-T5b)
+// ---------------------------------------------------------------- legacy page kept, read-only since FS-T10
+// (detailed checks: tests/payment-fee-setup-legacy-readonly-regression.php)
 $legacy = src('modules/payment/pages/accounting/fee-setup-configuration.php');
-tabsCheck(str_contains($legacy, "\$activePage = 'accounting/fee-setup-configuration';") && str_contains($legacy, 'id="feeAlert"'), 'legacy page still in place (not changed here)');
+tabsCheck(str_contains($legacy, "\$activePage = 'accounting/fee-setup-configuration';") && str_contains($legacy, "'read_only' => true"), 'legacy page still in place, read-only');
 
 echo "PASS: $checks Fee Setup tabs checks (RBAC, flag, UI rules).\n";
