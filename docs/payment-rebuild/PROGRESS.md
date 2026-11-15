@@ -9,3 +9,4 @@ One line per task, newest last. Details are in each task's report under `docs/pa
 - 2026-11-14 FS-T7 (partial): FeeCatalogService + API + scope provider, 46 checks + 20/20 rename races, suite 5/5. **Fee Catalogue tab not built: STOP (no approved UI frame for FS-T7 to FS-T9).** Report: `03-tests/FS-T7_REPORT.md`.
 - 2026-11-15 FS-T7 (tab): Fee Catalogue tab per the approved mockup; browser 19, static 39, suite 5/5 (x3). Report: `03-tests/FS-T7_REPORT.md`.
 - 2026-11-15 FS-T8: FeeScheduleVersionService + API + Fee Schedule tab; schedule test 50 + 10/10 activation races, browser 19, suite 6/6. Report: `03-tests/FS-T8_REPORT.md`.
+- 2026-11-15 FS-T9: Copy Schedule dialog (two steps, server preview); copy test 22, browser 8, suite 7/7. Report: `03-tests/FS-T9_REPORT.md`.

@@ -109,7 +109,8 @@ $unescaped = [];
 preg_match_all('/innerHTML\s*=\s*([^;]*);/s', $js, $statements);
 foreach ($statements[1] as $statement) {
     // A ternary test such as "t.description ? esc(t.description) : ..." outputs nothing itself.
-    preg_match_all('/(.{0,4})\b\w+\.(term_name|reason|message|description|group_name|fee_name|program_name|program_code|group_code|fee_code|archive_reason)\b(\s*\?)?/s', $statement, $uses, PREG_SET_ORDER);
+    // The prefix is taken before the whole property chain (p.source.term_name), not just the last step.
+    preg_match_all('/(.{0,4})(?<![\w.])\w+(?:\.\w+)*\.(term_name|reason|message|description|group_name|fee_name|program_name|program_code|group_code|fee_code|archive_reason)\b(\s*\?)?/s', $statement, $uses, PREG_SET_ORDER);
     foreach ($uses as $use) if (!str_ends_with($use[1], 'esc(') && empty($use[3])) $unescaped[] = trim($use[0]);
 }
 tabsCheck($unescaped === [], 'server text is escaped before it reaches innerHTML' . ($unescaped ? ': ' . implode(', ', $unescaped) : ''));

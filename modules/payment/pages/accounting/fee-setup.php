@@ -426,6 +426,45 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     </div>
 </div>
 
+<!-- ============ Copy Schedule (FS-T9, frame 6) ============ -->
+<div class="modal fade fs-dialog" id="copyModal" tabindex="-1" aria-labelledby="copyTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><div>
+            <span class="fs-step is-current" id="copyStep1Label"><i class="ti ti-circle-number-1" aria-hidden="true"></i>Choose terms</span>
+            <span class="fs-step ms-2" id="copyStep2Label"><i class="ti ti-circle-number-2" aria-hidden="true"></i>Check and copy</span>
+            <h2 class="modal-title mt-1" id="copyTitle">Copy a fee schedule</h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div id="copyStep1">
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="form-label" for="cSource">Copy from <span class="fs-required">*</span></label>
+                        <select class="form-select" id="cSource"></select>
+                        <div class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Closed or archived terms only. Suggested: the same semester of the previous year.</span></div></div>
+                    <div class="col-md-6"><label class="form-label" for="cTarget">Copy into <span class="fs-required">*</span></label>
+                        <select class="form-select" id="cTarget"></select>
+                        <div class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Upcoming or open terms only.</span></div></div>
+                    <div class="col-12"><label class="form-label" for="cReason">Reason <span class="fs-required">*</span></label>
+                        <textarea class="form-control" id="cReason" rows="2" maxlength="500" placeholder="Why is this schedule being copied?"></textarea></div>
+                </div>
+            </div>
+            <div id="copyStep2" hidden>
+                <dl class="fs-summary mb-0" id="cSummary"></dl>
+                <div class="fs-section-title">Will be copied as drafts</div><ul class="fs-preview-list" id="cWill"></ul>
+                <div class="fs-section-title">Skipped: already has a schedule in this term</div><ul class="fs-preview-list" id="cSkipGroups"></ul>
+                <div class="fs-section-title">Skipped breakdowns: archived in the catalogue</div><ul class="fs-preview-list" id="cSkipLines"></ul>
+                <div class="fs-dialog-note is-info mt-3"><i class="ti ti-info-circle" aria-hidden="true"></i>
+                    <div><strong>Nothing is activated.</strong> The copies are drafts you can edit. The source term is not changed.</div></div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-outline-secondary" id="cBack" hidden>Back</button>
+            <button type="button" class="btn btn-primary" id="cNext" data-busy="Checking…">Next: check<i class="ti ti-arrow-right ms-1" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-primary" id="cCopy" data-busy="Copying…" hidden><i class="ti ti-copy me-1" aria-hidden="true"></i>Copy as drafts</button>
+        </div>
+    </div></div>
+</div>
+
 <!-- ============ Fee Catalogue: one form dialog for every catalogue action (FS-T7) ============ -->
 <div class="modal fade fs-dialog" id="fcFormModal" tabindex="-1" aria-labelledby="fcFormTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
@@ -463,4 +502,5 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=1') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=2') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=1') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-copy.js?v=1') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>
