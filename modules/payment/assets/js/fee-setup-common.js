@@ -1,0 +1,113 @@
+/*
+ * Shared helpers for the new Fee Setup tabs (FS-T7 onward): escaping, request ids, pop-ups, busy
+ * buttons, and a small JSON API client with CSRF and correlation ids.
+ *
+ * The server is authoritative for every rule and amount. These helpers only send what the user chose
+ * and show the server's answer. Messages are pop-ups only (CLAUDE.md section 14): no banners.
+ */
+(function () {
+    'use strict';
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    function uuid() {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+        var b = new Uint8Array(16);
+        crypto.getRandomValues(b);
+        b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+        var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join('');
+        return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
+    }
+
+    function notify(type, title, message) {
+        return window.smsPopup.notify({ type: type, title: title, message: message });
+    }
+
+    /** Busy state: disabled, spinner, aria-busy. A busy button ignores further clicks. */
+    function busy(btn, on) {
+        if (on) {
+            btn.dataset.idle = btn.innerHTML;
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>' + esc(btn.dataset.busy || 'Saving…');
+        } else {
+            btn.disabled = false;
+            btn.setAttribute('aria-busy', 'false');
+            if (btn.dataset.idle) btn.innerHTML = btn.dataset.idle;
+        }
+    }
+
+    /**
+     * JSON API client. GET responses carry a fresh CSRF token. Each write takes the correlation id of
+     * one user action; the id is reused only when a request got no answer, so a retry is the same request.
+     */
+    function api(url) {
+        var csrf = '';
+        function read(res) {
+            return res.json().catch(function () { return { ok: false, error: 'BAD_RESPONSE', message: 'The server sent an unexpected answer. Try again.' }; })
+                .then(function (body) { return { status: res.status, body: body }; });
+        }
+        return {
+            get: function (params) {
+                return fetch(url + '?' + new URLSearchParams(params).toString(), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+                    .then(read).then(function (r) { if (r.body && r.body.csrf_token) csrf = r.body.csrf_token; return r; });
+            },
+            post: function (action, body, cid) {
+                return fetch(url, {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': csrf, 'X-Correlation-Id': cid },
+                    body: JSON.stringify(Object.assign({ action: action }, body))
+                }).then(read);
+            }
+        };
+    }
+
+    /**
+     * One write per user action. A second click while busy does nothing. On a network failure the
+     * correlation id is kept, so trying again cannot apply the change twice.
+     */
+    function submit(btn, ctx, client, action, body, failTitle, onAnswer) {
+        if (btn && btn.getAttribute('aria-busy') === 'true') return;
+        if (!ctx.cid) ctx.cid = uuid();
+        if (btn) busy(btn, true);
+        client.post(action, body, ctx.cid).then(function (r) {
+            ctx.cid = null;
+            if (btn) busy(btn, false);
+            onAnswer(r);
+        }, function () {
+            if (btn) busy(btn, false);
+            notify('error', failTitle, 'The server could not be reached. Nothing was confirmed. Check your connection, then try again.');
+        });
+    }
+
+    function serverError(r, title) {
+        var b = r.body || {};
+        if (r.status === 401) return notify('error', 'Please sign in again', b.message || 'Your session has ended.');
+        return notify('error', title, b.message || 'The request could not be completed.');
+    }
+
+    /** Words for an applicability choice, e.g. "BSIT only · 1st and 2nd year". */
+    var ORD = { '1': '1st', '2': '2nd', '3': '3rd', '4': '4th' };
+    function joinWords(items) { return items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1]; }
+    function appliesWords(allPrograms, programs, allYears, years) {
+        var p = allPrograms === null || allPrograms === undefined ? 'Programs not chosen' : allPrograms ? 'All programs'
+            : (programs.length === 1 ? programs[0] + ' only' : joinWords(programs));
+        var y = allYears === null || allYears === undefined ? 'year levels not chosen' : allYears ? 'All year levels'
+            : joinWords(years.map(function (v) { return ORD[v] || v; })) + ' year';
+        return p + ' · ' + y;
+    }
+
+    /** Amounts arrive from the server as strings such as "1000.00"; this only formats them. */
+    function peso(amount) {
+        var s = String(amount == null ? '0.00' : amount), m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(s);
+        if (!m) return '₱' + esc(s);
+        return m[1] + '₱' + m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + (m[3] || '').padEnd(2, '0');
+    }
+
+    window.FeeSetupKit = { esc: esc, uuid: uuid, notify: notify, busy: busy, api: api, submit: submit, serverError: serverError,
+        appliesWords: appliesWords, joinWords: joinWords, peso: peso };
+})();

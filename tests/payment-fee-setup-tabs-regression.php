@@ -87,7 +87,9 @@ tabsCheck(str_contains($api, 'verifyCsrfToken($csrf)') && str_contains($api, "pa
     && str_contains($api, 'paymentEffectivePermission($role, AcademicTermApiController::PERMISSION)'), 'API: CSRF and effective permissions computed on the server');
 
 // ---------------------------------------------------------------- UI rules (owner rule 2026-11-13, UI-05)
-$js = src('modules/payment/assets/js/fee-setup-tabs.js');
+// Every Fee Setup script (FS-T5b onward) is held to the same UI rules.
+$js = implode("
+", array_map('src', glob(ROOT_PATH . '/modules/payment/assets/js/fee-setup-*.js') ? array_map(fn($p) => substr($p, strlen(ROOT_PATH) + 1), glob(ROOT_PATH . '/modules/payment/assets/js/fee-setup-*.js')) : []));
 $css = src('modules/payment/assets/css/fee-setup-tabs.css');
 tabsCheck(!preg_match('/class="(?:[^"]*\s)?alert(?:\s[^"]*)?"/', $page) && !preg_match('/\balert-(danger|warning|success|info)\b/', $page . $js), 'no banner or inline alert markup');
 tabsCheck(!preg_match('/(window\.)?\balert\s*\(|\bconfirm\s*\(/', preg_replace('/smsPopup\.(notify|confirm)/', '', $js)), 'no browser alert or confirm dialogs');
@@ -95,15 +97,19 @@ tabsCheck(substr_count($js, 'smsPopup.notify') >= 1 && str_contains($js, "functi
 tabsCheck(!preg_match('/data-action="(reopen|restore)[^"]*"|>\s*(Reopen|Restore)\s*</i', $page . $js), 'no Reopen or Restore control (J5.2, OR-03, J5.32)');
 tabsCheck(str_contains($js, "'X-Correlation-Id': cid") && str_contains($js, "getAttribute('aria-busy') === 'true'"), 'one correlation id per action and a busy guard (double-click)');
 tabsCheck(str_contains($page, 'id="ayArchiveModal"') && str_contains($js, "'archive_year'"), 'Archive Academic Year dialog is built (J5.16)');
-tabsCheck(!preg_match('/#[0-9a-f]{3,6}\b/i', preg_replace('#/\*.*?\*/#s', '', str_replace(
-    ['#166534', '#f0fdf4', '#bbf7d0', '#92400e', '#fffbeb', '#fde68a', '#991b1b', '#fef2f2', '#fecaca', '#075985', '#f0f9ff', '#bae6fd'], '', $css))),
-    'no colours beyond the payment-status palette used by the approved mockup');
+// No new colours: every hex value in the page CSS must already exist in the shared kit
+// (theme.css, app-redesign.css, sms-popup.css, payment-components.css). Comments are ignored.
+$kitCss = strtolower(src('assets/css/theme.css') . src('assets/css/app-redesign.css') . src('assets/css/sms-popup.css')
+    . src('modules/payment/assets/css/payment-components.css'));
+preg_match_all('/#[0-9a-f]{3,6}\b/i', preg_replace('#/\*.*?\*/#s', '', $css), $pageColours);
+$newColours = array_values(array_filter(array_unique(array_map('strtolower', $pageColours[0])), fn(string $c): bool => !str_contains($kitCss, $c)));
+tabsCheck($newColours === [], 'no colours outside the shared kit' . ($newColours ? ': ' . implode(', ', $newColours) : ''));
 // Every server value written through innerHTML (term_name, reason, message, description) is wrapped in esc().
 $unescaped = [];
 preg_match_all('/innerHTML\s*=\s*([^;]*);/s', $js, $statements);
 foreach ($statements[1] as $statement) {
     // A ternary test such as "t.description ? esc(t.description) : ..." outputs nothing itself.
-    preg_match_all('/(.{0,4})\b\w+\.(term_name|reason|message|description)\b(\s*\?)?/s', $statement, $uses, PREG_SET_ORDER);
+    preg_match_all('/(.{0,4})\b\w+\.(term_name|reason|message|description|group_name|fee_name|program_name|program_code|group_code|fee_code|archive_reason)\b(\s*\?)?/s', $statement, $uses, PREG_SET_ORDER);
     foreach ($uses as $use) if (!str_ends_with($use[1], 'esc(') && empty($use[3])) $unescaped[] = trim($use[0]);
 }
 tabsCheck($unescaped === [], 'server text is escaped before it reaches innerHTML' . ($unescaped ? ': ' . implode(', ', $unescaped) : ''));

@@ -7,3 +7,4 @@ One line per task, newest last. Details are in each task's report under `docs/pa
 - 2026-11-14 FS-T1 Rev 4 (docs): OR-15, FS-01, FS-07, FS-09, OD-11, review fixes #1/#3/#4, NULL-passes-CHECK rule, row_version scope applied to the body. Report: `03-tests/FS-T1-Rev4_REPORT.md`.
 - 2026-11-14 FS-T6: migration B applied on dev pms_payment_db (backup first); validation 60/60 twice (apply, rollback, re-apply); legacy fees unchanged; case-insensitive CHECK defect found and fixed. Report: `03-tests/FS-T6_REPORT.md`.
 - 2026-11-14 FS-T7 (partial): FeeCatalogService + API + scope provider, 46 checks + 20/20 rename races, suite 5/5. **Fee Catalogue tab not built: STOP (no approved UI frame for FS-T7 to FS-T9).** Report: `03-tests/FS-T7_REPORT.md`.
+- 2026-11-15 FS-T7 (tab): Fee Catalogue tab per the approved mockup; browser 19, static 39, suite 5/5 (x3). Report: `03-tests/FS-T7_REPORT.md`.

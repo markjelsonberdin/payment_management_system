@@ -26,6 +26,8 @@ requirePaymentPermission('fee.view');
 
 $role = getCurrentUserRoleKey();
 $canManageTerms = paymentEffectivePermission($role, 'academic_term.manage');
+// FS-T7: the Fee Catalogue tab is readable with fee.view (already required above); changes need fee.manage.
+$canManageFees = paymentEffectivePermission($role, 'fee.manage');
 
 $pageTitle = 'Fee Setup';
 $activeModule = 'payment';
@@ -35,7 +37,7 @@ $breadcrumbs = [
     ['label' => 'Fee Setup', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=1']);
+paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=2']);
 require_once ROOT_PATH . '/includes/layout-start.php';
 $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
@@ -43,7 +45,9 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <div class="container-fluid payment-page py-4" id="feeSetupPage"
      data-terms-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/academic-terms.php') ?>"
-     data-can-manage-terms="<?= $canManageTerms ? '1' : '0' ?>">
+     data-can-manage-terms="<?= $canManageTerms ? '1' : '0' ?>"
+     data-catalogue-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/fee-catalog.php') ?>"
+     data-can-manage-fees="<?= $canManageFees ? '1' : '0' ?>">
     <header class="payment-page-header">
         <div class="payment-page-header-text">
             <h1 class="h3 payment-page-title"><i class="ti ti-adjustments-dollar me-2" aria-hidden="true"></i>Fee Setup</h1>
@@ -53,6 +57,11 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
             <button type="button" class="btn btn-outline-primary" data-action="create-term"><i class="ti ti-calendar-plus me-1" aria-hidden="true"></i>Add Term</button>
             <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Academic Year</button>
         </div>
+        <div class="payment-page-actions" id="cataloguePageActions" hidden>
+            <button type="button" class="btn btn-outline-secondary" data-cat-action="codes"><i class="ti ti-list me-1" aria-hidden="true"></i>Program codes</button>
+            <button type="button" class="btn btn-outline-secondary" data-cat-action="priority"><i class="ti ti-sort-ascending-numbers me-1" aria-hidden="true"></i>Set payment priority</button>
+            <button type="button" class="btn btn-primary" data-cat-action="add-group"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add group</button>
+        </div>
     </header>
 
     <ul class="nav fs-tabs" role="tablist">
@@ -61,16 +70,26 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
         <li class="nav-item" role="presentation"><button class="nav-link active" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="true"><i class="ti ti-calendar-event" aria-hidden="true"></i>Academic Terms</button></li>
     </ul>
 
-    <!-- Built in FS-T8 and FS-T7. Until then the tabs show an empty state, not a banner. -->
+    <!-- Built in FS-T8. Until then the tab shows an empty state, not a banner. -->
     <section id="tab-schedule" class="fs-card" role="tabpanel" aria-labelledby="tabbtn-schedule" hidden>
         <div class="payment-empty-state"><i class="ti ti-list-details" aria-hidden="true"></i>
             <p class="fw-semibold mb-1">Fee Schedule</p>
             <p class="mb-0">Not available yet.</p></div>
     </section>
-    <section id="tab-catalogue" class="fs-card" role="tabpanel" aria-labelledby="tabbtn-catalogue" hidden>
-        <div class="payment-empty-state"><i class="ti ti-category" aria-hidden="true"></i>
-            <p class="fw-semibold mb-1">Fee Catalogue</p>
-            <p class="mb-0">Not available yet.</p></div>
+    <!-- Fee Catalogue (FS-T7): groups, breakdowns, priority, order, program codes. -->
+    <section id="tab-catalogue" role="tabpanel" aria-labelledby="tabbtn-catalogue" hidden>
+        <div class="fs-card fs-toolbar-row">
+            <div class="form-check form-switch m-0">
+                <input class="form-check-input" type="checkbox" id="showArchived">
+                <label class="form-check-label" for="showArchived">Show archived groups and breakdowns</label>
+            </div>
+            <span class="fs-termbar-hint">Changes here apply to new drafts only. Active schedules and bills keep their names and amounts.</span>
+        </div>
+        <div id="catalogueLoading" class="fs-card"><div class="payment-empty-state"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><p class="mb-0 mt-2">Loading the fee catalogue…</p></div></div>
+        <div id="catalogueFailed" class="fs-card" hidden><div class="payment-empty-state"><i class="ti ti-cloud-off" aria-hidden="true"></i>
+            <p class="fw-semibold mb-1">The fee catalogue could not be loaded</p><p class="mb-3">Nothing was changed. Check your connection, then try again.</p>
+            <button type="button" class="btn btn-outline-primary" data-cat-action="reload"><i class="ti ti-refresh me-1" aria-hidden="true"></i>Try again</button></div></div>
+        <div id="catalogueBody" aria-live="polite"></div>
     </section>
 
     <section id="tab-terms" role="tabpanel" aria-labelledby="tabbtn-terms">
@@ -306,5 +325,40 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 </div>
 <?php endif; ?>
 
+<!-- ============ Fee Catalogue: one form dialog for every catalogue action (FS-T7) ============ -->
+<div class="modal fade fs-dialog" id="fcFormModal" tabindex="-1" aria-labelledby="fcFormTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><div><span class="fs-dialog-kicker" id="fcFormKicker"></span><h2 class="modal-title" id="fcFormTitle"></h2></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body" id="fcFormBody"></div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary" id="fcFormSubmit">Save</button></div>
+    </div></div>
+</div>
+
+<!-- ============ Program codes drawer (OD-2, OD-11) ============ -->
+<div class="offcanvas offcanvas-end fs-panel" tabindex="-1" id="fcCodesPanel" aria-labelledby="fcCodesTitle">
+    <div class="offcanvas-header"><div><span class="fs-dialog-kicker">Fee Catalogue</span><h2 class="offcanvas-title h5" id="fcCodesTitle">Program codes</h2></div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
+    <div class="offcanvas-body">
+        <p class="fs-dialog-sub mt-0">The list of programs a fee can apply to, kept by Accounting Admin until the Registrar connection is ready. Year levels are fixed: 1, 2, 3, 4.</p>
+        <div id="fcCodesList"></div>
+        <?php if ($canManageFees): ?>
+        <div class="fs-section-title">Add a program code</div>
+        <div class="row g-2">
+            <div class="col-5"><label class="form-label" for="fcCode">Code <span class="fs-required">*</span></label><input class="form-control" id="fcCode" placeholder="BSIT" maxlength="60" autocomplete="off"></div>
+            <div class="col-7"><label class="form-label" for="fcCodeName">Program name <span class="fs-required">*</span></label><input class="form-control" id="fcCodeName" maxlength="150"></div>
+            <div class="col-12"><label class="form-label" for="fcCodeReason">Reason <span class="fs-required">*</span></label><input class="form-control" id="fcCodeReason" maxlength="500"></div>
+        </div>
+        <div class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Capital letters and numbers, no spaces, for example BSIT.</span></div>
+        <?php endif; ?>
+    </div>
+    <?php if ($canManageFees): ?>
+    <div class="fs-panel-footer"><button type="button" class="btn btn-sm btn-primary" id="fcCodeAdd" data-busy="Adding…"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add code</button></div>
+    <?php endif; ?>
+</div>
+
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=1') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=1') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=1') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

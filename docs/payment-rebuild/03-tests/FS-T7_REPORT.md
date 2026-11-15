@@ -1,13 +1,13 @@
-# FS-T7: Fee Catalogue (backend done; tab STOPPED)
+# FS-T7: Fee Catalogue (backend and tab done)
 
 | Field | Value |
 |---|---|
 | Date | 2026-11-14 |
 | Authorization | Owner, autonomous batch (2026-11-14). Local only, no push. G0 stays NO-GO. |
 | Branch | `fee-setup/fs-t5b-t10-batch` |
-| Status | **Service, API, scope provider, tests: done and passing. Fee Catalogue tab: NOT BUILT (stop condition).** |
+| Status | **Done.** Backend (commit `1d7b47e`) and the Fee Catalogue tab (owner approved the FS-T7-T9 mockup on 2026-11-14 and asked to continue). |
 
-## Why the tab was not built (STOP)
+## History: why the tab was first stopped
 
 The batch's stop rule covers "a decision docs don't answer (… UI flow not in mockup/rules)". The approved FS-T5a mockup covers the Academic Terms tab only; the Fee Catalogue (FS-T1 frame 5), Fee Schedule (frames 1, 2), and Copy Schedule (frame 6) appear in it as placeholders. The handoff file `fee-setup-ui.html` that held those frames is not in the repository. The only other reference, `C:\Users\Jay\Documents\SMS2-production-backups\Accounting admin UI - reference\Fee setup\` (2026-11-04), predates FS-01 to FS-09: it is a single page per term, with an info banner, "Remove/Delete" actions, per-fee rows instead of group versions, and "Set as Current Term". Building from it would contradict approved rules (no banners, no delete, OR-15, J1). So the screens need an owner-approved layout first.
 
@@ -51,3 +51,28 @@ Choices made where the docs give the rule but not the detail (reported for revie
 ## Rollback
 
 Revert the FS-T7 commit. No schema or data change.
+
+## Part 2: Fee Catalogue tab (2026-11-15)
+
+Design reference:  (owner-approved). The server is authoritative; the screen only offers actions the server would accept and shows its messages.
+
+| File | Change |
+|---|---|
+|  | New shared helpers: escaping, request ids, pop-ups, busy buttons, JSON client with CSRF and correlation id, applicability words, peso formatting of server strings |
+|  | New. Catalogue tab: groups by category, breakdowns, show archived, add/edit/archive/restore group, add/rename/archive/restore breakdown, reorder, payment priority, program codes drawer (add, archive with ) |
+|  | Catalogue section, page actions (only with ), form dialog, program codes drawer, scripts |
+|  | Mockup styles ported (v2) |
+|  | UI rules now cover every  script; colour check compares with the shared kit files instead of a fixed list; escaping check covers catalogue fields |
+
+| Test | Result |
+|---|---|
+| Static Fee Setup tabs regression | PASS 39 |
+| Browser click-through (headless Chrome,  + , flag on) | **PASS 19**: actions shown for Accounting Admin; missing fields → pop-up; group added; duplicate name refused by the server; 3 breakdowns; reorder saved and shown; duplicate priority refused by the server; priorities shown; archive; restore onto a duplicate name refused (FS-01 rule 5); lowercase code refused; code added; code archived via confirm; 0 console errors; 0 alert elements. Audit rows: one per change (11) |
+| Suite  | 3 consecutive runs **SUITE PASS 5/5**; concurrency alone 5/5 PASS |
+| RBAC regressions | role matrix 231, RBAC remediation 24: PASS |
+
+**One suite run failed once (concurrency, 2026-11-14, right after the browser flow).** Its output had no  line, so no rule check failed; the run failed the harness condition that every iteration is truly parallel (one iteration's two workers did not overlap while Chrome and the PHP server were busy). Classified as test timing; 8 consecutive passes afterwards. Not a lock or rule problem.
+
+Fixes found by the browser run: the success pop-up now opens only after the form dialog has fully closed (opening it during the close animation could leave the form unable to reopen); breakdown numbers show the position among active breakdowns (stored numbers may have gaps after an archive).
+
+Screenshots (10, gitignored): . Test DB reset afterwards.
