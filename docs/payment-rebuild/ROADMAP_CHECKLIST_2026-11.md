@@ -40,7 +40,7 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [ ] **(you)** Q-13: what happens to code outside the approved scope (the research features, `modules/user-management`)
 
 **B. Finish Fee Setup (dev)**
-- [ ] **(dev)** FS-T11: published schedule read contract (`PublishedFeeScheduleReader`), amounts as strings
+- [x] **(dev)** FS-T11: published schedule read contract (`PublishedFeeScheduleReader`), amounts as strings. **Done 2026-11-16** (branch `fee-setup/fs-t11-published-reader`; 45 checks + race 4,214/4,214 consistent; suite 8/8)
 - [ ] **(dev)** Fix float use in legacy `FeeSetupService` (lines 146, 198, 564, 729 to 740, 894) or stop using its read path
 - [ ] **(dev)** Concurrency harness flake (FS-T10b)
 - [ ] **(dev)** MariaDB 11.8 test of migrations A, B, and the grant (needs a local 11.8 instance)
