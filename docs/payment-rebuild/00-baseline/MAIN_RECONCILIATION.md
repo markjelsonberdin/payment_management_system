@@ -147,6 +147,40 @@ PHP session files (default save path) were not analysed. If they are on local di
 2. A later code task removes the `DB_*` fallback: fail closed with a clear startup error.
 3. The three copied Payment connectors are merged into one.
 
+### 6b. `SMS2_DB_*` readers, and references to `sms2_db` and `crad_db` (addendum 2026-11-16, findings only)
+
+**Owner intent (recorded, not acted on).** Retire `sms2_db` and `crad_db`. Payment uses `pms_core_db`, through `SMS2_DB_*`, for core data. No configuration was changed in this task.
+
+**`SMS2_DB_*` readers on `origin/main` (ACTUAL).**
+
+| Reader | Variables | Fallback | Tables reached |
+|---|---|---|---|
+| `config/database.php:13–28` (the Core connector, used by the 34 files in §6) | `SMS2_DB_HOST`, `_PORT`, `_DATABASE`, `_USER`, `_PASS`, `_CHARSET` (also `SMS2_DB_NAME` for the name) | `DB_*`, then defaults. **Default database name: `sms2_db`.** | The Core identity tables listed in §6 |
+| `modules/student-portal/config/config.php:11–15` (`getStudentPortalDatabaseConnection()` / `studentPortalDb()`) | `STUDENT_PORTAL_DB_*`, falling back to `SMS2_DB_HOST`, `_USER`, `_PASS`, `_CHARSET` | **Database name does not fall back to `SMS2_DB_DATABASE`: default `sms2_db`** | None. **The connector has no callers on `main`** (only its own definition), so it is dead code in the FROZEN module. |
+
+**References to `sms2_db` on `origin/main` (ACTUAL).**
+
+| # | Location | What | Live at runtime? | Effect of retiring `sms2_db` |
+|---|---|---|---|---|
+| S-1 | `config/database.php:19` | Last-resort default database name of the Core connector | Only if `SMS2_DB_DATABASE`, `DB_DATABASE`, and `SMS2_DB_NAME` are all unset or empty | With `SMS2_DB_DATABASE` set to the core database (owner-stated), none. If that variable were ever missing, the app would try `DB_DATABASE` (unknown instance, §6) and then `sms2_db`. PROPOSED (later code task): no default; fail closed. |
+| S-2 | `modules/student-portal/config/config.php:12` | Default `STUDENT_PORTAL_DB_NAME` | No (connector unused) | None today. Removed with the frozen module. |
+| S-3 | `config/local.example.php:14` | Example `DB_NAME` for a developer's `config/local.php` | Only on machines that copy it | Change the example to the core database name in a later docs task |
+| S-4 | `modules/payment/database/migrations/phase4b-catalog-foundation-{preflight,validation,rollback}.sql` | Historical migration that checks and changes `sms2_db.activity_logs` (rollback has `USE sms2_db;` at line 42) | Only if someone runs it | **Must not be re-run** after the retirement. Mark it historical in a docs task. Its rollback would fail or touch the wrong database. |
+| S-5 | `.gitignore:14`, `.dockerignore:28` | Exclude `/database/migrations/sms2_db.sql` dumps | No | Keep: they stop an old dump from being committed or shipped |
+| S-6 | `docs/qa/uat-database-guard-lib.php:12`, `tests/uat-database-guard-regression.php:15,38,46` | UAT guard that **refuses** to run against `sms2_db` | Test-time only | Keep: it is a safety guard |
+| S-7 | `database/README.txt:4,8`, `database/pms_core_schema.sql:4`, `modules/payment/PAYMENT_PORTAL_IMPLEMENTATION.md:105`, `docs/qa/start-local-uat.ps1:74–76` | Documentation and local UAT script (`SMS2_DB_DATABASE=sms2_core_test`) | No | Docs mention only. The README already describes the new core schema. Update `PAYMENT_PORTAL_IMPLEMENTATION.md:105` later. |
+
+**References to `crad_db` (ACTUAL).**
+- **`origin/main`:** **none.** There is no `crad_db`, no `CRAD_DB_*`, and no `cradDb()`. Only CRAD **CSS class names** remain (`assets/css/layout.css:322–426`, `app-redesign.css:106`, `responsive.css`), plus one empty comment heading in `config/config.php:196` and one selector in `assets/js/sidebar.js:33`. None of these touch a database.
+- **Rebuild line (`4447a59` base):** `config/local.example.php:20` (`CRAD_DB_NAME`), and `cradDb()` in `includes/notifications.php:17–22`. That function is a **stub that returns `null`**, so it never connects. Its callers are `navbar.php`, `sidebar.php`, `notifications/view.php`, and six research pages in `modules/student-portal`. **All of these are deleted or rewritten on `main`** (§1, #1 and #2), so the merge removes them.
+
+**Conclusion (ACTUAL).**
+- **No runtime code on `origin/main` connects to `crad_db`.**
+- The only runtime path that can reach `sms2_db` is the Core connector's **last-resort default** (S-1), and only when every database-name variable is missing.
+- Retiring both databases needs no code change for normal operation. It does need:
+  - the `SMS2_DB_*` variables confirmed in HostForge (§6);
+  - S-4 marked as historical.
+
 ## 7. Baseline record
 
 `CLAUDE.md` §2 and `00-baseline/SOURCE_BASELINE.md` now record the baseline change `4447a59 → 80dcc2b` (owner-approved 2026-11-16; reason: it matches production deployment #172).

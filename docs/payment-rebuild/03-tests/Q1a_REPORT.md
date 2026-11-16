@@ -34,3 +34,16 @@
 3. **F-1:** read-only count of `payment_concerns` with a non-`db-receipt:` `receipt_path` in production (possible lost evidence).
 4. **F-2:** set `SMS2_APP_KEY` as a secret variable in HostForge. Changing it later makes existing encrypted secrets unreadable, so set it once and keep it.
 5. **Q-12:** confirm that all `SMS2_DB_*` and `PAYMENT_DB_*` variables are set and non-empty in HostForge.
+
+## Addendum (2026-11-16): `SMS2_DB_*`, `sms2_db`, `crad_db` (findings only, no configuration changed)
+
+Details are in MAIN_RECONCILIATION.md §6b.
+
+- **`SMS2_DB_*`** is read by the Core connector (`config/database.php`). The frozen Student Portal connector also reads it, but that connector has **no callers on `main`**.
+- **`sms2_db` on `main`:**
+  - A last-resort default name in two connectors. It is reached only if every database-name variable is missing.
+  - One historical migration set (`phase4b-catalog-foundation-*`) that must not be re-run after the retirement.
+  - Two ignore rules and a UAT guard, which should be kept.
+  - Documentation mentions.
+- **`crad_db` on `main`:** no reference at all; only CSS class names remain. On the rebuild line, `cradDb()` is a stub that returns `null`, and `main` already removed it and its callers.
+- **Retiring both databases** needs no code change for normal operation, as long as the `SMS2_DB_*` variables are set (owner check above).
