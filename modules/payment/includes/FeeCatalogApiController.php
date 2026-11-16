@@ -50,7 +50,7 @@ final class FeeCatalogApiController
         'INVALID_PROGRAM_NAME' => 'Enter a program name of up to 150 characters.',
         'PROGRAM_CODE_EXISTS' => 'This program code is already in the list.',
         'PROGRAM_CODE_ALREADY_ARCHIVED' => 'This program code is already archived.',
-        'CATALOG_CONCURRENCY_CONFLICT' => 'Another change was in progress. Nothing was saved. Try again.',
+        'CATALOG_CONCURRENCY_CONFLICT' => 'Someone else changed this at the same time. Nothing was saved. Reload the page and try again.',
         'CATALOG_CONSTRAINT_FAILED' => 'The change breaks a data rule and was not saved.',
         'GROUP_NOT_FOUND' => 'This group was not found. Reload the page.',
         'BREAKDOWN_NOT_FOUND' => 'This breakdown was not found. Reload the page.',

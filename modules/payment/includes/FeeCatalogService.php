@@ -285,13 +285,14 @@ final class FeeCatalogService
     public function updateBreakdown(int $feeId, string $correlationId, array $input, array $actor): array
     {
         return $this->write('FEE_BREAKDOWN_UPDATE', 'fee_breakdown', $feeId, $correlationId, $input, $actor,
-            function () use ($feeId, $input): CatalogMutationOutcome {
+            function (array $hint) use ($feeId, $input): CatalogMutationOutcome {
                 if (array_key_exists('fee_catalog_group_id', $input)) throw new FeeCatalogValidationException('BREAKDOWN_GROUP_FIXED');
                 $this->rejectUnknownFields($input, ['fee_name', 'description', 'reason']);
                 $reason = $this->reason($input['reason'] ?? null);
-                $peek = $this->fetchBreakdown($feeId, false);
-                $this->fetchGroup((int) $peek['fee_catalog_group_id'], true);   // lock order: group, then breakdown
+                // D-1: locks first (group, then breakdown); $hint was read before the transaction.
+                $this->fetchGroup((int) $hint['fee_catalog_group_id'], true);
                 $before = $this->fetchBreakdown($feeId, true);
+                $this->assertSameGroup($hint, $before);
                 if ($before['identity_status'] !== 'Active') throw new FeeCatalogValidationException('BREAKDOWN_IS_ARCHIVED');
                 $new = [
                     'fee_name' => array_key_exists('fee_name', $input) ? $this->name($input['fee_name'], 'INVALID_BREAKDOWN_NAME') : $before['fee_name'],
@@ -306,7 +307,7 @@ final class FeeCatalogService
                     'before_state' => $this->pick($before, array_keys($changes)),
                     'after_state' => $this->pick($after, array_keys($changes)) + ['reason' => $reason],
                 ]);
-            });
+            }, fn(): array => $this->fetchBreakdown($feeId, false));
     }
 
     public function archiveBreakdown(int $feeId, string $correlationId, array $input, array $actor): array
@@ -401,13 +402,14 @@ final class FeeCatalogService
     {
         $action = $to === 'Archived' ? 'FEE_BREAKDOWN_ARCHIVE' : 'FEE_BREAKDOWN_RESTORE';
         return $this->write($action, 'fee_breakdown', $feeId, $correlationId, $input, $actor,
-            function () use ($feeId, $input, $to): CatalogMutationOutcome {
+            function (array $hint) use ($feeId, $input, $to): CatalogMutationOutcome {
                 $this->rejectUnknownFields($input, $to === 'Archived' ? ['reason', 'confirm'] : ['reason']);
                 $reason = $this->reason($input['reason'] ?? null);
                 if ($to === 'Archived' && ($input['confirm'] ?? null) !== true) throw new FeeCatalogValidationException('CONFIRMATION_REQUIRED');
-                $peek = $this->fetchBreakdown($feeId, false);
-                $group = $this->fetchGroup((int) $peek['fee_catalog_group_id'], true);
+                // D-1: locks first (group, then breakdown); $hint was read before the transaction.
+                $group = $this->fetchGroup((int) $hint['fee_catalog_group_id'], true);
                 $before = $this->fetchBreakdown($feeId, true);
+                $this->assertSameGroup($hint, $before);
                 if ($before['identity_status'] === $to) {
                     throw new FeeCatalogValidationException($to === 'Archived' ? 'BREAKDOWN_ALREADY_ARCHIVED' : 'BREAKDOWN_NOT_ARCHIVED');
                 }
@@ -421,11 +423,26 @@ final class FeeCatalogService
                     'before_state' => ['identity_status' => $before['identity_status']],
                     'after_state' => ['identity_status' => $to, 'reason' => $reason],
                 ]);
-            });
+            }, fn(): array => $this->fetchBreakdown($feeId, false));
     }
 
-    /** @param callable():CatalogMutationOutcome $mutation @return array<string,mixed> */
-    private function write(string $action, string $entityType, ?int $entityId, string $correlationId, array $input, array $actor, callable $mutation): array
+    /** D-1: a breakdown's group never changes (FS-01, BREAKDOWN_GROUP_FIXED); the hint and the locked row must agree. */
+    private function assertSameGroup(array $hint, array $locked): void
+    {
+        if ((int) $hint['fee_catalog_group_id'] !== (int) $locked['fee_catalog_group_id']) {
+            throw new FeeCatalogValidationException('CATALOG_CONCURRENCY_CONFLICT');
+        }
+    }
+
+    /**
+     * D-1 (MariaDB 11.8 snapshot isolation): $beforeTransaction runs after the permission check and before the
+     * envelope opens the transaction (autocommit), so no plain read opens a snapshot ahead of the row locks.
+     * @param callable(mixed):CatalogMutationOutcome $mutation receives the value of $beforeTransaction (or null)
+     * @param (callable():mixed)|null $beforeTransaction
+     * @return array<string,mixed>
+     */
+    private function write(string $action, string $entityType, ?int $entityId, string $correlationId, array $input, array $actor, callable $mutation,
+                           ?callable $beforeTransaction = null): array
     {
         try {
             $this->requireManage($actor);
@@ -435,8 +452,9 @@ final class FeeCatalogService
         }
         $request = ['action' => $action, 'entity_id' => $entityId, 'input' => $input];
         try {
+            $hint = $beforeTransaction !== null ? $beforeTransaction() : null;
             return $this->mutation->execute($correlationId, $request, $this->auditBase($action, $entityType, $entityId, $actor),
-                fn(): CatalogMutationOutcome => $mutation());
+                fn(): CatalogMutationOutcome => $mutation($hint));
         } catch (PDOException $e) {
             throw $this->translate($e);
         }
@@ -446,7 +464,9 @@ final class FeeCatalogService
     {
         $code = (int) ($e->errorInfo[1] ?? 0);
         $message = $e->getMessage();
-        if ($code === 1205 || $code === 1213) return new FeeCatalogValidationException('CATALOG_CONCURRENCY_CONFLICT', [], $e);
+        // 1020 = "Record has changed since last read" (MariaDB 11.6+ snapshot isolation): same as a lock wait
+        // timeout or deadlock for the user. Nothing was saved; reload and try again (409, never a 500).
+        if (in_array($code, [1020, 1205, 1213], true)) return new FeeCatalogValidationException('CATALOG_CONCURRENCY_CONFLICT', [], $e);
         if ($code === 1062) {
             if (str_contains($message, 'uq_fee_catalog_groups_active_name')) return new FeeCatalogValidationException('GROUP_NAME_IN_USE', [], $e);
             if (str_contains($message, 'uq_fees_catalog_active_name')) return new FeeCatalogValidationException('BREAKDOWN_NAME_IN_USE', [], $e);

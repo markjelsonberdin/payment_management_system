@@ -50,7 +50,7 @@ final class FeeScheduleApiController
         'INVALID_GROUP_ID' => 'Choose a group.',
         'SCHEDULE_CONSTRAINT_FAILED' => 'The change breaks a data rule and was not saved.',
         'STALE_ROW_VERSION' => 'Someone else changed this schedule after you opened it. Reload the page and try again.',
-        'SCHEDULE_CONCURRENCY_CONFLICT' => 'Another change to this schedule was in progress. Nothing was saved. Try again.',
+        'SCHEDULE_CONCURRENCY_CONFLICT' => 'Someone else changed this schedule at the same time. Nothing was saved. Reload the page and try again.',
         'TERM_NOT_FOUND' => 'This term was not found. Reload the page.',
         'GROUP_NOT_FOUND' => 'This group was not found. Reload the page.',
         'VERSION_NOT_FOUND' => 'This schedule was not found. Reload the page.',

@@ -79,7 +79,7 @@ final class AcademicTermApiController
         'ACADEMIC_TERM_CONSTRAINT_FAILED' => 'The change breaks a data rule and was not saved.',
         // Concurrency and identity
         'STALE_ROW_VERSION' => 'Someone else changed this record after you opened it. Reload the page and try again.',
-        'ACADEMIC_TERM_CONCURRENCY_CONFLICT' => 'Another change to the academic calendar was in progress. Nothing was saved. Try again.',
+        'ACADEMIC_TERM_CONCURRENCY_CONFLICT' => 'Someone else changed the academic calendar at the same time. Nothing was saved. Reload the page and try again.',
         'ACADEMIC_YEAR_NOT_FOUND' => 'This academic year was not found. Reload the page.',
         'ACADEMIC_TERM_NOT_FOUND' => 'This term was not found. Reload the page.',
     ];

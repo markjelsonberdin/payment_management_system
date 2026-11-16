@@ -563,7 +563,10 @@ final class AcademicTermService
     {
         $driverCode = (int) ($e->errorInfo[1] ?? 0);
         $message = $e->getMessage();
-        if ($driverCode === 1205 || $driverCode === 1213) {
+        // 1020 = "Record has changed since last read" (MariaDB 11.6+ snapshot isolation). Every write here takes the
+        // calendar lock first and then locks its AY/term rows before any plain read (D-1), so 1020 is not expected;
+        // if it happens it means the same as a lock wait timeout or deadlock: nothing saved, reload (409).
+        if (in_array($driverCode, [1020, 1205, 1213], true)) {
             return new AcademicTermConflictException('ACADEMIC_TERM_CONCURRENCY_CONFLICT', 0, $e);
         }
         if ($driverCode === 1062) {

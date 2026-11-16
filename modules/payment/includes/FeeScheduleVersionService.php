@@ -235,15 +235,16 @@ final class FeeScheduleVersionService implements TermDraftArchiver
     public function duplicateAsDraft(int $versionId, string $correlationId, array $input, array $actor): array
     {
         return $this->write('FEE_SCHEDULE_DRAFT_DUPLICATE', $versionId, $correlationId, $input, $actor, self::PERMISSION_MANAGE,
-            function () use ($versionId, $input, $actor): CatalogMutationOutcome {
+            function (array $hint) use ($versionId, $input, $actor): CatalogMutationOutcome {
                 $this->rejectUnknown($input, ['reason']);
                 $reason = $this->reason($input['reason'] ?? null);
-                $peek = $this->fetchVersion($versionId, false);
-                $term = $this->fetchTerm((int) $peek['academic_term_id'], true);
+                // Locks first (term, group, version); $hint was read before the transaction (D-1).
+                $term = $this->fetchTerm((int) $hint['academic_term_id'], true);
                 $this->assertDraftTerm($term);
-                $group = $this->lockGroup((int) $peek['fee_catalog_group_id']);
+                $group = $this->lockGroup((int) $hint['fee_catalog_group_id']);
                 if ($group['status'] !== 'Active') throw new FeeScheduleValidationException('GROUP_IS_ARCHIVED');
                 $src = $this->fetchVersion($versionId, true);
+                $this->assertSameParents($hint, $src);
                 if ($src['status'] !== 'Active') throw new FeeScheduleValidationException('ONLY_ACTIVE_CAN_BE_DUPLICATED');
                 $this->assertNoDraft((int) $src['fee_catalog_group_id'], (int) $src['academic_term_id']);
                 $id = $this->copyVersion($src, (int) $src['academic_term_id'], 'DUPLICATE', $this->actorId($actor), false)['id'];
@@ -251,20 +252,21 @@ final class FeeScheduleVersionService implements TermDraftArchiver
                 return new CatalogMutationOutcome($v, ['entity_id' => $id,
                     'detail' => 'Draft v' . $v['version_no'] . ' of ' . $group['group_name'] . ' made from active v' . $src['version_no'] . '. Reason: ' . $this->clip($reason),
                     'after_state' => $this->auditState($v) + ['source_version_no' => (int) $src['version_no'], 'reason' => $reason]]);
-            });
+            }, fn(): array => $this->fetchVersion($versionId, false));
     }
 
     /** Edit a Draft: applicability and the whole line list (review fix #4). Stale row_version → 409. */
     public function updateDraft(int $versionId, string $correlationId, array $input, array $actor): array
     {
         return $this->write('FEE_SCHEDULE_DRAFT_UPDATE', $versionId, $correlationId, $input, $actor, self::PERMISSION_MANAGE,
-            function () use ($versionId, $input, $actor): CatalogMutationOutcome {
+            function (array $hint) use ($versionId, $input, $actor): CatalogMutationOutcome {
                 $this->rejectUnknown($input, ['row_version', 'all_programs', 'programs', 'all_year_levels', 'year_levels', 'lines', 'reason']);
                 $reason = $this->reason($input['reason'] ?? null);
-                $peek = $this->fetchVersion($versionId, false);
-                $term = $this->fetchTerm((int) $peek['academic_term_id'], true);
-                $this->lockGroup((int) $peek['fee_catalog_group_id']);
+                // Locks first (term, group, version); $hint was read before the transaction (D-1).
+                $term = $this->fetchTerm((int) $hint['academic_term_id'], true);
+                $this->lockGroup((int) $hint['fee_catalog_group_id']);
                 $before = $this->fetchVersion($versionId, true);
+                $this->assertSameParents($hint, $before);
                 $this->assertRowVersion($before, $input['row_version'] ?? null);
                 if ($before['status'] !== 'Draft') throw new FeeScheduleValidationException('VERSION_NOT_EDITABLE', ['status' => $before['status']]);
                 $this->assertDraftTerm($term);
@@ -286,7 +288,7 @@ final class FeeScheduleVersionService implements TermDraftArchiver
                 return new CatalogMutationOutcome($after, [
                     'detail' => 'Draft v' . $after['version_no'] . ' of ' . $after['group_name'] . ' changed. Reason: ' . $this->clip($reason),
                     'before_state' => $this->auditState($beforeView), 'after_state' => $this->auditState($after) + ['reason' => $reason]]);
-            });
+            }, fn(): array => $this->fetchVersion($versionId, false));
     }
 
     /**
@@ -297,13 +299,14 @@ final class FeeScheduleVersionService implements TermDraftArchiver
     public function activate(int $versionId, string $correlationId, array $input, array $actor): array
     {
         return $this->write('FEE_SCHEDULE_ACTIVATE', $versionId, $correlationId, $input, $actor, self::PERMISSION_ACTIVATE,
-            function () use ($versionId, $input, $actor): CatalogMutationOutcome {
+            function (array $hint) use ($versionId, $input, $actor): CatalogMutationOutcome {
                 $this->rejectUnknown($input, ['row_version', 'confirm']);
                 if (($input['confirm'] ?? null) !== true) throw new FeeScheduleValidationException('CONFIRMATION_REQUIRED');
-                $peek = $this->fetchVersion($versionId, false);
-                $term = $this->fetchTerm((int) $peek['academic_term_id'], true);
-                $group = $this->lockGroup((int) $peek['fee_catalog_group_id']);
+                // Locks first (term, group, version); $hint was read before the transaction (D-1).
+                $term = $this->fetchTerm((int) $hint['academic_term_id'], true);
+                $group = $this->lockGroup((int) $hint['fee_catalog_group_id']);
                 $v = $this->fetchVersion($versionId, true);
+                $this->assertSameParents($hint, $v);
                 $this->assertRowVersion($v, $input['row_version'] ?? null);
                 if ($v['status'] !== 'Draft') throw new FeeScheduleValidationException('VERSION_NOT_DRAFT', ['status' => $v['status']]);
                 $checks = $this->activationChecks($v, $term);
@@ -330,21 +333,22 @@ final class FeeScheduleVersionService implements TermDraftArchiver
                         . ($old ? '; v' . $old['version_no'] . ' superseded.' : '.') . ' No billing was created.',
                     'before_state' => ['status' => 'Draft', 'superseded_version_no' => $old ? (int) $old['version_no'] : null],
                     'after_state' => $this->auditState($after) + ['checks' => $checks]]);
-            });
+            }, fn(): array => $this->fetchVersion($versionId, false));
     }
 
     /** Archive a Draft (permanent). Active versions are replaced through supersede, not archived. */
     public function archiveDraft(int $versionId, string $correlationId, array $input, array $actor): array
     {
         return $this->write('FEE_SCHEDULE_DRAFT_ARCHIVE', $versionId, $correlationId, $input, $actor, self::PERMISSION_MANAGE,
-            function () use ($versionId, $input, $actor): CatalogMutationOutcome {
+            function (array $hint) use ($versionId, $input, $actor): CatalogMutationOutcome {
                 $this->rejectUnknown($input, ['row_version', 'reason', 'confirm']);
                 $reason = $this->reason($input['reason'] ?? null);
                 if (($input['confirm'] ?? null) !== true) throw new FeeScheduleValidationException('CONFIRMATION_REQUIRED');
-                $peek = $this->fetchVersion($versionId, false);
-                $this->fetchTerm((int) $peek['academic_term_id'], true);
-                $this->lockGroup((int) $peek['fee_catalog_group_id']);
+                // Locks first (term, group, version); $hint was read before the transaction (D-1).
+                $this->fetchTerm((int) $hint['academic_term_id'], true);
+                $this->lockGroup((int) $hint['fee_catalog_group_id']);
                 $v = $this->fetchVersion($versionId, true);
+                $this->assertSameParents($hint, $v);
                 $this->assertRowVersion($v, $input['row_version'] ?? null);
                 if ($v['status'] !== 'Draft') throw new FeeScheduleValidationException('VERSION_NOT_DRAFT', ['status' => $v['status']]);
                 $this->pdo->prepare("UPDATE fee_group_versions SET status = 'Archived', archived_at = NOW(), archived_by = ?, archive_reason = ?, row_version = row_version + 1
@@ -352,15 +356,22 @@ final class FeeScheduleVersionService implements TermDraftArchiver
                 $after = $this->version($versionId);
                 return new CatalogMutationOutcome($after, ['detail' => 'Draft v' . $after['version_no'] . ' of ' . $after['group_name'] . ' archived. Reason: ' . $this->clip($reason),
                     'before_state' => ['status' => 'Draft'], 'after_state' => ['status' => 'Archived', 'reason' => $reason]]);
-            });
+            }, fn(): array => $this->fetchVersion($versionId, false));
     }
 
-    /** OR-12 + OR-15 (TermDraftArchiver): runs inside the term service's transaction; never commits. */
+    /**
+     * OR-12 + OR-15 (TermDraftArchiver): runs inside the term service's transaction; never commits.
+     *
+     * D-1: the Drafts are found with a LOCKING read (no snapshot is opened before the group locks). Locking the
+     * Draft rows before their groups is safe here: the term service already holds this term FOR UPDATE, and every
+     * schedule writer must take the term lock first, so no other request can be waiting on these Drafts.
+     */
     public function archiveDraftsOfTerm(int $academicTermId, int $actorUserId, string $reason): int
     {
-        $stmt = $this->pdo->prepare("SELECT DISTINCT fee_catalog_group_id FROM fee_group_versions WHERE academic_term_id = ? AND status = 'Draft' ORDER BY fee_catalog_group_id");
+        $stmt = $this->pdo->prepare("SELECT fee_group_version_id, fee_catalog_group_id FROM fee_group_versions
+                                     WHERE academic_term_id = ? AND status = 'Draft' ORDER BY fee_catalog_group_id, fee_group_version_id FOR UPDATE");
         $stmt->execute([$academicTermId]);
-        $groups = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        $groups = array_values(array_unique(array_map('intval', array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'fee_catalog_group_id'))));
         foreach ($groups as $g) $this->lockGroup($g);
         $upd = $this->pdo->prepare("UPDATE fee_group_versions SET status = 'Archived', archived_at = NOW(), archived_by = ?, archive_reason = ?, row_version = row_version + 1
                                     WHERE academic_term_id = ? AND status = 'Draft'");
@@ -387,20 +398,24 @@ final class FeeScheduleVersionService implements TermDraftArchiver
     public function copySchedule(string $correlationId, array $input, array $actor): array
     {
         return $this->write('FEE_SCHEDULE_COPY', null, $correlationId, $input, $actor, self::PERMISSION_MANAGE,
-            function () use ($input, $actor): CatalogMutationOutcome {
+            function (?array $hintGroups) use ($input, $actor): CatalogMutationOutcome {
                 $this->rejectUnknown($input, ['source_term_id', 'target_term_id', 'reason']);
                 $reason = $this->reason($input['reason'] ?? null);
                 $sourceId = $this->positiveId($input['source_term_id'] ?? null, 'INVALID_TERM_ID');
                 $targetId = $this->positiveId($input['target_term_id'] ?? null, 'INVALID_TERM_ID');
                 if ($sourceId === $targetId) throw new FeeScheduleValidationException('COPY_SAME_TERM');
-                // Lock both term rows in id order (shared), so the statuses cannot change under us.
+                // D-1: every lock before any plain read. Both term rows (shared, id order), then every group that has
+                // an Active version in the source (id order). The group list was read before the transaction; the
+                // plan below is re-read under the locks and must not need a group that was not locked.
                 $first = $this->fetchTerm(min($sourceId, $targetId), true);
                 $second = $this->fetchTerm(max($sourceId, $targetId), true);
                 [$source, $target] = $sourceId < $targetId ? [$first, $second] : [$second, $first];
+                $locked = $hintGroups ?? [];
+                foreach ($locked as $gid) $this->lockGroup($gid);
                 $plan = $this->copyPlan($source, $target);
                 $made = [];
                 foreach ($plan['will_copy'] as $item) {
-                    $this->lockGroup($item['fee_catalog_group_id']);
+                    if (!in_array((int) $item['fee_catalog_group_id'], $locked, true)) throw new FeeScheduleConflictException('SCHEDULE_CONCURRENCY_CONFLICT');
                     $src = $this->fetchVersion($item['source_version_id'], false);
                     $this->assertNoDraft($item['fee_catalog_group_id'], (int) $target['academic_term_id']);
                     $made[] = $this->copyVersion($src, (int) $target['academic_term_id'], 'COPY_SCHEDULE', $this->actorId($actor), true)['id'];
@@ -411,7 +426,27 @@ final class FeeScheduleVersionService implements TermDraftArchiver
                     'detail' => 'Copied ' . count($made) . ' schedule(s) as drafts from ' . $source['term_name'] . ' into ' . $target['term_name']
                         . '; skipped ' . count($plan['skipped_groups']) . ' group(s) and ' . count($plan['skipped_breakdowns']) . ' archived breakdown(s). Reason: ' . $this->clip($reason),
                     'after_state' => $result + ['reason' => $reason]]);
+            }, function () use ($input): ?array {
+                // Before the transaction (D-1): the groups that have an Active version in the source term, ascending.
+                $sourceId = $input['source_term_id'] ?? null;
+                if (!is_int($sourceId) && !(is_string($sourceId) && ctype_digit($sourceId))) return null;   // the mutation reports the input error
+                $stmt = $this->pdo->prepare("SELECT DISTINCT fee_catalog_group_id FROM fee_group_versions
+                                             WHERE academic_term_id = ? AND status = 'Active' ORDER BY fee_catalog_group_id");
+                $stmt->execute([(int) $sourceId]);
+                return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
             });
+    }
+
+    /**
+     * D-1: the version's term and group never change after creation, so the pre-transaction hint and the locked
+     * row must agree. If they ever do not, nothing is saved and the caller gets the normal conflict (409).
+     */
+    private function assertSameParents(array $hint, array $locked): void
+    {
+        if ((int) $hint['academic_term_id'] !== (int) $locked['academic_term_id']
+            || (int) $hint['fee_catalog_group_id'] !== (int) $locked['fee_catalog_group_id']) {
+            throw new FeeScheduleConflictException('SCHEDULE_CONCURRENCY_CONFLICT');
+        }
     }
 
     /** @return array{will_copy:list<array<string,mixed>>,skipped_groups:list<array<string,mixed>>,skipped_breakdowns:list<array<string,mixed>>} */
@@ -715,8 +750,21 @@ final class FeeScheduleVersionService implements TermDraftArchiver
                 'programs' => $l['programs'], 'year_levels' => $l['year_levels']], $v['lines'])];
     }
 
-    /** @param callable():CatalogMutationOutcome $mutation */
-    private function write(string $action, ?int $entityId, string $correlationId, array $input, array $actor, string $permission, callable $mutation): array
+    /**
+     * D-1 (MariaDB 11.8, innodb_snapshot_isolation = ON, REPEATABLE READ): inside a write transaction the first
+     * reads must be LOCKING reads. A plain read opens the transaction's snapshot; if another request then
+     * commits a change to a row we lock afterwards, 11.8 refuses the lock with error 1020 instead of silently
+     * locking the newer row (as 10.4 did).
+     *
+     * $beforeTransaction runs after the permission check and BEFORE the envelope opens the transaction, in
+     * autocommit, so it never opens a snapshot inside the write. It is only a hint: the mutation then takes the
+     * locks in the documented order (term, group, version) and re-checks everything under those locks.
+     *
+     * @param callable(mixed):CatalogMutationOutcome $mutation receives the value returned by $beforeTransaction (or null)
+     * @param (callable():mixed)|null $beforeTransaction
+     */
+    private function write(string $action, ?int $entityId, string $correlationId, array $input, array $actor, string $permission, callable $mutation,
+                           ?callable $beforeTransaction = null): array
     {
         $perms = $actor['permissions'] ?? [];
         if (!is_array($perms) || !in_array($permission, $perms, true)) {
@@ -725,11 +773,15 @@ final class FeeScheduleVersionService implements TermDraftArchiver
         }
         $this->actorId($actor);
         try {
+            $hint = $beforeTransaction !== null ? $beforeTransaction() : null;
             return $this->mutation->execute($correlationId, ['action' => $action, 'entity_id' => $entityId, 'input' => $input],
-                $this->auditBase($action, $entityId, $actor), fn(): CatalogMutationOutcome => $mutation());
+                $this->auditBase($action, $entityId, $actor), fn(): CatalogMutationOutcome => $mutation($hint));
         } catch (PDOException $e) {
             $code = (int) ($e->errorInfo[1] ?? 0);
-            if ($code === 1205 || $code === 1213) throw new FeeScheduleConflictException('SCHEDULE_CONCURRENCY_CONFLICT', 0, $e);
+            // 1020 = "Record has changed since last read" (snapshot isolation, MariaDB 11.6+): another request changed
+            // a row this one had already read. Same meaning as a lock wait timeout or deadlock: nothing was saved,
+            // reload and try again. Never a 500.
+            if (in_array($code, [1020, 1205, 1213], true)) throw new FeeScheduleConflictException('SCHEDULE_CONCURRENCY_CONFLICT', 0, $e);
             if ($code === 1062 && str_contains($e->getMessage(), 'uq_fgv_one_draft_per_term')) throw new FeeScheduleValidationException('DRAFT_ALREADY_EXISTS', [], $e);
             if ($code === 1062 && str_contains($e->getMessage(), 'uq_fgv_one_active_per_term')) throw new FeeScheduleConflictException('SCHEDULE_CONCURRENCY_CONFLICT', 0, $e);
             if ($code === 4025) throw new FeeScheduleValidationException('SCHEDULE_CONSTRAINT_FAILED', [], $e);
