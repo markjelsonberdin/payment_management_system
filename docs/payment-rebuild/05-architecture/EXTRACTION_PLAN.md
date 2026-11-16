@@ -23,6 +23,18 @@
 5. **Same tests for both implementations.** The contract test suite runs against the in-process and the extracted implementation. Extraction is accepted only if both pass.
 6. **Readiness check** (CLAUDE.md §3) before any deployment: data ownership, API contract, failure handling, deployment process, operational owner, and migration and rollback.
 
+## Owner answers, 2026-11-16
+
+These are recorded in DEPLOYMENT_CONSTRAINTS.md. Placeholders are used for every host and name.
+
+| Answer | Effect on this plan |
+|---|---|
+| Apps per subdirectory ("Root directory"); a second app is not yet confirmed | **Deployment model (PROPOSED):** each extracted service is a subdirectory app in this repository with its own `Dockerfile`, health check, and variables. An app is added only after Q-2 is confirmed. |
+| Three MariaDB instances on `*.internal` hosts: general, Payment, and SMS2 | Database networking is private. **PROPOSED:** an extracted Payment service keeps its data on the **Payment DB instance** (`<payment-db-host>.internal`), in its own database or with its own limited user. Whether we can create either is still UNKNOWN (Q-3b). |
+| Per-app variables with a secret flag | Least privilege per service is possible. For example, Notification gets only its own database user and SMTP secret, never PayMongo or Payment DB secrets. |
+| Scheduler or worker: UNKNOWN. `/data` volume: UNKNOWN | **Notification and the OCR worker stay blocked by Q-6.** Uploaded evidence must not rely on local disk until Q-7 is answered; `main` already stores receipts in the Payment DB (`6d054609`). |
+| PHP 8.2 on the dashboard vs `php:8.4` in the `Dockerfile` | Q-11 must be resolved before any new service image is built. |
+
 ## Stage 0: work that does not need HostForge answers (can run now)
 
 | # | Item | Fixes | Notes |
@@ -30,7 +42,8 @@
 | S0-1 | Decide the baseline branch (Q-1) and bring the 36 `main` commits into the rebuild line | V-00 | Must happen before any other boundary change |
 | S0-2 | **Ledger posting contract**: `postPayment(command, idempotencyKey)` and `changePendingStatus(...)`. Gateway, Cashier, Evidence, and Student Portal stop writing `payments` directly. | V-01, V-03 | In-process first. Same transaction as today, so no money behaviour changes. Needs full payment regression. |
 | S0-3 | **FS-T11 `PublishedFeeScheduleReader`** (Fee Catalogue and Policy), then FS-T13 switches Billing to it | V-10 | See "Where FS-T11 fits" below |
-| S0-4 | **`/api/v1` external contracts per service** (task E-1). Start from the drafts in `evidence/P0G-*-API-V1-DRAFT-2026-10-30.openapi.yaml`. Student Portal moves to them. | V-04 | Needs owner approval (G0-12) |
+| S0-4 | **`/api/v1` external contracts per service** (task E-1). Start from the drafts in `evidence/P0G-*-API-V1-DRAFT-2026-10-30.openapi.yaml`. The other department's Student Portal consumes them as an **external** client (scope APPROVED 2026-11-16). | V-04 | Needs owner approval (G0-12) |
+| S0-8 | **Freeze `modules/student-portal`** (APPROVED 2026-11-16): no new features. Its 4 writes to `payments` go through S0-2 (`changePendingStatus`). It is removed from this repository and deployment after the other department's portal uses `/api/v1`. | V-04 | The money risk closes with S0-2. The removal is a separate, later task. |
 | S0-5 | One outbox per service (same table shape, owned per service) and one worker contract | V-08, V-12 | The worker itself waits for Q-6 |
 | S0-6 | Settings split by owner (gateway, OCR, fee policy) | V-09 | Small migration with preflight and rollback |
 | S0-7 | Service identity: scoped service tokens and delegated student identity at the gateway | V-06 | Identity and Access capability; it is a precondition for every extraction |
@@ -44,7 +57,7 @@ Coupling numbers are from this M0 scan (ACTUAL).
 
 | Candidate | Financial risk | Cross writes in | Reads in | FK in/out | Data ownership | Rollback | Assessment |
 |---|---|---|---|---|---|---|---|
-| **Notification** | Low (moves no money) | 2 (`FeeBillingWorkflow.php:185`; Core `notifications.php:980`) | 1 (Core) | 0 / 0 | Clear: `payment_notifications` | Easy (route back) | **Best first candidate**, but only if Q-2, Q-5, and Q-6 allow a second process and a worker |
+| **Notification** | Low (moves no money) | 2 (`FeeBillingWorkflow.php:185`; Core `notifications.php:980`) | 1 (Core) | 0 / 0 | Clear: `payment_notifications` | Easy (route back) | **Best first candidate.** Q-5 is answered (yes). It still waits for Q-2 (second app confirmed) and Q-6 (worker). |
 | **Evidence and OCR**: OCR part (provider call plus `ocr_*`, 5 tables) | Low (OCR never approves money, CLAUDE.md §4) | 0 | 0 | 0 | Clear | Easy | **Good second candidate** as an async OCR worker. OCR is currently paused by the owner, so the value is low until OCR is turned back on. |
 | Evidence and OCR: concerns and bank reconciliation | **Medium-High**: concern approval posts payments (`PaymentConcernService.php:173,185`) | 0 | 12 | 0 / 3 (to `payments`, `students`) | Clear | Medium | Only after S0-2 (Ledger posting contract) |
 | **Fee Catalogue and Policy** | Medium (prices feed billing) | **0** (nobody else writes its tables) | 58 (Billing 20, Reporting 14, Cashier 9, Ledger 8, Gateway 3, Student Portal 3, IAM 1) | 8 in / 0 out | **Clearest** of all; newest code with outbox, idempotency, and contracts | Medium | **Good third candidate** after S0-3, a school-sales read API for the cashier, and contract checks replacing the 8 incoming FKs. It also calls back into Billing and Ledger (`TermActivityReader`, `TermCloseBlockerReader`); those become read APIs. |
@@ -60,7 +73,7 @@ Coupling numbers are from this M0 scan (ACTUAL).
 The timing of each step waits for M0 approval and the HostForge answers.
 
 1. **Notification**
-   - **Preconditions:** Q-2 (second app), Q-5 (scoped secrets), Q-6 (worker). Billing publishes `billing.notification_requested` events through its outbox instead of letting the dispatcher update `billing_notification_outbox`. Core reads notifications through an API (V-07).
+   - **Preconditions:** Q-2 (second app confirmed) and Q-6 (worker). Q-5 is already answered: per-app secrets exist. Billing publishes `billing.notification_requested` events through its outbox instead of letting the dispatcher update `billing_notification_outbox`. Core reads notifications through an API (V-07).
    - **Approach:** add a gateway route `/api/v1/notifications/*`. The worker consumes the Billing outbox. Email goes through a Notification-owned SMTP adapter, not Core `mail.php`.
    - **Rollback:** route back. The in-process `PaymentNotificationService` stays until two clean release cycles pass.
    - **Tests:** event replay never sends twice (idempotency key = event id); SMTP outage → retry, then dead-letter; no Payment DB access from the service user (grant test); notification counts reconcile with Billing events.

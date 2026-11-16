@@ -21,25 +21,40 @@ This document covers what the repository shows about deployment and what is stil
 | Writable runtime paths | `Dockerfile` creates `storage/keys`, `storage/uploads`, `storage/backups`, `uploads/receipts` inside the image | Without persistent volumes, files written there are lost on redeploy (see Q-7). This is why receipts moved to the Payment DB on `main` (`6d054609`). |
 | Target database version | CLAUDE.md §10: MariaDB 11.8.8, "subject to fresh production verification". Local: 10.4.32. | The production version is UNKNOWN. |
 
-## REPORTED (unverified) by the owner on 2026-11-03
+## REPORTED by the owner on 2026-11-03 (partly superseded on 2026-11-16)
 
 These must be confirmed again; they are not in the repository.
-- Production logins use `pms_core_db`. `sms2_db` is kept as a rollback copy.
-- `payment_db` is live.
+- Production logins use the Core identity database; the older SMS2 database is kept as a rollback copy.
+- The Payment database is live.
 - The HostForge console is read-only, with no database-user or external-connection UI.
-- The app has an empty release command, **no volumes, no cron**, and auto-deploy on push.
+- The app has an empty release command and auto-deploy on push. The 2026-11-03 report also said "no volumes, no cron". On 2026-11-16 the owner marked scheduler, worker, and volume as **UNKNOWN** (see below), so that report is no longer relied on.
+
+## Owner answers, 2026-11-16 (ACTUAL, verified by the owner from the HostForge dashboard)
+
+These are recorded from the owner's answer. They are not in the repository. Hostnames, database names, and URLs are placeholders; real values are never copied into this repository.
+
+| Item | Owner answer | Placeholder used in docs |
+|---|---|---|
+| Build | Dockerfile build, PHP 8.2, port 8000, health check `/health.php`, auto-deploy on push, restart policy "always" | — |
+| Apps per repository | The "Root directory" setting supports monorepo apps, one per subdirectory | `<payment-app>`, `<service-app>` |
+| Database servers | **Three separate MariaDB instances** with `*.internal` hosts: a general DB, a Payment DB, and an SMS2 DB | `<general-db-host>.internal`, `<payment-db-host>.internal`, `<sms2-db-host>.internal` |
+| Configuration | Environment variables per app, with a secret flag and environment tags | — |
+
+**Discrepancy to resolve (ACTUAL).** The dashboard shows PHP 8.2, but the repository `Dockerfile` uses `php:8.4-apache-bookworm` on this branch and on `origin/main` (`80dcc2b1`). With a Dockerfile build, the image normally decides the runtime, so it is not clear what the dashboard value controls. Until this is confirmed, CI and local tests (8.3 and 8.2) do not match production. This is Q-11 below.
 
 ## Questions for the owner (they decide when the first extraction can happen)
 
-| # | Question | Why it matters |
-|---|---|---|
-| Q-1 | Which branch is the extraction baseline: `main` (`80dcc2b1`) or the rebuild branch? `main` has 36 commits that are not in `87ba39a` (BOUNDARY_VIOLATIONS.md, V-00). | Boundary work on the wrong baseline is lost or conflicts. |
-| Q-2 | Can HostForge run **more than one app or container** for this project? If yes, how many, and does each have its own domain or path? | This decides whether a service can be deployed at all, and whether the `/api/v1` gateway is a separate app or a route in the main app. |
-| Q-3 | Is there **one database server or several**? Can we create another database and another database user with limited grants? | Separate data ownership needs at least separate users with grants per service. |
-| Q-4 | Is there **internal networking** between apps (private hostnames), or must services call each other over the public internet? | Public calls need TLS, service tokens, and rate limits from day one. Latency also changes timeouts. |
-| Q-5 | Can **secrets be set per app** (environment variables scoped to one service)? | Least privilege: Notification must not hold the PayMongo or Payment DB secrets. |
-| Q-6 | Is there a **scheduler or worker process** (cron, background worker, release or post-deploy command)? | The outbox, notification dispatch, retries, and reconciliation need one. Without it, events depend on browser requests. |
-| Q-7 | Are **persistent volumes** available now? | Files on local disk are lost on redeploy. |
-| Q-8 | What is the **production MariaDB version** and the global `sql_mode` and `time_zone`? | Migrations target 11.8; tests run on 10.4. |
-| Q-9 | Does each extra app add to the **deployment queue and image copy time** (about 23 min of the last deploy)? | It decides whether services share one image or need their own. |
-| Q-10 | What do **logs and monitoring** look like per app (log retention, alerts, health-check failure actions)? | Each service needs health, logs, and correlation IDs before it is extracted (CLAUDE.md §3). |
+| # | Question | Status after 2026-11-16 | Why it matters |
+|---|---|---|---|
+| Q-1 | Which branch is the extraction baseline: `main` (`80dcc2b1`) or the rebuild branch? `main` has 36 commits that are not in `87ba39a` (BOUNDARY_VIOLATIONS.md, V-00). | **OPEN.** Nothing is merged until it is answered. | Boundary work on the wrong baseline is lost or conflicts. |
+| Q-2 | Can HostForge run **more than one app or container** for this project? | **Likely yes.** "Root directory" supports apps per subdirectory. Adding a second app is **not yet confirmed**. | It decides whether a service can be deployed alone and whether the gateway is its own app. |
+| Q-3 | Is there **one database server or several**? Can we create another database and a user with limited grants? | **Several: three MariaDB instances.** Whether we can create a database or a limited user ourselves is **UNKNOWN** (Q-3b). | A service's data needs its own user with limited grants, at least. |
+| Q-4 | Is there **internal networking** between apps? | **Yes for databases** (`*.internal` hosts). App-to-app internal networking is **UNKNOWN** (Q-4b). | If apps must call each other over the public internet, TLS, service tokens, and rate limits are needed from day one. |
+| Q-5 | Can **secrets be set per app**? | **Yes** (per-app variables with a secret flag and environment tags). | Least privilege per service is possible. |
+| Q-6 | Is there a **scheduler or worker process**? | **UNKNOWN.** | Outbox delivery, notification dispatch, retries, and reconciliation need one. |
+| Q-7 | Is `/data` (or any path) a **persistent volume**? | **UNKNOWN.** No code in this branch or on `origin/main` uses `/data`. | Uploaded files on local disk are lost on redeploy. |
+| Q-8 | What is the **production MariaDB version**, and the global `sql_mode` and `time_zone`? | OPEN | Migrations target 11.8; tests run on 10.4. |
+| Q-9 | Does each extra app add to the **deployment queue and image copy time**? | OPEN | It decides whether services share one image or need their own. |
+| Q-10 | What do **logs and monitoring** look like per app? | OPEN | Each service needs health, logs, and correlation IDs before it is extracted. |
+| Q-11 | Which PHP version actually runs in production, 8.2 (dashboard) or 8.4 (`Dockerfile`)? | **NEW**, OPEN | Tests must run on the production version. |
+| Q-12 | Which of the three DB instances holds each current database (Core identity, Payment, SMS2 and legacy)? Is the "general DB" used by this app? | **NEW**, OPEN | It is needed for the data ownership map per instance, and for the `DB_*` fallback found in `config/database.php`. |

@@ -24,7 +24,7 @@ The candidate list is from project §3 (mirrored in the payment-rebuild-orchestr
 
 | # | Candidate | Responsibility (TARGET) | ACTUAL code (under `modules/payment/`) | Tables it would own (PROPOSED) | Status (ACTUAL) | Merge recommendation (PROPOSED) |
 |---|---|---|---|---|---|---|
-| 1 | Identity and Access | Payment authentication adapter, MFA/passkeys, roles/permissions, sessions, revocation | 14 files: `includes/PaymentPermission{Management,Matrix}Service.php`, `PaymentPersonnelService.php`, `PaymentSecurity{,Monitoring}Service.php`, `PaymentRateLimiter.php`, `api/mis_admin/role-permission*.php`, `payment-users.php`, `security-monitoring.php`, `api/accounting/accounting-users.php`, `pages/mis_admin/{roles-permissions,payment-user-management,security-monitoring}.php`. Login, session, MFA, and passkeys live in Core: `includes/authentication.php`, `passkey.php`, `totp.php`. | None in `pms_payment_db`. ACTUAL: its data is in `pms_core_db` (`users`, `roles`, `role_permissions`, `user_authenticators`, `user_passkeys`, `security_otps`, `login_throttles`, `password_reset*`, `activity_logs`, `system_settings`, and the Payment-specific `payment_rate_limits`). | **Partial.** Permission management is in Payment; authentication and session are Core's. | Keep separate. It is a prerequisite for every other extraction (service tokens, delegated student identity). |
+| 1 | Identity and Access | Payment authentication adapter, MFA/passkeys, roles/permissions, sessions, revocation | 14 files: `includes/PaymentPermission{Management,Matrix}Service.php`, `PaymentPersonnelService.php`, `PaymentSecurity{,Monitoring}Service.php`, `PaymentRateLimiter.php`, `api/mis_admin/role-permission*.php`, `payment-users.php`, `security-monitoring.php`, `api/accounting/accounting-users.php`, `pages/mis_admin/{roles-permissions,payment-user-management,security-monitoring}.php`. Login, session, MFA, and passkeys live in Core: `includes/authentication.php`, `passkey.php`, `totp.php`. | None in `pms_payment_db`. ACTUAL: its data is in `pms_core_db` (`users`, `roles`, `role_permissions`, `user_authenticators`, `user_passkeys`, `security_otps`, `login_throttles`, `password_reset*`, `activity_logs`, `system_settings`, and the Payment-specific `payment_rate_limits`). | **Partial.** Permission management is in Payment; authentication and session are Core's. **Scope (APPROVED 2026-11-16):** staff login belongs to the Payment repository. | Keep separate. It is a prerequisite for every other extraction (service tokens, delegated student identity for the external Student Portal). |
 | 2 | Fee Catalogue and Policy | Versioned fee definitions, AY and term, effective dates, school-sales catalogue, fee policy | 26 files: `AcademicTerm{Service,ApiController,Contracts}.php`, `FeeCatalog{Service,ApiController}.php`, `FeeSchedule{VersionService,ApiController}.php`, `FeeSetupService.php` (legacy, view-only since FS-T10), `FeeApplicabilityScopeProvider.php`, `SchoolSalesCatalog*`, `CashierSchoolSalesCatalog*`, `SchoolSalesApplicabilityScopeProvider.php`, `PaymentFeePolicyService.php`, 5 APIs, 4 pages | 23 tables: `academic_*` (4), `fees`, `fee_versions`, `fee_applicability`, `fee_categories`, `fee_groups`, `fee_types`, `fee_catalog_groups`, `fee_group_versions`, `fee_group_version_scopes`, `fee_breakdown_lines`, `fee_breakdown_line_scopes`, `fee_program_codes`, `school_sale_*` (7) | **Exists.** It is the newest code: one-transaction writes, outbox audit, idempotency, and contracts (`TermActivityReader`, `TermCloseBlockerReader`, `TermDraftArchiver`, `FeeApplicabilityScopeProvider`). | Keep as **one** service with three internal modules (CLAUDE.md §3, FS-06). Also keep the school-sales catalogue here. |
 | 3 | Billing and Assessment | Assessments, billing lines, runs, scholarships and discounts, SOA | 17 files: `BillingService.php`, `ManagedStandardAssessment{Service,Writer}.php`, `ManagedBillingRunService.php`, `FeeBillingWorkflow.php`, `ScholarshipDiscountService.php`, `BillingStudentContext*`, `BillingTermActivityReader.php`, 4 APIs, 3 pages | 11 tables: `billing`, `billing_items`, `billing_runs`, `billing_run_assignments`, `billing_run_fee_versions`, `fee_billing_*` (3), `managed_assessment_headers`, `scholarships`, `billing_notification_outbox` | **Exists** (legacy and managed billing). FS-T12 and FS-T13 are pending. | Separate service, but **co-deployed with Payment and Ledger** until the balance projection is event-based (see the coupling note below). |
 | 4 | Collections and Cashier | Cashier shifts, walk-in collection, cash sales, OR issue | 8 files: `CashSaleService.php`, `pages/cashier/{payment-collection-portal,school-sales,school-items-panel,walk-in-transaction-history}.php`, `api/{cashier-student-search,search-student,fetch_cash_sale_student}.php` | 7 tables: `cashier_transactions`, `cashier_transaction_fee_payments`, `cashier_payment_idempotency`, `cashier_sale_voids`, `cash_sales`, `cash_sale_items`, `cash_sale_line_reversals`. With the Receipt merge, also `official_receipt_sequences` and `cashier_receipt_print_events`. | **Exists.** `payment-collection-portal.php:227` writes `payments` directly from a page. | **Merge Receipt into this service** (see #8). |
@@ -54,7 +54,26 @@ Billing and Ledger are tied together inside the database.
 
 Splitting them means replacing this one-transaction update. That is why ADR-001 puts them last.
 
+## Repository scope (APPROVED by the owner, 2026-11-16)
+
+- **The Payment repository holds three things:**
+  - the landing page;
+  - login (staff identity and access, candidate #1);
+  - the Payment Management System (candidates #2 to #12).
+- **Student Portal belongs to another department.** It is an **external consumer** of Payment `/api/v1`, like Registrar and Core.
+- **`modules/student-portal` is FROZEN.** It gets no new features. It keeps running until the other department's portal uses the Payment API, and is then removed from this repository and its deployment.
+- **Its direct writes to `payments` move behind the Payment service layer** (the Ledger contract, EXTRACTION_PLAN.md S0-2). Its reads move to `/api/v1`.
+
+Consequences for this inventory (PROPOSED):
+- **Identity and Access (#1)** is in scope as Payment's own staff login. Its data is in the Core identity database today (ACTUAL), so moving that data is part of #1, not an external dependency.
+- **Code outside the approved scope stays in the repository for now, with no decision on its future.** It is listed here only so nobody mistakes it for Payment code. This is owner question Q-13 in BOUNDARY_VIOLATIONS.md:
+  - the research and thesis features in `includes/notifications.php`, `includes/navbar.php`, and `includes/sidebar.php`;
+  - the research pages of `modules/student-portal`;
+  - `modules/user-management`.
+
 ## Student Portal and Core inside the same application (ACTUAL)
+
+Recorded before the scope decision. Student Portal is now FROZEN (see the section above).
 
 ADR-001 says "Payment is already one independent service toward SMS2, Registrar and Student Portal (REST only)". The code does not yet match that.
 

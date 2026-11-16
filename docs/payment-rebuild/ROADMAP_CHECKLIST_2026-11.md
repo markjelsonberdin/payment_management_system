@@ -1,6 +1,8 @@
 # Payment System Checklist: Target 2026-11-30
 
-**Goal:** by 2026-11-30, everything the Payment system owns is built, tested, and approved. The only work left is **integration** (Registrar, SMS2/Core, Student Portal).
+**Goal:** by 2026-11-30, everything the Payment system owns is built, tested, and approved. The only work left is **integration** (Registrar, Core, and the other department's Student Portal as an external `/api/v1` consumer).
+
+**Scope (APPROVED by the owner, 2026-11-16):** this repository holds the landing page, staff login, and the Payment Management System. `modules/student-portal` is FROZEN: no new features; it is removed after the other department's portal uses our API.
 
 **Owner:** Jay (decisions, approvals, HostForge). **Dev:** Claude (code, tests, docs).
 **Rule from the master plan:** dependencies decide readiness, not the calendar. If an item below is not done, the date moves; we do not skip the gate.
@@ -33,6 +35,9 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [ ] **(you)** Open Fee Setup items: FS-03 (re-charge after reversal, mid-year transferees), FS-05 (real group priority for allocation), EJA cap for Summer
 - [ ] **(you)** Sign-off for the `academic_term.manage` grant row (Core side)
 - [ ] **(you)** Date to turn on `PAYMENT_FEE_SETUP_TABS_ENABLED` (Fee Setup is view-only until then)
+- [ ] **(you)** Q-1: baseline branch, `main` (`80dcc2b1`) or the rebuild line. Nothing is merged until this is answered.
+- [ ] **(you)** HostForge questions still open (`05-architecture/DEPLOYMENT_CONSTRAINTS.md`): Q-6 (scheduler or worker), Q-7 (`/data` volume), Q-11 (PHP 8.2 on the dashboard vs 8.4 in the `Dockerfile`), Q-12 (which database instance holds what), and confirming that a second app can be added (Q-2)
+- [ ] **(you)** Q-13: what happens to code outside the approved scope (the research features, `modules/user-management`)
 
 **B. Finish Fee Setup (dev)**
 - [ ] **(dev)** FS-T11: published schedule read contract (`PublishedFeeScheduleReader`), amounts as strings
@@ -53,10 +58,11 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [ ] **(dev)** Run `FINANCIAL_REGRESSION_CHECKLIST.md`: cashier collection, receipts, allocations, school sales, reports
 - [ ] **(dev)** PayMongo QR Ph: signed webhook, replay and duplicate events never post twice
 - [ ] **(dev)** Payment concerns and reconciliation flows
+- [ ] **(dev)** S0-2: Ledger posting contract (in-process). Gateway, Cashier, Evidence, and the frozen Student Portal module stop writing `payments` directly (S0-8). Full payment regression. If time is short, this moves to December, before any extraction.
 - [ ] **(dev)** Run `SECURITY_REGRESSION_CHECKLIST.md`: direct API calls by wrong roles get 403, CSRF on every write
 
 **E. Integration readiness (so December is wiring only)**
-- [ ] **(dev)** Write `/api/v1` contracts: Registrar enrollment and units (in), student balance, SOA, payment history (out), Core identity
+- [ ] **(dev)** Write `/api/v1` contracts **per owning service**, with a gateway route table: Registrar enrollment and units (in); student balance, SOA, payment history, and cancel and resume payment (out, for the other department's Student Portal as an external consumer); Core identity
 - [ ] **(dev)** Interfaces and test doubles in Payment for each external source; the production provider stays off until real data exists
 - [ ] **(dev)** Service-to-service auth (scoped tokens), rate limits, one error format, correlation IDs
 - [ ] **(dev)** Contract tests against mock consumers
@@ -77,7 +83,7 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [ ] Registrar: enrolled units and program and year per student per term (DEF-11)
 - [ ] FS-T16: per-unit tuition (migration D), using Registrar units
 - [ ] Core identity: staff ID mapping and collision checks (G0-05, G0-06, G0-07)
-- [ ] Student Portal and SMS2 switch to the Payment `/api/v1` endpoints
+- [ ] The other department's Student Portal and SMS2 use the Payment `/api/v1` endpoints. Then `modules/student-portal` is removed from this repository and deployment (separate task).
 - [ ] Staging restore rehearsal (G0-10)
 - [ ] Full financial and security regression acceptance (G0-15)
 - [ ] **(you)** G0 approval (G0-17), then production migrations with your explicit approval
@@ -88,8 +94,10 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 
 The target is microservices (ADR-001, APPROVED). Payment is one independent service toward SMS2, Registrar, and Student Portal, and it uses REST only. Inside Payment, the modules are future services. The boundary work below starts now. **No extraction is promised before Nov 30**: the timing is decided after **M0**, from the HostForge deployment answers. Billing and Payment/Ledger are never extracted first.
 
-- [ ] **(dev)** M0 (docs only; scope to be confirmed by the owner)
-- [ ] **(you)** HostForge deployment answers (needed to time the first extraction)
+- [x] **(dev)** M0: service boundaries, data ownership, extraction plan (`05-architecture/`, branch `arch/m0-service-boundaries`)
+- [x] **(you)** HostForge answers, part 1 (2026-11-16): apps per subdirectory, three MariaDB instances on internal hosts, per-app secrets
+- [ ] **(you)** HostForge answers, part 2: Q-2 (confirm a second app), Q-6, Q-7, Q-11, Q-12
+- [ ] **(you)** Approve the M0 proposals (EXTRACTION_PLAN.md, ADR-001 "M0 findings")
 - [ ] Bounded contexts named and owned: Academic Term, Fee Catalogue and Schedule, Billing and Assessment, Collections and Receipts, Online Payments (PayMongo), Reconciliation and Concerns, Identity and Access, Notifications
 - [ ] Data ownership: each context writes only its own tables; no cross-context SQL
 - [ ] Contexts talk only through versioned REST or events, not shared PHP classes

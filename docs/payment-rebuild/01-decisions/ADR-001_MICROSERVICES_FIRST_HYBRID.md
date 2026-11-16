@@ -68,6 +68,35 @@ This section adds to the decision above; it does not change it. Everything here 
   - Notification has no crossing foreign key.
   - Fee Catalogue and Policy is written by no other context.
 
+### Owner answers and scope decision, 2026-11-16
+
+**Scope (APPROVED by the owner, 2026-11-16).**
+- **What the repository holds.** The Payment repository holds the landing page, login (staff identity and access), and the Payment Management System.
+- **Student Portal.** Student Portal belongs to another department. It is an **external consumer** of Payment `/api/v1`.
+- **`modules/student-portal` is FROZEN.** It gets no new features and keeps running until the other department's portal uses the Payment API. It is then removed from this repository and its deployment.
+- **Its writes.** The module's direct writes to `payments` (V-01, V-04) move behind the Payment service layer: the Ledger contract `changePendingStatus`, EXTRACTION_PLAN.md S0-2 and S0-8.
+
+**HostForge (ACTUAL, verified by the owner from the dashboard).** Real host and database names are not recorded; the placeholders below stand in for them.
+
+| Item | Answer |
+|---|---|
+| Build | Dockerfile, PHP 8.2, port 8000, health `/health.php`, auto-deploy on push, restart "always" |
+| Q-2 (several apps) | The "Root directory" setting supports monorepo apps per subdirectory, so **likely yes**. Adding a second app is not yet confirmed. |
+| Q-3 (database servers) | **Several:** three MariaDB instances (general, Payment, SMS2) at `<general-db-host>.internal`, `<payment-db-host>.internal`, and `<sms2-db-host>.internal` |
+| Q-4 (internal networking) | **Yes for databases.** App-to-app networking is UNKNOWN. |
+| Q-5 (per-app secrets) | **Yes.** Environment variables per app, with a secret flag and environment tags. |
+| Q-6 (scheduler or worker) | UNKNOWN |
+| Q-7 (`/data` persistent volume) | UNKNOWN |
+
+**Effects (PROPOSED).**
+- Each extracted service would be a subdirectory app, with its data on the Payment DB instance and its own limited user (if Q-3b allows).
+- Notification and the OCR worker still wait for Q-2 (confirmation) and Q-6.
+- New open questions:
+  - Q-11: PHP 8.2 on the dashboard vs `php:8.4` in the `Dockerfile`.
+  - Q-12: which instance holds which database.
+  - Q-13: what happens to code outside the approved scope, such as the research features and `modules/user-management`.
+- **Q-1 (baseline branch) is still open. Nothing is merged.**
+
 ### Financial-invariant protections (PROPOSED rules for every split)
 
 1. **No distributed transactions.** Every money change (posting, allocation, balance, receipt number, reversal) commits in **one** database transaction of **one** owning service. No two-phase commit, no XA, and no cross-database transaction.
