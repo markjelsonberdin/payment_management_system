@@ -57,6 +57,12 @@ The official repository is:
 
 Always verify the current repository state instead of assuming an old branch, commit, or local path is still current.
 
+**Recorded source baseline (owner-approved 2026-11-16, Q-1 Option A):**
+- **What changed.** The baseline moves from `4447a59` (2026-10-25) to **`80dcc2b`** (`origin/main`).
+- **Why.** `80dcc2b` is the commit that HostForge deployment #172 runs in production, as verified in HostForge by the owner.
+- **How the rebuild line catches up.** It reaches the new baseline by **merge only**: never rebase, never force-push, and never push to `main`.
+- **Current state.** The merge itself is a separate, approved task. Until it lands, the rebuild branches are still based on `4447a59`; see `docs/payment-rebuild/00-baseline/MAIN_RECONCILIATION.md`.
+
 # 3. Architecture Rules
 
 > **2026-11-14 (owner):** This section follows the Project instructions §3. The target architecture is **microservices-first**. The earlier "modular monolith first" wording is withdrawn.

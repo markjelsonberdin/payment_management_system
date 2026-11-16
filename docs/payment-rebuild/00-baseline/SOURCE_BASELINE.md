@@ -1,5 +1,13 @@
 # Current Source Baseline — Phase 0 Working Record
 
+> **Baseline changed (owner-approved 2026-11-16, Q-1 Option A).**
+> - **New baseline: `80dcc2b`** (`origin/main`), the commit that HostForge deployment #172 runs in production (owner-verified in HostForge). It replaces `4447a59a28499a51e01409dd404366d8e5df18ae`.
+> - **Gap:** `main` has 36 commits after `4447a59`.
+> - **How the rebuild line catches up:** by **merge only**: no rebase, no force-push, nothing pushed to `main`.
+> - **Analysis and planned merge:** `MAIN_RECONCILIATION.md`.
+>
+> The record below is the Phase 0 capture at `4447a59`, kept for history.
+
 **Captured:** 2026-10-27 (local read-only inspection)  
 **Repository:** `C:\xampp\htdocs\SMS2_system`  
 **Branch:** `codex/hostforge-image-optimization`  
