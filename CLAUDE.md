@@ -61,6 +61,14 @@ Always verify the current repository state instead of assuming an old branch, co
 
 > **2026-11-14 (owner):** This section follows the Project instructions §3. The target architecture is **microservices-first**. The earlier "modular monolith first" wording is withdrawn.
 
+> **APPROVED by the owner, 2026-11-16 (ADR-001, Hybrid):** see `docs/payment-rebuild/01-decisions/ADR-001_MICROSERVICES_FIRST_HYBRID.md`.
+> 1. **Target = microservices-first**, per the Project instructions §3.
+> 2. **Payment is already one independent service** toward SMS2, Registrar, and Student Portal. It talks to them through REST only.
+> 3. **Inside Payment, the modules are future services.** Each has its own tables and talks to the others only through APIs or events.
+> 4. **A temporary modular build is a controlled migration step only, never the target.**
+> 5. **No extraction is promised before 2026-11-30.** The timing of the first extraction is decided after M0, based on the HostForge deployment answers.
+> 6. **Never Billing or Payment/Ledger first.** The first extraction must be a lower-risk service.
+
 The target is a microservices architecture: independently deployable services, each owning its bounded context, its data, and its versioned API.
 
 **Fee Setup (FS-06):** Fee Setup is one **Fee Catalogue & Policy service** with three internally separated modules:
