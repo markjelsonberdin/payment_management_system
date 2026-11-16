@@ -72,7 +72,7 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [x] **(you)** Remove stale `DB_*` and `DATABASE_URL` variables. **Done 2026-11-16** (deployment #173; they are in the HostForge trash and can be restored).
 - [ ] **(you)** Remove `DB_CONNECTION` and `DB_DRIVER`: the repo check found no code that reads them (DEPLOYMENT_CONSTRAINTS.md P-3).
 - [ ] **(you)** Delete `sms2_db` and `crad_db` about a week after 2026-11-16. They are stopped now, and the owner holds encrypted exports.
-- [ ] **(you)** Turn on MFA (it was waiting for `SMS2_APP_KEY`)
+- [ ] **(you)** MIS Admin MFA turned on by itself when `SMS2_APP_KEY` was set (#173). Every MIS Admin must now enroll an authenticator app or passkey on their next sign-in. Decide whether other roles join `mfa_required_roles`.
 - [ ] **(you)** Run read-only checks on HostForge: schema-only dump (G0-08), trigger metadata (G0-09), runtime (G0-11), webhook config (G0-13), scheduler and outbox (G0-14)
 - [ ] **(dev)** Compare the HostForge evidence with the repo and report the differences
 - [ ] **(dev)** Backup and rollback runbook (G0-16)

@@ -54,7 +54,12 @@ These are recorded from the owner's report. No real values (keys, hosts, names) 
 | P-4 | **`sms2_db` and `crad_db` stopped** | Exports are held by the owner, encrypted and outside the repository. The databases will be deleted after about one week. Code impact: none for normal operation (MAIN_RECONCILIATION.md §6b). Do not re-run the `phase4b-catalog-foundation-*` migration set (S-4). | — |
 
 **Effects on F-2 and Q-12.**
-- **F-2 is closed.** The app key no longer depends on container disk, so MFA can be turned on.
+- **F-2 is closed.** The app key no longer depends on container disk.
+- **Side effect now active in production (ACTUAL, code on `80dcc2b`).** `includes/authentication.php` adds `mis_admin` to the MFA-required roles once `smsCryptoEnvKeyValid()` is true ("This starts once the key is set").
+  - From deployment #173, every MIS Admin without an authenticator app or passkey is sent to MFA enrollment (`MFA_ENROLLMENT_REQUIRED`, `account/module-security.php`) on their next request.
+  - They are not locked out, because enrollment pages stay reachable.
+  - The owner reported that the only TOTP row is disabled, so every MIS Admin will have to enroll.
+  - Other roles follow the `mfa_required_roles` setting as before.
 - **Q-12 is partly closed.** The `DB_*` fallback variables are gone in production. The open part is which DB instance holds which database.
 - **The key must not be changed later.** Rotating `SMS2_APP_KEY` makes every secret encrypted with it unreadable (TOTP, SMTP password, Turnstile secret). Any rotation needs a planned re-encryption.
 
