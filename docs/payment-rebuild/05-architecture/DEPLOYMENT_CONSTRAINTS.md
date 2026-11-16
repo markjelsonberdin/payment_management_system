@@ -42,6 +42,22 @@ These are recorded from the owner's answer. They are not in the repository. Host
 
 **Discrepancy to resolve (ACTUAL).** The dashboard shows PHP 8.2, but the repository `Dockerfile` uses `php:8.4-apache-bookworm` on this branch and on `origin/main` (`80dcc2b1`). With a Dockerfile build, the image normally decides the runtime, so it is not clear what the dashboard value controls. Until this is confirmed, CI and local tests (8.3 and 8.2) do not match production. This is Q-11 below.
 
+## Production changes made by the owner, 2026-11-16 (ACTUAL, owner-reported from HostForge)
+
+These are recorded from the owner's report. No real values (keys, hosts, names) are recorded here.
+
+| # | Change | Details | Verification by the owner |
+|---|---|---|---|
+| P-1 | **F-2 done: `SMS2_APP_KEY` set** as a production secret variable | **New key.** No live data depended on the old container-generated key: there were no encrypted `system_settings` rows, and the only TOTP row was disabled and last changed 2026-09-21. Applied with "Apply config": **deployment #173**, same image `80dcc2b`, no rebuild. | Health check, HTTP, HTTPS, and the login page all OK |
+| P-2 | **Stale `DB_*` and `DATABASE_URL` variables removed** (same deployment #173) | They are in the HostForge trash and can be restored. This removes the silent per-variable fallback risk from MAIN_RECONCILIATION.md §6, as long as all `SMS2_DB_*` and `PAYMENT_DB_*` values stay set. If one is ever missing, the code now falls back to its built-in default and fails, instead of reaching the unknown instance. | As P-1 |
+| P-3 | **`DB_CONNECTION` and `DB_DRIVER` kept** | Kept until the code confirms they are unused. **Repo check (ACTUAL, 2026-11-16):** `git grep` finds **no reference** to `DB_CONNECTION` or `DB_DRIVER` anywhere in the merged tree (`06a19fb`, which contains `origin/main` `80dcc2b`), outside `vendor/`. The app does not read them. | — |
+| P-4 | **`sms2_db` and `crad_db` stopped** | Exports are held by the owner, encrypted and outside the repository. The databases will be deleted after about one week. Code impact: none for normal operation (MAIN_RECONCILIATION.md §6b). Do not re-run the `phase4b-catalog-foundation-*` migration set (S-4). | — |
+
+**Effects on F-2 and Q-12.**
+- **F-2 is closed.** The app key no longer depends on container disk, so MFA can be turned on.
+- **Q-12 is partly closed.** The `DB_*` fallback variables are gone in production. The open part is which DB instance holds which database.
+- **The key must not be changed later.** Rotating `SMS2_APP_KEY` makes every secret encrypted with it unreadable (TOTP, SMTP password, Turnstile secret). Any rotation needs a planned re-encryption.
+
 ## Questions for the owner (they decide when the first extraction can happen)
 
 | # | Question | Status after 2026-11-16 | Why it matters |
