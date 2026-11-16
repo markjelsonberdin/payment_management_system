@@ -110,6 +110,7 @@ try {
     // Security: Validate ownership
     if ($payment['user_id'] != getCurrentUserId()) {
         $pdo->rollBack();
+        smsLogAccessDenied('Another student payment');
         http_response_code(403);
         echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Unauthorized object access.']);
         exit;
@@ -139,6 +140,7 @@ try {
     }
 
     $pdo->commit();
+    logActivity('online_payment_cancelled', 'Cancelled pending online payment #' . (int) $paymentId, 'payment');
 
     echo json_encode(['success' => true, 'message' => 'Payment cancelled successfully.']);
 

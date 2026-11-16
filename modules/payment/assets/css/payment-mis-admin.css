@@ -104,6 +104,10 @@
 .mis-users-table tbody tr:hover {
     background-color: rgba(var(--bs-primary-rgb), .035);
 }
+.mis-users-table tbody tr.mis-tier-row:hover { background: transparent; }
+.mis-users-table tbody tr.mis-tier-row th { padding: .5rem 1.5rem; color: var(--sms-text-muted); background: var(--sms-surface-muted); font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.mis-users-table tbody tr.mis-tier-row th i { margin-right: .35rem; color: var(--sms-primary); }
+.mis-role-highest { color: #fff; background: var(--sms-primary); }
 .mis-users-table tbody tr.mis-row-attention {
     background-color: rgba(var(--bs-danger-rgb), .035);
 }
@@ -363,3 +367,37 @@
     .reset-account-control { grid-template-columns: 1fr; }
     .reset-account-control .btn { justify-content: center; }
 }
+
+/* ---- Payment Users follows the Security Monitoring look ---------------------- */
+.mis-users-page .security-page-header .btn,
+.mis-users-page .security-panel-heading .btn { min-height: 36px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.mis-users-page .security-summary-card > p { margin-bottom: 0; }
+.mis-users-page .security-summary-card.is-success { border-top-color: var(--sms-success); }
+.mis-users-page .security-summary-card.is-success .security-summary-icon { color: color-mix(in srgb, var(--sms-success) 70%, var(--sms-text-strong)); background: var(--sms-surface-muted); }
+.mis-users-page .mis-filter-bar { margin: 0 1.15rem 1rem; padding: 0; border: 0; background: transparent; }
+.mis-users-page .mis-filter-bar .form-control,
+.mis-users-page .mis-filter-bar .form-select { min-height: 39px; border-color: var(--sms-border); font-size: .75rem; }
+.mis-users-page .mis-filter-bar .input-group-text { border-color: var(--sms-border); background: var(--sms-surface-muted); color: var(--sms-text-muted); font-size: .85rem; }
+.mis-users-page .mis-users-table tbody td { font-size: .72rem; }
+.mis-users-page .mis-users-table tbody tr.mis-tier-row th { font-size: .62rem; letter-spacing: .05em; }
+.mis-users-page .mis-users-table tbody .fw-semibold { color: var(--sms-text-strong); font-size: .75rem; font-weight: 700; }
+.mis-users-page .mis-user-handle { font-size: .64rem; }
+.mis-users-page .mis-avatar { width: 2rem; height: 2rem; min-width: 2rem; font-size: .68rem; }
+.mis-users-page .mis-users-table .badge,
+.mis-users-page .mis-status-badge { font-size: .64rem; }
+.mis-users-page .mis-last-login-date { font-size: .69rem; white-space: nowrap; }
+.mis-users-page .mis-users-table td:last-child { white-space: nowrap; }
+.mis-users-page .mis-users-table td:last-child .btn { width: 1.9rem; height: 1.9rem; padding: 0; font-size: .8rem; }
+.mis-users-page .mis-pagination { font-size: .72rem; }
+.mis-users-page .security-table-wrap thead th,
+.mis-users-page .security-table-wrap tbody td { padding-inline: .4rem; }
+.mis-users-page .security-table-wrap thead th:nth-child(6) { white-space: normal; }
+.mis-users-page .mis-users-table td:nth-child(6) { white-space: nowrap; }
+.mis-users-page .mis-users-table tbody tr.mis-tier-row th { padding-inline: 1rem; }
+.mis-users-page .mis-user-handle { white-space: nowrap; }
+/* The shell already pads the page, so this table does not need a second gutter. */
+@media (min-width: 768px) {
+    .sms-app .sms-main .mis-users-page { padding-inline: 0 !important; }
+}
+[data-theme="dark"] .mis-role-highest { background: #1d4ed8; }
+.mis-users-page .mis-users-table td:nth-child(3) { white-space: nowrap; }

@@ -1,5 +1,9 @@
 <?php
 declare(strict_types=1);
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    define('SMS_PASSIVE_REQUEST', true);
+}
+
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -18,6 +22,7 @@ if (!isAuthenticated()) {
 }
 if (!paymentRoleAllowsPermission(getCurrentUserRoleKey(), 'payment.mis_overview')
     || !userCanAccessModule('payment.mis_overview')) {
+    smsLogAccessDenied('MIS overview');
     misOverviewRespond(['ok' => false, 'error' => 'NOT_AUTHORIZED',
         'message' => 'You are not authorized to view the MIS Overview.'], 403);
 }
@@ -29,6 +34,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
     echo json_encode(['ok' => false, 'message' => 'Use GET.']);
     exit;
 }
+smsReleaseSessionLock();
 require_once __DIR__ . '/../../includes/MisOverviewService.php';
 try {
     $core = db();

@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 // Always show the same success-style note (anti-enumeration).
                 // Only create/send a token when the account is eligible.
-                $user = smsFindUserByEmailExact($email);
+                $user = smsPasswordResetIpAllowed() ? smsFindUserByEmailExact($email) : null;
                 $message = smsForgotPasswordGenericMessage();
 
                 if ($user) {
@@ -84,9 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (in_array($status, ['active', 'locked'], true) && $sendTo !== '') {
                         $token = smsCreatePasswordResetToken((int) $user['id']);
                         if ($token) {
-                            $resetUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http')
-                                . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')
-                                . BASE_URL . '/login/reset-password.php?token=' . urlencode($token);
+                            $resetUrl = smsAbsoluteUrl('/login/reset-password.php?token=' . urlencode($token));
 
                             $sent = smsSendPasswordResetEmail($user, $resetUrl, $sendTo);
                             logActivity(
@@ -518,7 +516,7 @@ html[data-theme="dark"] .forgot-glass .sms-cf-widget.is-verified {
             <img src="<?= BASE_URL ?>/images/bestlink.png?v=crest3" alt="Bestlink College of the Philippines" width="82" height="82">
         </div>
         <h1>Forgot password</h1>
-        <p class="forgot-lead">Enter the email linked to your SMS 2 account. If it is registered, we will email a password reset link.</p>
+        <p class="forgot-lead">Enter the email linked to your Payment Management System account. If it is registered, we will email a password reset link.</p>
 
         <?php if ($error): ?>
             <div class="alert alert-danger"><?= e($error) ?></div>

@@ -20,8 +20,13 @@ if ($role !== 'student') {
     die("Unauthorized access.");
 }
 
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !csrfVerify()) {
+    header('Location: ../pages/payment-history.php');
+    exit;
+}
+
 $studentUserId = $_SESSION['user_id'];
-$paymentId = $_GET['id'] ?? null;
+$paymentId = $_POST['id'] ?? null;
 
 if (!$paymentId) {
     die("Invalid request. Missing payment ID.");
@@ -134,7 +139,7 @@ try {
         $description = "Resume Payment for Ref: " . $payment['reference_number'];
         $referenceNumber = $payment['reference_number'] . '_' . time(); // Append time to prevent idempotency collision on PayMongo side for the same reference if it strictly checks it.
         
-        $successUrl = BASE_URL . "/modules/payment/pages/student/online-payment-success.php?ref=" . urlencode($referenceNumber);
+        $successUrl = BASE_URL . "/modules/student-portal/pages/payment-success.php?ref=" . urlencode($referenceNumber);
         $cancelUrl = BASE_URL . "/modules/student-portal/pages/payment-history.php?cancel=1";
         
         // Reverse-map DB channel to internal code

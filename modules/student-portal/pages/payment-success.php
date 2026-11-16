@@ -20,7 +20,7 @@ $pageTitle = 'Payment Processing';
 $activeModule = 'student_portal';
 $activePage = 'account-balance';
 $breadcrumbs = [
-    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/my-profile.php'],
+    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/account-balance.php'],
     ['label' => 'Account Balance', 'url' => BASE_URL . '/modules/student-portal/pages/account-balance.php'],
     ['label' => 'Payment Status', 'url' => null],
 ];

@@ -8,6 +8,7 @@ require_once __DIR__ . '/../includes/SimpleXlsxWriter.php';
 
 requireAuth();
 requirePaymentPermission('payment.walkin_history');
+logActivity('data_export', 'Exported cashier transaction history', 'payment');
 $cashierId = (int) getCurrentUserId();
 $filters = [
     'date_range' => (string) ($_GET['date_range'] ?? ''),

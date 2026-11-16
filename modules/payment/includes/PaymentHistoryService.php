@@ -13,6 +13,8 @@ class PaymentHistoryService {
     public const STATUSES = ['Pending', 'Verified', 'Rejected', 'Failed', 'Cancelled', 'Expired'];
     public const CHANNELS = ['Cash', 'GCash', 'Maya', 'Visa', 'Mastercard', 'Bank', 'PayMongo', 'QRPh'];
     public const DATE_RANGES = ['today', 'week', 'month', 'year'];
+    public const SEMESTERS = ['1st', '2nd', 'Summer'];
+    public const METHODS = ['Walk-in', 'Online', 'Bank Transfer'];
 
     private const SORT_COLUMNS = [
         'date' => 'recorded_at',
@@ -42,6 +44,8 @@ class PaymentHistoryService {
                 COALESCE(SUM(CASE WHEN {$official} THEN COALESCE(a.applied_amount,0) ELSE 0 END), 0) AS total_collections,
                 COUNT(p.payment_id) AS total_transactions,
                 COALESCE(SUM(CASE WHEN p.payment_status = 'Pending' THEN 1 ELSE 0 END), 0) AS pending_transactions,
+                COALESCE(SUM(CASE WHEN {$official} AND a.applied_amount > 0 THEN 1 ELSE 0 END), 0) AS successful_transactions,
+                COALESCE(SUM(CASE WHEN {$this->needsReviewCondition()} THEN 1 ELSE 0 END), 0) AS review_transactions,
                 COALESCE(SUM(CASE WHEN {$official} AND DATE(p.verified_at) = CURDATE() THEN COALESCE(a.applied_amount,0) ELSE 0 END), 0) AS today_collections
             FROM payments p
             JOIN students s ON s.student_id=p.student_id
@@ -54,6 +58,8 @@ class PaymentHistoryService {
             'total_collections' => 0,
             'total_transactions' => 0,
             'pending_transactions' => 0,
+            'successful_transactions' => 0,
+            'review_transactions' => 0,
             'today_collections' => 0,
         ];
     }
@@ -76,7 +82,73 @@ class PaymentHistoryService {
             'date_range' => in_array($dateRange, self::DATE_RANGES, true) ? $dateRange : '',
             'processed_by' => ($processedBy !== '' && ctype_digit($processedBy)) ? $processedBy : '',
             'category_id' => ($categoryId !== '' && ctype_digit($categoryId)) ? $categoryId : '',
+            'date_from' => self::validDate($filters['date_from'] ?? ''),
+            'date_to' => self::validDate($filters['date_to'] ?? ''),
+            'academic_year' => preg_match('/^\d{4}-\d{4}$/', (string) ($filters['academic_year'] ?? '')) ? (string) $filters['academic_year'] : '',
+            'semester' => in_array((string) ($filters['semester'] ?? ''), self::SEMESTERS, true) ? (string) $filters['semester'] : '',
+            'payment_method' => in_array((string) ($filters['payment_method'] ?? ''), self::METHODS, true) ? (string) $filters['payment_method'] : '',
+            'review' => (string) ($filters['review'] ?? '') === '1' ? '1' : '',
         ];
+    }
+
+    private static function validDate(mixed $value): string {
+        $text = is_string($value) ? trim($value) : '';
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $text);
+        return $date && $date->format('Y-m-d') === $text ? $text : '';
+    }
+
+    /** Transactions per payment method. The method filter itself is left out, so every tab keeps its count. */
+    public function getMethodCounts(array $filters): array {
+        $filters = $this->normalizeFilters($filters);
+        $filters['payment_method'] = '';
+        [$whereSql, $params] = $this->buildFilterClause($filters);
+        $stmt = $this->pdo->prepare("
+            SELECT p.payment_method, COUNT(*) AS total
+            FROM payments p
+            JOIN students s ON p.student_id = s.student_id
+            LEFT JOIN billing b ON p.billing_id = b.billing_id
+            WHERE {$whereSql}
+            GROUP BY p.payment_method
+        ");
+        $stmt->execute($params);
+        return array_map('intval', array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'total', 'payment_method'));
+    }
+
+    /** Official collections per fee category, for the same filters as the summary. */
+    public function getCategoryTotals(array $filters): array {
+        $filters = $this->normalizeFilters($filters);
+        [$whereSql, $params] = $this->buildFilterClause($filters);
+        $official = PaymentReportingScope::officialCondition('p');
+        $category = (int) $filters['category_id'];
+        $stmt = $this->pdo->prepare("
+            SELECT COALESCE(NULLIF(fc.category_name, ''), 'Unmapped') AS label, SUM(pa.allocated_amount) AS total
+            FROM payment_allocations pa
+            JOIN payments p ON p.payment_id = pa.payment_id
+            JOIN students s ON p.student_id = s.student_id
+            LEFT JOIN billing b ON p.billing_id = b.billing_id
+            JOIN billing_items bi ON bi.billing_item_id = pa.billing_item_id
+            JOIN fees f ON f.fee_id = bi.fee_id
+            LEFT JOIN fee_categories fc ON fc.category_id = f.category_id
+            WHERE {$whereSql} AND {$official}" . ($category > 0 ? " AND f.category_id = {$category}" : '') . "
+            GROUP BY label
+            ORDER BY total DESC
+        ");
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Choices for the report filters. */
+    public function getFilterOptions(): array {
+        return [
+            'academic_years' => $this->pdo->query('SELECT DISTINCT academic_year FROM billing ORDER BY academic_year DESC')->fetchAll(PDO::FETCH_COLUMN),
+            'categories' => $this->pdo->query('SELECT category_id, category_name FROM fee_categories ORDER BY category_name')->fetchAll(PDO::FETCH_ASSOC),
+        ];
+    }
+
+    /** Pending or unrecorded, or verified but not posted. A verified test-mode payment is expected to stay unposted. */
+    private function needsReviewCondition(): string {
+        $official = PaymentReportingScope::officialCondition('p');
+        return "(COALESCE(p.payment_status, '') IN ('Pending', '') OR (p.payment_status = 'Verified' AND COALESCE(p.gateway_environment, '') <> 'test' AND (COALESCE(({$official}), 0) = 0 OR NOT EXISTS (SELECT 1 FROM payment_allocations review_pa WHERE review_pa.payment_id = p.payment_id))))";
     }
 
     /**
@@ -96,13 +168,14 @@ class PaymentHistoryService {
         $query = "
             SELECT
                 CASE WHEN {$official} THEN COALESCE(a.applied_amount,0) ELSE NULL END AS applied_amount,
+                COALESCE(a.applied_amount,0) AS allocated_amount,
                 CASE WHEN {$official} THEN p.verified_at ELSE p.created_at END AS recorded_at,
                 p.gateway_environment,
                 p.payment_id, p.billing_id, p.verified_by, p.verified_at, p.receipt_number, p.remarks,
                 p.reference_number, p.amount, p.processing_fee, p.checkout_total, p.cash_received, p.change_amount, p.category_id,
                 p.checkout_session_id, p.payment_method, p.payment_status, p.payment_date,
                 p.created_at, p.payment_channel, p.transaction_type,
-                s.student_number, s.full_name, s.course,
+                s.student_number, s.full_name, s.course, s.year_level, s.section,
                 b.total_amount, b.discount_amount, b.remaining_balance, b.billing_status,
                 b.billing_type, b.academic_year, b.semester
             FROM payments p
@@ -130,6 +203,7 @@ class PaymentHistoryService {
         $sql = "
             SELECT
                 CASE WHEN {$official} THEN COALESCE(a.applied_amount,0) ELSE NULL END AS applied_amount,
+                COALESCE(a.applied_amount,0) AS allocated_amount,
                 CASE WHEN {$official} THEN p.verified_at ELSE p.created_at END AS recorded_at,
                 p.gateway_environment,
                 p.payment_id, p.billing_id, p.verified_by, p.verified_at, p.receipt_number, p.remarks,
@@ -177,9 +251,11 @@ class PaymentHistoryService {
 
         $placeholders = implode(',', array_fill(0, count($paymentIds), '?'));
         $stmt = $this->pdo->prepare("
-            SELECT pa.payment_id, pa.allocated_amount, pa.allocated_at, bi.fee_name
+            SELECT pa.payment_id, pa.allocated_amount, pa.allocated_at, bi.fee_name, f.category_id, fc.category_name
             FROM payment_allocations pa
             JOIN billing_items bi ON pa.billing_item_id = bi.billing_item_id
+            LEFT JOIN fees f ON f.fee_id = bi.fee_id
+            LEFT JOIN fee_categories fc ON fc.category_id = f.category_id
             WHERE pa.payment_id IN ({$placeholders})
             ORDER BY pa.allocated_at ASC
         ");
@@ -286,6 +362,31 @@ class PaymentHistoryService {
             $where[] = "({$eventTime}) >= :range_start AND ({$eventTime}) < :range_end";
             $params[':range_start'] = AccountingReportingPeriod::sql($range['start_at']);
             $params[':range_end'] = AccountingReportingPeriod::sql($range['end_exclusive']);
+        }
+
+        $eventTime = '(CASE WHEN ' . PaymentReportingScope::officialCondition('p') . ' THEN p.verified_at ELSE p.created_at END)';
+        if (($filters['date_from'] ?? '') !== '') {
+            $where[] = "{$eventTime} >= :date_from";
+            $params[':date_from'] = $filters['date_from'] . ' 00:00:00';
+        }
+        if (($filters['date_to'] ?? '') !== '') {
+            $where[] = "{$eventTime} < :date_to";
+            $params[':date_to'] = (new DateTimeImmutable($filters['date_to']))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        }
+        if (($filters['academic_year'] ?? '') !== '') {
+            $where[] = 'b.academic_year = :academic_year';
+            $params[':academic_year'] = $filters['academic_year'];
+        }
+        if (($filters['semester'] ?? '') !== '') {
+            $where[] = 'b.semester = :semester';
+            $params[':semester'] = $filters['semester'];
+        }
+        if (($filters['payment_method'] ?? '') !== '') {
+            $where[] = 'p.payment_method = :payment_method';
+            $params[':payment_method'] = $filters['payment_method'];
+        }
+        if (($filters['review'] ?? '') === '1') {
+            $where[] = $this->needsReviewCondition();
         }
 
         if ($filters['processed_by'] !== '') {

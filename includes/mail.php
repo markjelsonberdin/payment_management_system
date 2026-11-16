@@ -5,6 +5,14 @@
 require_once __DIR__ . '/security.php';
 
 /**
+ * Mail value from a server variable such as SMS2_SMTP_PASSWORD, or from saved settings.
+ */
+function smsMailSetting(string $key, string $default = ''): string
+{
+    return (string) (sms2_env('SMS2_' . strtoupper($key)) ?? smsSetting($key, $default));
+}
+
+/**
  * @return array{ok:bool,error:string}
  */
 function smsSendMail(string $to, string $subject, string $htmlBody, string $textBody = ''): array
@@ -14,8 +22,8 @@ function smsSendMail(string $to, string $subject, string $htmlBody, string $text
         return ['ok' => false, 'error' => 'Invalid recipient email.'];
     }
 
-    $fromEmail = trim(smsSetting('mail_from_email', 'noreply@bestlink.edu.ph'));
-    $fromName = trim(smsSetting('mail_from_name', APP_SHORT_NAME));
+    $fromEmail = trim(smsMailSetting('mail_from_email', 'noreply@bestlink.edu.ph'));
+    $fromName = trim(smsMailSetting('mail_from_name', APP_SHORT_NAME));
     if ($fromEmail === '' || !filter_var($fromEmail, FILTER_VALIDATE_EMAIL)) {
         $fromEmail = 'noreply@bestlink.edu.ph';
     }
@@ -27,11 +35,11 @@ function smsSendMail(string $to, string $subject, string $htmlBody, string $text
         $textBody = trim(html_entity_decode(strip_tags(str_replace(['<br>', '<br/>', '<br />', '</p>'], "\n", $htmlBody)), ENT_QUOTES | ENT_HTML5));
     }
 
-    $host = trim(smsSetting('smtp_host', ''));
+    $host = trim(smsMailSetting('smtp_host', ''));
     if ($host === '') {
         return [
             'ok' => false,
-            'error' => 'Email is not configured yet. Open System Settings → Notifications / Email and set SMTP (for Gmail: smtp.gmail.com, port 587, TLS, your Gmail + App Password).',
+            'error' => 'Email is not configured yet.',
         ];
     }
 
@@ -59,11 +67,11 @@ function smsSendMailSmtp(
     string $fromEmail,
     string $fromName
 ): array {
-    $host = trim(smsSetting('smtp_host', ''));
-    $port = (int) smsSetting('smtp_port', '587');
-    $enc = strtolower(trim(smsSetting('smtp_encryption', 'tls')));
-    $user = trim(smsSetting('smtp_username', ''));
-    $pass = (string) smsSetting('smtp_password', '');
+    $host = trim(smsMailSetting('smtp_host', ''));
+    $port = (int) smsMailSetting('smtp_port', '587');
+    $enc = strtolower(trim(smsMailSetting('smtp_encryption', 'tls')));
+    $user = trim(smsMailSetting('smtp_username', ''));
+    $pass = (string) smsMailSetting('smtp_password', '');
 
     if ($port <= 0) {
         $port = $enc === 'ssl' ? 465 : 587;

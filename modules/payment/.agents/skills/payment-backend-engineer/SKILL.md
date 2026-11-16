@@ -22,7 +22,7 @@ Read the [Cycle B security plan](../../payment-module-security-implementation-pl
 ## Scope
 
 - PHP endpoints, controllers, service classes, REST/AJAX contracts, validation, error handling, reporting queries, transactions, concurrency, performance, and integrations
-- Payment DB: billing, payments, allocations, items, discounts, concerns, reconciliation, and financial reports
+- Payment DB: billing, payments, allocations, items, concerns, reconciliation, and financial reports
 - SMS2 Core consumption: identity, authentication, global RBAC, and institutional/student identity
 - Student Portal synchronization with Payment-owned financial data
 

@@ -25,7 +25,7 @@ $pageTitle = 'Payment History';
 $activeModule = 'student_portal';
 $activePage = 'payment-history';
 $breadcrumbs = [
-    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/my-profile.php'],
+    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/account-balance.php'],
     ['label' => 'Payment History', 'url' => null],
 ];
 
@@ -185,7 +185,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
                                             <button
                                                 type="button"
                                                 class="btn btn-sm btn-warning text-dark fw-bold shadow-sm resume-payment-button"
-                                                data-resume-url="<?= htmlspecialchars(BASE_URL . '/modules/student-portal/api/resume-payment.php?id=' . (int) $txn['payment_id']) ?>"
+                                                data-payment-id="<?= (int) $txn['payment_id'] ?>"
                                                 data-reference="<?= htmlspecialchars($txn['reference_number'] ?? $txn['receipt_number'] ?? ('Payment #' . $txn['payment_id'])) ?>"
                                                 data-channel="<?= htmlspecialchars($txn['payment_channel'] ?? 'Online Payment') ?>"
                                                 data-total="<?= htmlspecialchars(number_format($chkTotal, 2)) ?>"
@@ -256,7 +256,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
-                <a id="resumePaymentContinue" class="btn btn-warning fw-bold"><i class="ti ti-credit-card me-1"></i> Continue Payment</a>
+                <form method="post" action="<?= BASE_URL ?>/modules/student-portal/api/resume-payment.php"><?= csrfField() ?><input type="hidden" name="id" id="resumePaymentId"><button type="submit" class="btn btn-warning fw-bold"><i class="ti ti-credit-card me-1"></i> Continue Payment</button></form>
             </div>
         </div>
     </div>
@@ -295,7 +295,7 @@ document.querySelectorAll('.resume-payment-button').forEach((button) => {
         document.getElementById('resumePaymentReference').textContent = button.dataset.reference;
         document.getElementById('resumePaymentChannel').textContent = button.dataset.channel;
         document.getElementById('resumePaymentTotal').textContent = '₱' + button.dataset.total;
-        document.getElementById('resumePaymentContinue').href = button.dataset.resumeUrl;
+        document.getElementById('resumePaymentId').value = button.dataset.paymentId;
 
         bootstrap.Modal.getOrCreateInstance(document.getElementById('resumePaymentModal')).show();
     });

@@ -41,19 +41,20 @@ try {
         exit;
     }
     
-    $resolved = (new PrivateReceiptStorageService())->resolve((string) $concern['receipt_path']);
-    $absolutePath = $resolved['path'];
+    $resolved = (new PrivateReceiptStorageService(null, $pdo))->read((string) $concern['receipt_path']);
     $mimeType = $resolved['mime'];
     
+    logActivity('receipt_viewed', 'Opened receipt evidence for concern #' . $concernId, 'payment');
+
     header('Content-Type: ' . $mimeType);
-    header('Content-Length: ' . filesize($absolutePath));
+    header('Content-Length: ' . strlen($resolved['bytes']));
     // Provide a random or generic filename to hide actual DB path just in case
     header('Content-Disposition: inline; filename="receipt_' . $concernId . '.' . $resolved['extension'] . '"');
     header('X-Content-Type-Options: nosniff');
     header('Cache-Control: private, no-store, max-age=0');
     header('Pragma: no-cache');
     
-    readfile($absolutePath);
+    echo $resolved['bytes'];
     exit;
 
 } catch (ReceiptStorageException $e) {
@@ -61,6 +62,7 @@ try {
     echo 'Receipt is unavailable.';
     exit;
 } catch (Throwable $e) {
+    smsLogAccessDenied('Receipt evidence for concern #' . $concernId);
     http_response_code(403);
     echo 'Access denied.';
     exit;

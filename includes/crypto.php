@@ -12,6 +12,23 @@ function smsCryptoKeyPath(): string
     return ROOT_PATH . '/storage/keys/app.key';
 }
 
+/** True when SMS2_APP_KEY holds a valid key. A key file would not survive a deploy. */
+function smsCryptoEnvKeyValid(): bool
+{
+    $decoded = base64_decode(trim((string) getenv('SMS2_APP_KEY')), true);
+    return is_string($decoded) && strlen($decoded) === 32;
+}
+
+/** Local machines may use the key file. A deployed site needs SMS2_APP_KEY. */
+function smsCryptoHasStableKey(): bool
+{
+    if (smsCryptoEnvKeyValid() || PHP_SAPI === 'cli') {
+        return true;
+    }
+    $host = strtolower((string) preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? '')));
+    return in_array($host, ['localhost', '127.0.0.1'], true);
+}
+
 /**
  * 32-byte application key (auto-created once). Keep storage/keys off the web.
  */
@@ -20,6 +37,16 @@ function smsCryptoAppKey(): string
     static $key = null;
     if (is_string($key) && strlen($key) === 32) {
         return $key;
+    }
+
+    $envKey = getenv('SMS2_APP_KEY');
+    if (is_string($envKey) && $envKey !== '') {
+        $decoded = base64_decode(trim($envKey), true);
+        if (is_string($decoded) && strlen($decoded) === 32) {
+            $key = $decoded;
+            return $key;
+        }
+        error_log('SMS2: SMS2_APP_KEY must be base64 of 32 bytes; ignoring it');
     }
 
     $path = smsCryptoKeyPath();
@@ -72,8 +99,7 @@ function smsSecretEncrypt(string $plaintext): string
         return $plaintext;
     }
     if (!function_exists('openssl_encrypt')) {
-        error_log('SMS2: openssl_encrypt unavailable — storing secret in plaintext');
-        return $plaintext;
+        throw new RuntimeException('OpenSSL is required to store secrets.');
     }
 
     $iv = random_bytes(12);
@@ -124,7 +150,11 @@ function smsSecretDecrypt(string $stored): string
         $iv,
         $tag
     );
-    return is_string($plain) ? $plain : '';
+    if (!is_string($plain)) {
+        error_log('SMS2: a stored secret could not be decrypted; the encryption key may have changed');
+        return '';
+    }
+    return $plain;
 }
 
 /** Setting keys stored encrypted at rest. */

@@ -11,77 +11,6 @@ $visibleModulesNav = getVisibleModules($MODULES);
 $navRoleKey = getCurrentUserRoleKey();
 $navMessages = [];
 $navNotifications = [];
-smsMarkNotificationFromRequest();
-$navStudentResearchGroup = (isset($studentResearchGroup) && is_array($studentResearchGroup)) ? $studentResearchGroup : null;
-$navStudentReturnedProposals = [];
-
-if ($navRoleKey === 'student') {
-    try {
-        $navCradConfig = __DIR__ . '/../modules/crad/config/config.php';
-        if (is_file($navCradConfig)) {
-            require_once $navCradConfig;
-        }
-        $navCradPdo = function_exists('cradDb') ? cradDb() : null;
-
-        if ($navCradPdo instanceof PDO) {
-            $navStudentId = trim((string) ($_SESSION['student_id'] ?? ''));
-            $navStudentEmail = strtolower(trim((string) ($_SESSION['user_email'] ?? '')));
-            $navStudentName = strtolower(trim((string) ($_SESSION['user_name'] ?? '')));
-            $navStudentUserId = (int) ($_SESSION['user_id'] ?? 0);
-
-            $navIdentityParams = [
-                ':student_id_value' => $navStudentId,
-                ':student_id_rep' => $navStudentId,
-                ':student_email_value' => $navStudentEmail,
-                ':student_email_rep' => $navStudentEmail,
-                ':student_name_value' => $navStudentName,
-                ':student_name_rep' => $navStudentName,
-                ':user_id_value' => $navStudentUserId,
-                ':user_id_match' => $navStudentUserId,
-            ];
-
-            if (!$navStudentResearchGroup) {
-                $navStmt = $navCradPdo->prepare(
-                    "SELECT p.proposal_number, p.research_title, p.registration_status,
-                            p.rep_name, p.rep_id, p.rep_email, p.submitted_by_user,
-                            g.group_number, g.group_name, g.status, g.date_assigned, g.created_at
-                     FROM research_groups g
-                     INNER JOIN research_proposals p ON p.id = g.proposal_id
-                     WHERE g.group_number IS NOT NULL
-                       AND (
-                            (:student_id_value <> '' AND p.rep_id = :student_id_rep)
-                         OR (:student_email_value <> '' AND LOWER(p.rep_email) = :student_email_rep)
-                         OR (:student_name_value <> '' AND LOWER(TRIM(p.rep_name)) = :student_name_rep)
-                         OR (:user_id_value > 0 AND p.submitted_by_user = :user_id_match)
-                       )
-                     ORDER BY g.date_assigned DESC, g.id DESC
-                     LIMIT 1"
-                );
-                $navStmt->execute($navIdentityParams);
-                $navStudentResearchGroup = $navStmt->fetch() ?: null;
-            }
-
-            $navReturnedStmt = $navCradPdo->prepare(
-                "SELECT ref_code, research_title, notes, updated_at
-                 FROM research_proposals
-                 WHERE status = 'Returned'
-                   AND (
-                        (:student_id_value <> '' AND rep_id = :student_id_rep)
-                     OR (:student_email_value <> '' AND LOWER(rep_email) = :student_email_rep)
-                     OR (:student_name_value <> '' AND LOWER(TRIM(rep_name)) = :student_name_rep)
-                     OR (:user_id_value > 0 AND submitted_by_user = :user_id_match)
-                   )
-                 ORDER BY updated_at DESC, id DESC
-                 LIMIT 5"
-            );
-            $navReturnedStmt->execute($navIdentityParams);
-            $navStudentReturnedProposals = $navReturnedStmt->fetchAll() ?: [];
-        }
-    } catch (Throwable $e) {
-        error_log('Navbar student notification error: ' . $e->getMessage());
-    }
-}
-
 $navMessageCount = count($navMessages);
 $navNotifications = array_merge(smsNotificationPayloadForCurrentUser(), $navNotifications);
 $navNotificationCount = count($navNotifications);
@@ -241,11 +170,8 @@ $navNotificationUnreadCount = count(array_filter($navNotifications, static fn(ar
                     <?php
                     $navRole = getCurrentUserRoleKey();
                     if ($navRole === 'student') {
-                        $profileHref = BASE_URL . '/modules/student-portal/pages/my-profile.php';
-                        $profileLabel = 'My Profile';
-                    } elseif (in_array($navRole, ['superadmin', 'admin'], true)) {
-                        $profileHref = BASE_URL . '/account/profile.php';
-                        $profileLabel = 'Account Settings';
+                        $profileHref = BASE_URL . '/account/module-security.php?module=student_portal';
+                        $profileLabel = 'Security Settings';
                     } else {
                         $profileHref = BASE_URL . '/dashboard/index.php';
                         $profileLabel = 'My Profile';
@@ -256,13 +182,6 @@ $navNotificationUnreadCount = count(array_filter($navNotifications, static fn(ar
                             <i class="fas fa-user me-2"></i><?= htmlspecialchars($profileLabel) ?>
                         </a>
                     </li>
-                    <?php if (in_array($navRole, ['superadmin', 'admin'], true)): ?>
-                    <li>
-                        <a class="dropdown-item" href="<?= BASE_URL ?>/account/profile.php?tab=security">
-                            <i class="fas fa-key me-2"></i>Login Security
-                        </a>
-                    </li>
-                    <?php endif; ?>
                     <li><hr class="dropdown-divider"></li>
                     <li><h6 class="dropdown-header">Appearance</h6></li>
                     <li>
@@ -282,6 +201,7 @@ $navNotificationUnreadCount = count(array_filter($navNotifications, static fn(ar
                            data-logout-confirm>
                             <i class="fas fa-sign-out-alt me-2"></i>Logout
                         </a>
+                        <form method="post" action="<?= BASE_URL ?>/login/logout.php" id="smsLogoutForm" class="d-none"><?= csrfField() ?></form>
                     </li>
                 </ul>
             </div>
@@ -711,7 +631,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 loading.classList.remove('d-none');
             }
             
-            window.location.assign('<?= BASE_URL ?>/login/logout.php');
+            document.getElementById('smsLogoutForm').submit();
         }
     });
 });

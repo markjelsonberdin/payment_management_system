@@ -81,7 +81,7 @@ final class OcrTechnicalStatusService
         $credentialReady = ($credential['status'] ?? '') === 'CONFIGURED'
             && ($credential['readable'] ?? false) === true
             && ($credential['protected_location'] ?? false) === true;
-        $storage = (new PrivateReceiptStorageService())->configurationStatus(false);
+        $storage = (new PrivateReceiptStorageService(null, $this->pdo))->configurationStatus(false);
         $fingerprint = (string) ($credential['configuration_fingerprint'] ?? '');
         $diagnosticCurrent = $fingerprint !== ''
             && $fingerprint === (string) ($config['last_diagnostic_config_fingerprint'] ?? '');

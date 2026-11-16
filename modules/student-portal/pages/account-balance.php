@@ -32,7 +32,7 @@ $pageTitle = 'Account Balance';
 $activeModule = 'student_portal';
 $activePage = 'account-balance';
 $breadcrumbs = [
-    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/my-profile.php'],
+    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/account-balance.php'],
     ['label' => 'Account Balance', 'url' => null],
 ];
 
@@ -40,7 +40,6 @@ $breadcrumbs = [
 $studentId = $_SESSION['student_id'] ?? null;
 
 $totalAssessment = 0.00;
-$discountAmount = 0.00;
 $totalPaid = 0.00;
 $remainingBalance = 0.00;
 $assessmentBreakdown = [];
@@ -75,7 +74,6 @@ try {
 
             if ($billingDetails) {
                 $totalAssessment = (float)$billingDetails['total_amount'];
-                $discountAmount = (float)$billingDetails['discount_amount'];
                 $remainingBalance = (float)$billingDetails['remaining_balance'];
                 
                 $academicYear = $billingDetails['academic_year'];
@@ -190,7 +188,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
         <div>
             <span class="student-kicker text-uppercase text-primary fw-bold small">Student Portal</span>
             <h2 class="fw-bolder m-0"><i class="ti ti-wallet text-sms-primary me-2"></i>Account Balance</h2>
-            <p class="text-muted m-0 mt-1">Track current charges, payments, discounts, and remaining balance.</p>
+            <p class="text-muted m-0 mt-1">Track current charges, payments, and remaining balance.</p>
         </div>
         <div class="student-term-badge bg-light border px-3 py-2 rounded-3 text-dark fw-semibold shadow-sm">
             <i class="ti ti-calendar-check text-primary me-1"></i> SY <?= htmlspecialchars($academicYear) ?>
@@ -206,16 +204,13 @@ require_once ROOT_PATH . '/includes/layout-start.php';
     <?php endif; ?>
 
     <div class="row g-3 mb-3 dashboard-stats">
-        <div class="col-md-3">
+        <div class="col-md-4">
             <section class="card stat-card warning"><div class="card-body d-flex align-items-center"><div class="stat-icon me-3"><?= smsIcon('file-invoice-dollar') ?></div><div><h6 class="text-muted">Total Assessment</h6><h4 class="fw-bold mb-0">₱<?= number_format($totalAssessment, 2) ?></h4></div></div></section>
         </div>
-        <div class="col-md-3">
-            <section class="card stat-card secondary"><div class="card-body d-flex align-items-center"><div class="stat-icon me-3"><?= smsIcon('discount-2') ?></div><div><h6 class="text-muted">Discount</h6><h4 class="fw-bold mb-0">₱<?= number_format($discountAmount, 2) ?></h4></div></div></section>
-        </div>
-        <div class="col-md-3">
+        <div class="col-md-4">
             <section class="card stat-card success"><div class="card-body d-flex align-items-center"><div class="stat-icon me-3"><?= smsIcon('check-circle') ?></div><div><h6 class="text-muted">Total Paid</h6><h4 class="fw-bold mb-0">₱<?= number_format($totalPaid, 2) ?></h4></div></div></section>
         </div>
-        <div class="col-md-3">
+        <div class="col-md-4">
             <section class="card stat-card primary"><div class="card-body d-flex align-items-center"><div class="stat-icon me-3"><?= smsIcon('wallet') ?></div><div><h6 class="text-muted">Balance</h6><h4 class="fw-bold mb-0">₱<?= number_format($remainingBalance, 2) ?></h4></div></div></section>
         </div>
     </div>
@@ -865,7 +860,7 @@ function showDuplicateWarningModal(pendingPayment, channel) {
                     <p class="mb-0">Resume this attempt or cancel it before starting a new one.</p>
                 </div>
                 <div class="modal-footer d-flex flex-column gap-2 border-0 pt-0">
-                    <a href="<?= BASE_URL ?>/modules/student-portal/api/resume-payment.php?id=${pendingPayment.payment_id}" class="btn btn-warning w-100 fw-bold">Resume Existing</a>
+                    <form method="post" action="<?= BASE_URL ?>/modules/student-portal/api/resume-payment.php" class="w-100"><?= csrfField() ?><input type="hidden" name="id" value="${Number(pendingPayment.payment_id)}"><button type="submit" class="btn btn-warning w-100 fw-bold">Resume Existing</button></form>
                     <button type="button" class="btn btn-danger w-100 fw-bold" onclick="cancelPendingPayment(${pendingPayment.payment_id})">Cancel Existing</button>
                 </div>
             </div>

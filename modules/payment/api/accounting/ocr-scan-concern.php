@@ -38,7 +38,7 @@ try{
     if(count($_SESSION[$rateKey])>=5)ocrRespond(['success'=>false,'error'=>'RATE_LIMIT_EXCEEDED','message'=>'Too many OCR requests. Please wait one minute.'],429);
     $_SESSION[$rateKey][]=$now;
 
-    $processor=new ReceiptOcrProcessor($pdo,new GoogleVisionOcrService(),new PrivateReceiptStorageService(),new OcrUsageGuardService($pdo),new ReceiptParserService(),new ReceiptEvidenceService($pdo));
+    $processor=new ReceiptOcrProcessor($pdo,new GoogleVisionOcrService(),new PrivateReceiptStorageService(null,$pdo),new OcrUsageGuardService($pdo),new ReceiptParserService(),new ReceiptEvidenceService($pdo));
     $result=$processor->scan((int)$concernId,$actorId,$controlledRetry);
     if (is_string($result['provider_processing_fingerprint'] ?? null)) {
         $observedFingerprint = $result['provider_processing_fingerprint'];

@@ -11,7 +11,7 @@ $breadcrumbs=[['label'=>'Payment Management','url'=>BASE_URL.'/modules/payment/i
 $tab=(($_GET['tab']??'individual')==='bulk')?'bulk':'individual';
 $sizes=[10,25,50,100];$requestedSize=(int)($_GET['billing_page_size']??10);$size=in_array($requestedSize,$sizes,true)?$requestedSize:10;$billingPage=max(1,(int)($_GET['billing_page']??1));
 $filters=['student'=>trim((string)($_GET['student']??'')),'academic_year'=>trim((string)($_GET['academic_year']??'')),'semester'=>(string)($_GET['semester']??''),'status'=>(string)($_GET['status']??'')];$where=[];$params=[];
-if($filters['student']!==''){$where[]='(s.student_number LIKE ? OR s.full_name LIKE ?)';$params[]='%'.$filters['student'].'%';$params[]='%'.$filters['student'].'%';}
+if($filters['student']!==''){smsLogStudentRecordView($filters['student'],'Billing and balance search');$where[]='(s.student_number LIKE ? OR s.full_name LIKE ?)';$params[]='%'.$filters['student'].'%';$params[]='%'.$filters['student'].'%';}
 if(preg_match('/^\d{4}-\d{4}$/',$filters['academic_year'])){$where[]='b.academic_year=?';$params[]=$filters['academic_year'];}else{$filters['academic_year']='';}
 if(in_array($filters['semester'],['1st','2nd','Summer'],true)){$where[]='b.semester=?';$params[]=$filters['semester'];}else{$filters['semester']='';}
 if(in_array($filters['status'],['Unpaid','Partial','Paid'],true)){$where[]='b.billing_status=?';$params[]=$filters['status'];}else{$filters['status']='';}

@@ -101,7 +101,11 @@ final class GoogleVisionOcrService implements OcrTextProviderInterface
             }
         }
         $message = implode("\n", $messages);
-        if (preg_match('/(?:curl error\s+(?:35|51|58|60|64|66)\b|ssl|tls|certificate|cert verify|ca bundle|local issuer)/i', $message) === 1) {
+        // Checked first: this library error contains the word OpenSSL, which is not a connection problem.
+        if (preg_match('/(?:unable to validate key|openssl unable to sign|could not be coerced|private key)/i', $message) === 1) {
+            return 'PRIVATE_KEY_INVALID';
+        }
+        if (preg_match('/(?:curl error\s+(?:35|51|58|60|64|66)\b|\bssl\b|\btls\b|certificate|cert verify|ca bundle|local issuer)/i', $message) === 1) {
             return 'TLS_CA_ERROR';
         }
         if (preg_match('/(?:curl error\s+28\b|timed?\s*out|timeout|deadline)/i', $message) === 1) {

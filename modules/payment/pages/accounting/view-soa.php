@@ -29,7 +29,9 @@ try {
         die("Billing record not found.");
     }
 } catch (Exception $e) {
-    die("Error: " . $e->getMessage());
+    error_log('Statement of account failed: ' . $e->getMessage());
+    http_response_code(500);
+    die('Unable to load this billing record.');
 }
 
 $pageTitle    = 'Statement of Account (SOA)';

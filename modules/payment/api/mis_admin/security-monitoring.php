@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    define('SMS_PASSIVE_REQUEST', true);
+}
+
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentSecurityMonitoringService.php';
@@ -21,11 +25,13 @@ if (!isAuthenticated()) {
 }
 if (!paymentRoleAllowsPermission(getCurrentUserRoleKey(), 'payment.security.view')
     || !userCanAccessModule('payment.security.view')) {
+    smsLogAccessDenied('Security monitoring');
     paymentSecurityRespond(['ok' => false, 'error' => 'NOT_AUTHORIZED',
         'message' => 'You are not authorized to view Payment security monitoring.'], 403);
 }
 requireAuth();
 requirePaymentPermission('payment.security.view');
+smsReleaseSessionLock();
 
 try {
     if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) !== 'GET') {
@@ -42,7 +48,9 @@ try {
         paymentSecurityRespond(['ok' => false, 'error' => 'ACTOR_SESSION_STALE',
             'message' => 'Your account authority changed. Sign in again.'], 403);
     }
-    $data = (new PaymentSecurityMonitoringService($pdo))->load($_GET);
+    // Without a trusted proxy list every visitor shares the proxy's address, so address-based alerts would mislead.
+    $ipReliable = trim((string) getenv('TRUSTED_PROXY_CIDRS')) !== '' || getenv('APP_ENV') === 'local';
+    $data = (new PaymentSecurityMonitoringService($pdo, null, $ipReliable))->load($_GET);
     paymentSecurityRespond(['ok' => true, 'data' => $data]);
 } catch (InvalidArgumentException $e) {
     paymentSecurityRespond(['ok' => false, 'error' => 'INVALID_FILTER', 'message' => $e->getMessage()], 422);

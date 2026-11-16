@@ -27,7 +27,7 @@ function getStudentPortalDatabaseConnection(): PDO
         ]);
     } catch (PDOException $e) {
         error_log('Student Portal DB connection failed: ' . $e->getMessage());
-        throw new RuntimeException('Student Portal database unavailable. Run modules/student-portal/database/install.php');
+        throw new RuntimeException('Student Portal database unavailable. Check the database settings');
     }
     return $pdo;
 }

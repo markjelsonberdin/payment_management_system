@@ -91,5 +91,4 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     setupAutoSearch("searchStudentNumber", "btnSearchStudent");
-    setupAutoSearch("searchStudentDiscount", "btnSearchBilling");
 });

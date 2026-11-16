@@ -22,7 +22,7 @@ Inspect the target page, its styles/scripts, API or form caller, response contra
 ## Scope
 
 - Admin payment overview, fee setup, online configuration, transaction history, collection analytics, and future Payment Security Settings UI
-- Accounting/Cashier billing, collection, discounts, ledger/history, analytics, concern review, and bank reconciliation
+- Accounting/Cashier billing, collection, ledger/history, analytics, concern review, and bank reconciliation
 - Student account balance, online/QRPh payment, history, concern, success, failure, resume, and expiry views
 - Hierarchy, navigation, typography, spacing, cards, tables, forms, modals, search, filters, pagination, icons, accessibility, responsive design, and loading/empty/error/success states
 

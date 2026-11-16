@@ -14,18 +14,14 @@ $moduleKey = strtolower(trim((string) ($_GET['module'] ?? '')));
 if ($moduleKey === 'student-portal') {
     $moduleKey = 'student_portal';
 }
-if (in_array($moduleKey, ['crud', 'crowd'], true)) {
-    $moduleKey = 'crad';
-}
-
-if ($moduleKey === '' || getCurrentUserRoleKey() === 'admin') {
+if ($moduleKey === '' || smsCanBypassSystemControls()) {
     header('Location: ' . BASE_URL . '/dashboard/index.php');
     exit;
 }
 
 if (!smsIsModuleInMaintenance($moduleKey)) {
     $path = $moduleKey === 'student_portal'
-        ? BASE_URL . '/modules/student-portal/pages/my-profile.php'
+        ? BASE_URL . '/modules/student-portal/pages/account-balance.php'
         : BASE_URL . '/modules/' . rawurlencode($moduleKey) . '/index.php';
     header('Location: ' . $path);
     exit;

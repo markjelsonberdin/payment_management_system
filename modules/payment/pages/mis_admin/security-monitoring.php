@@ -16,7 +16,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-mis-admin.css?v=4">
-<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/mis/security-monitoring.css?v=5">
+<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/mis/security-monitoring.css?v=7">
 <main class="container-fluid payment-page security-monitoring-page py-4" id="paymentSecurityApp"
  data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/mis_admin/security-monitoring.php', ENT_QUOTES, 'UTF-8') ?>"
  data-personnel-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/mis_admin/payment-users.php', ENT_QUOTES, 'UTF-8') ?>"
@@ -31,9 +31,16 @@ renderBreadcrumbs($breadcrumbs);
     </div>
   </header>
 
-  <div id="securityNotice" class="d-none" role="alert" aria-live="assertive"></div>
   <section class="security-summary-grid" id="securitySummaryCards" aria-label="Security summary" aria-live="polite"></section>
-  <p class="security-data-note">Failed-attempt counters show current account state. Global anonymous attempts are separated from Payment personnel activity. Session revocations are persisted events from the last 30 days. Active-session counts are unavailable by design.</p>
+  <p class="security-data-note">Failed-attempt counters show current account state. Unknown account attempts are counted separately from staff activity. Session revocations are persisted events from the last 30 days. Active-session counts are unavailable by design. IP addresses are partly hidden.</p>
+
+  <section class="security-panel security-behavior-panel" aria-labelledby="behaviorTitle">
+    <div class="security-panel-heading">
+      <div><span class="security-panel-icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span><div><h2 id="behaviorTitle">Behavior to Review</h2><p>From the last 24 hours. These are prompts to check, not proof of wrongdoing.</p></div></div>
+    </div>
+    <div id="behaviorNotes" aria-live="polite"></div>
+    <div id="behaviorAlerts" class="security-recent-list" aria-live="polite"></div>
+  </section>
 
   <div class="security-overview-grid">
     <section class="security-panel" aria-labelledby="accountSnapshotTitle">
@@ -53,8 +60,7 @@ renderBreadcrumbs($breadcrumbs);
 
   <section class="security-panel" aria-labelledby="globalLoginAttemptsTitle">
     <div class="security-panel-heading">
-      <div><span class="security-panel-icon"><i class="ti ti-world-exclamation" aria-hidden="true"></i></span><div><h2 id="globalLoginAttemptsTitle">Global SMS2 anonymous login attempts</h2><p>Core-wide unknown-account attempts; separate from Payment personnel events and alert totals.</p></div></div>
-      <span class="security-live-badge"><span></span>Global SMS2 Core</span>
+      <div><span class="security-panel-icon"><i class="ti ti-world-exclamation" aria-hidden="true"></i></span><div><h2 id="globalLoginAttemptsTitle">Unknown account login attempts</h2><p>Failed sign-ins that did not match any account. Not included in staff alerts.</p></div></div>
     </div>
     <div id="globalAnonymousAttempts" class="security-recent-list" aria-live="polite"></div>
   </section>
@@ -77,13 +83,14 @@ renderBreadcrumbs($breadcrumbs);
 
   <section class="security-panel security-table-panel" aria-labelledby="repositoryTitle">
     <div class="security-panel-heading">
-      <div><span class="security-panel-icon"><i class="ti ti-database-search" aria-hidden="true"></i></span><div><h2 id="repositoryTitle">Security Events Repository</h2><p>Filtered and paginated Core activity records with reliable Payment personnel attribution.</p></div></div>
+      <div><span class="security-panel-icon"><i class="ti ti-database-search" aria-hidden="true"></i></span><div><h2 id="repositoryTitle">Security Events Repository</h2><p>Filtered and paginated activity records with reliable staff attribution.</p></div></div>
       <span class="security-live-badge"><span></span>Persisted data</span>
     </div>
     <form id="eventFilters" class="security-filter-grid security-event-filters">
       <div><label class="form-label" for="eventFrom">From</label><input class="form-control" type="date" id="eventFrom" name="date_from"></div>
       <div><label class="form-label" for="eventTo">To</label><input class="form-control" type="date" id="eventTo" name="date_to"></div>
-      <div><label class="form-label" for="eventType">Event type</label><select class="form-select" id="eventType" name="event_type"><option value="">All events</option><option value="LOGIN_FAILED">Login failed</option><option value="LOGIN_2FA_FAILED">Second-factor failed</option><option value="LOGIN_SUCCESS">Successful sign-in</option><option value="ACCOUNT_LOCKED">Account locked</option><option value="LOGOUT">Signed out</option><option value="PASSWORD_CHANGED">Password changed</option><option value="PASSWORD_RESET">Password reset</option><option value="PASSKEY_ADDED">Passkey added</option><option value="PASSKEY_REMOVED">Passkey removed</option><option value="PAYMENT_USER_UNLOCKED">Account unlocked</option><option value="PAYMENT_USER_PASSWORD_RESET">Admin password reset</option><option value="PAYMENT_USER_DEACTIVATED">Account disabled</option><option value="PAYMENT_USER_ACTIVATED">Account activated</option><option value="PAYMENT_USER_ROLE_CHANGED">Role changed</option><option value="PAYMENT_USER_STATUS_CHANGED">Status changed</option></select></div>
+      <div><label class="form-label" for="eventPersonnel">Personnel</label><select class="form-select" id="eventPersonnel" name="target_user"><option value="">All personnel</option></select></div>
+      <div><label class="form-label" for="eventType">Event type</label><select class="form-select" id="eventType" name="event_type"><option value="">All events</option><option value="LOGIN_FAILED">Login failed</option><option value="LOGIN_2FA_FAILED">Second-factor failed</option><option value="LOGIN_SUCCESS">Successful sign-in</option><option value="ACCOUNT_LOCKED">Account locked</option><option value="SESSION_REVOKED">Session ended by the system</option><option value="LOGOUT">Signed out</option><option value="PASSWORD_CHANGED">Password changed</option><option value="PASSWORD_RESET">Password reset</option><option value="PASSWORD_RESET_REQUESTED">Password reset requested</option><option value="AUTHENTICATOR_ENABLED">Authenticator enabled</option><option value="AUTHENTICATOR_DISABLED">Authenticator disabled</option><option value="PASSKEY_ADDED">Passkey added</option><option value="PASSKEY_REMOVED">Passkey removed</option><option value="PAYMENT_USER_CREATED">Account created</option><option value="PAYMENT_USER_UPDATED">Account updated</option><option value="PAYMENT_USER_UNLOCKED">Account unlocked</option><option value="PAYMENT_USER_PASSWORD_RESET">Admin password reset</option><option value="PAYMENT_USER_DEACTIVATED">Account disabled</option><option value="PAYMENT_USER_ACTIVATED">Account activated</option><option value="PAYMENT_USER_ROLE_CHANGED">Role changed</option><option value="PAYMENT_USER_STATUS_CHANGED">Status changed</option><option value="STUDENT_RECORD_VIEWED">Student record opened</option><option value="ACCESS_DENIED">Access denied</option><option value="REQUEST_REJECTED">Request rejected</option><option value="DATA_EXPORT">Data exported</option><option value="RECEIPT_VIEWED">Receipt evidence opened</option><option value="PASSWORD_CONFIRMATION_FAILED">Password confirmation failed</option><option value="STAFF_ACTION">Other staff actions</option></select></div>
       <div><label class="form-label" for="eventResult">Outcome</label><select class="form-select" id="eventResult" name="result"><option value="">All outcomes</option><option value="success">Success</option><option value="denied">Denied</option><option value="locked">Locked</option></select></div>
       <div><label class="form-label" for="pageSize">Rows</label><select class="form-select" id="pageSize" name="page_size"><option>25</option><option>50</option><option>100</option></select></div>
       <div class="security-filter-actions"><button class="btn btn-primary" type="submit">Apply</button><button class="btn btn-light" id="eventReset" type="button">Reset</button></div>
@@ -93,12 +100,12 @@ renderBreadcrumbs($breadcrumbs);
   </section>
 
   <div class="modal fade" id="securityEventModal" tabindex="-1" aria-labelledby="securityEventModalTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content security-event-modal">
-      <div class="modal-header"><div><span class="security-modal-eyebrow">Core Activity Log · Safe attribution</span><h2 class="modal-title" id="securityEventModalTitle">Security Event</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close event details"></button></div>
+    <div class="modal-dialog modal-dialog-centered security-event-dialog"><div class="modal-content security-event-modal">
+      <div class="modal-header"><div class="security-record-heading"><span class="security-modal-eyebrow"><i class="ti ti-shield" aria-hidden="true"></i>Activity Log <span aria-hidden="true">·</span> Safe attribution</span><h2 class="modal-title" id="securityEventModalTitle">Security Event</h2><div class="security-modal-status" id="securityEventModalStatus"></div></div><button type="button" class="security-record-close" data-bs-dismiss="modal" aria-label="Close event details"><i class="ti ti-x" aria-hidden="true"></i></button></div>
       <div class="modal-body" id="securityEventModalBody"></div>
-      <div class="modal-footer"><span><i class="ti ti-shield-lock me-1" aria-hidden="true"></i>Sensitive credentials are never displayed.</span><button type="button" class="btn btn-primary" data-bs-dismiss="modal">Close Record</button></div>
+      <div class="modal-footer"><span><i class="ti ti-shield-check" aria-hidden="true"></i>Sensitive credentials are never displayed.</span><button type="button" class="security-record-button" data-bs-dismiss="modal">Close Record</button></div>
     </div></div>
   </div>
 </main>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-security-monitoring.js?v=7"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-security-monitoring.js?v=11"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

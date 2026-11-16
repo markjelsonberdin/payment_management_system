@@ -61,7 +61,12 @@ final class AccountingOfficerDashboardService
     /** @param list<string> $scope @return list<array<string,mixed>> */
     private function workQueue(array $scope): array
     {
-        $q=$this->pdo->prepare("SELECT r.run_id,r.academic_year,r.semester,r.status,r.projected_student_count,COUNT(a.assignment_id) assignment_count,COUNT(DISTINCT CONCAT(a.program_code,'|',a.year_level)) context_count,MIN(a.program_code) program_code,MIN(a.year_level) year_level FROM billing_runs r LEFT JOIN billing_run_assignments a ON a.run_id=r.run_id WHERE r.academic_year=? AND r.semester=? AND r.status IN ('Draft','Approved','Running','CompletedWithExceptions') GROUP BY r.run_id ORDER BY FIELD(r.status,'Approved','Running','CompletedWithExceptions','Draft'),r.run_id DESC LIMIT 20");$q->execute($scope);$rows=$q->fetchAll(PDO::FETCH_ASSOC);foreach($rows as &$row){$row['cohort_label']=(int)$row['context_count']===1?trim((string)$row['program_code']).' / '.trim((string)$row['year_level']):'Mixed';$row['student_count']=(int)($row['assignment_count'] ?: $row['projected_student_count']);}unset($row);return $rows;
+        // Databases without the Phase 5 billing migration have no cohort columns on assignments.
+        $hasCohort=$this->pdo->query("SHOW COLUMNS FROM billing_run_assignments LIKE 'program_code'")->fetchAll()!==[];
+        $cohort=$hasCohort
+            ? "COUNT(DISTINCT CONCAT(a.program_code,'|',a.year_level)) context_count,MIN(a.program_code) program_code,MIN(a.year_level) year_level"
+            : "0 context_count,NULL program_code,NULL year_level";
+        $q=$this->pdo->prepare("SELECT r.run_id,r.academic_year,r.semester,r.status,r.projected_student_count,COUNT(a.assignment_id) assignment_count,{$cohort} FROM billing_runs r LEFT JOIN billing_run_assignments a ON a.run_id=r.run_id WHERE r.academic_year=? AND r.semester=? AND r.status IN ('Draft','Approved','Running','CompletedWithExceptions') GROUP BY r.run_id ORDER BY FIELD(r.status,'Approved','Running','CompletedWithExceptions','Draft'),r.run_id DESC LIMIT 20");$q->execute($scope);$rows=$q->fetchAll(PDO::FETCH_ASSOC);foreach($rows as &$row){$row['cohort_label']=(int)$row['context_count']===1?trim((string)$row['program_code']).' / '.trim((string)$row['year_level']):'Mixed';$row['student_count']=(int)($row['assignment_count'] ?: $row['projected_student_count']);}unset($row);return $rows;
     }
 
     /** @param list<string> $scope @return list<array{label:string,count:int}> */

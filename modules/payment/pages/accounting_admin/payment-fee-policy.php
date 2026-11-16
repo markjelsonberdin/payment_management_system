@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 requireAuth();
 if (smsNormalizeRoleKey(getCurrentUserRoleKey()) !== 'accounting_admin') {
+    smsLogAccessDenied('Fee policy');
     http_response_code(403);
     exit('This workflow is restricted to Accounting Admin.');
 }
@@ -74,10 +75,11 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<main class="container-fluid payment-page py-4" id="paymentFeePolicyPage">
+<main class="container-fluid payment-page pms-ui py-4" id="paymentFeePolicyPage">
     <header class="payment-page-header">
         <div class="payment-page-header-text">
-            <h1 class="h3 payment-page-title"><i class="ti ti-percentage me-2" aria-hidden="true"></i>Fee Policies</h1>
+            <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>RBAC scoped: fee.manage · Fee policy</span>
+            <h1 class="h3 payment-page-title">Fee Policies</h1>
             <p>Set the financial policy used when calculating online payment processing fees.</p>
         </div>
     </header>

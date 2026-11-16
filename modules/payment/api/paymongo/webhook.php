@@ -123,8 +123,7 @@ try {
             $stmt->execute([':pi_id' => $paymentIntentId]);
             $failedPayment = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            if ($failedPayment && !empty($failedPayment['gateway_environment'])
-                && $failedPayment['gateway_environment'] !== $activeMode) {
+            if ($failedPayment && (string) ($failedPayment['gateway_environment'] ?? '') !== $activeMode) {
                 echo json_encode(['success' => true, 'message' => 'Payment failure event ignored for a different environment']);
                 exit;
             }
@@ -169,9 +168,10 @@ try {
                          ELSE CONCAT(COALESCE(remarks,''), ' [QR Expired]')
                      END
                  WHERE {$expiryLookup}
+                   AND gateway_environment = :event_environment
                    AND payment_status = 'Pending'"
             );
-            $stmt->execute([':pi_id' => $paymentIntentId]);
+            $stmt->execute([':pi_id' => $paymentIntentId, ':event_environment' => $activeMode]);
         }
         echo json_encode(['success' => true, 'message' => 'QR Ph expired noted']);
         exit;
@@ -211,9 +211,8 @@ try {
         throw new Exception('Payment record is in an unexpected state: ' . $internalPayment['payment_status']);
     }
 
-    if (!empty($internalPayment['gateway_environment'])
-        && $internalPayment['gateway_environment'] !== $payloadEnv
-    ) {
+    // A payment with no recorded environment cannot be confirmed by any webhook.
+    if ((string) ($internalPayment['gateway_environment'] ?? '') !== $payloadEnv) {
         throw new Exception('Payment environment does not match webhook environment');
     }
 

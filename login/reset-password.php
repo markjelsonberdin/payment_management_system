@@ -44,8 +44,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $error = $strength['message'];
                 } elseif ($password !== $confirm) {
                     $error = 'Passwords do not match.';
+                } elseif (smsResetWouldReusePassword($token, $password)) {
+                    $error = SMS_PASSWORD_REUSED_MESSAGE;
                 } elseif (!smsResetPasswordWithToken($token, $password)) {
-                    $error = 'This reset link is invalid or has expired.';
+                    $error = 'This reset link is invalid or has expired, or the password contains your username or a common password.';
                 } else {
                     header('Location: ' . BASE_URL . '/login/login.php?reset=1');
                     exit;
@@ -129,7 +131,7 @@ body.login-page {
             <span>Secure Password Reset</span>
         </div>
         <h1>Set new password</h1>
-        <p class="auth-lead">Choose a strong password for your SMS 2 account.</p>
+        <p class="auth-lead">Choose a strong password you have not used before.</p>
 
         <?php if ($token === ''): ?>
             <div class="alert alert-danger">Missing reset token. Request a new link from the forgot-password page.</div>

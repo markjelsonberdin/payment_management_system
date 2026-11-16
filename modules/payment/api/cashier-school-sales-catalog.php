@@ -18,6 +18,7 @@ if (!isAuthenticated()) {
     exit;
 }
 if (!paymentRoleAllowsPermission(getCurrentUserRoleKey(), 'payment.school_sales') || !userCanAccessModule('payment.school_sales')) {
+    smsLogAccessDenied('Cashier school sales catalog');
     http_response_code(403);
     echo json_encode(['ok' => false, 'error' => 'CASHIER_CATALOG_READ_FORBIDDEN', 'message' => 'You do not have permission to read the Cashier catalog.']);
     exit;

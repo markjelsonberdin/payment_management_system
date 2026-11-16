@@ -122,7 +122,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
         <p class="small text-success mb-3" role="status"><i class="ti ti-circle-check me-2"></i> Payment concern successfully updated.</p>
     <?php endif; ?>
     <?php if (isset($_GET['error'])): ?>
-        <div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars($_GET['error']) ?> <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        <div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars((string) $_GET['error']) ?> <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
     <?php endif; ?>
     <?php if (isset($dbError)): ?>
         <div class="alert alert-danger">The payment concern review queue is temporarily unavailable.</div>
@@ -224,7 +224,8 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                 <h6 class="fw-bold text-muted mb-3"><i class="fas fa-image me-2"></i>Receipt Image</h6>
                                 <div class="text-center bg-light rounded border flex-grow-1 d-flex align-items-center justify-content-center overflow-hidden position-relative" style="min-height: 400px; max-height: 600px;">
                                     <?php if ($canConcernEvidence && !empty($row['receipt_path'])): ?>
-                                        <img src="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= (int)$row['concern_id'] ?>" alt="Receipt" class="img-fluid" style="object-fit: contain; max-height: 600px;">
+                                        <img src="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= (int)$row['concern_id'] ?>" alt="Receipt" class="img-fluid" style="object-fit: contain; max-height: 600px;" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+                                        <span class="text-muted p-3" hidden><i class="ti ti-photo-off fs-3 d-block mb-2" aria-hidden="true"></i>The receipt file is no longer available. Ask the student to send it again.</span>
                                     <?php else: ?>
                                         <span class="text-muted"><i class="ti ti-ban fs-3 d-block mb-2"></i>No image attached</span>
                                     <?php endif; ?>

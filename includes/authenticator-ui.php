@@ -101,7 +101,7 @@ function smsHandleAuthenticatorPost(int $userId, string $action, array $post, st
             $_SESSION['auth_disable_show_code']
         );
         $out['success'] = 'Authenticator is Active. It will be required at login.';
-        logActivity('update', 'Enabled Google Authenticator', 'System', $userId);
+        logActivity('authenticator_enabled', 'Enabled Google Authenticator', 'System', $userId);
         return $out;
     }
 
@@ -151,7 +151,7 @@ function smsHandleAuthenticatorPost(int $userId, string $action, array $post, st
             $_SESSION['auth_disable_show_code']
         );
         $out['success'] = 'Authenticator is Inactive. Turn it on again to set up a new QR code.';
-        logActivity('update', 'Disabled Google Authenticator', 'System', $userId);
+        logActivity('authenticator_disabled', 'Disabled Google Authenticator', 'System', $userId);
         return $out;
     }
 

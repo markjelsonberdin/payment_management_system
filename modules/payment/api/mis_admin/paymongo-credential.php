@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/StructuredActivityAuditWriter.php';
 require_once ROOT_PATH . '/modules/payment/includes/PayMongoIntegrationSecurity.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentRateLimiter.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
@@ -52,6 +53,35 @@ try {
     $corePdo = db();
     if (!$corePdo) throw new RuntimeException('Core database unavailable.');
     $actor = PayMongoIntegrationSecurity::requireActiveMisActor($corePdo);
+    if (!PaymentRateLimiter::throttle('paymongo_credential:user:' . (int) $actor['id'], 10, 300)) {
+        payMongoCredentialRespond(['ok' => false, 'error' => 'TOO_MANY_REQUESTS'], 429);
+    }
+
+    // Public keys are not secret. Everything else needs the password, good for five minutes.
+    if ($credential !== 'public' && (int) ($_SESSION['paymongo_credential_confirmed_until'] ?? 0) < time()) {
+        $password = (string) ($_POST['actor_password'] ?? '');
+        if ($password === '') {
+            payMongoCredentialRespond(['ok' => false, 'error' => 'PASSWORD_CONFIRMATION_REQUIRED'], 403);
+        }
+        $hashQuery = $corePdo->prepare('SELECT password_hash FROM users WHERE id = ? LIMIT 1');
+        $hashQuery->execute([$actor['id']]);
+        if (!password_verify($password, (string) $hashQuery->fetchColumn())) {
+            (new StructuredActivityAuditWriter($corePdo))->write([
+                'user_id' => $actor['id'], 'user_name' => $actor['name'], 'role_key' => $actor['role'],
+                'action' => 'MIS_ADMIN_CONFIRMATION_FAILED', 'module_key' => 'payment',
+                'entity_type' => 'payment_user', 'entity_id' => $actor['id'],
+                'detail' => 'Wrong password while opening a PayMongo credential.',
+                'before_state' => null,
+                'after_state' => json_encode(['environment' => $mode, 'credential' => $credential, 'result' => 'denied'], JSON_THROW_ON_ERROR),
+                'correlation_id' => payMongoCredentialCorrelationId(),
+                'ip_address' => substr(smsClientIp(), 0, 45) ?: null,
+                'user_agent' => substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255) ?: null,
+            ]);
+            payMongoCredentialRespond(['ok' => false, 'error' => 'PASSWORD_INCORRECT'], 403);
+        }
+        $_SESSION['paymongo_credential_confirmed_until'] = time() + 300;
+    }
+
     require_once ROOT_PATH . '/modules/payment/config/env_loader.php';
     payment_load_env(ROOT_PATH . '/modules/payment/.env');
     $credentialValue = (string) getenv($environmentKeys[$mode][$credential]);
@@ -65,7 +95,7 @@ try {
         'before_state' => null,
         'after_state' => json_encode(['environment' => $mode, 'credential' => $credential, 'purpose' => $purpose], JSON_THROW_ON_ERROR),
         'correlation_id' => payMongoCredentialCorrelationId(),
-        'ip_address' => substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45) ?: null,
+        'ip_address' => substr(smsClientIp(), 0, 45) ?: null,
         'user_agent' => substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255) ?: null,
     ]);
     payMongoCredentialRespond(['ok' => true, 'value' => $credentialValue]);

@@ -195,9 +195,12 @@ try {
         }
         $user = $result['user'];
         // Passkey is phishing-resistant — complete login without password / TOTP step.
-        smsCompleteLoginSession($user, (string) ($user['email'] ?? $user['username'] ?? ''));
+        $login = smsCompleteLoginSession($user, (string) ($user['email'] ?? $user['username'] ?? ''));
+        if (empty($login['ok'])) {
+            smsPasskeyJson(['ok' => false, 'error' => $login['message'] ?? 'Passkey login failed.'], 403);
+        }
 
-        if (smsIsSystemInMaintenance() && getCurrentUserRoleKey() !== 'admin') {
+        if (smsIsSystemInMaintenance() && !smsCanBypassSystemControls()) {
             logout();
             smsPasskeyJson([
                 'ok' => false,
@@ -210,7 +213,7 @@ try {
         if (!empty($_SESSION['must_change_password'])) {
             $redirect = BASE_URL . '/login/change-password.php';
         } elseif (getCurrentUserRoleKey() === 'student') {
-            $redirect = BASE_URL . '/modules/student-portal/pages/my-profile.php';
+            $redirect = BASE_URL . '/modules/student-portal/pages/account-balance.php';
         }
         smsPasskeyJson(['ok' => true, 'redirect' => $redirect]);
     }

@@ -14,10 +14,17 @@ function smsCaptchaEnabled(): bool
     return smsSetting('login_captcha_enabled', '1') === '1';
 }
 
+/** Server variables win, so keys stay out of the database. */
+function smsTurnstileKey(string $name): string
+{
+    $variable = trim((string) getenv('SMS2_TURNSTILE_' . strtoupper($name) . '_KEY'));
+    return $variable !== '' ? $variable : trim(smsSetting('turnstile_' . $name . '_key', ''));
+}
+
 function smsCaptchaProvider(): string
 {
-    $site = trim(smsSetting('turnstile_site_key', ''));
-    $secret = trim(smsSetting('turnstile_secret_key', ''));
+    $site = smsTurnstileKey('site');
+    $secret = smsTurnstileKey('secret');
     if ($site !== '' && $secret !== '') {
         return 'turnstile';
     }
@@ -26,7 +33,7 @@ function smsCaptchaProvider(): string
 
 function smsCaptchaSiteKey(): string
 {
-    return trim(smsSetting('turnstile_site_key', ''));
+    return smsTurnstileKey('site');
 }
 
 /**
@@ -128,8 +135,8 @@ function smsCaptchaVerifyRequest(): array
  */
 function smsCaptchaVerifyTurnstile(string $token): array
 {
-    $secret = trim(smsSetting('turnstile_secret_key', ''));
-    $site = trim(smsSetting('turnstile_site_key', ''));
+    $secret = smsTurnstileKey('secret');
+    $site = smsTurnstileKey('site');
     if ($secret === '') {
         return ['ok' => false, 'error' => 'CAPTCHA is not configured.'];
     }
@@ -195,7 +202,7 @@ function smsCaptchaVerifyTurnstile(string $token): array
     if (in_array('invalid-input-secret', $codes, true) || in_array('missing-input-secret', $codes, true)) {
         return [
             'ok' => false,
-            'error' => 'CAPTCHA Secret Key is invalid. In System Settings, paste the Secret Key from Cloudflare Turnstile (not the Site Key), then Save.',
+            'error' => 'The security check is not set up correctly. Contact your MIS Admin.',
         ];
     }
     if (in_array('timeout-or-duplicate', $codes, true)) {
@@ -264,7 +271,7 @@ function smsCaptchaMarkup(): string
         . '<span class="sms-cf-check" hidden><i class="fas fa-check"></i></span>'
         . '</span>'
         . '<span class="sms-cf-label">Verify you are human</span>'
-        . '<span class="sms-cf-brand"><i class="fas fa-shield-alt" aria-hidden="true"></i>SMS 2</span>'
+        . '<span class="sms-cf-brand"><i class="fas fa-shield-alt" aria-hidden="true"></i>PMS</span>'
         . '</button>'
         . '</div>'
         . '<script src="' . e(BASE_URL . '/assets/js/sms-captcha.js?v=3') . '"></script>';

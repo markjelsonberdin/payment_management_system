@@ -11,7 +11,8 @@ require_once __DIR__ . '/security.php';
 
 function smsIsSystemInMaintenance(): bool
 {
-    return smsSetting('system_maintenance', '0') === '1';
+    // A server variable can start maintenance without writing to the database, as in a database move.
+    return getenv('SMS2_MAINTENANCE_MODE') === '1' || smsSetting('system_maintenance', '0') === '1';
 }
 
 function smsSystemMaintenanceMessage(): string
@@ -67,8 +68,7 @@ function smsEnforceSystemMaintenance(): void
         }
     }
 
-    $role = function_exists('getCurrentUserRoleKey') ? getCurrentUserRoleKey() : '';
-    if ($role === 'admin') {
+    if (function_exists('smsCanBypassSystemControls') && smsCanBypassSystemControls()) {
         return;
     }
 
@@ -95,9 +95,6 @@ function smsNormalizeModuleControlKey(string $moduleKey): string
     if ($moduleKey === 'student-portal') {
         $moduleKey = 'student_portal';
     }
-    if (in_array($moduleKey, ['crud', 'crowd'], true)) {
-        $moduleKey = 'crad';
-    }
     return preg_replace('/[^a-z0-9_\-]/', '', $moduleKey) ?? '';
 }
 
@@ -119,7 +116,7 @@ function smsModuleKickEpochKey(string $moduleKey): string
 function smsIsModuleInMaintenance(string $moduleKey): bool
 {
     $key = smsNormalizeModuleControlKey($moduleKey);
-    if ($key === '' || $key === 'user-management' || $key === 'dashboard') {
+    if ($key === '' || $key === 'dashboard') {
         return false;
     }
     return smsSetting(smsModuleMaintenanceSettingKey($key), '0') === '1';
@@ -259,7 +256,7 @@ function smsRoleTiedToModule(string $roleKey, string $moduleKey): bool
 {
     $roleKey = strtolower(trim($roleKey));
     $moduleKey = smsNormalizeModuleControlKey($moduleKey);
-    if ($roleKey === '' || $moduleKey === '' || $roleKey === 'admin') {
+    if ($roleKey === '' || $moduleKey === '') {
         return false;
     }
     if (function_exists('smsPrimaryModuleForRole') && smsPrimaryModuleForRole($roleKey) === $moduleKey) {
@@ -273,7 +270,7 @@ function smsRoleTiedToModule(string $roleKey, string $moduleKey): bool
 }
 
 /**
- * End session if Super Admin forced logout for this user (picked) or their module (all).
+ * End the session if a forced logout applies to this user (picked) or their module (all).
  */
 function smsEnforceModuleForceLogout(): void
 {
@@ -281,9 +278,6 @@ function smsEnforceModuleForceLogout(): void
         return;
     }
     $roleKey = (string) ($_SESSION['user_role_key'] ?? '');
-    if ($roleKey === 'admin') {
-        return;
-    }
 
     $loginAt = (int) ($_SESSION['login_at'] ?? 0);
     // Legacy sessions without login_at must still respect kicks (do not stamp "now")
@@ -354,7 +348,7 @@ function smsEnforcePrimaryModuleMaintenance(): void
         return;
     }
     $roleKey = (string) ($_SESSION['user_role_key'] ?? '');
-    if ($roleKey === '' || $roleKey === 'admin') {
+    if ($roleKey === '' || (function_exists('smsCanBypassSystemControls') && smsCanBypassSystemControls($roleKey))) {
         return;
     }
 
@@ -364,7 +358,7 @@ function smsEnforcePrimaryModuleMaintenance(): void
     $primary = function_exists('smsPrimaryModuleForRole')
         ? smsNormalizeModuleControlKey((string) smsPrimaryModuleForRole($roleKey))
         : '';
-    if ($primary === '' || $primary === 'user-management' || $primary === 'system') {
+    if ($primary === '' || $primary === 'system') {
         return;
     }
     if (!smsIsModuleInMaintenance($primary)) {

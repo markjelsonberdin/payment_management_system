@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/RegistrarStudentClient.php';
 
 header('Content-Type: application/json');
 if (!isAuthenticated() || !userCanAccessModule('billing.individual.process')) {
+    smsLogAccessDenied('Student search');
     http_response_code(403);
     echo json_encode(['success' => false, 'error' => 'FORBIDDEN']);
     exit;
@@ -34,6 +35,7 @@ try {
     
     echo json_encode(['success' => false]);
 } catch (Exception $e) {
-    echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    error_log('Student search failed: ' . $e->getMessage());
+    echo json_encode(['success' => false, 'error' => 'Student lookup failed.']);
 }
 ?>

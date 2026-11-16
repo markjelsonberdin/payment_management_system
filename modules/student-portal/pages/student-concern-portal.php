@@ -33,7 +33,7 @@ $pageTitle = 'Payment Concern Portal';
 $activeModule = 'student_portal';
 $activePage = 'student-concern-portal';
 $breadcrumbs = [
-    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/my-profile.php'],
+    ['label' => 'Student Portal', 'url' => BASE_URL . '/modules/student-portal/pages/account-balance.php'],
     ['label' => 'Payment History', 'url' => 'payment-history.php'],
     ['label' => 'Payment Concern Portal', 'url' => null],
 ];
@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_concern'])) {
         
         // File Upload Handling
         if (isset($_FILES['receipt_image']) && $_FILES['receipt_image']['error'] === UPLOAD_ERR_OK) {
-            $receiptStorage = new PrivateReceiptStorageService();
+            $receiptStorage = new PrivateReceiptStorageService(null, $pdo);
             $relativePath = '';
             try {
                     $relativePath = $receiptStorage->store($_FILES['receipt_image']);

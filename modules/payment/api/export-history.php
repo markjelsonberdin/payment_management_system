@@ -11,6 +11,7 @@ require_once __DIR__ . '/../includes/SimpleXlsxWriter.php';
 requireAuth();
 $cashierHistoryMode = getCurrentUserRoleKey() === 'cashier';
 requirePaymentPermission($cashierHistoryMode ? 'payment.walkin_history' : 'ledger.export');
+logActivity('data_export', 'Exported payment history', 'payment');
 
 $filters = [
     'search' => trim((string) ($_GET['search'] ?? '')),
@@ -19,6 +20,12 @@ $filters = [
     'date_range' => (string) ($_GET['date_range'] ?? ''),
     'processed_by' => (string) ($_GET['processed_by'] ?? ''),
     'category_id' => (string) ($_GET['category_id'] ?? ''),
+    'date_from' => (string) ($_GET['date_from'] ?? ''),
+    'date_to' => (string) ($_GET['date_to'] ?? ''),
+    'academic_year' => (string) ($_GET['academic_year'] ?? ''),
+    'semester' => (string) ($_GET['semester'] ?? ''),
+    'payment_method' => (string) ($_GET['payment_method'] ?? ''),
+    'review' => (string) ($_GET['review'] ?? ''),
 ];
 $sort = (string) ($_GET['sort'] ?? 'date');
 $dir = strtoupper((string) ($_GET['dir'] ?? 'DESC')) === 'ASC' ? 'ASC' : 'DESC';
@@ -57,7 +64,9 @@ try {
             while ($pay = $cursor->fetch(PDO::FETCH_ASSOC)) {
                 $exportedCount++;
                 $isOnline = in_array(strtolower((string) ($pay['payment_channel'] ?? $pay['payment_method'] ?? '')), ['gcash', 'maya', 'card', 'qrph', 'paymongo', 'visa', 'mastercard'], true);
-                $applied = $pay['applied_amount'] === null ? 'Not posted' : number_format((float) $pay['applied_amount'], 2, '.', '');
+                $applied = $pay['applied_amount'] !== null
+                    ? number_format((float) $pay['applied_amount'], 2, '.', '')
+                    : ((float) $pay['allocated_amount'] > 0 ? 'Not counted: ' . number_format((float) $pay['allocated_amount'], 2, '.', '') . ' on balance' : 'Not posted');
                 $fee = $pay['processing_fee'] === null
                     ? ($isOnline ? 'Not recorded' : 'Not applicable / not recorded')
                     : number_format((float) $pay['processing_fee'], 2, '.', '');

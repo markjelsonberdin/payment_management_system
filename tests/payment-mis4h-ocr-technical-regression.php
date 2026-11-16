@@ -84,6 +84,8 @@ $assert($classify(new RuntimeException('cURL error 28: Operation timed out')) ==
 $assert($classify(new GuzzleHttp\Exception\ConnectException('Connection refused', new GuzzleHttp\Psr7\Request('POST', 'https://oauth2.googleapis.com/token'))) === 'NETWORK_ERROR', 'Network connection failures receive a distinct safe category.');
 $httpFailure = GuzzleHttp\Exception\RequestException::create(new GuzzleHttp\Psr7\Request('POST', 'https://oauth2.googleapis.com/token'), new GuzzleHttp\Psr7\Response(400));
 $assert($classify($httpFailure) === 'AUTHENTICATION_REJECTED', 'OAuth HTTP rejection receives a distinct safe category.');
+$assert($classify(new DomainException('OpenSSL unable to validate key')) === 'PRIVATE_KEY_INVALID', 'A broken private key is not reported as a TLS problem');
+$assert(str_contains((string) file_get_contents(dirname(__DIR__) . '/Dockerfile'), 'opcache bcmath'), 'The production image has bcmath, which Vision responses need');
 $assert($classify(new RuntimeException('unclassified safe test failure')) === 'OAUTH_ENDPOINT_ERROR', 'Unknown OAuth errors use a safe fallback category.');
 
 $oldCredentials = getenv('GOOGLE_APPLICATION_CREDENTIALS');
@@ -142,7 +144,7 @@ if (in_array('sqlite', PDO::getAvailableDrivers(), true)) {
     $assert($authenticated['readiness']['steps'][3]['state'] === 'pending', 'Vision OCR processing remains pending until an actual OCR test succeeds.');
     $assert($authenticated['readiness']['state'] !== 'READY', 'Authenticated configuration is not Ready without a live OCR test and all prerequisites.');
 
-    $tables=['payment_concerns','ocr_results','ocr_scan_attempts','ocr_image_cache'];
+    $tables=['payment_concerns','ocr_results','ocr_scan_attempts','ocr_image_cache','payment_receipt_files'];
     foreach($tables as $table)$pdo->exec('CREATE TABLE '.$table.' (placeholder TEXT)');
     $receiptRoot=sys_get_temp_dir().DIRECTORY_SEPARATOR.'sms2-ocr-readiness-'.bin2hex(random_bytes(6));
     mkdir($receiptRoot,0750,true);

@@ -13,6 +13,10 @@
 <script src="<?= BASE_URL ?>/assets/js/ph-clock.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/sidebar.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/app.js"></script>
+<?php if (strpos($_SERVER['REQUEST_URI'] ?? '', '/student-portal/') !== false): ?>
+<script>document.body.classList.add('student-portal');</script>
+<?php endif; ?>
+<script src="<?= BASE_URL ?>/assets/js/sms-confirm.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/sms-popup.js?v=4"></script>
 <script src="<?= BASE_URL ?>/assets/js/pms-ui.js?v=1"></script>
 <script src="<?= BASE_URL ?>/assets/js/sms-security-ui.js?v=5"></script>
@@ -20,41 +24,6 @@
 <script src="<?= BASE_URL ?>/assets/js/search.js"></script>
 <?php endif; ?>
 
-<?php 
-// Research Progress Live Updates (READ-ONLY Polling) - Only for student-portal and faculty modules
-$loadResearchProgressLive = false;
-
-// Check if current page is in student-portal or faculty modules
-if (isset($activeModule)) {
-    if ($activeModule === 'student-portal' || $activeModule === 'faculty') {
-        $loadResearchProgressLive = true;
-    }
-}
-
-// Alternative check: Check URL path if $activeModule not set
-if (!$loadResearchProgressLive) {
-    $currentPath = $_SERVER['REQUEST_URI'] ?? '';
-    if (strpos($currentPath, '/student-portal/') !== false || strpos($currentPath, '/faculty/') !== false) {
-        $loadResearchProgressLive = true;
-    }
-}
-
-if ($loadResearchProgressLive): 
-?>
-<!-- Research Progress Live Updates (READ-ONLY Polling) -->
-<script src="<?= BASE_URL ?>/assets/js/research-progress-live.js?v=2"></script>
-<script>
-// Auto-detect role and initialize
-(function() {
-    const currentPath = window.location.pathname;
-    if (currentPath.includes('/student-portal/')) {
-        document.body.classList.add('student-portal');
-    } else if (currentPath.includes('/faculty/')) {
-        document.body.classList.add('faculty-portal');
-    }
-})();
-</script>
-<?php endif; ?>
 
 <!-- Global fix for Bootstrap modal backdrop freezing -->
 <script>

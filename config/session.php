@@ -6,7 +6,7 @@
 declare(strict_types=1);
 
 if (session_status() === PHP_SESSION_NONE) {
-    $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+    $secure = smsRequestIsHttps();
 
     session_name('SMS2SESSID');
 
@@ -23,8 +23,35 @@ if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.use_only_cookies', '1');
     ini_set('session.cookie_httponly', '1');
     ini_set('session.use_trans_sid', '0');
+    // Longer than the absolute limit, so garbage collection never ends a live session early.
+    ini_set('session.gc_maxlifetime', '86400');
 
     session_start();
+}
+
+/**
+ * TLS ends at the proxy in production. A forged header can only make the cookie stricter.
+ */
+function smsRequestIsHttps(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        return true;
+    }
+    $proto = explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0];
+
+    return strtolower(trim($proto)) === 'https';
+}
+
+/**
+ * Save the session and release its lock so this user's other requests can run.
+ * $_SESSION stays readable, but later writes are lost, so call this only in
+ * read-only endpoints and only after the auth checks have finished.
+ */
+function smsReleaseSessionLock(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
 }
 
 /** Idle timeout in seconds (default 30 minutes). */
@@ -52,7 +79,13 @@ function smsEnforceSessionTimeout(): void
     }
     $idleSeconds = $idleMinutes * 60;
 
-    if (($now - $last) > $idleSeconds) {
+    $absoluteHours = function_exists('smsSetting')
+        ? max(1, min(72, (int) smsSetting('session_absolute_hours', '12')))
+        : 12;
+    $loginAt = (int) ($_SESSION['login_at'] ?? 0);
+    $pastAbsoluteLimit = $loginAt > 0 && ($now - $loginAt) > $absoluteHours * 3600;
+
+    if ($pastAbsoluteLimit || ($now - $last) > $idleSeconds) {
         $_SESSION = [];
         if (ini_get('session.use_cookies')) {
             $params = session_get_cookie_params();
@@ -68,5 +101,8 @@ function smsEnforceSessionTimeout(): void
         return;
     }
 
-    $_SESSION['last_activity'] = $now;
+    // Background polls must not keep an unattended session alive.
+    if (!defined('SMS_PASSIVE_REQUEST')) {
+        $_SESSION['last_activity'] = $now;
+    }
 }

@@ -160,7 +160,7 @@ try {
     $feeData = $feeService->calculateFee((float)$amount, $channel, $feePolicy);
     
     $checkoutTotal = $feeData['checkout_total'];
-    $referenceNumber = 'PM-' . time() . '-' . rand(1000, 9999);
+    $referenceNumber = 'PM-' . time() . '-' . random_int(1000, 9999);
     $description = "Payment for Billing ID #$billingId";
 
     // 4. Persist Placeholder Payment Attempt (Draft)
@@ -191,6 +191,7 @@ try {
     // Release unnecessary lock/transaction scope before calling PayMongo API
     $pdo->commit();
     $dbLocked = false;
+    logActivity('online_payment_created', 'Started online payment ' . $referenceNumber . ' for PHP ' . number_format((float) $amount, 2) . ' by ' . $channel, 'payment');
 
     // 5. Use the existing QR Payment Intent path for QR Ph. Sandbox wallet
     // and card methods use PayMongo Hosted Checkout; live mode is rejected by
@@ -198,7 +199,7 @@ try {
     if ($channel !== 'qrph') {
         $providerStage = 'create_checkout_session';
         $payMongoType = ['maya' => 'paymaya'][$channel] ?? $channel;
-        $successUrl = BASE_URL . '/modules/payment/pages/student/online-payment-success.php?ref=' . rawurlencode($referenceNumber);
+        $successUrl = BASE_URL . '/modules/student-portal/pages/payment-success.php?ref=' . rawurlencode($referenceNumber);
         $cancelUrl = BASE_URL . '/modules/student-portal/pages/payment-history.php?cancel=1';
         $session = $payMongo->createCheckoutSession(
             $checkoutTotal,

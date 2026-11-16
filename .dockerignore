@@ -43,3 +43,4 @@ storage/uploads/*
 !storage/uploads/.htaccess
 uploads/receipts/*
 !uploads/receipts/.htaccess
+/config/local.php

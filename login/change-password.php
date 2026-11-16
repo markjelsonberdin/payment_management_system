@@ -10,15 +10,15 @@ require_once ROOT_PATH . '/includes/module-controls.php';
 requireAuth();
 
 // Password changes are disabled while the whole system is in maintenance
-if (smsIsSystemInMaintenance() && getCurrentUserRoleKey() !== 'admin') {
+if (smsIsSystemInMaintenance() && !smsCanBypassSystemControls()) {
     header('Location: ' . BASE_URL . '/account/maintenance.php');
     exit;
 }
 
-// Module staff cannot self-change passwords — only Super Admin (or forced first-login change)
+// Module staff change passwords through Security Settings; this page is the forced first-login change
 $error = '';
 $forced = !empty($_SESSION['must_change_password']);
-if (!$forced && getCurrentUserRoleKey() !== 'admin') {
+if (!$forced) {
     header('Location: ' . BASE_URL . '/dashboard/index.php');
     exit;
 }
@@ -49,15 +49,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'New passwords do not match.';
         } elseif (!(smsValidatePasswordForAccount($password, (string)($row['username'] ?? ''), (string)($row['email'] ?? ''))['ok'])) {
             $error = smsValidatePasswordForAccount($password, (string)($row['username'] ?? ''), (string)($row['email'] ?? ''))['message'];
+        } elseif (smsPasswordWasUsed($pdo, (int) $userId, $password)) {
+            $error = SMS_PASSWORD_REUSED_MESSAGE;
         } elseif (smsSetUserPassword((int) $userId, $password, false)) {
             $_SESSION['must_change_password'] = 0;
             logActivity('password_change', 'Password changed by user', 'System');
-            if (getCurrentUserRoleKey() === 'student') {
-                header('Location: ' . BASE_URL . '/modules/student-portal/pages/my-profile.php');
-            } else {
-                header('Location: ' . BASE_URL . '/dashboard/index.php');
-            }
-            exit;
+            smsNotifyPasswordChanged((int) $userId);
+            smsFinishPasswordChange();
         } else {
             $error = 'Could not update password. Please try again.';
         }
@@ -122,7 +120,7 @@ require_once ROOT_PATH . '/includes/header.php';
             <?= smsPasswordInput(['id' => 'password_confirm', 'name' => 'password_confirm', 'required' => true, 'minlength' => $minLen, 'autocomplete' => 'new-password']) ?>
         </div>
         <?= smsPasswordStrengthMarkup('password') ?>
-        <div class="policy-callout mt-3"><i class="fas fa-user-shield me-1" aria-hidden="true"></i>Use <?= (int)$policy['min'] ?>–<?= (int)$policy['max'] ?> characters. Do not use your username, email, or a default password.</div>
+        <div class="policy-callout mt-3"><i class="fas fa-user-shield me-1" aria-hidden="true"></i>Use at least <?= (int)$policy['min'] ?> characters. Do not use your username, email, a default password, or a password you used before.</div>
         <div id="passwordMatchMessage" class="small mt-2" aria-live="polite"></div>
         <button type="submit" class="btn btn-auth-primary w-100 mt-3">Save secure password</button>
         <?php if (!$forced): ?>

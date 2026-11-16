@@ -42,8 +42,11 @@ tabsCheck(!paymentPermissionDecision('accounting_admin', 'academic_term.manage',
 tabsCheck(!paymentPermissionDecision('accounting_admin', 'fee.activate', null), 'fee.activate still needs its explicit grant');
 tabsCheck(in_array('academic_term.manage', paymentPermissionCatalog(), true), 'MIS permission matrix lists academic_term.manage');
 tabsCheck(paymentCapabilityImplemented('academic_term.manage'), 'academic_term.manage has an enforcement path');
-$install = src('database/install.php');
-tabsCheck((bool) preg_match("/'accounting_admin' => \[[^\]]*'academic_term\.manage'/s", $install), 'fresh installs seed the grant for accounting_admin');
+// Q1-b merge: main deleted database/install.php (c2a1386); new core databases are created from
+// database/pms_core_schema.sql, where the grant is seeded and marked DEV SETUP ONLY (production = Core owner, A-9).
+$coreSchema = src('database/pms_core_schema.sql');
+tabsCheck(str_contains($coreSchema, "('accounting_admin', 'academic_term.manage', 1)") && str_contains($coreSchema, 'DEV SETUP ONLY'),
+    'fresh dev core databases seed the grant for accounting_admin, marked DEV SETUP ONLY');
 $migration = src('database/migrations/payment_academic_term_manage_grant.sql');
 tabsCheck(str_contains($migration, "('accounting_admin', 'academic_term.manage', 1)") && str_contains($migration, 'ON DUPLICATE KEY UPDATE module_key = VALUES(module_key)')
     && !preg_match('/^\s*USE\s/mi', $migration), 'grant migration inserts one row, keeps existing rows, has no USE');

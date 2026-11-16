@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    define('SMS_PASSIVE_REQUEST', true);
+}
+
 require_once __DIR__ . '/../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/notifications.php';
@@ -18,12 +22,9 @@ requireAuth();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireCsrf();
     $batchKey = (string) ($_POST['batch_key'] ?? '');
-    if (str_starts_with($batchKey, 'payment:')) {
-        smsMarkCurrentUserPaymentNotificationRead($batchKey);
-    } else {
-        smsMarkCurrentUserNotificationRead((int) ($_POST['notification_id'] ?? 0));
-        smsMarkCurrentUserSyntheticNotificationRead($batchKey);
-    }
+    smsMarkCurrentUserPaymentNotificationRead($batchKey);
+} else {
+    smsReleaseSessionLock();
 }
 
 $items = smsNotificationPayloadForCurrentUser();

@@ -206,6 +206,13 @@ body.ph-detail-open {
     border-color: var(--sms-border, var(--bs-border-color, #e2e8f0)) !important;
 }
 
+@media (min-width: 1200px) {
+    .ph-history-layout.is-detail-open > .ph-history-main {
+        flex: 0 0 auto;
+        width: 66.66666667%;
+    }
+}
+
 .ph-detail-panel {
     position: sticky;
     top: 1rem;

@@ -49,10 +49,12 @@ function getDatabaseConnection(): PDO
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES   => false,
         ]);
+        // Lockouts compare database timestamps to PHP's clock (Asia/Manila).
+        $pdo->exec("SET time_zone = '+08:00'");
     } catch (PDOException $e) {
         error_log('SMS2 DB connection failed: ' . $e->getMessage());
         throw new RuntimeException(
-            'Database unavailable. Run database/install.php or start MySQL in XAMPP.'
+            'Database unavailable. Import database/pms_core_schema.sql or start MySQL in XAMPP.'
         );
     }
 

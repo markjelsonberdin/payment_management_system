@@ -17,7 +17,7 @@ try {
  $provider=BillingStudentContextProviderFactory::current(); $context=$provider->resolve(is_array($input['context']??null)?$input['context']:[]); $selection=is_array($input['selected_reviewable_fee_version_ids']??null)?$input['selected_reviewable_fee_version_ids']:[];
  $service=new ManagedStandardAssessmentService($pdo);
  $selection=$service->validatedReviewableSelection($context,$selection);
- if($action==='preview') $data=$service->preview($context,$selection)->toArray();
+ if($action==='preview') { $data=$service->preview($context,$selection)->toArray(); smsLogStudentRecordView('student #'.$context->studentId,'Assessment fees'); }
  else { $data=(new ManagedStandardAssessmentWriter($pdo,$service))->commitStudentAssessment($context,$selection,(int)getCurrentUserId()); logActivity('managed_assessment_commit','Managed assessment '.$data['outcome'].' for student #'.$context->studentId,'payment'); }
  managedRespond(['ok'=>true,'data'=>$data,'development_context_enabled'=>BillingStudentContextProviderFactory::developmentEnabled(),'csrf_token'=>generateCsrfToken()]);
 } catch (AcademicContextUnavailableException $e) { managedRespond(['ok'=>false,'error'=>'ACADEMIC_CONTEXT_UNAVAILABLE','message'=>'Managed Billing requires an authoritative academic context.'],409); }

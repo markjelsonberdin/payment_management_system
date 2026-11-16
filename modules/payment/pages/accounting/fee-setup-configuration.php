@@ -41,7 +41,7 @@ $activeModule = 'payment';
 $activePage = 'accounting/fee-setup-configuration';
 $breadcrumbs = [
     ['label' => 'Accounting Admin', 'url' => BASE_URL . '/modules/payment/index.php'],
-    ['label' => 'Fee Setup', 'url' => null],
+    ['label' => 'Fee Setup Configuration', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
 paymentUiUseSharedCss(['css/fee-setup.css?v=3']);
@@ -49,11 +49,13 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 ?>
 <?php renderBreadcrumbs($breadcrumbs); ?>
 
-<div class="container-fluid py-4 fee-setup payment-page" id="feeSetupApp"
+<div class="container-fluid py-4 fee-setup payment-page pms-ui" id="feeSetupApp"
      data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/fee-setup.php', ENT_QUOTES, 'UTF-8') ?>">
     <div class="payment-page-header">
         <div class="payment-page-header-text">
-            <h2 class="payment-page-title"><i class="ti ti-receipt me-2" aria-hidden="true"></i>Fee Configuration <span class="payment-status is-muted ms-1"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span></h2>
+            <?php /* Q1-b merge: main's header card (e02478f: badge, h1, title) + FS-T10 view-only pill and lede. */ ?>
+            <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>RBAC scoped: fee.view · Fee catalog</span>
+            <h1 class="payment-page-title">Fee Setup Configuration <span class="payment-status is-muted ms-1"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span></h1>
             <p class="payment-page-lede">Earlier fee setup, kept as history. It can no longer be changed<?= $newFeeSetupUrl ? '; use the new Fee Setup for changes' : '' ?>.</p>
         </div>
         <div class="payment-page-actions">

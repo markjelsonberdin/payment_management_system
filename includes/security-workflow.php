@@ -86,11 +86,61 @@ function smsEnsureSecurityTables(): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
 
+    smsRepairLoginThrottles($pdo);
+
     if (function_exists('smsEnsureAuthenticatorTable')) {
         smsEnsureAuthenticatorTable();
     } else {
         require_once __DIR__ . '/totp.php';
         smsEnsureAuthenticatorTable();
+    }
+}
+
+/**
+ * Older installs have no key on login_throttles, so lockouts cannot count attempts
+ * and strict SQL mode rejects the insert. Same steps as repair_login_throttles.sql.
+ */
+function smsRepairLoginThrottles(PDO $pdo): void
+{
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+
+    $hasKey = static fn(): bool => $pdo
+        ->query("SHOW INDEX FROM login_throttles WHERE Key_name = 'uq_login_throttle_key'")
+        ->fetchAll() !== [];
+
+    try {
+        if ($hasKey()) {
+            return;
+        }
+        if (!(int) $pdo->query("SELECT GET_LOCK('sms_login_throttles_repair', 5)")->fetchColumn()) {
+            return;
+        }
+        try {
+            if (!$hasKey()) {
+                if ($pdo->query("SHOW COLUMNS FROM login_throttles LIKE 'migration_id'")->fetchAll() === []) {
+                    $pdo->exec('ALTER TABLE login_throttles
+                        ADD COLUMN migration_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY FIRST');
+                }
+                $pdo->exec('DELETE older FROM login_throttles AS older
+                    JOIN login_throttles AS newer
+                      ON newer.throttle_key = older.throttle_key
+                     AND newer.migration_id > older.migration_id');
+                $pdo->exec('ALTER TABLE login_throttles
+                    DROP COLUMN id,
+                    CHANGE COLUMN migration_id id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    ADD UNIQUE KEY uq_login_throttle_key (throttle_key),
+                    ADD KEY idx_login_throttle_ip (ip_address),
+                    ADD KEY idx_login_throttle_locked (locked_until)');
+            }
+        } finally {
+            $pdo->query("SELECT RELEASE_LOCK('sms_login_throttles_repair')")->fetchAll();
+        }
+    } catch (Throwable $e) {
+        error_log('Login throttle repair failed: ' . $e->getMessage());
     }
 }
 
@@ -185,19 +235,76 @@ function smsCodeGateSessionKey(int $userId, string $purpose): string
 }
 
 /**
+ * Wrong-code counts live in the database: a new session must not reset them.
+ * Falls back to the session only when the database cannot record them.
+ *
+ * @return array{attempts:int,locked_until:int}
+ */
+function smsCodeGateRead(string $key): array
+{
+    $pdo = db();
+    if ($pdo) {
+        try {
+            smsEnsureSecurityTables();
+            $stmt = $pdo->prepare(
+                'SELECT attempts, UNIX_TIMESTAMP(locked_until) AS locked_ts FROM login_throttles WHERE throttle_key = ? LIMIT 1'
+            );
+            $stmt->execute([hash('sha256', 'code|' . $key)]);
+            $row = $stmt->fetch();
+            return ['attempts' => (int) ($row['attempts'] ?? 0), 'locked_until' => (int) ($row['locked_ts'] ?? 0)];
+        } catch (Throwable $e) {
+            error_log('SMS2: code gate read failed: ' . $e->getMessage());
+        }
+    }
+    $row = $_SESSION['sms_code_gates'][$key] ?? null;
+    return ['attempts' => (int) ($row['attempts'] ?? 0), 'locked_until' => (int) ($row['locked_until'] ?? 0)];
+}
+
+function smsCodeGateWrite(string $key, int $attempts, int $lockedUntil): void
+{
+    $pdo = db();
+    if ($pdo) {
+        try {
+            $pdo->prepare(
+                'INSERT INTO login_throttles (throttle_key, ip_address, attempts, locked_until)
+                 VALUES (?, ?, ?, IF(? > 0, FROM_UNIXTIME(?), NULL))
+                 ON DUPLICATE KEY UPDATE attempts = VALUES(attempts), locked_until = VALUES(locked_until)'
+            )->execute([hash('sha256', 'code|' . $key), smsClientIp(), $attempts, $lockedUntil, $lockedUntil]);
+            return;
+        } catch (Throwable $e) {
+            error_log('SMS2: code gate write failed: ' . $e->getMessage());
+        }
+    }
+    $_SESSION['sms_code_gates'][$key] = ['attempts' => $attempts, 'locked_until' => $lockedUntil];
+}
+
+function smsCodeGateClearRow(string $key): void
+{
+    unset($_SESSION['sms_code_gates'][$key]);
+    $pdo = db();
+    if ($pdo) {
+        try {
+            $pdo->prepare('DELETE FROM login_throttles WHERE throttle_key = ?')->execute([hash('sha256', 'code|' . $key)]);
+        } catch (Throwable $e) {
+            error_log('SMS2: code gate clear failed: ' . $e->getMessage());
+        }
+    }
+}
+
+/**
  * @return array{attempts:int,max:int,remaining:int,locked:bool,wait_seconds:int,message:string}
  */
 function smsGetCodeGate(int $userId, string $purpose): array
 {
     $max = smsCodeChallengeMaxAttempts();
     $key = smsCodeGateSessionKey($userId, $purpose);
-    $row = $_SESSION['sms_code_gates'][$key] ?? null;
-    $attempts = is_array($row) ? max(0, (int) ($row['attempts'] ?? 0)) : 0;
-    $lockedUntil = is_array($row) ? (int) ($row['locked_until'] ?? 0) : 0;
+    $row = smsCodeGateRead($key);
+    $attempts = max(0, (int) ($row['attempts'] ?? 0));
+    $lockedUntil = (int) ($row['locked_until'] ?? 0);
     $now = time();
 
     if ($lockedUntil > 0 && $lockedUntil <= $now) {
-        unset($_SESSION['sms_code_gates'][$key]);
+        smsCodeGateClearRow($key);
         $attempts = 0;
         $lockedUntil = 0;
     }
@@ -245,10 +352,7 @@ function smsRegisterCodeFailure(int $userId, string $purpose): array
         $attempts = $max;
     }
 
-    $_SESSION['sms_code_gates'][$key] = [
-        'attempts' => $attempts,
-        'locked_until' => $lockedUntil,
-    ];
+    smsCodeGateWrite($key, $attempts, $lockedUntil);
 
     return smsGetCodeGate($userId, $purpose);
 }
@@ -256,7 +360,8 @@ function smsRegisterCodeFailure(int $userId, string $purpose): array
 function smsClearCodeGate(int $userId, string $purpose): void
 {
     $key = smsCodeGateSessionKey($userId, $purpose);
-    unset($_SESSION['sms_code_gates'][$key], $_SESSION['sms_otp_resend'][$key]);
+    smsCodeGateClearRow($key);
+    unset($_SESSION['sms_otp_resend'][$key]);
 }
 
 /**
@@ -420,12 +525,24 @@ function smsIssueOtpToEmail(
         ];
     }
 
+    $pdo = db();
+    if ($pdo) {
+        // The resend limits above are per session. This cap holds across sessions.
+        $sent = $pdo->prepare(
+            'SELECT COUNT(*) FROM security_otps
+             WHERE user_id = ? AND purpose = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)'
+        );
+        $sent->execute([$userId, $purpose]);
+        if ((int) $sent->fetchColumn() >= 6) {
+            return ['error' => 'Too many codes were requested. Please try again later.'] + $empty;
+        }
+    }
+
     $code = smsCreateOtp($userId, $purpose, $moduleKey, $ttlMinutes);
     if (!$code) {
         return $empty;
     }
 
-    $pdo = db();
     $user = [
         'id' => $userId,
         'full_name' => '',
@@ -441,7 +558,9 @@ function smsIssueOtpToEmail(
     }
 
     $sent = smsSendOtpEmail($user, $code, $purposeLabel, $ttlMinutes);
-    $showLocal = empty($sent['ok']) && smsSetting('mail_show_link_on_failure', '0') === '1';
+    $showLocal = empty($sent['ok'])
+        && getenv('APP_ENV') === 'local'
+        && smsSetting('mail_show_link_on_failure', '0') === '1';
     // Never surface OTP on public login 2FA (anti-leak)
     if (strtolower(trim($purpose)) === 'login_2fa') {
         $showLocal = false;
@@ -466,15 +585,14 @@ function smsIssueOtpToEmail(
  */
 function smsPasswordPolicy(): array
 {
-    // PMS personnel accounts use one consistent policy.  The settings value
-    // may raise the minimum, but may never weaken the 12-character baseline.
-    $min = max(12, (int) smsSetting('min_password_length', '12'));
-    $max = 128;
+    // At least 8 characters. The maximum only stops oversized input before hashing.
+    $max = 64;
+    $min = max(8, min($max, (int) smsSetting('min_password_length', '8')));
     return [
         'min' => $min,
         'max' => $max,
         'rules' => [
-            'length'  => "{$min}–{$max} characters",
+            'length'  => "At least {$min} characters",
             'upper'   => 'At least one uppercase letter (A–Z)',
             'lower'   => 'At least one lowercase letter (a–z)',
             'number'  => 'At least one number (0–9)',
@@ -542,6 +660,67 @@ function smsValidatePasswordForAccount(string $password, string $username = '', 
     return $result;
 }
 
+const SMS_PASSWORD_REUSED_MESSAGE = 'You already used this password. Choose a new one.';
+
+function smsEnsurePasswordHistoryTable(PDO $pdo): void
+{
+    static $ready = false;
+    if ($ready || $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+        return;
+    }
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS password_history (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id INT UNSIGNED NOT NULL,
+            password_hash VARCHAR(255) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            KEY idx_password_history_user (user_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    $ready = true;
+}
+
+/**
+ * True when this is the account's current password or one it used before. Checks the newest
+ * 50, which keeps a very long history from slowing every password change.
+ */
+function smsPasswordWasUsed(PDO $pdo, int $userId, string $password): bool
+{
+    $hashes = [];
+    $current = $pdo->prepare('SELECT password_hash FROM users WHERE id = ? LIMIT 1');
+    $current->execute([$userId]);
+    $hashes[] = (string) $current->fetchColumn();
+    try {
+        smsEnsurePasswordHistoryTable($pdo);
+        $old = $pdo->prepare('SELECT password_hash FROM password_history WHERE user_id = ? ORDER BY id DESC LIMIT 50');
+        $old->execute([$userId]);
+        $hashes = array_merge($hashes, $old->fetchAll(PDO::FETCH_COLUMN) ?: []);
+    } catch (PDOException $e) {
+        error_log('SMS2: password history unavailable: ' . $e->getCode());
+    }
+    foreach ($hashes as $hash) {
+        if ($hash !== '' && password_verify($password, (string) $hash)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Call right before replacing a password, so the old one can never come back. */
+function smsRememberCurrentPassword(PDO $pdo, int $userId): void
+{
+    try {
+        smsEnsurePasswordHistoryTable($pdo);
+        $pdo->prepare(
+            "INSERT INTO password_history (user_id, password_hash)
+             SELECT id, password_hash FROM users WHERE id = ? AND password_hash <> ''"
+        )->execute([$userId]);
+    } catch (PDOException $e) {
+        error_log('SMS2: password history not saved: ' . $e->getCode());
+    }
+}
+
 /**
  * Render live password-requirement checklist (pair with assets/js/password-strength.js).
  */
@@ -583,10 +762,7 @@ function smsUsersForModuleReset(string $moduleKey): array
         smsEnsureUserPresenceColumn();
     }
 
-    $roles = array_values(array_filter(
-        smsRolesForModule($moduleKey),
-        static fn(string $r): bool => !smsIsGrantedAdminRole($r)
-    ));
+    $roles = smsRolesForModule($moduleKey);
     if ($roles === []) {
         return [];
     }
@@ -610,12 +786,7 @@ function smsPrimaryModuleForRole(string $roleKey): string
 {
     if (function_exists('smsAllowedModuleKeysForRole')) {
         $allowed = smsAllowedModuleKeysForRole($roleKey);
-        $priority = [
-            'user-management', 'enrollment', 'registrar', 'curriculum',
-            'accreditation', 'payment', 'faculty', 'scheduling',
-            'cocurricular', 'lms', 'crad', 'crad_grant', 'reports-analytics',
-            'student_portal',
-        ];
+        $priority = ['payment', 'student_portal'];
         foreach ($priority as $moduleKey) {
             if (in_array($moduleKey, $allowed, true)) {
                 return $moduleKey;
@@ -624,27 +795,6 @@ function smsPrimaryModuleForRole(string $roleKey): string
     }
 
     $map = [
-        'superadmin'   => 'user-management',
-        'sms_admin'    => 'enrollment',
-        'admin'        => 'user-management',
-        'admission'    => 'enrollment',
-        'registrar'    => 'registrar',
-        'crad_officer' => 'crad',
-        'research_coordinator' => 'crad',
-        'department_chair' => 'crad',
-        'research_office' => 'crad',
-        'research_grant' => 'crad_grant',
-        'review_committee' => 'crad_grant',
-        'finance'      => 'payment',
-        'hr'           => 'faculty',
-        'adviser'      => 'faculty',
-        'panel'        => 'faculty',
-        'research_director' => 'faculty',
-        'grammarian'   => 'faculty',
-        'it_office'    => 'lms',
-        'osa'          => 'cocurricular',
-        'qa'           => 'accreditation',
-        'vpaa'         => 'accreditation',
         'student'      => 'student_portal',
     ];
     return $map[$roleKey] ?? 'System';
@@ -660,19 +810,24 @@ function smsRolesForModule(string $moduleKey): array
     $pdo = db();
     if ($pdo) {
         try {
-            $stmt = $pdo->prepare(
-                'SELECT DISTINCT role_key FROM role_permissions WHERE module_key = ? AND granted = 1'
-            );
-            $stmt->execute([$moduleKey]);
+            // One read per request: the navigation asks about every module on each page.
+            if (!isset($GLOBALS['__sms_granted_roles_by_module'])) {
+                $byModule = [];
+                $rows = $pdo->query('SELECT DISTINCT module_key, role_key FROM role_permissions WHERE granted = 1');
+                foreach ($rows->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                    $byModule[smsPermissionKeyFold((string) $row['module_key'])][] = (string) $row['role_key'];
+                }
+                $GLOBALS['__sms_granted_roles_by_module'] = $byModule;
+            }
             $roles = array_map(
                 static function ($role): string {
                     $roleKey = (string) $role;
                     if (function_exists('smsNormalizeRoleKey')) {
                         return smsNormalizeRoleKey($roleKey);
                     }
-                    return $roleKey === 'crad' ? 'crad_officer' : $roleKey;
+                    return $roleKey;
                 },
-                $stmt->fetchAll(PDO::FETCH_COLUMN) ?: []
+                $GLOBALS['__sms_granted_roles_by_module'][smsPermissionKeyFold($moduleKey)] ?? []
             );
             if ($roles !== []) {
                 return array_values(array_unique($roles));
@@ -683,26 +838,45 @@ function smsRolesForModule(string $moduleKey): array
     }
 
     $map = [
-        'enrollment'         => ['admission', 'registrar', 'superadmin', 'sms_admin', 'admin'],
-        'registrar'          => ['registrar', 'superadmin', 'sms_admin', 'admin'],
-        'curriculum'         => ['registrar', 'superadmin', 'sms_admin', 'admin'],
-        'scheduling'         => ['registrar', 'superadmin', 'sms_admin', 'admin'],
-        'payment'            => ['finance', 'superadmin', 'sms_admin', 'admin'],
-        'faculty'            => ['hr', 'adviser', 'panel', 'grammarian', 'superadmin', 'sms_admin', 'admin'],
-        'cocurricular'       => ['osa', 'superadmin', 'sms_admin', 'admin'],
-        'lms'                => ['it_office', 'superadmin', 'sms_admin', 'admin'],
-        'crad'               => ['crad_officer', 'research_coordinator', 'superadmin', 'sms_admin', 'admin'],
-        'crad_grant'         => ['research_grant', 'review_committee', 'superadmin', 'sms_admin', 'admin'],
-        'accreditation'      => ['qa', 'superadmin', 'sms_admin', 'admin'],
-        'reports-analytics'  => ['superadmin', 'sms_admin', 'admin', 'registrar', 'finance', 'hr', 'it_office', 'osa', 'qa', 'crad_officer', 'research_coordinator'],
-        'user-management'    => ['superadmin', 'sms_admin', 'admin'],
+        'payment'            => ['mis_admin', 'accounting_admin', 'accounting_officer', 'cashier'],
         'student_portal'     => ['student'],
     ];
-    return $map[$moduleKey] ?? ['superadmin', 'sms_admin'];
+    return $map[$moduleKey] ?? [];
 }
 
 /**
- * Staff/student requests Super Admin to set a chosen new password.
+ * Tell the account owner their password changed. Never blocks the change itself.
+ */
+function smsNotifyPasswordChanged(int $userId): void
+{
+    try {
+        $pdo = db();
+        if (!$pdo || $userId <= 0) {
+            return;
+        }
+        $stmt = $pdo->prepare('SELECT email FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([$userId]);
+        $email = trim((string) $stmt->fetchColumn());
+        if ($email === '') {
+            return;
+        }
+        require_once __DIR__ . '/mail.php';
+        $when = date('M j, Y g:i A');
+        smsSendMail(
+            $email,
+            APP_SHORT_NAME . ' password changed',
+            '<p>Your ' . htmlspecialchars(APP_SHORT_NAME, ENT_QUOTES, 'UTF-8') . ' password was changed on ' . $when
+                . '.</p><p>If this was not you, contact your administrator right away.</p>',
+            'Your ' . APP_SHORT_NAME . ' password was changed on ' . $when
+                . ". If this was not you, contact your administrator right away.\n"
+        );
+    } catch (Throwable $e) {
+        error_log('SMS2: password change notice failed: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Staff and students request a chosen new password for an administrator to approve.
  */
 function smsCreatePasswordResetRequest(
     int $userId,
@@ -725,6 +899,9 @@ function smsCreatePasswordResetRequest(
     $strength = smsValidatePasswordStrength($newPassword);
     if (!$strength['ok']) {
         return ['ok' => false, 'error' => $strength['message']];
+    }
+    if (smsPasswordWasUsed($pdo, $userId, $newPassword)) {
+        return ['ok' => false, 'error' => SMS_PASSWORD_REUSED_MESSAGE];
     }
 
     $stmt = $pdo->prepare(
@@ -811,11 +988,21 @@ function smsApprovePasswordRequest(int $requestId, int $adminId): array
         return ['ok' => false, 'error' => 'Request not found or already resolved'];
     }
 
+    if ((int) $req['user_id'] === $adminId) {
+        return ['ok' => false, 'error' => 'You cannot approve your own request. Ask another MIS Admin.'];
+    }
+    $target = $pdo->prepare('SELECT role_key FROM users WHERE id = ? LIMIT 1');
+    $target->execute([(int) $req['user_id']]);
+    if (!smsIsPaymentStaffRole((string) $target->fetchColumn())) {
+        return ['ok' => false, 'error' => 'That account is not Payment staff.'];
+    }
+
     $hash = (string) ($req['requested_password_hash'] ?? '');
     if ($hash === '') {
         return ['ok' => false, 'error' => 'Request has no chosen password. Ask the user to submit a new request.'];
     }
 
+    smsRememberCurrentPassword($pdo, (int) $req['user_id']);
     $pdo->prepare(
         'UPDATE users
          SET password_hash = ?, must_change_password = 0, password_changed_at = NOW(),
@@ -830,6 +1017,10 @@ function smsApprovePasswordRequest(int $requestId, int $adminId): array
              requested_password_hash = NULL
          WHERE id = ?'
     )->execute([$adminId, $requestId]);
+
+    require_once __DIR__ . '/module-controls.php';
+    smsBumpUserKickEpoch($pdo, (int) $req['user_id']);
+    smsNotifyPasswordChanged((int) $req['user_id']);
 
     logActivity(
         'password_reset',
@@ -858,7 +1049,7 @@ function smsRejectPasswordRequest(int $requestId, int $adminId, string $note = '
     $stmt->execute([$adminId, $note !== '' ? substr($note, 0, 500) : null, $requestId]);
 
     if ($stmt->rowCount() > 0) {
-        $modKey = 'user-management';
+        $modKey = 'payment';
         try {
             $q = $pdo->prepare('SELECT module_key FROM password_reset_requests WHERE id = ? LIMIT 1');
             $q->execute([$requestId]);
@@ -883,7 +1074,7 @@ function smsRejectPasswordRequest(int $requestId, int $adminId, string $note = '
 /**
  * Per-module activity logs for Module Security.
  * Strict: only this module’s events — never System / other modules.
- * Includes Super Admin actions done for this module (password reset, Authenticator, etc.).
+ * Includes account actions done for this module (password reset, Authenticator, etc.).
  *
  * @return list<array<string,mixed>>
  */

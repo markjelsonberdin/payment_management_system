@@ -13,6 +13,7 @@ if (!isAuthenticated()) {
 }
 
 if (!userCanAccessModule('payment.collection')) {
+    smsLogAccessDenied('Collection billing lookup');
     http_response_code(403);
     echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Unauthorized access.']);
     exit;
@@ -36,6 +37,7 @@ try {
     }
     
     $student_id = $student['student_id'];
+    smsLogStudentRecordView((string) ($student['student_number'] ?? $student_number), 'Fees and remaining balance');
 
     // 2. Query Payment Database for active billing using the student_id
     $stmt = $pdo->prepare("

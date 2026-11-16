@@ -25,3 +25,6 @@ payment_db_production.sql
 
 # FS-T5a mockup screenshots: kept on disk for review, not committed (about 4 MB)
 /docs/payment-rebuild/04-ui/screenshots/
+
+# Machine-specific settings
+/config/local.php
