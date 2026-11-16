@@ -49,6 +49,16 @@ No existing application file was changed. No API endpoint was added: today the c
 | Fee Setup tabs / legacy view-only / shared UI / role matrix / allocation integrity | PASS 39 / 26 / 7 / 226 / 24 |
 | Billing rows | Unchanged (0) before and after; test DB clean (`CLEAN` line) |
 
+## Owner notes for FS-T13 (FS-T11 approved 2026-11-16)
+
+1. **The term must be re-checked and locked by Billing.** Inside its own write transaction, Billing must lock the term and check its status again (Open only, OR-15; lock order: calendar, then AY, term, group, version). It must never trust `term.status` from the reader: the reader is a snapshot taken before Billing's transaction and takes no locks.
+2. **`fee_breakdown_lines.fee_id` is NOT NULL (verified, ACTUAL).**
+   - Migration B, `fee-setup-v2-catalog-migration.sql:145`, declares `fee_id INT UNSIGNED NOT NULL`.
+   - Line 159 adds `fk_fbl_fee FOREIGN KEY (fee_id) REFERENCES fees (fee_id) ON DELETE RESTRICT`.
+   - A published line therefore always has a breakdown, so no extra fail-closed check is needed in the reader.
+   - `fee_code` can still be `NULL` in the contract, because `fees.fee_code` is nullable for legacy rows. Catalogue breakdowns always have one. FS-T13 must key billing items on `fee_id`, never on `fee_code` or the name.
+3. **The two priority values are current catalogue values; Billing snapshots them.** `allocation_priority` and `excluded_from_enrollment_priority` are read live from `fee_catalog_groups`, not from the activation snapshot. Billing must copy them into the billing item snapshot when it assesses: `group_priority_snapshot` (FS-05) and `excluded_from_enrollment_priority_snapshot` (FS-09 rule 10), migration C, FS-T12. A later catalogue change must not move money already assessed.
+
 ## Limits
 
 - **Platform.** The suite runs on MariaDB 10.4. `UNION ALL` with `ORDER BY` over aliases is standard, but it still needs the 11.8 check before production.
