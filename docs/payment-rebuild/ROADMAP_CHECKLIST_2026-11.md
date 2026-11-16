@@ -43,7 +43,7 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [x] **(dev)** FS-T11: published schedule read contract (`PublishedFeeScheduleReader`), amounts as strings. **Done 2026-11-16** (branch `fee-setup/fs-t11-published-reader`; 45 checks + race 4,214/4,214 consistent; suite 8/8)
 - [ ] **(dev)** Fix float use in legacy `FeeSetupService` (lines 146, 198, 564, 729 to 740, 894) or stop using its read path
 - [ ] **(dev)** Concurrency harness flake (FS-T10b)
-- [ ] **(dev)** MariaDB 11.8 test of migrations A, B, and the grant (needs a local 11.8 instance)
+- [x] **(dev)** MariaDB 11.8 test of migrations A, B, and the grant. **Done 2026-11-16 (B-4)** on portable 11.8.8: migrations PASS (apply, rollback, re-apply; legacy data 50/50 identical); suite 7/8. **D-1:** concurrent Fee Schedule writes return raw error 1020 (innodb_snapshot_isolation) as HTTP 500 instead of 409; data stays correct. Fix needs approval.
 - [ ] **(you)** Review and merge `fee-setup/fs-t5b-t10-batch` into the rebuild branch (not `main`)
 
 ### Week 2 (Nov 23 to 30): billing and money paths, test DB only
