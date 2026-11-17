@@ -207,6 +207,11 @@ try {
     if (!in_array($internalPayment['payment_status'], ['Pending', 'Expired'], true)) {
         throw new Exception('Payment record is in an unexpected state: ' . $internalPayment['payment_status']);
     }
+    // S0-2a follow-up A: the reference number is the Ledger's idempotency key. An attempt without one (NULL or
+    // blank; UNIQUE allows many NULLs) is refused here, before this request writes anything.
+    if (trim((string) ($internalPayment['reference_number'] ?? '')) === '') {
+        throw new Exception('Payment attempt has no reference number');
+    }
 
     // A payment with no recorded environment cannot be confirmed by any webhook.
     if ((string) ($internalPayment['gateway_environment'] ?? '') !== $payloadEnv) {
@@ -308,7 +313,7 @@ try {
     // can only replay the first result, never post twice.
     $posting = (new InProcessPaymentLedger($pdo))->postPayment(new PostPaymentCommand(
         PostPaymentCommand::SOURCE_GATEWAY,
-        (string) $internalPayment['reference_number'],
+        $internalPayment['reference_number'] ?? null,   // NULL or blank is refused by the command (follow-up A)
         (int) $internalPayment['student_id'],
         (int) $internalPayment['billing_id'],
         (string) $internalPayment['amount'],          // DECIMAL string from MariaDB, never float

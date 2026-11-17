@@ -223,19 +223,116 @@ So, for a gateway posting:
 | **S0-2e** Student Portal (frozen) | 15–18 | Security fixes only; `changePendingStatus` for Cancel / Expire / resume (S0-8) |
 | Clean-up | 10, 11 | `InternalPendingPaymentService` has no caller. Propose deleting it in a separate small task. |
 
-## 7. Open questions for you
+## 7. Owner decisions (2026-11-17) and the follow-up checks
 
-1. **Idempotency key (§2, PROPOSED):** OK to use the attempt's `reference_number` as the Ledger key, with event de-duplication staying in the Gateway? The alternative is a Ledger key table keyed on the PayMongo event id, which is a schema change (preflight, migration, validation, rollback) and not needed for correctness now.
-2. **The 1-centavo fix:** the webhook now refuses any amount that is not exactly the authorized total. This is CLAUDE.md §7 and the catalogue rule ("provider amount equals the intent amount"). Please confirm. A real PayMongo charge never differs by a centavo for QR Ph, so no live payment should be affected.
-3. **Ledger outbox:** the catalogue says `postPayment` writes `payment.posted` to a Ledger outbox. No Ledger outbox exists yet (S0-5). The webhook keeps its existing `PAYMONGO_LIVE_PAYMENT_SETTLED` audit row in the same transaction. Add the Ledger outbox in S0-5?
-4. **Short transactions for Failed / Expired:** the Ledger refuses to run without a transaction, so the webhook now wraps each single status `UPDATE` in its own transaction. The committed result is identical. OK?
-5. **Floats left in the webhook (not touched):** the audit `after_state.amount` and `PaymentNotificationService::notifyVerifiedPayment(float)` still use float for display text. No money is computed with them. Fix in S0-2b, when the notification service is touched for the cashier?
+| # | Item | Decision (Jay, 2026-11-17) | Follow-up result |
+|---|---|---|---|
+| 1 | Idempotency key = `payments.reference_number` | **APPROVED**, with condition A | A done (below) |
+| 2 | Exact 1-centavo amount check | **APPROVED**, with check B | B done: the right field is compared (below) |
+| 3 | Ledger outbox `payment.posted` | **Deferred to S0-5.** Must be done **before the Enrollment integration** (G-4 needs it). | Open (S0-5) |
+| 4 | Short separate transactions on the failed and expired paths | **APPROVED only if check C passes** | C passes: approved (below) |
+| 5 | Float in display text (audit `after_state.amount`, `notifyVerifiedPayment(float)`) | **Fix in S0-2b**, not now | Open (S0-2b) |
+
+### A. A NULL, empty or blank reference is refused before any write (ACTUAL, fixed and tested)
+
+**Why it matters:** MariaDB `UNIQUE` allows many NULLs. An attempt without a reference would have no idempotency key.
+
+**Before the fix:** `PostPaymentCommand` already refused `''` and whitespace (its key pattern). But NULL reached it only through a `(string)` cast in the webhook, and `PendingStatusChangeCommand` accepted a whitespace-only reference.
+
+**Changes:**
+- `PostPaymentCommand` takes `?string $idempotencyKey` and refuses NULL, empty and whitespace-only keys explicitly (`INVALID_COMMAND`), in the constructor, before any database work.
+- `PendingStatusChangeCommand` refuses a NULL, empty or whitespace-only provider reference (`trim`).
+- `webhook.php` refuses an attempt whose `reference_number` is NULL or blank **right after the state check, before its first write** (the intent attach and the event row). It now passes the raw value (no `(string)` cast), so NULL stays NULL.
+
+**Tests:**
+- Contract, new section 2b. An attempt whose `reference_number` is set to NULL. For a NULL, an empty and a `"   \t"` key:
+  - `postPayment` is refused;
+  - `changePendingStatus` `MARK_FAILED`, `MARK_EXPIRED` and `ATTACH_PROVIDER_INTENT` are refused.
+  - All run inside a transaction that is then **committed**, so any write would show. Result: **no payment row and no allocation row** were created, and the attempt is untouched (Pending, same intent).
+- Webhook: a live `payment.paid` for an attempt with a NULL reference → generic 400, still Pending, no event row, counts unchanged.
+
+**Mutation checks** (each file restored after; `cmp` identical):
+- A1: remove the key guard in `PostPaymentCommand`. The contract test **FAILS** ("an empty idempotency key is refused (nothing was refused)").
+- A2: remove the reference guard in `PendingStatusChangeCommand`. The contract test **FAILS** ("changePendingStatus MARK_FAILED with a NULL reference is refused (nothing was refused)").
+
+**Remaining risk (not changed):**
+- `payments.reference_number` is still nullable in the schema.
+- Every online attempt gets one today (`create-qr-payment.php:163`). Dev data has 0 online payments without one.
+- Making the column `NOT NULL` is a schema change for a later task, with preflight on production data.
+
+### B. The amount check compares the right total (ACTUAL, no fee logic changed)
+
+| Step | Evidence (current code, ACTUAL) |
+|---|---|
+| The attempt's totals | `create-qr-payment.php:159–182`: `ConvenienceFeeService::calculateFee($amount, $channel, $feePolicy)`; `payments.amount` = `amount_applied`; `payments.checkout_total` = `checkout_total` |
+| `pass_to_student` | `ConvenienceFeeService.php:45–58`: `checkout_total = round((amount + fixed) / (1 − pct), 2)`, so amount + processing fee |
+| `absorb_by_school` | `ConvenienceFeeService.php:59–70`: `checkout_total = amount` (the fee is the school's) |
+| What PayMongo is asked to charge | `create-qr-payment.php:259` `createPaymentIntent($checkoutTotal, …)` → `PayMongoService.php:171` `(int) round($amount * 100)` |
+| What the webhook compares | PayMongo's charged `amount` (centavos) **=** `payments.checkout_total` in centavos, exactly. The Ledger checks it again, and allocates `payments.amount` (not the fee). |
+
+**Result:** the webhook compares the correct field under both policies. No fee logic was changed.
+
+**New webhook tests, for each policy** (`checkout_total` taken from the real `ConvenienceFeeService`, 500.00 by QR Ph): a total 1 centavo short is refused; a total 1 centavo over is refused; the exact total posts and allocates 500.00; the same event again does not post twice. All **PASS**.
+
+**Note for Jay (not changed, out of scope):** `ConvenienceFeeService` computes with float and rounds to 2 decimals. Its result is stored once, and both the PayMongo intent and the check use that stored value, so they agree. Moving the fee formula to centavos is a fee-logic change and needs your OK.
+
+### C. The failed and expired paths were not paired with a `paymongo_transactions` update (ACTUAL)
+
+At `38b91bd` (`git show 38b91bd:modules/payment/api/paymongo/webhook.php`):
+
+| Path | Lines | Writes | Transaction |
+|---|---|---|---|
+| `payment.failed` | 109–151 | `UPDATE payments` remark (:134) **or** `UPDATE payments` → Failed (:147). One statement, then `exit` | none (auto-commit). The first `beginTransaction()` in the file is at :193 |
+| `qrph.expired` / `qr.expired` | 153–177 | `UPDATE payments` → Expired + remark (:164). One statement, then `exit` | none (auto-commit) |
+| `paymongo_transactions` | :263 (`INSERT IGNORE`), :321 (`UPDATE … Processed`) | Only on the paid path | inside the posting transaction :193 → :361 |
+
+The failed and expired paths never wrote `paymongo_transactions`, so no pair of updates was ever committed together. Each path ran one auto-committed statement. The S0-2a version runs that same single statement inside its own short transaction, which commits the same way. **Change kept, per decision 4.** No forced-failure test is needed, because there is no second update to fall out of step with.
+
+### Follow-up test results (2026-11-17)
+
+| Test | MariaDB 11.8.8 (snapshot isolation ON) | MariaDB 10.4.32 |
+|---|---|---|
+| Contract (`payment-ledger-posting-contract-mariadb-regression`) | **PASS 71** (was 57; +14 for A); race **20/20** | **PASS 71**; race 20/20 |
+| Webhook end to end (`payment-paymongo-webhook-ledger-mariadb-regression`) | **PASS 37** (was 26; +1 for A, +10 for B) | **PASS 37** |
+| Cashier OR race (`payment-cashier-or-race-mariadb-regression`) | **PASS 18** | **PASS 18** |
+| Allocation integrity | **PASS 24** | **PASS 24** |
+| Mutation A1, A2 | caught (FAIL as expected), files restored | — |
+
+**Full suite on 11.8.8 (83 files): 76 PASS, 0 money failures.** Every money suite from §5 passes again, with the same counts:
+
+| Suite | Count |
+|---|---|
+| D-1 snapshot isolation | 16 |
+| D-1c safe errors | 41 |
+| PayMongo signature | 5 |
+| PayMongo hardening | 78 |
+| PayMongo mis4i | 38 |
+| PayMongo channel status | 13 |
+| Security fixes | 26 |
+| Security hardening | 96 |
+| Production hotfix | 41 |
+| Receipts | 27 |
+| Collection report | 34 |
+| School-sales checkout | 12 |
+| Role matrix | 226 |
+| RBAC enforcement | 24 |
+| Managed-billing writer | 24 |
+| `run-academic-term-tests` | SUITE PASS 10/10 |
+
+- `payment-academic-term-concurrency` (the FS-T10b flake) **PASSED** in this run.
+- NOT RUN, the same as before (environment, not code):
+  - 4 payment-history export tests and `payment-accounting-reporting` (need `payment_history_test`);
+  - `payment-personnel-deployment-preflight` (needs Core);
+  - `managed-billing-run` (needs the Phase 5 migration on the test DB);
+  - the OCR probe `payment-mis5-production-preflight` (OCR paused).
 
 ## 8. Not done / limits
 
 - Only the webhook moved. No cashier, concern, Student Portal or `create-qr-payment.php` change.
 - **NOT TESTED:** real PayMongo deliveries (sandbox or live); HostForge; PHP 8.3/8.4.
-- No production, no HostForge, no live PayMongo. Nothing pushed; `main` untouched.
+- No production, no HostForge, no live PayMongo. `main` untouched.
+- **Push (follow-up, approved by Jay 2026-11-17):** after A, B and C, the branch was pushed normally (no force) to `origin/ledger/s0-2a-posting-contract`. No PR was created; Jay's cloud session opens the draft PR into `rebuild/future-payment-system`.
+- **Still open:** Ledger outbox `payment.posted` (S0-5, before the Enrollment integration, G-4); display floats (S0-2b); `reference_number NOT NULL` (later schema task); fee formula in float (`ConvenienceFeeService`, needs Jay); S0-2b to S0-2e and the dead `InternalPendingPaymentService`.
 - **Test databases:**
   - Both local `pms_payment_db_test` databases (11.8 and 10.4) were backed up first (`D:\Payment-Rebuild-Lab\backups\pms_payment_db_test-{11.8.8,10.4.32}-pre-S0-2a-20261117.sql`), then recreated from this branch's setup.
   - They no longer carry FS-T12 migration C. Before running FS-T12 tests again, re-run `setup-academic-term-test-db.php --recreate` on the FS-T12 branch.

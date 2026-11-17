@@ -116,9 +116,11 @@ final class PostPaymentCommand
      * @param int|null    $providerTotalCentavos  GATEWAY: what PayMongo charged, in centavos (required)
      * @param int|null    $actorUserId            Staff user id; null means the system (webhook)
      */
+    public readonly string $idempotencyKey;
+
     public function __construct(
         public readonly string $source,
-        public readonly string $idempotencyKey,
+        ?string $idempotencyKey,
         public readonly int $studentId,
         public readonly int $billingId,
         string $amount,
@@ -128,10 +130,13 @@ final class PostPaymentCommand
         if (!in_array($source, [self::SOURCE_GATEWAY, self::SOURCE_CASHIER, self::SOURCE_CONCERN], true)) {
             throw new LedgerPostingException('INVALID_COMMAND', 'Unknown posting source.');
         }
-        // Same character set and length as payments.reference_number (VARCHAR 100).
-        if (!preg_match('/^[A-Za-z0-9._:-]{1,100}$/', $idempotencyKey)) {
+        // Follow-up A: a NULL, empty or whitespace-only key is refused here, before any database work. MariaDB lets
+        // a UNIQUE column hold many NULLs, so a payment without a reference would have no idempotency at all.
+        // The key also needs the character set and length of payments.reference_number (VARCHAR 100).
+        if ($idempotencyKey === null || trim($idempotencyKey) === '' || !preg_match('/^[A-Za-z0-9._:-]{1,100}$/', $idempotencyKey)) {
             throw new LedgerPostingException('INVALID_COMMAND', 'The idempotency key is missing or malformed.');
         }
+        $this->idempotencyKey = $idempotencyKey;
         if ($studentId <= 0 || $billingId <= 0) {
             throw new LedgerPostingException('INVALID_COMMAND', 'Student and billing are required.');
         }
@@ -199,7 +204,8 @@ final class PendingStatusChangeCommand
             throw new LedgerPostingException('INVALID_COMMAND', 'Unknown pending status change.');
         }
         $needsReference = $change !== self::NOTE_TEST_ATTEMPT_FAILED;
-        if ($needsReference && ($providerReference === null || $providerReference === '')) {
+        // Follow-up A: NULL, empty and whitespace-only references are refused before any database work.
+        if ($needsReference && ($providerReference === null || trim($providerReference) === '')) {
             throw new LedgerPostingException('INVALID_COMMAND', 'A provider reference is required.');
         }
         $needsPaymentId = in_array($change, [self::NOTE_TEST_ATTEMPT_FAILED, self::ATTACH_PROVIDER_INTENT], true);

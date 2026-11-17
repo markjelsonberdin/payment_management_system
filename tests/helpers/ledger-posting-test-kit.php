@@ -48,12 +48,14 @@ function ledgerKitCreateFixtures(PDO $pdo): array
  * @return array{payment_id:int,reference:string,intent:string,session:?string}
  */
 function ledgerKitPendingPayment(PDO $pdo, int $studentId, int $billingId, string $amount, string $checkoutTotal,
-    string $environment = 'live', string $channel = 'QRPh', string $status = 'Pending', bool $withSession = false): array
+    string $environment = 'live', string $channel = 'QRPh', string $status = 'Pending', bool $withSession = false,
+    ?string $processingFee = null): array
 {
     $reference = 'S02A-TEST-' . bin2hex(random_bytes(6));
     $intent = 'pi_s02atest' . bin2hex(random_bytes(8));
     $session = $withSession ? 'cs_s02atest' . bin2hex(random_bytes(8)) : null;
-    $fee = LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos($checkoutTotal) - LedgerMoney::storedToCentavos($amount));
+    // Default: the fee is what the student pays on top (pass_to_student). absorb_by_school passes its own fee.
+    $fee = $processingFee ?? LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos($checkoutTotal) - LedgerMoney::storedToCentavos($amount));
     $pdo->prepare("INSERT INTO payments (student_id, billing_id, allocation_context, transaction_type, payment_method, amount, processing_fee,
             checkout_total, payment_channel, reference_number, payment_status, payment_date, expires_at, gateway_environment, payment_intent_id, checkout_session_id)
         VALUES (?, ?, 'ENROLLMENT_PRIORITY', 'Online', 'Online', ?, ?, ?, ?, ?, ?, CURDATE(), NOW() + INTERVAL 10 MINUTE, ?, ?, ?)")

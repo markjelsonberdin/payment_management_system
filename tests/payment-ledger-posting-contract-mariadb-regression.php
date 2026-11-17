@@ -90,6 +90,28 @@ try {
     lc(ledgerKitPayment($pdo, $a1['payment_id'])['payment_status'] === 'Pending' && ledgerKitAllocatedCentavos($pdo, $a1['payment_id']) === 0,
         'the refused calls wrote nothing');
 
+    // ---------------------------------------------------------------- 2b. follow-up A: NULL / empty / blank reference
+    // An attempt whose reference_number is NULL (UNIQUE allows many NULLs). Every post or status change that names
+    // no usable reference is refused before any write, even inside an open transaction.
+    $noRef = ledgerKitPendingPayment($pdo, $s1, $b1, '100.00', '102.28');
+    $pdo->prepare('UPDATE payments SET reference_number = NULL WHERE payment_id = ?')->execute([$noRef['payment_id']]);
+    $beforeNoRef = ledgerKitCounts($pdo, $fx);
+    foreach (['NULL' => null, 'empty' => '', 'whitespace-only' => "   \t"] as $what => $key) {
+        $pdo->beginTransaction();
+        lcRefused(fn() => $ledger->postPayment(new PostPaymentCommand(PostPaymentCommand::SOURCE_GATEWAY, $key, $s1, $b1, '100.00', 10228)),
+            'INVALID_COMMAND', "postPayment with a $what reference is refused");
+        foreach ([PendingStatusChangeCommand::MARK_FAILED, PendingStatusChangeCommand::MARK_EXPIRED] as $change) {
+            lcRefused(fn() => $ledger->changePendingStatus(new PendingStatusChangeCommand($change, null, $key, 'live')),
+                'INVALID_COMMAND', "changePendingStatus $change with a $what reference is refused");
+        }
+        lcRefused(fn() => $ledger->changePendingStatus(new PendingStatusChangeCommand(PendingStatusChangeCommand::ATTACH_PROVIDER_INTENT, $noRef['payment_id'], $key)),
+            'INVALID_COMMAND', "attaching a $what provider intent is refused");
+        $pdo->commit();   // commit on purpose: if anything had been written, it would now be visible
+    }
+    lc(ledgerKitCounts($pdo, $fx) === $beforeNoRef, 'the refused NULL / empty / blank references created no payment row and no allocation row');
+    lc(ledgerKitPayment($pdo, $noRef['payment_id'])['payment_status'] === 'Pending' && ledgerKitPayment($pdo, $noRef['payment_id'])['payment_intent_id'] === $noRef['intent'],
+        'the attempt without a reference is untouched (still Pending, same intent)');
+
     // ---------------------------------------------------------------- 3. a valid post
     $before = ledgerKitCounts($pdo, $fx);
     $pdo->beginTransaction();

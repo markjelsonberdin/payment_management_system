@@ -17,6 +17,7 @@ declare(strict_types=1);
  */
 if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
 require_once __DIR__ . '/helpers/ledger-posting-test-kit.php';
+require_once ROOT_PATH . '/modules/payment/includes/ConvenienceFeeService.php';
 if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
     echo "NOT RUN: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
     exit(0);
@@ -173,6 +174,36 @@ try {
     wc($ok(webhookPost($port, $checkout, 'test', $secrets), 'Payment verified for audit; production allocation was not applied')
         && ($cp = ledgerKitPayment($pdo, $c['payment_id']))['payment_status'] === 'Verified' && $cp['payment_intent_id'] === $newIntent
         && eventRows($pdo, $c['payment_id']) === ['Processed'], 'a test Checkout payment is Verified and keeps the newest intent');
+
+    // ---------------------------------------------------------------- follow-up A: an attempt with no reference number
+    $noRef = ledgerKitPendingPayment($pdo, $s1, $b1, '100.00', '102.28');
+    $pdo->prepare('UPDATE payments SET reference_number = NULL WHERE payment_id = ?')->execute([$noRef['payment_id']]);
+    $countsNoRef = ledgerKitCounts($pdo, $fx);
+    wc($rejected(webhookPost($port, paidEvent('evt_s02atest' . bin2hex(random_bytes(8)), $noRef['intent'], 10228, true), 'live', $secrets))
+        && ledgerKitPayment($pdo, $noRef['payment_id'])['payment_status'] === 'Pending' && eventRows($pdo, $noRef['payment_id']) === []
+        && ledgerKitCounts($pdo, $fx) === $countsNoRef, 'a paid event for an attempt with a NULL reference is refused; nothing is written');
+
+    // ---------------------------------------------------------------- follow-up B: both fee policies
+    // The attempt's checkout_total comes from the real ConvenienceFeeService, as create-qr-payment.php does:
+    // pass_to_student -> amount + processing fee; absorb_by_school -> the amount only. PayMongo is asked to charge
+    // round(checkout_total * 100) centavos (PayMongoService::createPaymentIntent), and that is what the webhook compares.
+    foreach (['pass_to_student', 'absorb_by_school'] as $policy) {
+        $fee = (new ConvenienceFeeService())->calculateFee(500.00, 'qrph', $policy);
+        $total = sprintf('%.2f', $fee['checkout_total']);
+        $totalCentavos = LedgerMoney::storedToCentavos($total);
+        $p = ledgerKitPendingPayment($pdo, $s2, $b2, '500.00', $total, 'live', 'QRPh', 'Pending', false, sprintf('%.2f', $fee['processing_fee']));
+        wc($policy === 'absorb_by_school' ? $total === '500.00' : $totalCentavos > 50000, "$policy: checkout_total is $total");
+        foreach ([-1 => 'short', 1 => 'over'] as $delta => $what) {
+            wc($rejected(webhookPost($port, paidEvent('evt_s02atest' . bin2hex(random_bytes(8)), $p['intent'], $totalCentavos + $delta, true), 'live', $secrets))
+                && ledgerKitPayment($pdo, $p['payment_id'])['payment_status'] === 'Pending' && ledgerKitAllocatedCentavos($pdo, $p['payment_id']) === 0,
+                "$policy: a total 1 centavo $what is refused");
+        }
+        $exact = paidEvent('evt_s02atest' . bin2hex(random_bytes(8)), $p['intent'], $totalCentavos, true);
+        wc($ok(webhookPost($port, $exact, 'live', $secrets), 'LIVE payment successfully verified and allocated')
+            && ledgerKitAllocatedCentavos($pdo, $p['payment_id']) === 50000, "$policy: the exact total posts and allocates the 500.00 amount (not the fee)");
+        wc($ok(webhookPost($port, $exact, 'live', $secrets), 'Already verified') && ledgerKitAllocatedCentavos($pdo, $p['payment_id']) === 50000
+            && eventRows($pdo, $p['payment_id']) === ['Processed'] && auditRows($pdo, $p['payment_id']) === 1, "$policy: it posts only once");
+    }
 
     wc($ok(webhookPost($port, json_encode(['data' => ['id' => 'evt_s02atest' . bin2hex(random_bytes(8)), 'attributes' => ['type' => 'source.chargeable', 'livemode' => true, 'data' => []]]]), 'live', $secrets), 'Event ignored'),
         'an unhandled event type is ignored');
