@@ -38,6 +38,7 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [ ] **(you)** Q-1: baseline branch, `main` (`80dcc2b1`) or the rebuild line. Nothing is merged until this is answered.
 - [ ] **(you)** HostForge questions still open (`05-architecture/DEPLOYMENT_CONSTRAINTS.md`): Q-6 (scheduler or worker), Q-7 (`/data` volume), Q-11 (PHP 8.2 on the dashboard vs 8.4 in the `Dockerfile`), Q-12 (which database instance holds what), and confirming that a second app can be added (Q-2)
 - [ ] **(you)** Q-13: what happens to code outside the approved scope (the research features, `modules/user-management`)
+- [ ] **(you + Accounting)** OR format (2026-11-17): `OR-<year>-NNNNNN` is ACTUAL, not APPROVED. Accounting confirms three points: the yearly reset, official vs acknowledgment receipt, and any BIR-registered series (`03-tests/D-1b_CASHIER_OR_RACE_REPORT.md`, answer a). No change until then.
 
 **B. Finish Fee Setup (dev)**
 - [x] **(dev)** FS-T11: published schedule read contract (`PublishedFeeScheduleReader`), amounts as strings. **Done 2026-11-16** (branch `fee-setup/fs-t11-published-reader`; 45 checks + race 4,214/4,214 consistent; suite 8/8)

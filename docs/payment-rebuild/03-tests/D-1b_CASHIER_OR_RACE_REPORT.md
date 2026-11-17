@@ -100,6 +100,12 @@ The same `PaymentSafeError` approach fits the HIGH and MEDIUM rows (separate app
   - This is the same as the production migration seed (`add_cashier_school_sales.sql:13`: `CONCAT('OR-', YEAR(CURDATE())), 1`) and the unchanged production format `sprintf('%s-%06d', 'OR-<year>', n)` (`OfficialReceiptService`, as on `80dcc2b`).
   - The year comes from PHP `date('Y')` with `Asia/Manila` (`config/config.php:142`), matching the `+08:00` database session.
   - **Note:** no separate OR-format decision document exists in `docs/`. The format is the one already in production; the owner should confirm it is the approved format.
+  - **Status (owner, 2026-11-17): ACTUAL, not APPROVED.** The format stays as it is until Accounting confirms it. This is an open owner/Accounting item, recorded in `ROADMAP_CHECKLIST_2026-11.md` section A. Accounting must answer:
+    1. **Yearly reset:** does the series restart at 000001 every January? That is the current behaviour (key `OR-<year>`).
+    2. **Official receipt vs acknowledgment receipt:** which document do cashier collections and school-item sales issue?
+    3. **BIR-registered series:** is there a registered OR range or prefix that the numbers must follow?
+
+    No code or data change is made until these are answered.
 
 **b) Does concern approval issue an OR? No (ACTUAL).**
 - `PaymentConcernService` has no reference to `OfficialReceiptService`, `reserve`, `receipt_number`, or `official_receipt_sequences`.

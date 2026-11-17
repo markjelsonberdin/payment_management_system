@@ -31,7 +31,7 @@ The Student Portal pages are strictly generic, as asked. Even their own PayMongo
 
 | Test | Result |
 |---|---|
-| **New `tests/payment-safe-error-pages-regression.php`** (no database) | **PASS 32** |
+| **New `tests/payment-safe-error-pages-regression.php`** (no database) | **PASS 41** (32 + 9 added after the owner check below) |
 | Part 1, wiring | Each page loads `PaymentSafeError` and uses its builder; no `$e->getMessage()` anywhere in the three pages; the final catch is `catch (Throwable $e)` |
 | Part 2, cancel-payment | SQL error, deadlock, PayMongo error with an `sk_test_` string, `TypeError` with a file path: all give 500 `SERVER_ERROR`, a generic message, a reference, and no raw text |
 | Part 2, resume-payment | Same four cases plus `<script>` text: generic, escaped, with a reference |
@@ -43,6 +43,20 @@ The Student Portal pages are strictly generic, as asked. Even their own PayMongo
 | **All other non-database tests** | **60 PASS, 0 FAIL.** 4 BLOCKED: the payment-history export tests need a `payment_history_test` DSN that is not set up here. This was already the case and is unrelated to this task. |
 
 **Not tested end to end over HTTP.** The pages need a signed-in session and, for the student pages, a real pending PayMongo payment. The tests instead cover the exact response builders the pages call, plus the source wiring, so what the user receives is checked directly.
+
+## Owner check (2026-11-17): CSV column names in bank-import messages
+
+**Confirmed: no CSV column name or other file content is echoed, so nothing from the file can be injected as HTML.**
+- **Server side.** Every message `BankReconciliationService` throws is a fixed literal (lines 18, 27, 40, 50, 81, 103, 107). The "Unsupported AUB CSV columns" message lists the *expected* names (Date, Time, Reference, Description, Amount) as fixed text. It never includes the columns found in the uploaded file, any cell value, or the file name.
+- **Transport.** The body is built with `json_encode` and sent as `Content-Type: application/json`. The browser does not render it as a page.
+- **Client side.** `bank-reconciliation.php` shows the message with `showAlert()`. That function inserts it with `document.createTextNode(message)` (line 239), so any text, even `<script>`, is displayed as text and never parsed as HTML. No `innerHTML` assignment uses the message.
+- **Locked by test.** `tests/payment-safe-error-pages-regression.php` now checks two things:
+  - every service throw is a fixed string literal, with no variable or concatenation;
+  - the page uses `createTextNode`, not `innerHTML`, for the message.
+
+  A future change that echoes file content, or switches to `innerHTML`, fails the test.
+
+Note: the page shows this message in a Bootstrap alert, which is the legacy pattern. Moving it to a pop-up is a UI task that was not done here (CLAUDE.md §14).
 
 ## Remaining raw-text locations after D-1c (from the D-1b scan)
 

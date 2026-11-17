@@ -86,6 +86,18 @@ foreach (['PHP error' => $phpError, 'value error' => new ValueError('fgetcsv(): 
     se(!preg_match(RAW, json_encode($r['body'])) && str_contains($r['body']['message'], 'Reference: '), "bank import ($label): generic message with a reference, no raw text");
 }
 
+// bank import: the kept Accounting messages never echo file content (CSV column names, cell values, file name),
+// and the page inserts the message as text, never as HTML.
+$svc = (string) file_get_contents("$root/modules/payment/includes/bank_recon/BankReconciliationService.php");
+preg_match_all('/throw new \w+\((.*?)\);/s', $svc, $throws);
+se(count($throws[1]) >= 7, 'bank import: the service throw sites were found');
+foreach ($throws[1] as $arg) {
+    se((bool) preg_match('/^(\'[^\'$]*\'|"[^"${]*")$/', trim($arg)), 'bank import: service message is a fixed literal (no file content echoed): ' . trim($arg));
+}
+$page = (string) file_get_contents("$root/modules/payment/pages/accounting/bank-reconciliation.php");
+se((bool) preg_match('/function showAlert\(type, message\)\s*\{[^}]*document\.createTextNode\(message\)/s', $page)
+    && !preg_match('/innerHTML\s*=[^;]*message/', $page), 'bank reconciliation page: the message is inserted with createTextNode, never innerHTML');
+
 // detail goes to the server log, under the reference the user sees
 $r = PaymentSafeError::studentJsonFailure($sqlError, 'student-cancel-payment');
 $logText = (string) file_get_contents($log);
