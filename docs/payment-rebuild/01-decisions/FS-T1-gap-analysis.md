@@ -592,6 +592,14 @@ CREATE TABLE fee_program_codes (
 
 > **NULL-passes-CHECK defect (found in FS-T3, 2026-11-13). Must be fixed in migration C (FS-T12).** `chk_otfl_shape` (REVERSAL branch) accepts a REVERSAL with a NULL `reason`, for the same reason as in section 6.3. Migration C must write it as `reason IS NOT NULL AND CHAR_LENGTH(TRIM(reason)) > 0`, and its validation must include a NULL-reason REVERSAL that is expected to fail.
 
+> **Implemented 2026-11-17 (FS-T12), local dev only:** `modules/payment/database/migrations/billing-schedule-snapshot-*.sql`. The NULL-reason fix is in (validation T32). Differences from the text below, all tightening:
+> - One CHARGE per student and breakdown is enforced by the database (`charge_no` with CHECK `= 1`), not only by the service. Re-charge stays open: only that CHECK would change.
+> - Review fix #1 is enforced through student/term copies on the item. A composite FK keeps them equal to the billing, and the unique key is on (student, term, breakdown) across billings.
+> - `group_priority_snapshot` is named `allocation_priority_snapshot`.
+> - There are triggers for snapshot immutability and an append-only ledger.
+>
+> See `billing-schedule-snapshot-schema-impact.md` and `03-tests/FS-T12_MIGRATION_C_REPORT.md`.
+
 ```sql
 -- PROPOSED. Billing-owned change; part of the billing integration task, not Fee Setup.
 ALTER TABLE billing

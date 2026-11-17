@@ -38,6 +38,8 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [ ] **(you)** Q-1: baseline branch, `main` (`80dcc2b1`) or the rebuild line. Nothing is merged until this is answered.
 - [ ] **(you)** HostForge questions still open (`05-architecture/DEPLOYMENT_CONSTRAINTS.md`): Q-6 (scheduler or worker), Q-7 (`/data` volume), Q-11 (PHP 8.2 on the dashboard vs 8.4 in the `Dockerfile`), Q-12 (which database instance holds what), and confirming that a second app can be added (Q-2)
 - [ ] **(you)** Q-13: what happens to code outside the approved scope (the research features, `modules/user-management`)
+- [ ] **(Accounting)** Possible double charge (2026-11-17, local dev data): student 850 was billed fee 42, Student Handbook, twice in 2026-2027 1st semester (items 11 and 31), and both copies are paid (₱250.00 each). Accounting decides whether it is real. Any fix goes through the adjustment workflow (ISS-15); no data is changed (`03-tests/FS-T12_REVIEW_CHECKS_REPORT.md`, item 3).
+- [ ] **(you)** FS-T12 review (2026-11-17): rule 4 (keep Enrollment or Assessment, recommended), the adjustment direction (a separate append-only table, so migration C is unchanged), and the triggers (§2 item 5; TRIGGER privilege confirmed on production 2026-11-17). Items 2, 3, and 4 are approved.
 - [ ] **(you + Accounting)** OR format (2026-11-17): `OR-<year>-NNNNNN` is ACTUAL, not APPROVED. Accounting confirms three points: the yearly reset, official vs acknowledgment receipt, and any BIR-registered series (`03-tests/D-1b_CASHIER_OR_RACE_REPORT.md`, answer a). No change until then.
 
 **B. Finish Fee Setup (dev)**
@@ -50,8 +52,8 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 ### Week 2 (Nov 23 to 30): billing and money paths, test DB only
 
 **C. Billing (dev; production stays blocked until G0)**
-- [ ] **(dev)** FS-T12: migration C (billing snapshot, One-Time ledger, `billing_items` FK to RESTRICT, one assessment billing per student-term, NULL-reason REVERSAL refused)
-- [ ] **(dev)** FS-T13: assessment reads the new schedule; fix L4 (new fees visible to cashier, allocation, online validation); tuition skipped. Student program and year come through an interface with a test double, because the real data is integration (DEF-11).
+- [x] **(dev)** FS-T12: migration C (billing snapshot, One-Time ledger, `billing_items` FK to RESTRICT, one assessment billing per student-term, NULL-reason REVERSAL refused). **Done 2026-11-17, local dev only** (branch `fee-setup/fs-t12-migration-c`; validation 65/65, races 20/20, suite 11/11 on 11.8.8 and 10.4.32). Not approved yet: items 2, 3, and 4 of §2 are approved, and items 1 and 5 are open (`03-tests/FS-T12_REVIEW_CHECKS_REPORT.md`).
+- [ ] **(dev)** FS-T13: assessment reads the new schedule; fix L4 (new fees visible to cashier, allocation, online validation); tuition skipped. Student program and year come through an interface with a test double, because the real data is integration (DEF-11). Owner rule (2026-11-17): one billing per student-term; mid-term fees are added to the existing billing (Enrollment or Assessment), keeping each fee's own Standard or One-Time behaviour. The managed writer must append instead of refusing with `REVIEW_REQUIRED_LEGACY_TERM_BILLING` (see `03-tests/FS-T12_REVIEW_CHECKS_REPORT.md`, Owner decisions).
 - [ ] **(dev)** FS-T14: allocation order by snapshot (needs FS-05 from section A)
 - [ ] **(dev)** FS-T15: online tuition (remove the four `category_id = 1` blocks) with full payment regression
 
@@ -74,9 +76,11 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [ ] **(you)** Remove `DB_CONNECTION` and `DB_DRIVER`: the repo check found no code that reads them (DEPLOYMENT_CONSTRAINTS.md P-3).
 - [ ] **(you)** Delete `sms2_db` and `crad_db` about a week after 2026-11-16. They are stopped now, and the owner holds encrypted exports.
 - [ ] **(you)** MIS Admin MFA turned on by itself when `SMS2_APP_KEY` was set (#173). Every MIS Admin must now enroll an authenticator app or passkey on their next sign-in. Decide whether other roles join `mfa_required_roles`.
-- [ ] **(you)** Run read-only checks on HostForge: schema-only dump (G0-08), trigger metadata (G0-09), runtime (G0-11), webhook config (G0-13), scheduler and outbox (G0-14)
+- [ ] **(you)** Run read-only checks on HostForge: schema-only dump (G0-08), trigger metadata (G0-09; the privilege part was done 2026-11-17: `ALL PRIVILEGES` including TRIGGER, `@@log_bin = 0`), runtime (G0-11), webhook config (G0-13), scheduler and outbox (G0-14)
 - [ ] **(dev)** Compare the HostForge evidence with the repo and report the differences
-- [ ] **(dev)** Backup and rollback runbook (G0-16)
+- [ ] **(dev)** Backup and rollback runbook (G0-16). It must assume **no point-in-time recovery** (`@@log_bin = 0`, 2026-11-17): a full backup immediately before every migration and financial data change.
+- [x] **(you)** Decide whether to split the production Payment DB user. **Decided 2026-11-17 (D-4, `05-architecture/DATA_OWNERSHIP_MATRIX.md`, PR #24): split the deploy/migration user (DDL, `TRIGGER`) from the runtime user (data privileges only) before the next production migration.**
+- [ ] **(you)** Check which DB user the running app connects with, then create the separate runtime user on HostForge (read-only check first; no production change without approval)
 - [ ] **(you)** Decide whether OCR stays paused past November (current state: off)
 
 **Done means:** every P0 box is checked, the test suites pass, and every remaining open item needs Registrar, SMS2/Core, or production access.

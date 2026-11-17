@@ -11,6 +11,9 @@ declare(strict_types=1);
  *   5. FS-T7 Fee Catalogue (service + API; rolled back) and a two-process rename race
  *   6. FS-T8 Fee Schedule versions (service + API; rolled back) and a two-process activation race
  *   7. FS-T9 Copy Schedule (rolled back)
+ *   8. FS-T11 published schedule reader; 9. D-1 snapshot-isolation conflicts; 10. D-1b cashier OR race
+ *  11. FS-T12 migration C: two-process races (one assessment billing per student-term; one breakdown charge per
+ *      student-term across billings) and two-session One-Time ledger checks
  * All use the production session sql_mode unless ACADEMIC_TERM_TEST_SQL_MODE=SERVER.
  *
  * Usage: ACADEMIC_TERM_TEST_PORT=... ACADEMIC_TERM_TEST_USER=... ACADEMIC_TERM_TEST_PASS=... \
@@ -41,6 +44,7 @@ $suite = [
     'published schedule (FS-T11)' => [__DIR__ . '/payment-published-fee-schedule-mariadb-regression.php'],
     'snapshot isolation conflicts (D-1)' => [__DIR__ . '/payment-snapshot-isolation-conflict-mariadb-regression.php'],
     'cashier OR race (D-1b)' => [__DIR__ . '/payment-cashier-or-race-mariadb-regression.php'],
+    'billing schema C (FS-T12)' => [__DIR__ . '/payment-billing-schema-c-mariadb-regression.php', '--rounds=20'],
 ];
 $failed = 0;
 foreach ($suite as $label => $args) {
