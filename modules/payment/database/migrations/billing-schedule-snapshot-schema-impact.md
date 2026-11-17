@@ -51,6 +51,8 @@ The breakdown name snapshot is the existing `billing_items.fee_name`, the amount
 - **Production.** HostForge needs the TRIGGER privilege for these triggers. The Payment DB already has triggers (`before_billing_insert`, …), so this is expected to be available, but it must be confirmed at deploy time (G0-09).
   - **Confirmed 2026-11-17** (owner, read-only, production): the production Payment database user has `ALL PRIVILEGES` on the Payment database, including `TRIGGER`. `@@log_bin = 0`, so `log_bin_trust_function_creators` does not apply. The triggers can be created at deploy.
   - G0-09 still needs the post-deploy trigger definition, order, definer, and behaviour checks.
+  - **Least privilege (finding, not decided):** if the app runs as this same user, it can also `DROP` or `ALTER` Payment tables. Proposed: separate deploy/migration and runtime users (see FS-T12 report §2 item 5).
+  - **Recovery (finding):** `@@log_bin = 0`, so there is no point-in-time recovery. Take a full backup immediately before applying this migration in any shared environment.
   - Production is not authorized.
 
 ## Results (2026-11-17)
