@@ -259,6 +259,10 @@ So, for a gateway posting:
 - `payments.reference_number` is still nullable in the schema.
 - Every online attempt gets one today (`create-qr-payment.php:163`). Dev data has 0 online payments without one.
 - Making the column `NOT NULL` is a schema change for a later task, with preflight on production data.
+- **Production evidence (owner, read-only, 2026-11-17):** production `payments` has **0 rows** with a NULL or blank `reference_number`.
+  - Production still runs `80dcc2b`, which has no guard, so this can change before deploy.
+  - **Rule for the NOT NULL task:** its preflight must re-run this count on deploy day and **stop if it is not 0**.
+  - The count to re-run: `reference_number IS NULL OR TRIM(reference_number) = ''`.
 
 ### B. The amount check compares the right total (ACTUAL, no fee logic changed)
 
@@ -332,7 +336,7 @@ The failed and expired paths never wrote `paymongo_transactions`, so no pair of 
 - **NOT TESTED:** real PayMongo deliveries (sandbox or live); HostForge; PHP 8.3/8.4.
 - No production, no HostForge, no live PayMongo. `main` untouched.
 - **Push (follow-up, approved by Jay 2026-11-17):** after A, B and C, the branch was pushed normally (no force) to `origin/ledger/s0-2a-posting-contract`. No PR was created; Jay's cloud session opens the draft PR into `rebuild/future-payment-system`.
-- **Still open:** Ledger outbox `payment.posted` (S0-5, before the Enrollment integration, G-4); display floats (S0-2b); `reference_number NOT NULL` (later schema task); fee formula in float (`ConvenienceFeeService`, needs Jay); S0-2b to S0-2e and the dead `InternalPendingPaymentService`.
+- **Still open:** Ledger outbox `payment.posted` (S0-5, before the Enrollment integration, G-4); display floats (S0-2b); `reference_number NOT NULL` (later schema task; production has 0 NULL or blank rows as of 2026-11-17, and its preflight must re-count on deploy day and stop if not 0, see §7 A); fee formula in float (`ConvenienceFeeService`, needs Jay); S0-2b to S0-2e and the dead `InternalPendingPaymentService`.
 - **Test databases:**
   - Both local `pms_payment_db_test` databases (11.8 and 10.4) were backed up first (`D:\Payment-Rebuild-Lab\backups\pms_payment_db_test-{11.8.8,10.4.32}-pre-S0-2a-20261117.sql`), then recreated from this branch's setup.
   - They no longer carry FS-T12 migration C. Before running FS-T12 tests again, re-run `setup-academic-term-test-db.php --recreate` on the FS-T12 branch.
