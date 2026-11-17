@@ -25,6 +25,8 @@ The database now enforces all five owner items. The full design, with the reason
 
 ## 2. Choices that need your confirmation
 
+**Owner review (2026-11-17):** FS-T12 is not approved yet. Items 2, 3, and 4 below are **approved as-is**. Item 1 has been checked (`FS-T12_REVIEW_CHECKS_REPORT.md`, check 1; the recommendation is to keep it). Items 1 and 5 still await your decision.
+
 1. **"Assessment billing" = `billing_type` Enrollment or Assessment.** An Adjustment billing for the same student-term is allowed, but it can never carry a breakdown that is already charged in that term.
    - This is the stricter reading. Narrowing it to Assessment only is a key change, with no data change.
 2. **The new rules cover only new-schedule rows:** a billing with `academic_term_id`, or an item with `fee_breakdown_line_id`.
@@ -136,6 +138,6 @@ A `DELETE` on the ledger was refused (append-only).
   - move `managed_assessment_headers` to `(student_id, academic_term_id)`;
   - write the item and its ledger CHARGE in one transaction.
 - **FS-03 re-charge after reversal and mid-year transferees:** still open (owner / client).
-- **Legacy dev data, information only, not touched:** student 850 has fee 42 twice (items 11 and 31) on one 2026-2027 1st-semester Enrollment billing. This is the legacy L5 double charge. Migration C does not cover legacy rows; any fix needs an approved adjustment (ISS-15).
+- **Legacy dev data, information only, not touched:** student 850 has fee 42 twice (items 11 and 31) on one 2026-2027 1st-semester Enrollment billing, and both are paid. It is recorded as a possible double charge for Accounting review in `FS-T12_REVIEW_CHECKS_REPORT.md`. *(Corrected 2026-11-17: this is not the L5 defect.)* Migration C does not cover legacy rows; any fix needs an approved adjustment (ISS-15).
 - **Committed ledger rows cannot be removed from a test database** (append-only). Tests keep ledger rows inside rolled-back transactions.
 - **Production and HostForge:** not touched. This reaches production only through a later approved deploy.
