@@ -43,7 +43,7 @@ The database now enforces all five owner items. The full design, with the reason
    - This settles the privilege part of G0-09 only. G0-09 still needs the deployed trigger definitions, their order, their definers, and a synthetic behaviour check after deploy.
    - Production deploy is still not authorized.
    - **Two findings from the same evidence (recorded 2026-11-17; not decided, not blocking FS-T12):**
-     - **Least privilege.** `ALL PRIVILEGES` suits a deploy, but if the running PHP app connects with this same user, a compromised app could also `DROP` or `ALTER` Payment tables. Safer: a **deploy/migration user** (DDL and `TRIGGER`) and a separate **runtime user** limited to `SELECT`, `INSERT`, `UPDATE`, and `DELETE` only where a table needs it. Which user the app actually uses is not yet verified.
+     - **Least privilege.** `ALL PRIVILEGES` suits a deploy, but if the running PHP app connects with this same user, a compromised app could also `DROP` or `ALTER` Payment tables. Safer: a **deploy/migration user** (DDL and `TRIGGER`) and a separate **runtime user** limited to `SELECT`, `INSERT`, `UPDATE`, and `DELETE` only where a table needs it. Which user the app actually uses is not yet verified. **Decided 2026-11-17 (D-4):** split the deploy and runtime users before the next production migration.
      - **Recovery.** `@@log_bin = 0` means there is no binary log, so **no point-in-time recovery**: a restore goes back only to the last full backup. Take a full backup immediately before every migration (including migration C) and before any financial data change, and record it in the backup and rollback runbook (G0-16). Whether HostForge keeps its own snapshots is not verified.
 
 ## 3. Results

@@ -79,7 +79,8 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [ ] **(you)** Run read-only checks on HostForge: schema-only dump (G0-08), trigger metadata (G0-09; the privilege part was done 2026-11-17: `ALL PRIVILEGES` including TRIGGER, `@@log_bin = 0`), runtime (G0-11), webhook config (G0-13), scheduler and outbox (G0-14)
 - [ ] **(dev)** Compare the HostForge evidence with the repo and report the differences
 - [ ] **(dev)** Backup and rollback runbook (G0-16). It must assume **no point-in-time recovery** (`@@log_bin = 0`, 2026-11-17): a full backup immediately before every migration and financial data change.
-- [ ] **(you)** Decide whether to split the production Payment DB user: a deploy/migration user (DDL, `TRIGGER`) and a runtime user with data privileges only. Today one user has `ALL PRIVILEGES` (2026-11-17). First check which user the app connects with.
+- [x] **(you)** Decide whether to split the production Payment DB user. **Decided 2026-11-17 (D-4, `05-architecture/DATA_OWNERSHIP_MATRIX.md`, PR #24): split the deploy/migration user (DDL, `TRIGGER`) from the runtime user (data privileges only) before the next production migration.**
+- [ ] **(you)** Check which DB user the running app connects with, then create the separate runtime user on HostForge (read-only check first; no production change without approval)
 - [ ] **(you)** Decide whether OCR stays paused past November (current state: off)
 
 **Done means:** every P0 box is checked, the test suites pass, and every remaining open item needs Registrar, SMS2/Core, or production access.
