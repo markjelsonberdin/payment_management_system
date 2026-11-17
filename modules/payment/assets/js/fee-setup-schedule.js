@@ -102,6 +102,9 @@ document.addEventListener('DOMContentLoaded', function () {
     function render() {
         var t = term(state.termId), groups = state.schedule.groups;
         var any = groups.some(function (g) { return g.versions.length; });
+        // Header "Copy schedule": primary only while this term has no versions (FS-UI-R1 page shell).
+        var copyBtn = $('schCopyBtn');
+        if (copyBtn) { copyBtn.classList.toggle('btn-primary', !any); copyBtn.classList.toggle('btn-outline-primary', any); }
         var html = '';
         if (!any) {
             html += '<div class="fs-card mb-3"><div class="payment-empty-state"><i class="ti ti-calendar-off" aria-hidden="true"></i><p class="fw-semibold mb-1">No fee schedule for ' + esc(termLabel(t)) + ' yet</p>' +
@@ -175,7 +178,8 @@ document.addEventListener('DOMContentLoaded', function () {
             all_programs: v ? v.all_programs : null, programs: v ? v.programs.slice() : [], all_year_levels: v ? v.all_year_levels : null, year_levels: v ? v.year_levels.slice() : [],
             lines: v ? v.lines.map(function (l) { return { fee_id: l.fee_id, name: l.breakdown_name, code: l.fee_code, archived: l.breakdown_archived, amount: l.amount, behavior: l.behavior,
                 programs: l.programs ? l.programs.slice() : null, year_levels: l.year_levels ? l.year_levels.slice() : null }; }) : [] };
-        $('draftKicker').textContent = (v ? 'Draft v' + v.version_no : 'New draft') + ' · ' + termLabel(term(state.termId));
+        var dt = term(state.termId);
+        $('draftKicker').textContent = (v ? 'Draft v' + v.version_no : 'New draft') + ' · ' + K.termContext(dt.semester_type, dt.ay_code);
         $('draftTitle').textContent = (v ? 'Edit draft — ' : 'New draft — ') + (v ? v.group_name : g.group_name);
         $('dReason').value = '';
         renderDraft();
@@ -288,7 +292,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function renderActivate(info, checks) {
         var v = info.version, ok = checks.every(function (c) { return c.passed; }), failed = checks.filter(function (c) { return !c.passed; }).length;
-        $('actKicker').textContent = ok ? 'Confirm' : 'Not ready';
+        var at = term(state.termId);
+        $('actKicker').textContent = at ? K.termContext(at.semester_type, at.ay_code) : '';
         $('actTitle').textContent = ok ? 'Activate this draft?' : 'This draft cannot be activated yet';
         $('actIcon').className = 'fs-dialog-icon ' + (ok ? 'is-success' : 'is-danger');
         $('actIcon').innerHTML = '<i class="ti ' + (ok ? 'ti-circle-check' : 'ti-circle-x') + '" aria-hidden="true"></i>';

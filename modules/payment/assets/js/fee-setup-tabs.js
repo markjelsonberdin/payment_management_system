@@ -436,7 +436,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var openCtx = { cid: null, term: null };
     function renderOpen(t, checks, ready) {
         var failed = checks.filter(function (c) { return !c.passed; }).length;
-        $('openKicker').textContent = ready ? 'Confirm' : 'Not ready';
+        $('openKicker').textContent = window.FeeSetupKit.termContext(t.semester_type, t.ay_code);
         $('openModalTitle').textContent = ready ? 'Open this term?' : 'This term cannot be opened yet';
         $('openIcon').className = 'fs-dialog-icon ' + (ready ? 'is-info' : 'is-danger');
         $('openIcon').innerHTML = '<i class="ti ' + (ready ? 'ti-door-enter' : 'ti-circle-x') + '" aria-hidden="true"></i>';
@@ -498,7 +498,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('closeIcon').className = 'fs-dialog-icon ' + (blocked ? 'is-danger' : 'is-warning');
         $('closeIcon').innerHTML = '<i class="ti ' + (blocked ? 'ti-lock-x' : 'ti-lock') + '" aria-hidden="true"></i>';
         $('closeModalTitle').textContent = blocked ? 'This term cannot be closed yet' : 'Close this term?';
-        $('closeKicker').textContent = blocked ? 'Not ready' : 'Confirm';
+        $('closeKicker').textContent = window.FeeSetupKit.termContext(t.semester_type, t.ay_code);
         $('closeChecksTitle').textContent = blocked ? 'Items that must be finished first' : 'Checks before closing';
         $('closeMsg').textContent = blocked
             ? t.term_name + ' has ' + blockers.length + ' unfinished ' + (blockers.length === 1 ? 'item type' : 'item types') + '.'

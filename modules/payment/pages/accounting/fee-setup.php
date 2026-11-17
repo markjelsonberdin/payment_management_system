@@ -39,7 +39,7 @@ $breadcrumbs = [
     ['label' => 'Fee Setup', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=3']);
+paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=4']);
 require_once ROOT_PATH . '/includes/layout-start.php';
 $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
@@ -52,22 +52,25 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
      data-can-manage-fees="<?= $canManageFees ? '1' : '0' ?>"
      data-schedule-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/fee-schedule.php') ?>"
      data-can-activate-fees="<?= $canActivateFees ? '1' : '0' ?>">
-    <header class="payment-page-header">
-        <div class="payment-page-header-text">
-            <h1 class="h3 payment-page-title"><i class="ti ti-adjustments-dollar me-2" aria-hidden="true"></i>Fee Setup</h1>
-            <p class="payment-page-lede">Set up academic years, terms, and the fee schedule for each term.</p>
-        </div>
+    <!-- FS-UI-R1 page shell: title and one header action set per tab (spec "PAGE SHELL"). -->
+    <header class="payment-page-header fs-page-header">
+        <h1 class="payment-page-title">Fee Setup</h1>
         <div class="payment-page-actions" id="termsPageActions" hidden>
-            <button type="button" class="btn btn-outline-primary" data-action="create-term"><i class="ti ti-calendar-plus me-1" aria-hidden="true"></i>Add Term</button>
-            <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Academic Year</button>
+            <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus" aria-hidden="true"></i>Add academic year</button>
         </div>
         <div class="payment-page-actions" id="schedulePageActions" hidden>
-            <button type="button" class="btn btn-primary" data-sch-action="copy"><i class="ti ti-copy me-1" aria-hidden="true"></i>Copy Schedule</button>
+            <!-- Primary only while the term has no versions; fee-setup-schedule.js switches the style. -->
+            <button type="button" class="btn btn-outline-primary" id="schCopyBtn" data-sch-action="copy">Copy schedule</button>
         </div>
         <div class="payment-page-actions" id="cataloguePageActions" hidden>
-            <button type="button" class="btn btn-outline-secondary" data-cat-action="codes"><i class="ti ti-list me-1" aria-hidden="true"></i>Program codes</button>
-            <button type="button" class="btn btn-outline-secondary" data-cat-action="priority"><i class="ti ti-sort-ascending-numbers me-1" aria-hidden="true"></i>Set payment priority</button>
-            <button type="button" class="btn btn-primary" data-cat-action="add-group"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add group</button>
+            <button type="button" class="btn btn-primary" data-cat-action="add-group"><i class="ti ti-plus" aria-hidden="true"></i>Add group</button>
+            <div class="dropdown">
+                <button type="button" class="btn btn-outline-primary dropdown-toggle" id="catMoreBtn" data-bs-toggle="dropdown" aria-expanded="false">More</button>
+                <ul class="dropdown-menu dropdown-menu-end fs-menu" aria-labelledby="catMoreBtn">
+                    <li><button type="button" class="dropdown-item" data-cat-action="codes">Program codes</button></li>
+                    <li><button type="button" class="dropdown-item" data-cat-action="priority">Set payment priority</button></li>
+                </ul>
+            </div>
         </div>
     </header>
 
@@ -79,7 +82,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
     <!-- Fee Schedule (FS-T8, frames 1-2): term bar, group versions, drafts, activation. -->
     <section id="tab-schedule" role="tabpanel" aria-labelledby="tabbtn-schedule">
-        <div class="fs-card fs-termbar">
+        <div class="fs-toolbar-sticky fs-termbar">
             <div class="fs-termbar-fields">
                 <div><label for="tbAy">Academic Year</label><select class="form-select form-select-sm d-inline-block" id="tbAy"></select></div>
                 <div><label for="tbSem">Semester</label><select class="form-select form-select-sm d-inline-block" id="tbSem"></select></div>
@@ -92,7 +95,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     </section>
     <!-- Fee Catalogue (FS-T7): groups, breakdowns, priority, order, program codes. -->
     <section id="tab-catalogue" role="tabpanel" aria-labelledby="tabbtn-catalogue" hidden>
-        <div class="fs-card fs-toolbar-row">
+        <div class="fs-toolbar-sticky fs-toolbar-row">
             <div class="form-check form-switch m-0">
                 <input class="form-check-input" type="checkbox" id="showArchived">
                 <label class="form-check-label" for="showArchived">Show archived groups and breakdowns</label>
@@ -114,7 +117,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                 <p class="mb-0">Ask the MIS Admin to grant the Academic Terms permission to Accounting Admin.</p>
             </div></div>
         <?php else: ?>
-            <div class="fs-card fs-toolbar" id="termsToolbar" hidden>
+            <div class="fs-toolbar-sticky fs-toolbar" id="termsToolbar" hidden>
                 <div class="payment-filter-bar">
                     <div>
                         <label class="form-label" for="fAy">Academic Year</label>
@@ -161,8 +164,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <?php if ($canManageTerms): ?>
 <!-- ============ Academic Year form ============ -->
 <div class="modal fade fs-dialog" id="ayModal" tabindex="-1" aria-labelledby="ayModalTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><div><span class="fs-dialog-kicker">Academic Year</span><h2 class="modal-title" id="ayModalTitle">Add Academic Year</h2></div>
+    <div class="modal-dialog modal-dialog-centered fs-w-sm"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="ayModalTitle">Add Academic Year</h2></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="mb-3">
@@ -185,8 +188,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Term form ============ -->
 <div class="modal fade fs-dialog" id="termModal" tabindex="-1" aria-labelledby="termModalTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">
-        <div class="modal-header"><div><span class="fs-dialog-kicker">Academic Term</span><h2 class="modal-title" id="termModalTitle">Add Term</h2></div>
+    <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="termModalTitle">Add Term</h2></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="row g-3">
@@ -232,8 +235,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Open term: confirmation summary (J5.43) ============ -->
 <div class="modal fade fs-dialog" id="openModal" tabindex="-1" aria-labelledby="openModalTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content">
-        <div class="modal-header"><div><span class="fs-dialog-kicker" id="openKicker">Confirm</span><h2 class="modal-title" id="openModalTitle">Open this term?</h2></div>
+    <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="openModalTitle">Open this term?</h2><p class="fs-dialog-context" id="openKicker"></p></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-info" id="openIcon"><i class="ti ti-door-enter" aria-hidden="true"></i></span>
@@ -251,8 +254,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Close term (J5.24-J5.26, OR-07) ============ -->
 <div class="modal fade fs-dialog" id="closeModal" tabindex="-1" aria-labelledby="closeModalTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable"><div class="modal-content">
-        <div class="modal-header"><div><span class="fs-dialog-kicker" id="closeKicker">Confirm</span><h2 class="modal-title" id="closeModalTitle">Close this term?</h2></div>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-md"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="closeModalTitle">Close this term?</h2><p class="fs-dialog-context" id="closeKicker"></p></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon" id="closeIcon"><i class="ti ti-lock" aria-hidden="true"></i></span>
@@ -281,8 +284,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Archive term (J5.28, OR-12) ============ -->
 <div class="modal fade fs-dialog" id="archiveModal" tabindex="-1" aria-labelledby="archiveModalTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><div><span class="fs-dialog-kicker">Confirm</span><h2 class="modal-title" id="archiveModalTitle">Archive this term?</h2></div>
+    <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="archiveModalTitle">Archive this term?</h2></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-warning"><i class="ti ti-archive" aria-hidden="true"></i></span>
@@ -302,8 +305,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <!-- ============ Archive academic year (J5.16, owner 2026-11-14). Not drawn in the FS-T5a mockup;
      built with the same parts as the Archive term dialog. ============ -->
 <div class="modal fade fs-dialog" id="ayArchiveModal" tabindex="-1" aria-labelledby="ayArchiveTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><div><span class="fs-dialog-kicker">Confirm</span><h2 class="modal-title" id="ayArchiveTitle">Archive this academic year?</h2></div>
+    <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="ayArchiveTitle">Archive this academic year?</h2></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-warning"><i class="ti ti-archive" aria-hidden="true"></i></span>
@@ -324,7 +327,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Term details and status history (J5.33) ============ -->
 <div class="offcanvas offcanvas-end fs-panel" tabindex="-1" id="detailsPanel" aria-labelledby="detailsTitle">
-    <div class="offcanvas-header"><div><span class="fs-dialog-kicker">Term details</span><h2 class="offcanvas-title h5" id="detailsTitle"></h2></div>
+    <div class="offcanvas-header"><div><h2 class="offcanvas-title h5" id="detailsTitle"></h2></div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
     <div class="offcanvas-body">
         <div class="d-flex align-items-center gap-2 mb-3" id="detailsBadges"></div>
@@ -341,8 +344,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Fee Schedule: edit draft (FS-T8, frame 2) ============ -->
 <div class="modal fade fs-dialog" id="draftModal" tabindex="-1" aria-labelledby="draftTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable"><div class="modal-content">
-        <div class="modal-header"><div><span class="fs-dialog-kicker" id="draftKicker">Draft</span><h2 class="modal-title" id="draftTitle">Edit draft</h2></div>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-lg"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="draftTitle">Edit draft</h2><p class="fs-dialog-context" id="draftKicker"></p></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="fs-section-title">Applies to</div>
@@ -378,8 +381,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Fee Schedule: activate (confirmation with checks) ============ -->
 <div class="modal fade fs-dialog" id="activateModal" tabindex="-1" aria-labelledby="actTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable"><div class="modal-content">
-        <div class="modal-header"><div><span class="fs-dialog-kicker" id="actKicker">Confirm</span><h2 class="modal-title" id="actTitle">Activate this draft?</h2></div>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-md"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="actTitle">Activate this draft?</h2><p class="fs-dialog-context" id="actKicker"></p></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-success" id="actIcon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
@@ -393,14 +396,14 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                 <div><strong>Activating does not bill anyone.</strong> Bills already made stay the same. <span id="actSupersede"></span></div></div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" id="actCancel">Cancel</button>
-            <button type="button" class="btn btn-success" id="actConfirm" data-busy="Activating…"><i class="ti ti-circle-check me-1" aria-hidden="true"></i>Yes, activate</button></div>
+            <button type="button" class="btn btn-primary" id="actConfirm" data-busy="Activating…"><i class="ti ti-circle-check me-1" aria-hidden="true"></i>Yes, activate</button></div>
     </div></div>
 </div>
 
 <!-- ============ Fee Schedule: archive a draft (permanent) ============ -->
 <div class="modal fade fs-dialog" id="fsArchiveModal" tabindex="-1" aria-labelledby="fsArchiveTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><div><span class="fs-dialog-kicker">Confirm</span><h2 class="modal-title" id="fsArchiveTitle">Archive this draft?</h2></div>
+    <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="fsArchiveTitle">Archive this draft?</h2></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-warning"><i class="ti ti-archive" aria-hidden="true"></i></span>
@@ -416,7 +419,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Fee Schedule: version history drawer ============ -->
 <div class="offcanvas offcanvas-end fs-panel" tabindex="-1" id="historyPanel" aria-labelledby="historyTitle">
-    <div class="offcanvas-header"><div><span class="fs-dialog-kicker">Version history</span><h2 class="offcanvas-title h5" id="historyTitle"></h2></div>
+    <div class="offcanvas-header"><div><h2 class="offcanvas-title h5" id="historyTitle"></h2></div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
     <div class="offcanvas-body">
         <div class="table-responsive"><table class="table fs-history mb-0">
@@ -428,7 +431,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Copy Schedule (FS-T9, frame 6) ============ -->
 <div class="modal fade fs-dialog" id="copyModal" tabindex="-1" aria-labelledby="copyTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-md"><div class="modal-content">
         <div class="modal-header"><div>
             <span class="fs-step is-current" id="copyStep1Label"><i class="ti ti-circle-number-1" aria-hidden="true"></i>Choose terms</span>
             <span class="fs-step ms-2" id="copyStep2Label"><i class="ti ti-circle-number-2" aria-hidden="true"></i>Check and copy</span>
@@ -467,8 +470,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Fee Catalogue: one form dialog for every catalogue action (FS-T7) ============ -->
 <div class="modal fade fs-dialog" id="fcFormModal" tabindex="-1" aria-labelledby="fcFormTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><div><span class="fs-dialog-kicker" id="fcFormKicker"></span><h2 class="modal-title" id="fcFormTitle"></h2></div>
+    <div class="modal-dialog modal-dialog-centered fs-w-sm"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="fcFormTitle"></h2><p class="fs-dialog-context" id="fcFormKicker"></p></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body" id="fcFormBody"></div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -478,7 +481,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 
 <!-- ============ Program codes drawer (OD-2, OD-11) ============ -->
 <div class="offcanvas offcanvas-end fs-panel" tabindex="-1" id="fcCodesPanel" aria-labelledby="fcCodesTitle">
-    <div class="offcanvas-header"><div><span class="fs-dialog-kicker">Fee Catalogue</span><h2 class="offcanvas-title h5" id="fcCodesTitle">Program codes</h2></div>
+    <div class="offcanvas-header"><div><h2 class="offcanvas-title h5" id="fcCodesTitle">Program codes</h2></div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
     <div class="offcanvas-body">
         <p class="fs-dialog-sub mt-0">The list of programs a fee can apply to, kept by Accounting Admin until the Registrar connection is ready. Year levels are fixed: 1, 2, 3, 4.</p>

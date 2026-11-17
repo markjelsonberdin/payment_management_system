@@ -8,6 +8,9 @@
 (function () {
     'use strict';
 
+    // FS-UI-R1: page-scoped styles for the shared pop-ups (fee-setup-tabs.css, "Result pop-ups").
+    document.documentElement.classList.add('fs-ui');
+
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -108,6 +111,12 @@
         return m[1] + '₱' + m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + (m[3] || '').padEnd(2, '0');
     }
 
+    /** Dialog context line for a term, e.g. "1st Semester · AY 2026–2027" (FS-UI-R1 dialog anatomy). */
+    var SEMESTER = { '1st': '1st Semester', '2nd': '2nd Semester', 'Summer': 'Summer' };
+    function termContext(semesterType, ayCode) {
+        return (SEMESTER[semesterType] || semesterType || '') + ' · AY ' + String(ayCode || '').replace('-', '–');
+    }
+
     window.FeeSetupKit = { esc: esc, uuid: uuid, notify: notify, busy: busy, api: api, submit: submit, serverError: serverError,
-        appliesWords: appliesWords, joinWords: joinWords, peso: peso };
+        appliesWords: appliesWords, joinWords: joinWords, peso: peso, termContext: termContext };
 })();

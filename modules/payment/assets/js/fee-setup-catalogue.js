@@ -98,7 +98,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var form = null, formCtx = { cid: null };
     function openForm(o) {
         form = o; formCtx.cid = null;
-        $('fcFormKicker').textContent = o.kicker || ''; $('fcFormTitle').textContent = o.title;
+        $('fcFormKicker').textContent = o.context || ''; $('fcFormTitle').textContent = o.title;
         $('fcFormBody').innerHTML = o.html;
         var b = $('fcFormSubmit');
         b.className = 'btn ' + (o.danger ? 'btn-danger' : 'btn-primary');
@@ -138,7 +138,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function needReason() { return reason() ? null : ['Add a reason', 'Please enter a reason for this change.']; }
 
     function addGroup() {
-        openForm({ kicker: 'Fee Catalogue', title: 'Add a fee group', submit: '<i class="ti ti-plus me-1" aria-hidden="true"></i>Add group', failTitle: 'The group was not added',
+        openForm({ title: 'Add a fee group', submit: '<i class="ti ti-plus me-1" aria-hidden="true"></i>Add group', failTitle: 'The group was not added',
             html: '<div class="mb-3"><span class="form-label d-block">Category <span class="fs-required">*</span></span>' +
                 '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcCat" id="fcCatA" value="ACADEMIC"><label class="form-check-label" for="fcCatA">Academic</label></div>' +
                 '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcCat" id="fcCatN" value="NON_ACADEMIC"><label class="form-check-label" for="fcCatN">Non-Academic</label></div>' +
@@ -164,7 +164,7 @@ document.addEventListener('DOMContentLoaded', function () {
             doneTitle: 'Group added', doneMessage: function (d) { return d.group_name + ' was added. Add its breakdowns next.'; } });
     }
     function editGroup(g) {
-        openForm({ kicker: 'Fee Catalogue', title: 'Edit ' + g.group_name, submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save', failTitle: 'The group was not saved',
+        openForm({ title: 'Edit ' + g.group_name, submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save', failTitle: 'The group was not saved',
             html: input('fcName', 'Group name', g.group_name, ' maxlength="100"') +
                 '<div class="mb-3"><label class="form-label" for="fcDesc">Description</label><input class="form-control" id="fcDesc" maxlength="500" value="' + esc(g.description || '') + '"></div>' +
                 '<div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="fcExcl"' + (g.excluded_from_enrollment_priority ? ' checked' : '') + '><label class="form-check-label" for="fcExcl">Not included in enrollment payments</label></div>' +
@@ -177,7 +177,7 @@ document.addEventListener('DOMContentLoaded', function () {
             doneTitle: 'Group saved', doneMessage: function () { return 'Your changes were saved and recorded.'; } });
     }
     function addBreakdown(g) {
-        openForm({ kicker: g.group_name, title: 'Add a breakdown', submit: '<i class="ti ti-plus me-1" aria-hidden="true"></i>Add breakdown', failTitle: 'The breakdown was not added',
+        openForm({ context: g.group_name, title: 'Add a breakdown', submit: '<i class="ti ti-plus me-1" aria-hidden="true"></i>Add breakdown', failTitle: 'The breakdown was not added',
             html: input('fcName', 'Breakdown name', '', ' maxlength="100" autocomplete="off"') + reasonField('Why is this breakdown being added?') +
                 noteInfo('Amounts are set in each term\'s schedule, not here. The new breakdown goes last in the order.'),
             check: function () { return $('fcName').value.trim() ? needReason() : ['Add a name', 'Please enter the breakdown name.']; },
@@ -185,7 +185,7 @@ document.addEventListener('DOMContentLoaded', function () {
             doneTitle: 'Breakdown added', doneMessage: function (d) { return d.fee_name + ' was added to ' + g.group_name + '.'; } });
     }
     function renameBreakdown(b) {
-        openForm({ kicker: 'Fee Catalogue', title: 'Rename ' + b.fee_name, submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save', failTitle: 'The breakdown was not renamed',
+        openForm({ title: 'Rename ' + b.fee_name, submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save', failTitle: 'The breakdown was not renamed',
             html: input('fcName', 'Breakdown name', b.fee_name, ' maxlength="100"') + reasonField('Why is this changing?') +
                 noteInfo('The new name is used in drafts only. Active schedules and bills keep the old name. A breakdown cannot move to another group.'),
             check: function () { return $('fcName').value.trim() ? needReason() : ['Add a name', 'Please enter the breakdown name.']; },
@@ -194,7 +194,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function archive(kind, item) {
         var name = kind === 'group' ? item.group_name : item.fee_name;
-        openForm({ kicker: 'Confirm', title: 'Archive ' + name + '?', danger: true, submit: '<i class="ti ti-archive me-1" aria-hidden="true"></i>Yes, archive', busy: 'Archiving…', failTitle: 'It was not archived',
+        openForm({ title: 'Archive ' + name + '?', danger: true, submit: '<i class="ti ti-archive me-1" aria-hidden="true"></i>Yes, archive', busy: 'Archiving…', failTitle: 'It was not archived',
             html: '<div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-warning"><i class="ti ti-archive" aria-hidden="true"></i></span><div><p class="fs-dialog-msg">' +
                 (kind === 'group' ? 'The group is no longer offered in new drafts.' : 'The breakdown is no longer offered in new drafts.') +
                 '</p><p class="fs-dialog-sub">Active schedules and bills that use it are not changed. You can restore it later.</p></div></div>' + reasonField('Why is this being archived?'),
@@ -207,7 +207,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function restore(kind, item) {
         var name = kind === 'group' ? item.group_name : item.fee_name;
-        openForm({ kicker: 'Confirm', title: 'Restore ' + name + '?', submit: '<i class="ti ti-arrow-back-up me-1" aria-hidden="true"></i>Yes, restore', failTitle: 'It was not restored',
+        openForm({ title: 'Restore ' + name + '?', submit: '<i class="ti ti-arrow-back-up me-1" aria-hidden="true"></i>Yes, restore', failTitle: 'It was not restored',
             html: '<p class="fs-dialog-sub mt-0">It becomes available again for new drafts only. It is not added back to any schedule.</p>' + reasonField('Why is this being restored?'),
             check: needReason,
             request: function () {
@@ -219,7 +219,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function setPriority() {
         var gs = state.groups.filter(function (g) { return g.status === 'Active'; });
         if (!gs.length) return K.notify('info', 'No groups yet', 'Add a group first.');
-        openForm({ kicker: 'Fee Catalogue', title: 'Set payment priority', submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save priority', failTitle: 'The priority was not saved',
+        openForm({ title: 'Set payment priority', submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save priority', failTitle: 'The priority was not saved',
             html: '<p class="fs-dialog-sub mt-0">When a student pays part of a balance, groups with a lower number are paid first. Leave blank if not decided yet.</p>' +
                 gs.map(function (g) {
                     return '<div class="d-flex align-items-center justify-content-between gap-3 mb-2"><label class="form-label m-0" for="fcPr' + g.fee_catalog_group_id + '">' + esc(g.group_name) +
@@ -247,7 +247,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     '<button type="button" class="btn btn-sm btn-outline-secondary" data-down aria-label="Move ' + esc(b.fee_name) + ' down"' + (i < order.length - 1 ? '' : ' disabled') + '><i class="ti ti-chevron-down" aria-hidden="true"></i></button></div></div>';
             }).join('');
         }
-        openForm({ kicker: g.group_name, title: 'Reorder breakdowns', submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save order', failTitle: 'The order was not saved',
+        openForm({ context: g.group_name, title: 'Reorder breakdowns', submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save order', failTitle: 'The order was not saved',
             html: '<p class="fs-dialog-sub mt-0">Payments inside this group go to the breakdowns in this order. New drafts use this order.</p><div id="fcOrder">' + rows() + '</div>' + reasonField('Why is the order changing?'),
             check: needReason,
             request: function () { return { action: 'set_breakdown_order', body: { fee_catalog_group_id: g.fee_catalog_group_id, data: { reason: reason(), fee_ids: order.map(function (b) { return b.fee_id; }) } } }; },

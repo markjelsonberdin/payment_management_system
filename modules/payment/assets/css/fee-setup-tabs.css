@@ -6,16 +6,41 @@
  * Messages (success, error) are sms-popup pop-ups; nothing here styles a banner.
  */
 
-/* ---------- Fee Setup tabs ---------- */
-.fs-tabs { border-bottom: 1px solid var(--sms-border); margin-bottom: 1.25rem; gap: .25rem; }
+/* ---------- FS-UI-R1 design tokens (docs/payment-rebuild/04-ui/FS-UI-R1_SPEC.md, "DESIGN SYSTEM") ----------
+ * Sizes and spacing only. Colours come from the existing tokens (app-redesign.css, theme.css) and the
+ * payment-status palette in payment-components.css. This file loads on the Fee Setup page only. */
+:root {
+    --fs-text-title: 1.5rem;     /* 24px page title */
+    --fs-text-dialog: 1.125rem;  /* 18px dialog title */
+    --fs-text-card: 1rem;        /* 16px card title */
+    --fs-text-tab: .9375rem;     /* 15px tabs */
+    --fs-text-body: .875rem;     /* 14px body */
+    --fs-text-meta: .8125rem;    /* 13px meta, muted */
+    --fs-text-th: .75rem;        /* 12px table header, the only uppercase text */
+    --fs-space: .5rem;           /* 8px grid */
+    --fs-card-pad: 1.25rem;      /* 20px */
+    --fs-card-gap: 1rem;         /* 16px between cards */
+    --fs-section-gap: 1.5rem;    /* 24px between sections */
+    --fs-row-min: 3rem;          /* 48px table row */
+    --fs-btn-h: 2.25rem;         /* 36px */
+    --fs-btn-h-sm: 2rem;         /* 32px inside tables and cards */
+    --fs-btn-radius: 9px;
+    --fs-card-radius: 12px;
+    --fs-tag-h: 1.375rem;        /* 22px */
+}
+
+/* ---------- Fee Setup tabs (FS-UI-R1: 15px/600, icon 16px, active = navy text + 2px navy underline) ---------- */
+.fs-tabs { border-bottom: 1px solid var(--sms-border); margin-bottom: var(--fs-card-gap); gap: .25rem; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .fs-tabs .nav-link {
-    display: inline-flex; align-items: center; gap: .45rem;
-    border: 0; border-bottom: 3px solid transparent; border-radius: 0;
-    color: var(--sms-text-muted); font-weight: 650; padding: .7rem 1rem;
+    display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap;
+    border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px;
+    color: var(--sms-text-muted); font-size: var(--fs-text-tab); font-weight: 600; padding: .625rem .875rem;
     background: transparent;
 }
+.fs-tabs .nav-link .ti { font-size: 1rem; }
 .fs-tabs .nav-link:hover { color: var(--sms-primary); }
 .fs-tabs .nav-link.active { color: var(--sms-primary); border-bottom-color: var(--sms-primary); background: transparent; }
+.fs-tabs .nav-link:focus-visible { outline: 2px solid var(--sms-primary); outline-offset: -2px; box-shadow: none; }
 
 /* ---------- Cards and AY groups ---------- */
 .fs-card {
@@ -50,19 +75,23 @@
 .fs-ay-empty { padding: 1rem 1.1rem; color: var(--sms-text-muted); font-size: .88rem; }
 .fs-dates { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* ---------- Dialogs (modal convention: header, icon, message, footer) ---------- */
+/* ---------- Dialogs: common anatomy (FS-UI-R1). Width by kind, max 85vh, body scrolls, header and footer fixed. ---------- */
+.fs-dialog .modal-dialog.fs-w-sm { max-width: 480px; }
+.fs-dialog .modal-dialog.fs-w-md { max-width: 640px; }
+.fs-dialog .modal-dialog.fs-w-lg { max-width: 880px; }
 .fs-dialog .modal-content {
-    border: 0; border-radius: var(--sms-radius-lg, 16px); overflow: hidden;
+    border: 0; border-radius: var(--fs-card-radius); overflow: hidden; max-height: 85vh;
+    display: flex; flex-direction: column;
     background: var(--sms-surface-elevated, var(--sms-surface-solid)); color: var(--sms-text);
 }
-.fs-dialog .modal-header { border-bottom: 1px solid var(--sms-border-soft); padding: 1rem 1.25rem; }
-.fs-dialog .modal-title { font-weight: 800; color: var(--sms-heading); font-size: 1.05rem; }
-.fs-dialog .modal-footer { border-top: 1px solid var(--sms-border-soft); padding: .85rem 1.25rem; gap: .5rem; }
-.fs-dialog .modal-body { padding: 1.1rem 1.25rem; }
-.fs-dialog-kicker {
-    display: block; font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
-    color: var(--sms-text-muted);
-}
+.fs-dialog .modal-header { flex: 0 0 auto; align-items: flex-start; border-bottom: 1px solid var(--sms-border-soft); padding: 1rem 1.25rem; }
+.fs-dialog .modal-title { font-weight: 600; color: var(--sms-heading); font-size: var(--fs-text-dialog); line-height: 1.35; margin: 0; }
+.fs-dialog .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1.25rem; font-size: var(--fs-text-body); }
+.fs-dialog .modal-footer { flex: 0 0 auto; justify-content: flex-end; border-top: 1px solid var(--sms-border-soft); padding: 1rem 1.25rem; gap: .5rem; }
+.fs-dialog .modal-footer > * { margin: 0; }
+/* One 13px muted context line under the title (e.g. "1st Semester · AY 2026–2027"). No uppercase eyebrows. */
+.fs-dialog-context { margin: .125rem 0 0; font-size: var(--fs-text-meta); color: var(--sms-text-muted); }
+.fs-dialog-context:empty { display: none; }
 .fs-dialog-hero { display: flex; gap: 1rem; align-items: flex-start; }
 .fs-dialog-icon {
     flex: 0 0 3rem; width: 3rem; height: 3rem; border-radius: 50%;
@@ -281,4 +310,136 @@
     .fs-line-row.is-head { display: none; }
     .fs-cat-head { flex-wrap: wrap; }
     .fs-bd { flex-wrap: wrap; }
+}
+
+/* ======================================================================
+ * FS-UI-R1 PART 1 (2026-11-17): design system classes and page shell.
+ * Spec: docs/payment-rebuild/04-ui/FS-UI-R1_SPEC.md ("DESIGN SYSTEM", "PAGE SHELL", "DIALOGS - common anatomy",
+ * "Result pop-ups"). Scope: the page (#feeSetupPage), its dialogs (.fs-dialog) and drawers (.fs-panel).
+ * Tab contents are restyled in PART 2; this section only sets the shared parts they will use.
+ * ====================================================================== */
+
+/* ---------- type scale ---------- */
+.fs-meta { font-size: var(--fs-text-meta); color: var(--sms-text-muted); }
+.fs-card-title { margin: 0; font-size: var(--fs-text-card); font-weight: 600; color: var(--sms-heading); }
+.fs-th,
+.fs-lines thead th, .fs-ay .table thead th, .fs-history th, .fs-line-row.is-head {
+    font-size: var(--fs-text-th); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--sms-text-muted);
+}
+/* Uppercase only in table headers: section labels, summary labels and step labels are sentence case. */
+.fs-section-title { font-size: var(--fs-text-meta); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--sms-text-muted); }
+.fs-summary dt { font-size: var(--fs-text-meta); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.fs-step { font-size: var(--fs-text-meta); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.fs-cat-title { font-size: var(--fs-text-card); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--sms-heading); }
+.fs-termbar label { font-size: var(--fs-text-meta); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.fs-group-total span { font-size: var(--fs-text-th); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.fs-panel .offcanvas-title { font-size: var(--fs-text-dialog); font-weight: 600; }
+/* Money: "₱1,000.00", right-aligned, tabular figures. Never red. */
+.fs-money { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- page shell: breadcrumb 13px, title 24px/600, one action set per tab ---------- */
+.sms-main .breadcrumb { font-size: var(--fs-text-meta); }
+.fs-page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; margin-bottom: var(--fs-card-gap); }
+.sms-app .sms-main .fs-page-header .payment-page-title {
+    margin: 0; font-size: var(--fs-text-title) !important; font-weight: 600 !important; letter-spacing: -0.01em !important; line-height: 1.25;
+}
+.fs-page-header .payment-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+
+/* ---------- sticky tab toolbar: one compact row under the navbar, no card ---------- */
+/* .sms-content is the scroll container (layout.css), so top: 0 sits right under the fixed navbar. */
+.fs-toolbar-sticky.fs-termbar, .fs-toolbar-sticky.fs-toolbar-row, .fs-toolbar-sticky.fs-toolbar,
+.fs-toolbar-sticky {
+    position: sticky; top: 0; z-index: 6;
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem;
+    min-height: 3.25rem; margin: 0 0 var(--fs-card-gap); padding: .5rem 0;
+    background: var(--sms-body-bg); border: 0; border-bottom: 1px solid var(--sms-border-soft); border-radius: 0; box-shadow: none;
+}
+.fs-toolbar-sticky .payment-filter-bar { margin: 0; }
+
+/* ---------- buttons: 36px (32px in tables and cards), 0 14px, 14px/500, radius 9px ---------- */
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .375rem;
+    min-height: var(--fs-btn-h); padding: 0 14px; border-radius: var(--fs-btn-radius);
+    font-size: var(--fs-text-body); font-weight: 500; line-height: 1.2; white-space: nowrap;
+}
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn-sm { min-height: var(--fs-btn-h-sm); }
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn .ti { font-size: 1rem; margin: 0 !important; }
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn:focus-visible { outline: 2px solid var(--sms-primary); outline-offset: 2px; box-shadow: none; }
+/* primary = navy fill, white text. "No green buttons": a success-coloured button is shown as primary. */
+:is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-primary, .btn-success) {
+    background: #17477f; border: 1px solid #17477f; color: #fff;
+}
+:is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-primary, .btn-success):is(:hover, :focus-visible, :active) {
+    background: #123660; border-color: #123660; color: #fff;
+}
+/* secondary = white, 1px border, navy text */
+:is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-outline-primary, .btn-outline-secondary, .fs-btn-secondary) {
+    background: var(--sms-surface-solid); border: 1px solid var(--sms-border); color: var(--sms-primary);
+}
+:is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-outline-primary, .btn-outline-secondary, .fs-btn-secondary):is(:hover, :focus-visible, :active, .show) {
+    background: var(--sms-primary-xlight); border-color: var(--sms-border); color: var(--sms-primary);
+}
+[data-theme="dark"] :is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-outline-primary, .btn-outline-secondary, .fs-btn-secondary),
+[data-theme="dark"] :is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-outline-primary, .btn-outline-secondary, .fs-btn-secondary):is(:hover, :focus-visible, :active, .show) {
+    color: var(--sms-primary-light);
+}
+/* ghost = no border, muted text */
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-btn-ghost { background: transparent; border: 1px solid transparent; color: var(--sms-text-muted); }
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-btn-ghost:is(:hover, :focus-visible) { background: var(--sms-surface-muted); color: var(--sms-text-strong); }
+/* danger = the existing danger fill; used only for Close term and the Archive confirmations. */
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn-danger { border-width: 1px; }
+.fs-icon-btn { width: var(--fs-btn-h-sm); min-height: var(--fs-btn-h-sm) !important; padding: 0 !important; }
+
+/* ---------- overflow menu: "More actions" ghost icon button 32px, 14px items, destructive items last in danger ---------- */
+.fs-more { width: var(--fs-btn-h-sm); height: var(--fs-btn-h-sm); padding: 0; display: inline-grid; place-items: center;
+    border: 1px solid transparent; border-radius: var(--fs-btn-radius); background: transparent; color: var(--sms-text-muted); font-size: 1.1rem; }
+.fs-more:is(:hover, :focus-visible, .show) { background: var(--sms-surface-muted); color: var(--sms-text-strong); }
+.fs-more:focus-visible { outline: 2px solid var(--sms-primary); outline-offset: 2px; }
+.fs-menu.dropdown-menu {
+    min-width: 12rem; padding: .25rem; font-size: var(--fs-text-body);
+    border: 1px solid var(--sms-dropdown-border, var(--sms-border)); border-radius: var(--fs-btn-radius);
+    background: var(--sms-dropdown-bg, var(--sms-surface-solid)); box-shadow: var(--sms-dropdown-shadow, var(--sms-shadow-md));
+}
+.fs-menu .dropdown-item { border-radius: 6px; padding: .5rem .75rem; color: var(--sms-text-strong); font-size: var(--fs-text-body); }
+.fs-menu .dropdown-item:is(:hover, :focus-visible) { background: var(--sms-dropdown-hover, var(--sms-primary-xlight)); color: var(--sms-text-strong); outline: 0; }
+.fs-menu .dropdown-item.is-danger { color: var(--sms-danger); }
+.fs-menu .dropdown-divider { margin: .25rem 0; border-color: var(--sms-border-soft); }
+
+/* ---------- tags (pills): 22px, 0 8px, radius 999px, 12px/600, no icons, sentence case ---------- */
+.fs-tag,
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .payment-status {
+    display: inline-flex; align-items: center; height: var(--fs-tag-h); padding: 0 8px; border-radius: 999px;
+    border-width: 1px; border-style: solid; font-size: var(--fs-text-th); font-weight: 600; line-height: 1;
+    letter-spacing: 0; text-transform: none; white-space: nowrap; vertical-align: middle;
+}
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .payment-status > .ti { display: none; }
+/* Active, Open = green; Draft = amber; Upcoming = blue; Superseded, Closed, Archived = gray */
+.fs-tag { border-color: transparent; }
+.fs-tag.is-green  { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
+.fs-tag.is-amber  { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+.fs-tag.is-blue   { color: #075985; background: #f0f9ff; border-color: #bae6fd; }
+.fs-tag.is-gray   { color: #475569; background: #f1f5f9; border-color: #cbd5e1; }
+/* One-Time = navy outline; Excluded from enrollment = gray outline */
+.fs-tag.is-outline      { color: var(--sms-primary); background: transparent; border-color: var(--sms-primary); }
+.fs-tag.is-outline-gray { color: var(--sms-text-muted); background: transparent; border-color: var(--sms-border); }
+[data-theme="dark"] .fs-tag.is-outline { color: var(--sms-primary-light); border-color: var(--sms-primary-light); }
+
+/* ---------- result pop-ups on this page: 420px, 40px icon in a soft circle, 16px/600 title, one OK ---------- */
+.fs-ui .sms-popup__dialog:not(.sms-popup__dialog--wide) { max-width: 420px; }
+.fs-ui .sms-popup__mark { flex-basis: 40px; width: 40px; height: 40px; border-radius: 50%; font-size: 1.25rem; }
+.fs-ui .sms-popup__title { font-size: 1rem; font-weight: 600; }
+.fs-ui .sms-popup__message { font-size: var(--fs-text-body); }
+.fs-ui .sms-popup__button { min-height: var(--fs-btn-h); padding: 0 14px; border-radius: var(--fs-btn-radius); font-size: var(--fs-text-body); font-weight: 500; }
+.fs-ui .sms-popup__button--primary { background: #17477f; color: #fff; }
+.fs-ui .sms-popup__button--primary:hover:not(:disabled) { background: #123660; }
+.fs-ui .sms-popup__button:focus-visible, .fs-ui .sms-popup__close:focus-visible { outline: 2px solid var(--sms-primary); outline-offset: 2px; }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 767.98px) {
+    .fs-page-header .payment-page-actions { width: 100%; }
+    .fs-page-header .payment-page-actions > .btn { flex: 1 1 auto; }
+    .fs-tabs .nav-link { padding: .625rem .75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .fs-skeleton { animation: none; }
 }
