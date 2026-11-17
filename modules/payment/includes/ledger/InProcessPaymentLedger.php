@@ -1,0 +1,211 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/PaymentLedgerPosting.php';
+require_once __DIR__ . '/../PaymentAllocationService.php';
+
+/*
+ * S0-2a: the in-process Ledger. The only class that posts PayMongo payments.
+ *
+ * It owns the `payments` writes that the webhook used to do itself. It does NOT own the PayMongo event table
+ * (`paymongo_transactions` belongs to the Payment Gateway), so event de-duplication stays in the webhook.
+ *
+ * Idempotency (no new table, no new key): the key of a gateway posting is the payment attempt's reference
+ * number. `payments.reference_number` is already UNIQUE, so the attempt row itself is the idempotency record:
+ *   - the row is locked FOR UPDATE by that key, so two identical posts run one after the other;
+ *   - the first one posts; the second finds it Verified and gets the first result back (a replay);
+ *   - a replay whose body differs (student, billing, amount, provider total) is refused with 409.
+ */
+final class InProcessPaymentLedger implements PaymentLedgerPosting
+{
+    public function __construct(private readonly PDO $pdo)
+    {
+    }
+
+    public function postPayment(PostPaymentCommand $command): LedgerPostingResult
+    {
+        $this->requireCallerTransaction();
+        if ($command->source !== PostPaymentCommand::SOURCE_GATEWAY) {
+            // Cashier and concerns still post directly until S0-2b / S0-2c move them.
+            throw new LedgerPostingException('SOURCE_NOT_MOVED', 'This posting source does not use the Ledger yet.');
+        }
+
+        // 1. Lock the attempt by its key. Every later read of this row in the transaction sees the locked
+        //    version, and a concurrent post with the same key waits here until we commit or roll back.
+        $payment = $this->lockAttemptByKey($command->idempotencyKey);
+        if ($payment === null) {
+            throw new LedgerPostingException('PAYMENT_NOT_FOUND', 'No payment attempt matches the idempotency key.');
+        }
+
+        // 2. Already posted: a replay. Same body -> the first result; different body -> conflict. Nothing is written.
+        if ((string) $payment['payment_status'] === 'Verified') {
+            if (!$this->sameBody($payment, $command)) {
+                throw new LedgerPostingException('IDEMPOTENCY_CONFLICT', 'This key was already posted with different values.', 409);
+            }
+            return $this->resultFor($payment, true);
+        }
+
+        // 3. Only an online attempt that is still open can be posted by the gateway. Expired is allowed on
+        //    purpose: PayMongo can confirm a payment after the QR deadline (late reconciliation, as before).
+        if (!in_array((string) $payment['payment_status'], ['Pending', 'Expired'], true)
+            || (string) $payment['transaction_type'] !== 'Online') {
+            throw new LedgerPostingException('INVALID_STATE', 'The payment attempt cannot be posted in its current state.', 409);
+        }
+        if (!$this->sameBody($payment, $command)) {
+            throw new LedgerPostingException('POSTING_MISMATCH', 'The posting does not match the payment attempt (student, billing, amount or provider total).');
+        }
+
+        // 4. Post. Same statement as the webhook used before S0-2a.
+        $this->pdo->prepare("UPDATE payments SET payment_status = 'Verified', verified_at = CURRENT_TIMESTAMP WHERE payment_id = :pid")
+            ->execute([':pid' => (int) $payment['payment_id']]);
+
+        // 5. Allocate. Same rule as before: only an explicitly LIVE attempt may change student billing. A TEST
+        //    attempt stays a verified technical transaction with no allocation. The allocation service locks
+        //    billing -> billing items -> allocations itself (lock order unchanged) and checks the amounts.
+        $shouldAllocate = ($payment['gateway_environment'] ?? null) === 'live';
+        if ($shouldAllocate) {
+            (new PaymentAllocationService($this->pdo))->allocatePayment(
+                (int) $payment['payment_id'],
+                (int) $payment['student_id'],
+                (int) $payment['billing_id'],
+                $command->amount,                        // DECIMAL string, never float
+                (string) $payment['allocation_context'],
+                $payment['billing_item_id'] !== null ? (int) $payment['billing_item_id'] : null
+            );
+        }
+
+        $result = $this->resultFor($payment, false);
+
+        // 6. Defence in depth (CLAUDE.md §7): the allocations of this payment must never exceed it, and a live
+        //    payment must be allocated in full (there is no unapplied-credit policy). If either fails, the caller
+        //    rolls back the whole transaction.
+        $allocated = 0;
+        foreach ($result->allocations as $allocation) {
+            $allocated += LedgerMoney::storedToCentavos($allocation['amount']);
+        }
+        if ($allocated > $command->amountCentavos || ($shouldAllocate && $allocated !== $command->amountCentavos)) {
+            throw new LedgerPostingException('ALLOCATION_EXCEEDS_PAYMENT', 'The allocation does not match the payment amount.', 422);
+        }
+        return $result;
+    }
+
+    public function changePendingStatus(PendingStatusChangeCommand $command): int
+    {
+        $this->requireCallerTransaction();
+        // The SQL below is moved unchanged from the webhook (only Pending rows are touched).
+        switch ($command->change) {
+            case PendingStatusChangeCommand::NOTE_TEST_ATTEMPT_FAILED:
+                $stmt = $this->pdo->prepare(
+                    "UPDATE payments
+                     SET remarks = CASE
+                         WHEN COALESCE(remarks, '') LIKE '%[PayMongo test attempt failed]%' THEN remarks
+                         ELSE CONCAT(COALESCE(remarks, ''), ' [PayMongo test attempt failed]')
+                     END
+                     WHERE payment_id = :payment_id
+                       AND payment_status = 'Pending'"
+                );
+                $stmt->execute([':payment_id' => $command->paymentId]);
+                return $stmt->rowCount();
+
+            case PendingStatusChangeCommand::MARK_FAILED:
+                $stmt = $this->pdo->prepare("UPDATE payments SET payment_status = 'Failed' WHERE payment_intent_id = :pi_id AND payment_status = 'Pending'");
+                $stmt->execute([':pi_id' => $command->providerReference]);
+                return $stmt->rowCount();
+
+            case PendingStatusChangeCommand::MARK_EXPIRED:
+                // Older schemas may lack the Expired state or the QR method id column; keep the old fallbacks.
+                $hasPaymentMethodColumn = (bool) $this->pdo->query("SHOW COLUMNS FROM payments LIKE 'payment_method_id'")->fetch(PDO::FETCH_ASSOC);
+                $statusColumn = $this->pdo->query("SHOW COLUMNS FROM payments LIKE 'payment_status'")->fetch(PDO::FETCH_ASSOC);
+                $supportsExpiredState = stripos((string) ($statusColumn['Type'] ?? ''), "'Expired'") !== false;
+                // Two placeholder names (:pi_id, :pm_id) for the same value: a repeated name only works with
+                // emulated prepares, and the Ledger must work with native prepares too.
+                $expiryLookup = $hasPaymentMethodColumn
+                    ? '(payment_intent_id = :pi_id OR payment_method_id = :pm_id)'
+                    : 'payment_intent_id = :pi_id';
+                $expiryParams = [':pi_id' => $command->providerReference, ':event_environment' => $command->environment];
+                if ($hasPaymentMethodColumn) $expiryParams[':pm_id'] = $command->providerReference;
+                $expiryStatusAssignment = $supportsExpiredState ? "payment_status = 'Expired'," : '';
+                $stmt = $this->pdo->prepare(
+                    "UPDATE payments
+                     SET {$expiryStatusAssignment}
+                         remarks = CASE
+                             WHEN COALESCE(remarks, '') LIKE '%[QR Expired]%' THEN remarks
+                             ELSE CONCAT(COALESCE(remarks,''), ' [QR Expired]')
+                         END
+                     WHERE {$expiryLookup}
+                       AND gateway_environment = :event_environment
+                       AND payment_status = 'Pending'"
+                );
+                $stmt->execute($expiryParams);
+                return $stmt->rowCount();
+
+            case PendingStatusChangeCommand::ATTACH_PROVIDER_INTENT:
+                // Hosted Checkout may create a fresh payment intent after a failed try. The caller has already
+                // bound the event to this attempt (session id + reference) under the row lock.
+                $stmt = $this->pdo->prepare(
+                    "UPDATE payments SET payment_intent_id = :intent_id
+                     WHERE payment_id = :payment_id AND payment_status IN ('Pending', 'Expired')"
+                );
+                $stmt->execute([':intent_id' => $command->providerReference, ':payment_id' => $command->paymentId]);
+                return $stmt->rowCount();
+        }
+        throw new LedgerPostingException('INVALID_COMMAND', 'Unknown pending status change.');
+    }
+
+    private function requireCallerTransaction(): void
+    {
+        // The Ledger never opens its own transaction: posting must commit or roll back together with the
+        // caller's other writes (event record, audit outbox). Refusing here makes a missing transaction loud.
+        if (!$this->pdo->inTransaction()) {
+            throw new LedgerPostingException('NO_ACTIVE_TRANSACTION', 'The Ledger must run inside the caller\'s transaction.', 500);
+        }
+    }
+
+    /** @return array<string,mixed>|null */
+    private function lockAttemptByKey(string $key): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT payment_id, student_id, billing_id, transaction_type, payment_status, amount, checkout_total,
+                    gateway_environment, allocation_context, billing_item_id, reference_number
+             FROM payments WHERE reference_number = :reference_number FOR UPDATE'
+        );
+        $stmt->execute([':reference_number' => $key]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row === false ? null : $row;
+    }
+
+    /** The "body" of a gateway posting: who, which billing, how much, and what PayMongo charged. */
+    private function sameBody(array $payment, PostPaymentCommand $command): bool
+    {
+        return (int) $payment['student_id'] === $command->studentId
+            && (int) $payment['billing_id'] === $command->billingId
+            && LedgerMoney::storedToCentavos($payment['amount']) === $command->amountCentavos
+            && $payment['checkout_total'] !== null
+            && LedgerMoney::storedToCentavos($payment['checkout_total']) === $command->providerTotalCentavos;
+    }
+
+    /** Builds the result from the stored rows, so a replay returns exactly what the first post produced. */
+    private function resultFor(array $payment, bool $replayed): LedgerPostingResult
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT billing_item_id, allocated_amount FROM payment_allocations WHERE payment_id = :pid ORDER BY allocation_id'
+        );
+        $stmt->execute([':pid' => (int) $payment['payment_id']]);
+        $allocations = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $allocations[] = [
+                'billing_item_id' => (int) $row['billing_item_id'],
+                'amount' => LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos($row['allocated_amount'])),
+            ];
+        }
+        return new LedgerPostingResult(
+            (int) $payment['payment_id'],
+            (string) $payment['reference_number'],
+            'Verified',
+            LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos($payment['amount'])),
+            $allocations !== [],
+            $allocations,
+            $replayed
+        );
+    }
+}

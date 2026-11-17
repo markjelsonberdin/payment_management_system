@@ -135,7 +135,17 @@ $cashier = file_get_contents(dirname(__DIR__) . '/modules/payment/pages/cashier/
 $webhook = file_get_contents(dirname(__DIR__) . '/modules/payment/api/paymongo/webhook.php');
 $concern = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/PaymentConcernService.php');
 $check(str_contains($cashier, 'allocationTargetId =') && str_contains($cashier, 'SPECIFIC_ITEM') && str_contains($cashier, 'item_id : $category_id'), 'Cashier passes the correct target identifier.');
-$check(strpos($webhook,'beginTransaction()') < strpos($webhook,'allocatePayment(') && strpos($webhook,'allocatePayment(') < strpos($webhook,'insertPending(') && strpos($webhook,'insertPending(') < strpos($webhook,'commit()'), 'PayMongo allocation and audit remain in one caller-owned transaction.');
+// S0-2a: the webhook posts through the Ledger (postPayment allocates); the Ledger never owns a transaction.
+$ledger = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/ledger/InProcessPaymentLedger.php');
+// The failed/expired branches now have their own short transactions, so anchor on the posting transaction:
+// the last beginTransaction() before postPayment, and the first commit() after the audit outbox insert.
+$post = (int) strpos($webhook, '->postPayment(');
+$begin = strrpos(substr($webhook, 0, $post), 'beginTransaction()');
+$outbox = strpos($webhook, 'insertPending(');
+$commit = $outbox === false ? false : strpos($webhook, 'commit()', $outbox);
+$check($post > 0 && $begin !== false && $outbox !== false && $commit !== false && $begin < $post && $post < $outbox && $outbox < $commit
+    && str_contains($ledger, 'allocatePayment(') && !str_contains($ledger, 'beginTransaction(') && !str_contains($ledger, '->commit(') && !str_contains($ledger, '->rollBack('),
+    'PayMongo allocation (inside the Ledger) and audit remain in one caller-owned transaction.');
 $check(str_contains($concern,'beginTransaction()') && str_contains($concern,'allocatePayment(') && str_contains($concern,'->commit()'), 'Payment Concern allocation remains in its approval transaction.');
 
 echo "Batch 4J centralized allocation integrity: {$count} assertions passed.\n";

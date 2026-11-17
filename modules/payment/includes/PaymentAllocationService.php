@@ -41,13 +41,17 @@ final class PaymentAllocationService
     }
 
     /**
+     * S0-2a: $amountPaid also accepts a DECIMAL string ("1500.50"). The Ledger passes a string so no float
+     * reaches the allocation. The float form stays for the callers not moved yet (cashier, concerns); both are
+     * converted to integer centavos by toCentavos() below, exactly as before.
+     *
      * @return array{payment_id:int,allocated_amount:string,idempotent_replay:bool}
      */
     public function allocatePayment(
         int $paymentId,
         int $studentId,
         int $billingId,
-        float $amountPaid,
+        string|float $amountPaid,
         string $allocationContext = 'ENROLLMENT_PRIORITY',
         ?int $billingItemId = null
     ): array {

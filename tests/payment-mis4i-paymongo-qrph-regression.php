@@ -45,12 +45,16 @@ $check(str_contains($webhook, 'FOR UPDATE'), 'Webhook locks the payment row.');
 $check(str_contains($webhook, 'webhook_event_id') && str_contains($webhook, 'INSERT IGNORE'), 'Webhook event idempotency is retained.');
 $check(str_contains($webhook, '$internalPayment[\'payment_status\'] === \'Verified\''), 'Payment-level settlement idempotency is retained.');
 $check(str_contains($webhook, 'PAYMONGO_LIVE_PAYMENT_SETTLED'), 'Live settlement creates durable audit intent.');
-$allocation = strpos($webhook, 'allocatePayment(');
+// S0-2a: allocation moved into the Ledger; the webhook calls postPayment before the outbox and the commit.
+$ledger = $read('modules/payment/includes/ledger/InProcessPaymentLedger.php');
+$allocation = strpos($webhook, '->postPayment(');
 $outbox = strpos($webhook, 'insertPending(');
-$commit = strpos($webhook, '$pdo->commit();');
-$check($allocation !== false && $outbox !== false && $commit !== false && $allocation < $outbox && $outbox < $commit, 'Allocation and outbox insertion precede the same commit.');
+$commit = strpos($webhook, '$pdo->commit();', (int) $allocation);
+$check($allocation !== false && $outbox !== false && $commit !== false && $allocation < $outbox && $outbox < $commit
+    && str_contains($ledger, 'allocatePayment('), 'Allocation (Ledger) and outbox insertion precede the same commit.');
 $check(str_contains($webhook, 'PaymentAuditOutboxService($pdo)') && !str_contains($webhook, '->deliver('), 'Webhook leaves Core audit delivery recoverable and separate from allocation.');
-$check(str_contains($webhook, '$shouldAllocate = ($internalPayment[\'gateway_environment\'] ?? null) === \'live\''), 'Only live attempts allocate.');
+$check(str_contains($ledger, '$shouldAllocate = ($payment[\'gateway_environment\'] ?? null) === \'live\'')
+    && str_contains($webhook, '$shouldAllocate = $posting->allocationApplied;'), 'Only live attempts allocate (rule in the Ledger, used by the webhook).');
 $check(str_contains($status, "['payment.paid', 'checkout_session.payment.paid']") && str_contains($status, "['payment.paid']"), 'Webhook diagnostics require Checkout and Payment Intent paid events in their respective modes.');
 $check(str_contains($status, "['card' => 'Card / Debit', 'gcash' => 'GCash', 'maya' => 'Maya', 'qrph' => 'QR Ph']"), 'Readiness reports all test channels.');
 $check(str_contains($connection, "!== 'POST'") && str_contains($connection, 'verifyCsrfToken') && str_contains($connection, 'requireActiveMisActor'), 'Diagnostics require POST, CSRF, and active MIS authority.');
