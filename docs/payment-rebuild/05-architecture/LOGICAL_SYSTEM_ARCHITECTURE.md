@@ -4,7 +4,7 @@
 |---|---|
 | Date | 2026-11-17 |
 | Branch / base | `arch/logical-system-architecture` from `rebuild/future-payment-system` (`38b91bd`) |
-| Status | **PROPOSED.** Needs owner approval. Only the points restated from ADR-001 are APPROVED. |
+| Status | **PROPOSED**, except the gap decisions G-1 to G-4 (section 8), which the owner **APPROVED on 2026-11-17**. The points restated from ADR-001 are also APPROVED. |
 | Inputs | ADR-001 (APPROVED 2026-11-16); M0 documents in this folder (`SERVICE_INVENTORY.md`, `DATA_OWNERSHIP_MATRIX.csv`, `BOUNDARY_VIOLATIONS.md`, `DEPLOYMENT_CONSTRAINTS.md`, `EXTRACTION_PLAN.md`); the BPA Level 1 (To-Be) in `docs/bpa/` on branch `claude/adoring-shannon-5re0km` (commit `33cdf67`, draft PR #21) |
 | Changes made | Documentation only. No code, schema or production change. |
 
@@ -58,10 +58,10 @@ Table owners are listed per table in `DATA_OWNERSHIP_MATRIX.csv`.
 | Academic Year and Term Management | Fee Catalogue and Policy | ACTUAL: `AcademicTermService` and the `academic_*` tables |
 | Fee Setup Configuration | Fee Catalogue and Policy | ACTUAL: `FeeCatalogService`, `FeeScheduleVersionService`; published to Billing through `PublishedFeeScheduleReader` |
 | Payment Fee Policy | Fee Catalogue and Policy | ACTUAL: `PaymentFeePolicyService`. Its setting lives in the shared `payment_gateway_settings` table (V-09); S0-6 splits settings by owner |
-| Departmental Fees | **Fee Catalogue and Policy** (price list) | **Gap G-2.** No code exists. Who records and collects the charge is pending (BPA DEP-2 to DEP-4) |
+| Departmental Fees | **Fee Catalogue and Policy** (price list) | **G-2, APPROVED 2026-11-17.** No code exists yet. Who records and collects the charge is pending (BPA DEP-2 to DEP-4) |
 | Student Billing and Assessment | Billing and Assessment | ACTUAL |
-| Billing Adjustment and Student Credit | **Split:** billing adjustments in Billing and Assessment; the Student Credit Ledger in Payment and Ledger | **Gap G-3.** No code exists. Credit is money owed to a student, so it belongs with posted money |
-| Student Account Portal | **External:** Student Portal (other department), through `/api/v1` | **Gap G-1.** The BPA still draws it as a PMS module |
+| Billing Adjustment and Student Credit | **Split:** billing adjustments in Billing and Assessment; the Student Credit Ledger in Payment and Ledger | **G-3, APPROVED 2026-11-17.** No code exists yet. Credit is money owed to a student, so it belongs with posted money |
+| Student Account Portal | **External:** Student Portal (other department), through `/api/v1` | **G-1, APPROVED 2026-11-17.** The BPA now draws it as an external box (PR #21, commit `5f8a4ce`) |
 | Online Payment (QR Ph) | Payment Gateway | Posts through the Ledger contract after S0-2 |
 | Walk-in Payment Collection | Collections and Cashier | Posts through the Ledger contract after S0-2 |
 | School Item Sales | Collections and Cashier (sales); Fee Catalogue and Policy (catalogue and prices) | ACTUAL: `CashSaleService`; `SchoolSalesCatalog*` |
@@ -84,7 +84,7 @@ Inbound calls enter through the API Gateway. Outbound calls are made by an adapt
 | Registrar | In | Students, program, year level | Billing (the `students` read model) | `RegistrarStudentClient`, `RegistrarCohortClient`; not connected (DEF-11) |
 | Registrar | In | Program and year-level codes | Fee Catalogue and Policy | Admin-maintained `fee_program_codes` until Registrar is connected (FS-T1 OD-2) |
 | Registrar | In | Document requests (Departmental Fees) | Fee Catalogue and Policy (price list); charge owner pending | None. Process not confirmed (BPA DEP-2, DEP-3) |
-| Enrollment Department | In and out | Students at the Payment step; "payment step complete" | **Billing and Assessment** (PROPOSED, gap G-4) | None. Today the Registrar client supplies term and status (ENR-7) |
+| Enrollment Department | In and out | Students at the Payment step; "payment step complete" | **Billing and Assessment** (G-4, APPROVED 2026-11-17) | None. Today the Registrar client supplies term and status (ENR-7) |
 | Curriculum Department | In | Subjects and units per program, year level and term | Billing and Assessment | None. Needed by FS-T16 (per-unit tuition) |
 | PayMongo | Out and in | QR Ph request; signed webhook | Payment Gateway | ACTUAL |
 | Google Cloud Vision | Out and in | Receipt images; extracted text for human review | Evidence and OCR | ACTUAL (paused by the owner) |
@@ -129,12 +129,12 @@ Every money change still commits in **one** transaction of **one** owning servic
 
 ## 8. Gaps found when mapping the BPA to M0
 
-| ID | Gap | Proposal | Decision needed |
+| ID | Gap | Decision | Status |
 |---|---|---|---|
-| G-1 | The BPA Level 1 draws **Student Account Portal** as a PMS module, but the owner's scope decision (2026-11-16) makes the Student Portal an **external consumer** of `/api/v1` | Redraw it in the BPA as a dashed external box, with the same data flows going through the API | Owner confirms, then a small BPA fix on PR #21 |
-| G-2 | **Departmental Fees** has no code and no owner in M0 | Price list owned by Fee Catalogue and Policy, the same pattern as the school-sale catalogue. The charge and payment owner waits for DEP-2 to DEP-4 | Owner confirms the price-list owner |
-| G-3 | **Billing Adjustment and Student Credit** has no code (no `student_credit` anywhere) | Adjustments in Billing and Assessment; the Student Credit Ledger in Payment and Ledger | Owner confirms the split |
-| G-4 | **Enrollment Department** has no adapter. The Registrar clients mix term, cohort and enrollment status (ENR-7) | Billing owns the Enrollment adapter both ways. It receives "student at Payment step" and sends "payment step complete" after consuming `payment.posted`, because PAY-1 is a rule about the student's obligations | Owner confirms; Enrollment process questions Q1 to Q7 are still open |
+| G-1 | The BPA Level 1 draws **Student Account Portal** as a PMS module, but the owner's scope decision (2026-11-16) makes the Student Portal an **external consumer** of `/api/v1` | Redraw it in the BPA as a dashed external box, with the same data flows going through the API | **APPROVED 2026-11-17.** Done in the BPA (PR #21, `5f8a4ce`, AD-8) |
+| G-2 | **Departmental Fees** has no code and no owner in M0 | Price list owned by Fee Catalogue and Policy, the same pattern as the school-sale catalogue. The charge and payment owner waits for DEP-2 to DEP-4 | **APPROVED 2026-11-17** (price-list owner). DEP-2 to DEP-4 still open |
+| G-3 | **Billing Adjustment and Student Credit** has no code (no `student_credit` anywhere) | Adjustments in Billing and Assessment; the Student Credit Ledger in Payment and Ledger | **APPROVED 2026-11-17** |
+| G-4 | **Enrollment Department** has no adapter. The Registrar clients mix term, cohort and enrollment status (ENR-7) | Billing owns the Enrollment adapter both ways. It receives "student at Payment step" and sends "payment step complete" after consuming `payment.posted`, because PAY-1 is a rule about the student's obligations | **APPROVED 2026-11-17.** Done in the BPA (posted payments → Billing → Enrollment). Enrollment process questions Q1 to Q7 are still open |
 | G-5 | **Curriculum Department** is not in M0 | Billing owns the Curriculum adapter, used only by FS-T16 | None now; blocked by the Curriculum data contract |
 | G-6 | M0 lists 12 candidates from the project rules; the BPA adds modules that M0 had no row for (AY and Term, Payment Fee Policy, Departmental Fees) | Map them inside existing services (section 4). **No new service is proposed.** | None |
 
@@ -146,8 +146,6 @@ Every money change still commits in **one** transaction of **one** owning servic
 
 ## 10. Open decisions for the owner
 
-1. Approve or change the BPA-to-service mapping (section 4).
-2. G-1: redraw Student Account Portal as an external consumer in the BPA.
-3. G-2: Departmental Fees price list in Fee Catalogue and Policy.
-4. G-3: split of Billing Adjustment (Billing) and Student Credit (Ledger).
-5. G-4: Billing owns the Enrollment adapter both ways.
+1. Approve or change the rest of this document: the BPA-to-service mapping (section 4), the integration owners (section 5), and the needed contracts (section 6).
+
+G-1 to G-4 were **APPROVED by the owner on 2026-11-17** and are recorded in the BPA README as AD-8.
