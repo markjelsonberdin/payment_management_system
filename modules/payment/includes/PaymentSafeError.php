@@ -40,7 +40,7 @@ final class PaymentSafeError
      * Logs the full detail server-side and returns what the user may see.
      * @return array{kind:'busy'|'validation'|'error', message:string, reference:string, correlation_id:string}
      */
-    public static function forUser(Throwable $e, string $context): array
+    public static function forUser(Throwable $e, string $context, bool $allowValidationMessage = true): array
     {
         $cid = self::uuid();
         $reference = strtoupper(substr($cid, 0, 8));
@@ -49,12 +49,64 @@ final class PaymentSafeError
             return ['kind' => 'busy', 'message' => self::BUSY_MESSAGE, 'reference' => $reference, 'correlation_id' => $cid];
         }
         $message = trim($e->getMessage());
-        if (in_array(get_class($e), self::USER_MESSAGE_CLASSES, true) && $message !== '' && strlen($message) <= 300
+        if ($allowValidationMessage && in_array(get_class($e), self::USER_MESSAGE_CLASSES, true) && $message !== '' && strlen($message) <= 300
             && !preg_match(self::INTERNAL_TEXT, $message)) {
             return ['kind' => 'validation', 'message' => $message, 'reference' => $reference, 'correlation_id' => $cid];
         }
         self::log($context, $cid, 'error', $e);
         return ['kind' => 'error', 'message' => self::GENERIC_MESSAGE . ' Reference: ' . $reference . '.', 'reference' => $reference, 'correlation_id' => $cid];
+    }
+
+    /**
+     * D-1c: response of the Student Portal JSON endpoints (cancel-payment) on an unexpected error. Same HTTP status
+     * and error code as before (500, SERVER_ERROR); the message is always generic with a reference, never the
+     * exception text. Frozen module: security fix only.
+     * @return array{status:int, body:array<string,mixed>}
+     */
+    public static function studentJsonFailure(Throwable $e, string $context): array
+    {
+        $safe = self::forUser($e, $context, false);
+        if ($safe['kind'] !== 'error') {
+            // forUser() logs only unexpected errors; a generic page also logs the conflicts it hides.
+            self::log($context, $safe['correlation_id'], $safe['kind'], $e);
+        }
+        return ['status' => 500, 'body' => ['success' => false, 'error' => 'SERVER_ERROR',
+            'message' => self::GENERIC_MESSAGE . ' Reference: ' . $safe['reference'] . '.', 'reference' => $safe['reference']]];
+    }
+
+    /**
+     * D-1c: text of the Student Portal resume-payment page on an unexpected error (it ends with die()).
+     * Always generic with a reference, HTML-escaped; never the exception text.
+     */
+    public static function studentTextFailure(Throwable $e, string $context, string $prefix): string
+    {
+        $safe = self::forUser($e, $context, false);
+        if ($safe['kind'] !== 'error') {
+            self::log($context, $safe['correlation_id'], $safe['kind'], $e);
+        }
+        return htmlspecialchars($prefix . ': ' . self::GENERIC_MESSAGE . ' Reference: ' . $safe['reference'] . '.', ENT_QUOTES, 'UTF-8');
+    }
+
+    /**
+     * D-1c: response of the bank-statement import. Same statuses as before: database errors 500, other failures
+     * 400. Database errors and unexpected errors get a generic message with a reference (detail in the server log).
+     * The import's own plain messages written for Accounting (for example "This bank statement has already been
+     * uploaded.") are kept, through the same vetted rule as the cashier pages.
+     * @return array{status:int, body:array<string,mixed>}
+     */
+    public static function bankImportFailure(Throwable $e): array
+    {
+        $isDatabase = false;
+        for ($x = $e; $x !== null; $x = $x->getPrevious()) if ($x instanceof PDOException) { $isDatabase = true; break; }
+        $safe = self::forUser($e, 'bank-statement-import', !$isDatabase);
+        if ($isDatabase && $safe['kind'] === 'busy') {
+            $message = self::BUSY_MESSAGE . ' Reference: ' . $safe['reference'] . '.';
+        } elseif ($isDatabase) {
+            $message = 'The statement could not be saved. Please try again. Reference: ' . $safe['reference'] . '.';
+        } else {
+            $message = $safe['message'];
+        }
+        return ['status' => $isDatabase ? 500 : 400, 'body' => ['success' => false, 'error' => 'IMPORT_FAILED', 'message' => $message, 'reference' => $safe['reference']]];
     }
 
     /** Store the safe message for the next page view (one time). */

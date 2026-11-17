@@ -12,6 +12,7 @@ require_once __DIR__ . '/../../payment/config/paymongo.php';
 require_once __DIR__ . '/../../payment/includes/paymongo/PayMongoService.php';
 require_once __DIR__ . '/../../payment/includes/PaymentValidationService.php';
 require_once ROOT_PATH . '/includes/authentication.php';
+require_once __DIR__ . '/../../payment/includes/PaymentSafeError.php';   // D-1c security fix (frozen module)
 
 // Force student login
 requireAuth();
@@ -222,7 +223,9 @@ try {
         exit;
     }
 
-} catch (Exception $e) {
-    die("Error processing resume payment: " . htmlspecialchars($e->getMessage()));
+} catch (Throwable $e) {
+    // D-1c: never the raw exception text (it can carry PayMongo or database details). Generic message with a
+    // reference for the student; full detail in the server log under the same correlation id.
+    die(PaymentSafeError::studentTextFailure($e, 'student-resume-payment', 'Error processing resume payment'));
 }
 

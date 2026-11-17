@@ -7,6 +7,7 @@
 require_once __DIR__ . '/../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/security.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentSafeError.php';   // D-1c security fix (frozen module)
 
 header('Content-Type: application/json');
 
@@ -144,10 +145,13 @@ try {
 
     echo json_encode(['success' => true, 'message' => 'Payment cancelled successfully.']);
 
-} catch (Exception $e) {
+} catch (Throwable $e) {
     if (isset($pdo) && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
-    http_response_code(500);
-    echo json_encode(['success' => false, 'error' => 'SERVER_ERROR', 'message' => $e->getMessage()]);
+    // D-1c: same 500 / SERVER_ERROR as before, but never the raw exception text: generic message with a
+    // reference for the student, full detail in the server log under the same correlation id.
+    $failure = PaymentSafeError::studentJsonFailure($e, 'student-cancel-payment');
+    http_response_code($failure['status']);
+    echo json_encode($failure['body']);
 }
