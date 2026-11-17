@@ -48,7 +48,10 @@ The breakdown name snapshot is the existing `billing_items.fee_name`, the amount
 - **Service errors.** A duplicate assessment billing or breakdown now fails with 1062. Under 11.8 snapshot isolation, a writer that read first and then inserts can also get 1020. FS-T13 must map 1062, 1020, 1205, and 1213 to a 409 "already assessed / try again" (the D-1 pattern).
 - **Managed header.** `managed_assessment_headers` still keys on `(student_id, academic_year, semester)`. Moving it to `(student_id, academic_term_id)` is FS-T13 (FS-T1 section 6.4).
 - **Ledger in tests.** The ledger is append-only, so committed test rows can never be removed. Tests keep ledger rows inside rolled-back transactions. A test database that holds a committed ledger row can only be recreated (`setup-academic-term-test-db.php --recreate`), not rolled back.
-- **Production.** HostForge needs the TRIGGER privilege for these triggers. The Payment DB already has triggers (`before_billing_insert`, …), so this is expected to be available, but it must be confirmed at deploy time (G0-09). Production is not authorized.
+- **Production.** HostForge needs the TRIGGER privilege for these triggers. The Payment DB already has triggers (`before_billing_insert`, …), so this is expected to be available, but it must be confirmed at deploy time (G0-09).
+  - **Confirmed 2026-11-17** (owner, read-only, production): the production Payment database user has `ALL PRIVILEGES` on the Payment database, including `TRIGGER`. `@@log_bin = 0`, so `log_bin_trust_function_creators` does not apply. The triggers can be created at deploy.
+  - G0-09 still needs the post-deploy trigger definition, order, definer, and behaviour checks.
+  - Production is not authorized.
 
 ## Results (2026-11-17)
 

@@ -36,6 +36,12 @@ The database now enforces all five owner items. The full design, with the reason
 5. **Four triggers:** snapshot immutability, ledger append-only, and two ledger shape guards.
    - The mutation check proved the insert trigger is needed. Without it, a REVERSAL that names itself is accepted.
    - HostForge must allow TRIGGER at deploy time (G0-09). The Payment DB already uses triggers.
+   - **Recorded 2026-11-17, verified read-only by the owner on production:**
+     - The production Payment database user has `ALL PRIVILEGES` on the Payment database, which includes `TRIGGER`.
+     - `@@log_bin = 0`, so `log_bin_trust_function_creators` does not apply.
+     - **The four triggers can be created at deploy.**
+   - This settles the privilege part of G0-09 only. G0-09 still needs the deployed trigger definitions, their order, their definers, and a synthetic behaviour check after deploy.
+   - Production deploy is still not authorized.
 
 ## 3. Results
 

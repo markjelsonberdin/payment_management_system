@@ -149,4 +149,4 @@ The item is added to the open owner and Accounting list in `ROADMAP_CHECKLIST_20
 
 1. **Rule 4:** keep "Enrollment or Assessment, one per student-term" (recommended), or narrow it to Assessment only.
 2. **Adjustments:** confirm the Release 2 direction, a separate append-only adjustment table, so migration C stays as built.
-3. **FS-T12 §2 item 5 (triggers):** still awaiting your confirmation.
+3. **FS-T12 §2 item 5 (triggers):** the deploy question is answered. On 2026-11-17 the owner verified read-only on production that the Payment database user has `ALL PRIVILEGES`, including `TRIGGER`, and that `@@log_bin = 0`. The four triggers can be created at deploy. See FS-T12 report §2 item 5.
