@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../../../includes/audit.php';
 require_once __DIR__ . '/../../database/db_connect.php';
 require_once __DIR__ . '/../../includes/PaymentConcernService.php';
 require_once __DIR__ . '/../../includes/PaymentConcernVerificationService.php';
+require_once __DIR__ . '/../../includes/PaymentSafeError.php';
 
 requireAuth();
 requirePaymentPermission('payment.concern.view');
@@ -48,8 +49,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_concern'])) {
         header("Location: payment-concern-portal.php?success=1");
         exit();
 
-    } catch (Exception $e) {
-        header("Location: payment-concern-portal.php?error=" . urlencode($e->getMessage()));
+    } catch (Throwable $e) {
+        // D-1b: never show raw SQL or exception text; the detail goes to the server log with a correlation id.
+        PaymentSafeError::flash('concern-portal', PaymentSafeError::forUser($e, 'concern-decision'));
+        header("Location: payment-concern-portal.php");
         exit();
     }
 }
@@ -84,6 +87,7 @@ try {
     error_log('Payment matching review load failed: ' . $dbError);
 }
 
+$concernSafeError = PaymentSafeError::takeFlash('concern-portal');
 $pageTitle    = 'Payment Concern Portal';
 $activeModule = 'payment';
 $activePage   = 'accounting/payment-concerns';
@@ -121,9 +125,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     <?php if (isset($_GET['success'])): ?>
         <p class="small text-success mb-3" role="status"><i class="ti ti-circle-check me-2"></i> Payment concern successfully updated.</p>
     <?php endif; ?>
-    <?php if (isset($_GET['error'])): ?>
-        <div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars((string) $_GET['error']) ?> <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
-    <?php endif; ?>
+    <?= PaymentSafeError::popupScript($concernSafeError) /* D-1b: pop-up only; ?error= text is never shown */ ?>
     <?php if (isset($dbError)): ?>
         <div class="alert alert-danger">The payment concern review queue is temporarily unavailable.</div>
     <?php endif; ?>

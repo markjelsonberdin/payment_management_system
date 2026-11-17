@@ -40,6 +40,7 @@ $suite = [
     'copy schedule' => [__DIR__ . '/payment-fee-copy-schedule-mariadb-regression.php'],
     'published schedule (FS-T11)' => [__DIR__ . '/payment-published-fee-schedule-mariadb-regression.php'],
     'snapshot isolation conflicts (D-1)' => [__DIR__ . '/payment-snapshot-isolation-conflict-mariadb-regression.php'],
+    'cashier OR race (D-1b)' => [__DIR__ . '/payment-cashier-or-race-mariadb-regression.php'],
 ];
 $failed = 0;
 foreach ($suite as $label => $args) {

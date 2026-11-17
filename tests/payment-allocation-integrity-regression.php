@@ -129,7 +129,9 @@ $check((int)$pdo->query('SELECT COUNT(*) FROM payment_allocations')->fetchColumn
     && (string)$pdo->query('SELECT remaining_amount FROM billing_items WHERE billing_item_id=101')->fetchColumn() === '100.00',
     'Trigger failure rolls back allocation and billing-item state.');
 
-$cashier = file_get_contents(dirname(__DIR__) . '/modules/payment/pages/cashier/payment-collection-portal.php');
+// D-1b: the walk-in posting moved from the page into CashierWalkInPaymentService (same code); check both.
+$cashier = file_get_contents(dirname(__DIR__) . '/modules/payment/pages/cashier/payment-collection-portal.php')
+    . file_get_contents(dirname(__DIR__) . '/modules/payment/includes/CashierWalkInPaymentService.php');
 $webhook = file_get_contents(dirname(__DIR__) . '/modules/payment/api/paymongo/webhook.php');
 $concern = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/PaymentConcernService.php');
 $check(str_contains($cashier, 'allocationTargetId =') && str_contains($cashier, 'SPECIFIC_ITEM') && str_contains($cashier, 'item_id : $category_id'), 'Cashier passes the correct target identifier.');

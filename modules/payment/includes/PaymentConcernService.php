@@ -164,12 +164,17 @@ class PaymentConcernService {
                     $payment = $stmtPay->fetch(PDO::FETCH_ASSOC);
                     if (!$payment || $payment['payment_status'] !== 'Pending' || $payment['transaction_type'] !== 'Payment Concern') throw new Exception('Linked payment is not an unposted concern payment.');
                     if (abs((float)$payment['amount']-(float)$amount)>0.005 || strtoupper(trim((string)$payment['reference_number']))!==$reference || $payment['payment_date']!==$date) throw new Exception('Reviewed values differ from the linked payment. Hold the concern and investigate.');
-                    $allocated = $this->pdo->prepare("SELECT COUNT(*) FROM payment_allocations WHERE payment_id = ?");
+                    $billingId = (int)$payment['billing_id'];
+                    // D-1b lock order (billing -> billing items -> allocations) BEFORE any plain read, so the
+                    // allocation below can never be refused with MariaDB 11.8 error 1020.
+                    if (!(new PaymentAllocationService($this->pdo))->lockBillingForPosting($billingId)) {
+                        throw new Exception('The billing of the linked payment was not found.');
+                    }
+                    $allocated = $this->pdo->prepare("SELECT allocation_id FROM payment_allocations WHERE payment_id = ? FOR UPDATE");
                     $allocated->execute([$paymentId]);
-                    if ((int)$allocated->fetchColumn() > 0) {
+                    if ($allocated->fetchAll(PDO::FETCH_COLUMN) !== []) {
                         throw new Exception('This payment already has allocations.');
                     }
-                    $billingId = (int)$payment['billing_id'];
                     $this->pdo->prepare("UPDATE payments SET payment_status = 'Verified', verified_by = ?, verified_at = CURRENT_TIMESTAMP WHERE payment_id = ?")
                         ->execute([$reviewerId, $paymentId]);
                 } else {
@@ -177,9 +182,9 @@ class PaymentConcernService {
                         throw new Exception('Select the student billing to credit before approval.');
                     }
                     // The chosen billing must belong to the concern's student.
-                    $stmtBilling = $this->pdo->prepare("SELECT billing_id FROM billing WHERE billing_id = ? AND student_id = ? FOR UPDATE");
-                    $stmtBilling->execute([$billingId, $studentId]);
-                    if (!$stmtBilling->fetchColumn()) {
+                    // D-1b: billing and all its items locked before the allocation reads.
+                    $lockedBilling = (new PaymentAllocationService($this->pdo))->lockBillingForPosting((int) $billingId);
+                    if (!$lockedBilling || (int) $lockedBilling['student_id'] !== (int) $studentId) {
                         throw new Exception('No billing owned by this student is available for the concern.');
                     }
                     $insert = $this->pdo->prepare("INSERT INTO payments (student_id, billing_id, amount, payment_date, payment_channel, reference_number, payment_status, verified_by, verified_at, transaction_type, payment_method) VALUES (?, ?, ?, ?, ?, ?, 'Verified', ?, CURRENT_TIMESTAMP, 'Payment Concern', ?)");

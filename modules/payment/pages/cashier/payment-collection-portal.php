@@ -11,6 +11,8 @@ require_once __DIR__ . '/../../includes/PaymentAllocationService.php';
 require_once __DIR__ . '/../../includes/PaymentSecurityService.php';
 require_once __DIR__ . '/../../includes/PaymentNotificationService.php';
 require_once __DIR__ . '/../../includes/OfficialReceiptService.php';
+require_once __DIR__ . '/../../includes/CashierWalkInPaymentService.php';
+require_once __DIR__ . '/../../includes/PaymentSafeError.php';
 
 requireAuth();
 requirePaymentPermission('payment.collection');
@@ -22,16 +24,6 @@ if ($cashier_id <= 0) {
     http_response_code(403);
     exit('Cashier account required.');
 }
-$parseCashierMoney = static function ($value, string $field): float {
-    if (!is_string($value) && !is_int($value) && !is_float($value)) {
-        throw new InvalidArgumentException($field . ' must be a valid amount.');
-    }
-    $raw = trim((string) $value);
-    if (!preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $raw)) {
-        throw new InvalidArgumentException($field . ' must be a positive amount with up to two decimal places.');
-    }
-    return (float) $raw;
-};
 $schoolSalesEnabled = paymentSchoolSalesSellingEnabled();
 $canSellSchoolItems = $schoolSalesEnabled
     && paymentRoleAllowsPermission(getCurrentUserRoleKey(), 'payment.school_sales')
@@ -70,7 +62,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_sale'])) {
         }
         header('Location: print-receipt.php?cash_sale_id=' . (int) $sale['cash_sale_id'] . '&autoprint=1'); exit();
     } catch (Throwable $e) {
-        header('Location: payment-collection-portal.php?view=school-items&error=' . urlencode($e->getMessage())); exit();
+        // D-1b: never show raw SQL or exception text; the detail goes to the server log with a correlation id.
+        PaymentSafeError::flash('cashier-collection', PaymentSafeError::forUser($e, 'cashier-school-sale'));
+        header('Location: payment-collection-portal.php?view=school-items'); exit();
     }
 }
 
@@ -99,7 +93,7 @@ if ($cashierView === 'school-items') {
 // BACKEND: PROCESS WALK-IN PAYMENT
 // ==========================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['process_payment'])) {
-    
+
     // CSRF Protection Check
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         http_response_code(403);
@@ -107,189 +101,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['process_payment'])) {
     }
 
     try {
-        $billing_id = $_POST['billing_id'] ?? '';
-        $student_id = $_POST['student_id'] ?? '';
-        if (!is_scalar($billing_id) || !preg_match('/^\d+$/D', (string) $billing_id)) {
-            throw new InvalidArgumentException('Billing record is required. Refresh and select the student again.');
-        }
-        if (!is_scalar($student_id) || !preg_match('/^\d+$/D', (string) $student_id)) {
-            throw new InvalidArgumentException('Student record is required.');
-        }
+        // D-1b: one service posts the payment in one transaction with the documented lock order
+        // (OR sequence -> idempotency claim -> billing -> billing items -> payment / allocations).
+        $posted = (new CashierWalkInPaymentService($pdo))->post($_POST, $cashier_id);
+        $payment_id = $posted['payment_id'];
 
-        $amount_paid = $parseCashierMoney($_POST['amount_paid'] ?? null, 'Amount applied');
-        $cashReceivedInput = $_POST['cash_received'] ?? '';
-        if (!is_scalar($cashReceivedInput)) {
-            throw new InvalidArgumentException('Cash received must be a valid amount.');
-        }
-        $cashReceivedInput = trim((string) $cashReceivedInput);
-        $cash_received = $cashReceivedInput === '' ? $amount_paid : $parseCashierMoney($cashReceivedInput, 'Cash received');
-        $payment_context = $_POST['payment_context'] ?? 'GENERAL_PRIORITY';
-        $categoryInput = $_POST['category_id'] ?? null;
-        $itemInput = $_POST['item_id'] ?? null;
-        $category_id = $categoryInput !== null && is_scalar($categoryInput) && preg_match('/^\d+$/D', (string) $categoryInput) ? (int) $categoryInput : null;
-        $item_id = $itemInput !== null && is_scalar($itemInput) && preg_match('/^\d+$/D', (string) $itemInput) ? (int) $itemInput : null;
-        $idempotencyInput = $_POST['idempotency_key'] ?? '';
-        $idempotency_key = is_scalar($idempotencyInput) ? strtolower(trim((string) $idempotencyInput)) : '';
-        // Cashier collection is cash-only. Never accept channel or OR data from the browser.
-        $payment_channel = 'Cash';
-        $remarksInput = $_POST['remarks'] ?? '';
-        if (!is_scalar($remarksInput)) {
-            throw new InvalidArgumentException('Remarks must be plain text.');
-        }
-        $remarks = trim((string) $remarksInput);
+        if (!$posted['replay']) {
+            // These side effects run after the payment is durable. Their failure must
+            // not make the cashier believe the payment failed and submit a new charge.
+            try {
+                (new PaymentNotificationService($pdo))->notifyVerifiedPayment(
+                    $posted['student_id'],
+                    $payment_id,
+                    $posted['amount'],
+                    'Cashier walk-in',
+                    $posted['receipt_number']
+                );
 
-        if (empty($billing_id)) {
-            throw new Exception("Cache Error: Walang naipasang Billing ID ang form! Paki-Hard Refresh (CTRL + F5) ang iyong browser.");
-        }
-        if ((int) $student_id <= 0) {
-            throw new Exception('Student record is required.');
-        }
-        if (!preg_match('/^[a-f0-9]{64}$/D', $idempotency_key)) {
-            throw new RuntimeException('This payment form expired. Refresh the page and try again.');
-        }
-        if (!is_string($payment_context) || !in_array($payment_context, ['GENERAL_PRIORITY', 'ENROLLMENT_PRIORITY', 'CATEGORY_PRIORITY', 'SPECIFIC_ITEM'], true)) {
-            throw new InvalidArgumentException('Select a valid payment context.');
-        }
-
-        $requestFingerprint = hash('sha256', json_encode([
-            'student_id' => (int) $student_id,
-            'billing_id' => (int) $billing_id,
-            'amount_paid' => number_format($amount_paid, 2, '.', ''),
-            'cash_received' => number_format($cash_received, 2, '.', ''),
-            'payment_context' => $payment_context,
-            'category_id' => $category_id,
-            'item_id' => $item_id,
-            'remarks' => $remarks,
-        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
-
-        // Start transaction for atomic payment record + allocation
-        $pdo->beginTransaction();
-
-        // Claim this exact cashier submission before touching the billing balance.
-        // The database unique key serializes simultaneous retries across requests.
-        $claim = $pdo->prepare("INSERT INTO cashier_payment_idempotency (cashier_user_id, idempotency_key, request_fingerprint, payment_id)
-            VALUES (?, ?, ?, NULL)
-            ON DUPLICATE KEY UPDATE idempotency_key = VALUES(idempotency_key)");
-        $claim->execute([$cashier_id, $idempotency_key, $requestFingerprint]);
-        $claimLookup = $pdo->prepare('SELECT request_fingerprint, payment_id FROM cashier_payment_idempotency WHERE cashier_user_id = ? AND idempotency_key = ? FOR UPDATE');
-        $claimLookup->execute([$cashier_id, $idempotency_key]);
-        $claimRow = $claimLookup->fetch(PDO::FETCH_ASSOC);
-        if (!$claimRow || !hash_equals((string) $claimRow['request_fingerprint'], $requestFingerprint)) {
-            throw new RuntimeException('This payment form was already used for different payment details. Refresh and review the student and amount.');
-        }
-        if ((int) ($claimRow['payment_id'] ?? 0) > 0) {
-            $existingPayment = $pdo->prepare("SELECT payment_id FROM payments WHERE payment_id = ? AND verified_by = ? AND transaction_type = 'Walk-in' AND payment_channel = 'Cash' AND payment_status = 'Verified' LIMIT 1");
-            $existingPayment->execute([(int) $claimRow['payment_id'], $cashier_id]);
-            $existingPaymentId = (int) $existingPayment->fetchColumn();
-            if ($existingPaymentId <= 0) {
-                throw new RuntimeException('The prior payment record needs review. No additional payment was posted.');
+                // Payment is now durable in Payment DB. Audit is authoritative in SMS2 Core.
+                logActivity(
+                    'process_walk_in_payment',
+                    "Processed walk-in payment of ₱" . number_format($posted['amount'], 2) . " (Context: {$posted['payment_context']}) for Billing ID #{$posted['billing_id']} with OR No: {$posted['receipt_number']}",
+                    'payment',
+                    (int) $cashier_id
+                );
+            } catch (Throwable $postCommitError) {
+                error_log('Cashier payment post-commit notification/audit failed for payment ' . (int) $payment_id . ': ' . $postCommitError->getMessage());
             }
-            $pdo->commit();
-            header('Location: print-receipt.php?payment_id=' . $existingPaymentId . '&autoprint=1');
-            exit();
-        }
-
-        // 1. Validate Billing with Row-Level Locking (FOR UPDATE)
-        $stmtBill = $pdo->prepare("SELECT billing_id, remaining_balance, billing_type FROM billing WHERE billing_id = :id FOR UPDATE");
-        $stmtBill->execute([':id' => $billing_id]);
-        $bill = $stmtBill->fetch();
-
-        if (!$bill) {
-            throw new Exception("Billing record not found.");
-        }
-
-        // Validate backend Context
-        $securityService = new PaymentSecurityService($pdo);
-        $securityService->validatePaymentContext(
-            $payment_context, 
-            $amount_paid, 
-            (float)$bill['remaining_balance'], 
-            $bill, 
-            $payment_context === 'SPECIFIC_ITEM' ? $item_id : null,
-            $category_id
-        );
-
-        if ($amount_paid <= 0) {
-            throw new Exception("Please enter a valid payment amount.");
-        }
-
-        if ($cash_received < $amount_paid) {
-            throw new Exception("Cash received (₱".number_format($cash_received, 2).") cannot be less than the amount applied to balance (₱".number_format($amount_paid, 2).").");
-        }
-
-        $change_amount = round($cash_received - $amount_paid, 2);
-
-        // Reserve an immutable OR inside the same transaction before posting payment.
-        $reference_number = (new OfficialReceiptService($pdo))->reserve();
-
-        // 2. Insert main payment record
-        $stmtPayment = $pdo->prepare("
-            INSERT INTO payments (student_id, billing_id, verified_by, transaction_type, payment_method, amount, cash_received, change_amount, payment_channel, reference_number, payment_status, payment_date, receipt_number, remarks, verified_at)
-            VALUES (:student_id, :billing_id, :verified_by, 'Walk-in', 'Walk-in', :amount, :cash_received, :change_amount, :channel, :ref, 'Verified', CURDATE(), :receipt, :remarks, CURRENT_TIMESTAMP)
-        ");
-        $stmtPayment->execute([
-            ':student_id' => $student_id,
-            ':billing_id' => $billing_id,
-            ':verified_by' => $cashier_id,
-            ':amount' => $amount_paid,
-            ':cash_received' => $cash_received,
-            ':change_amount' => $change_amount,
-            ':channel' => $payment_channel,
-            ':ref' => $reference_number,
-            ':receipt' => $reference_number,
-            ':remarks' => $remarks
-        ]);
-
-        $payment_id = $pdo->lastInsertId();
-
-        // 3. Call the Payment Allocation Engine
-        $allocationService = new PaymentAllocationService($pdo);
-        // Signature: allocatePayment($paymentId, $studentId, $billingId, $amountPaid, $context, $categoryId)
-        $allocationTargetId = $payment_context === 'SPECIFIC_ITEM' ? $item_id : $category_id;
-        $allocationService->allocatePayment($payment_id, $student_id, $billing_id, $amount_paid, $payment_context, $allocationTargetId);
-
-        $completeClaim = $pdo->prepare('UPDATE cashier_payment_idempotency SET payment_id = ? WHERE cashier_user_id = ? AND idempotency_key = ? AND payment_id IS NULL');
-        $completeClaim->execute([(int) $payment_id, $cashier_id, $idempotency_key]);
-        if ($completeClaim->rowCount() !== 1) {
-            throw new RuntimeException('Unable to finalize the cashier payment request. The payment was not committed.');
-        }
-
-        $pdo->commit();
-
-        // These side effects run after the payment is durable. Their failure must
-        // not make the cashier believe the payment failed and submit a new charge.
-        try {
-            (new PaymentNotificationService($pdo))->notifyVerifiedPayment(
-                (int) $student_id,
-                (int) $payment_id,
-                $amount_paid,
-                'Cashier walk-in',
-                $reference_number
-            );
-
-            // Payment is now durable in Payment DB. Audit is authoritative in SMS2 Core.
-            logActivity(
-                'process_walk_in_payment',
-                "Processed walk-in payment of ₱" . number_format($amount_paid, 2) . " (Context: {$payment_context}) for Billing ID #{$billing_id} with OR No: {$reference_number}",
-                'payment',
-                (int) $cashier_id
-            );
-        } catch (Throwable $postCommitError) {
-            error_log('Cashier payment post-commit notification/audit failed for payment ' . (int) $payment_id . ': ' . $postCommitError->getMessage());
         }
 
         header("Location: print-receipt.php?payment_id=" . (int) $payment_id . "&autoprint=1");
         exit();
 
     } catch (Throwable $e) {
-        if (isset($pdo) && $pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        header("Location: payment-collection-portal.php?error=" . urlencode($e->getMessage()));
+        // D-1b: never show raw SQL or exception text; the detail goes to the server log with a correlation id.
+        PaymentSafeError::flash('cashier-collection', PaymentSafeError::forUser($e, 'cashier-walk-in'));
+        header("Location: payment-collection-portal.php");
         exit();
     }
 }
 
+$cashierSafeError = PaymentSafeError::takeFlash('cashier-collection');
 $pageTitle    = 'Payment Collection Portal';
 $activeModule = 'payment';
 $activePage   = 'cashier/payment-collection-portal';
@@ -321,7 +173,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     </div>
 
     <?php if ($cashierView === 'school-items'): ?>
-        <?php if (isset($_GET['error'])): ?><div class="alert alert-danger alert-dismissible shadow-sm"><i class="ti ti-alert-circle me-2"></i><?= htmlspecialchars((string) $_GET['error']) ?><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div><?php endif; ?>
+        <?= PaymentSafeError::popupScript($cashierSafeError) /* D-1b: pop-up only; ?error= text is never shown */ ?>
         <?php require __DIR__ . '/school-items-panel.php'; ?>
     <?php else: ?>
     <!-- Alerts -->
@@ -333,12 +185,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             <?php endif; ?>
         </p>
     <?php endif; ?>
-    <?php if (isset($_GET['error'])): ?>
-        <div class="alert alert-danger alert-dismissible shadow-sm">
-            <i class="ti ti-alert-circle me-2"></i> <?= htmlspecialchars((string) $_GET['error']) ?>
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    <?php endif; ?>
+    <?= PaymentSafeError::popupScript($cashierSafeError) /* D-1b: pop-up only; ?error= text is never shown */ ?>
 
     <div class="row">
         <!-- LEFT COLUMN: Search Student & Billing Information -->

@@ -14,6 +14,33 @@ final class PaymentAllocationService
     }
 
     /**
+     * D-1b: lock a billing and ALL of its items before any plain read in a posting transaction (documented lock
+     * order: OR sequence -> idempotency claim -> billing -> billing items -> payments / allocations). On MariaDB
+     * 11.8 with snapshot isolation, locking these rows only after a plain read could fail with error 1020 if
+     * another posting changed them in between. allocatePayment() later re-reads the same rows FOR UPDATE; they
+     * are already ours, so that cannot fail. Must be called inside the caller's open transaction.
+     *
+     * @return array<string,mixed>|null the billing row, or null when it does not exist
+     */
+    public function lockBillingForPosting(int $billingId): ?array
+    {
+        if (!$this->pdo->inTransaction()) {
+            throw new LogicException('Billing rows can only be locked inside a transaction.');
+        }
+        $lock = $this->lockClause();
+        $billing = $this->pdo->prepare("SELECT billing_id, student_id, remaining_balance, billing_type FROM billing WHERE billing_id = ?{$lock}");
+        $billing->execute([$billingId]);
+        $row = $billing->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+        $items = $this->pdo->prepare("SELECT billing_item_id FROM billing_items WHERE billing_id = ? ORDER BY billing_item_id{$lock}");
+        $items->execute([$billingId]);
+        $items->fetchAll(PDO::FETCH_COLUMN);
+        return $row;
+    }
+
+    /**
      * @return array{payment_id:int,allocated_amount:string,idempotent_replay:bool}
      */
     public function allocatePayment(
