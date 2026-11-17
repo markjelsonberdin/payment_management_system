@@ -141,7 +141,7 @@ Every money change still commits in **one** transaction of **one** owning servic
 ## 9. What this document does not decide
 
 - **The extraction order and timing** stay in `EXTRACTION_PLAN.md` (Notification first, OCR second, Fee Catalogue third; Billing and Ledger last). This document does not change them.
-- **The baseline branch** (Q-1) and the HostForge questions (Q-2 to Q-13) stay open.
+- **The baseline branch (Q-1) is decided:** Option A, baseline `80dcc2b` (owner, 2026-11-16). The merge into the rebuild line is a separate approved task (`00-baseline/MAIN_RECONCILIATION.md`). The HostForge questions Q-2 to Q-13 stay open.
 - **API paths** shown here are logical owners, not approved endpoints. The proposed `/api/v1` and `/internal/v1` contracts and the gateway route table are in [`API_CONTRACT_CATALOGUE.md`](API_CONTRACT_CATALOGUE.md); they wait for G0-12. Service identity and the security controls at each boundary are in [`SECURITY_ARCHITECTURE.md`](SECURITY_ARCHITECTURE.md).
 
 ## 10. Open decisions for the owner

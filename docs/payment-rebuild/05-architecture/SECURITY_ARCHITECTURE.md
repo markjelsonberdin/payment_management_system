@@ -5,7 +5,7 @@
 | Date | 2026-11-17 |
 | Branch | `arch/logical-system-architecture` (PR #24), base `rebuild/future-payment-system` (`38b91bd`) |
 | Checklist items | P0 section E, "Service-to-service auth (scoped tokens), rate limits, one error format, correlation IDs"; EXTRACTION_PLAN.md **S0-7**; API catalogue decision **A-6** (token format, approved to be decided in S0-7) |
-| Status | **PROPOSED.** Needs owner approval. Nothing here is implemented. G0 stays NOT APPROVED. |
+| Status | Decisions S-1 to S-5 (section 10) were **APPROVED by the owner on 2026-11-17** as recommended. The rest is PROPOSED. Nothing here is implemented. G0 stays NOT APPROVED. |
 | Verification target | OWASP ASVS 5.0.0 Level 2, the project target. A target is not proof of compliance; this document claims none. |
 | Changes made | Documentation only. |
 
@@ -173,9 +173,11 @@ Decision S-2.
 - **Logging:** no secret, signature or full key appears in any log (log scan).
 - **Existing suites must stay green**, unchanged: `SECURITY_REGRESSION_CHECKLIST.md`, plus the CSRF and role-denial tests.
 
-## 10. Open decisions
+## 10. Decisions
 
-| ID | Decision | Recommendation |
+**S-1 to S-5 were APPROVED by the owner on 2026-11-17, as recommended below.** Follow-ups from S-5 are in the roadmap checklist, section F.
+
+| ID | Decision | Approved |
 |---|---|---|
 | S-1 | Service credential mechanism | **(a) HMAC-signed requests** with per-client keys |
 | S-2 | Student reference in the API | **Registrar student number**, not the internal `student_id` |

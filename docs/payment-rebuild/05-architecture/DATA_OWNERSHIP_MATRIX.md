@@ -67,7 +67,7 @@ Evidence and file and line references are in the M0 CSV.
 | `users`, `role_permissions` | Written by both Payment IAM and Core | Move to Identity and Access with the identity move | V-06 |
 | `payment_rate_limits` | A Payment table stored in the Core DB | Move to Identity and Access storage | V-06 |
 | `cash_sale_line_reversals`, `cashier_sale_voids` | Tables exist, but no code writes them | Collections and Cashier gets the void and reversal writers | BPA (To-Be) |
-| `payment_receipt_files` | Used only by `main` commit `6d054609` | Brought in with the baseline decision | V-00, Q-1 |
+| `payment_receipt_files` | Used only by `main` commit `6d054609` | Brought in by the approved merge of `main` (`80dcc2b`) into the rebuild line | V-00, Q-1 (decided: Option A) |
 
 ## 5. Foreign keys across owners (27 in M0)
 

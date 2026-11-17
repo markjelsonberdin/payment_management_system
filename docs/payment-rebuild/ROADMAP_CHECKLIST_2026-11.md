@@ -69,6 +69,9 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 - [ ] **(dev)** Contract tests against mock consumers
 
 **F. Security and operations**
+- [ ] **(dev)** F-1: remove `'unsafe-inline'` from the CSP `script-src` (`includes/security.php:26`) by moving inline scripts to files or using nonces, with UI regression tests (`05-architecture/SECURITY_ARCHITECTURE.md`, S-5 approved 2026-11-17)
+- [ ] **(you)** F-2: check read-only whether HostForge's proxy sends `Strict-Transport-Security`; if not, a dev task adds it with a short max-age first (S-5)
+- [ ] **(dev)** S0-7: implement HMAC-signed service credentials, per-client keys and scopes, and the Portal-asserted student identity (S-1 to S-4 approved 2026-11-17)
 - [x] **(you)** Set `SMS2_APP_KEY` so MFA can be turned on. **Done 2026-11-16** as a production secret (deployment #173, same image `80dcc2b`; health, HTTP, HTTPS, and login OK). Never rotate it without a re-encryption plan.
 - [x] **(you)** Remove stale `DB_*` and `DATABASE_URL` variables. **Done 2026-11-16** (deployment #173; they are in the HostForge trash and can be restored).
 - [ ] **(you)** Remove `DB_CONNECTION` and `DB_DRIVER`: the repo check found no code that reads them (DEPLOYMENT_CONSTRAINTS.md P-3).
