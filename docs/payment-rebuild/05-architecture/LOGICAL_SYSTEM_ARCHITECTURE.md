@@ -142,7 +142,7 @@ Every money change still commits in **one** transaction of **one** owning servic
 
 - **The extraction order and timing** stay in `EXTRACTION_PLAN.md` (Notification first, OCR second, Fee Catalogue third; Billing and Ledger last). This document does not change them.
 - **The baseline branch** (Q-1) and the HostForge questions (Q-2 to Q-13) stay open.
-- **API paths** shown here are logical owners, not approved endpoints. `/api/v1` contracts wait for G0-12.
+- **API paths** shown here are logical owners, not approved endpoints. The proposed `/api/v1` and `/internal/v1` contracts and the gateway route table are in [`API_CONTRACT_CATALOGUE.md`](API_CONTRACT_CATALOGUE.md); they wait for G0-12.
 
 ## 10. Open decisions for the owner
 

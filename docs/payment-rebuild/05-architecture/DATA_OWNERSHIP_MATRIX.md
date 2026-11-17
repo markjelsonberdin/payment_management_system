@@ -4,7 +4,7 @@
 |---|---|
 | Date | 2026-11-17 |
 | Branch | `arch/logical-system-architecture` (PR #24), base `rebuild/future-payment-system` (`38b91bd`) |
-| Status | **PROPOSED.** Needs owner approval. The owners already approved elsewhere are marked APPROVED. |
+| Status | **PROPOSED**, except decisions D-1 to D-4 (section 8), which the owner **APPROVED on 2026-11-17**. Owners approved elsewhere are marked APPROVED. |
 | Files | This document, and **[`DATA_OWNERSHIP_TARGET.csv`](DATA_OWNERSHIP_TARGET.csv)** (one row per table) |
 | Changes made | Documentation only. No code, schema or production change. |
 
@@ -113,7 +113,9 @@ Table names for the last three are not invented here; they are decided in their 
 
 ## 8. Decisions for the owner
 
-| ID | Decision | Options | Recommendation |
+**D-1 to D-4 were APPROVED by the owner on 2026-11-17, as recommended below.** D-4 is also recorded in the roadmap checklist (branch `fee-setup/fs-t12-migration-c`, PR #23).
+
+| ID | Decision | Options | Approved |
 |---|---|---|---|
 | D-1 | Who owns the `students` read model (Registrar data used by every service)? | (a) Billing and Assessment owns it; other services keep the student id plus snapshot fields, or call a student lookup contract. (b) Every service keeps its own small copy, fed by Registrar events. (c) A separate student directory service. | **(a).** Billing already owns the Registrar and Enrollment adapters (G-4) and is the main reader. (b) duplicates the Registrar contract in every service. (c) adds a service the project rules do not list. |
 | D-2 | Approve the Receipt merge into Collections and Cashier (M0) | approve / keep Receipt separate | **Approve.** The receipt number is taken in the same transaction as the collection. |
