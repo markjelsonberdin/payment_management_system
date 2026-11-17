@@ -138,6 +138,33 @@ That touches the allocation and status logic, which is why it is not recommended
 
 The item is added to the open owner and Accounting list in `ROADMAP_CHECKLIST_2026-11.md` section A. Migration C does not cover legacy rows, so it neither blocks nor fixes this case.
 
+## Re-run on a recreated test DB (2026-11-17, MariaDB 11.8.8)
+
+After S0-2a, both `pms_payment_db_test` databases had been rebuilt from the S0-2a branch, without migration C. The checks were run again on this branch:
+
+1. **Backup first:** `D:\Payment-Rebuild-Lab\backups\pms_payment_db_test-11.8.8-pre-FS-T12-recreate-20261117.sql`.
+2. **Recreate:** `tests/setup-academic-term-test-db.php --recreate` on `fee-setup/fs-t12-migration-c`, using the pre-FS-T6 schema-only file. Result: 50 legacy tables with no data; migration A 47/47, B 60/60, C 65/65; `READY` with 61 tables.
+3. **Check 1 (read-only):**
+   - Dev `pms_payment_db`: 3 billings (2 Enrollment, 1 Assessment), 0 student-terms with both types, 0 with 2 or more billings.
+   - Test DB: 0 billings.
+   - Same as above. Rule 4 recommendation unchanged.
+4. **Check 2:**
+   - The probe gives **12/12 PASS** on 11.8.8, with 0 probe billings, students or tables left. Before this, it had run on 10.4.32 only.
+   - The key definition is confirmed: `uq_otfl_one_charge (student_id, fee_id, charge_no)`.
+   - `chk_otfl_shape` requires `charge_no = 1` on CHARGE rows and `charge_no IS NULL` on REVERSAL rows, so only CHARGE rows can collide.
+5. **Item 3 (read-only, dev):** the data is unchanged. Items 11 and 31 are both fee 42 at ₱250.00, fully paid.
+   - Allocation 25 is payment 20 → item 11.
+   - Allocation 48 is payment 42 → item 31.
+   - This is still the only duplicate fee in a student-term.
+
+**Not re-run:** 10.4.32. XAMPP MariaDB was stopped, and its test DB was not recreated. The 10.4 result above stays as recorded.
+
+**Note:** the 11.8.8 test DB now has the FS-T12 shape (with C). Before running the S0-2a suites on it again, recreate it from that branch.
+
+**Owner order (2026-11-17):**
+- After the owner reviews PR #26, `rebuild/future-payment-system` is fast-forwarded to `ledger/s0-2a-posting-contract`.
+- FS-T12 then merges with `--no-ff` from a new branch, once the owner answers the two checks above.
+
 ## Not done in this task
 
 - No schema change, no migration change, no data change. The only writes were the rolled-back probe and its throw-away table on `pms_payment_db_test`.
