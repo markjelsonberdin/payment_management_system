@@ -5,7 +5,7 @@
 | Date | 2026-11-17 |
 | Branch | `arch/logical-system-architecture` (PR #24), base `rebuild/future-payment-system` (`38b91bd`) |
 | Checklist item | P0 section E: "Write `/api/v1` contracts per owning service, with a gateway route table" |
-| Status | **PROPOSED.** The owner approves the list through **G0-12**. No endpoint in this document exists yet unless marked ACTUAL. |
+| Status | **PROPOSED.** Decisions A-1 to A-6 (section 7) were **APPROVED by the owner on 2026-11-17** as recommended. The list itself becomes the G0-12 contract list only after the reconciliation in A-5. No endpoint in this document exists yet unless marked ACTUAL. |
 | Inputs | `LOGICAL_SYSTEM_ARCHITECTURE.md` (service owners and contracts), `DATA_OWNERSHIP_MATRIX.md`, `EXTRACTION_PLAN.md` ("How `/api/v1` stays stable"), `API_INTEGRATION_CONTRACT_MATRIX.csv` (external providers, ACTUAL), the current API files under `modules/payment/api/` and `modules/student-portal/api/` |
 | Not seen | The drafts `evidence/P0G-PAYMENT-API-V1-DRAFT-2026-10-30.openapi.yaml` and `P0G-REGISTRAR-API-V1-DRAFT-2026-10-30.openapi.yaml` are outside the repository. Reconcile them with this list before G0-12. |
 | Changes made | Documentation only. |
@@ -193,9 +193,11 @@ For the webhook:
 
 Contract tests run against the in-process implementation and, after extraction, the HTTP one. Consumer tests (Student Portal, Enrollment, Core) run against the gateway.
 
-## 7. Open decisions
+## 7. Decisions
 
-| ID | Decision | Recommendation |
+**A-1 to A-6 were APPROVED by the owner on 2026-11-17, as recommended below.** A-5 means: reconcile with the October drafts first, then approve G0-12. A-6 is designed in `SECURITY_ARCHITECTURE.md` (S0-7).
+
+| ID | Decision | Approved |
 |---|---|---|
 | A-1 | Student endpoints use `/me/...` with a delegated token (no student id in the path) | **Yes.** The student can never be taken from the request. |
 | A-2 | The PayMongo webhook URL. The registered URL points to the current file path. | Keep the old path working through the gateway route, and change the registered URL in PayMongo only in a planned, separately approved step. |
