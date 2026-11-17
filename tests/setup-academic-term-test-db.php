@@ -5,11 +5,12 @@ declare(strict_types=1);
 /*
  * FS-T4b: create the isolated test database `pms_payment_db_test` (local only).
  *
- * Schema only: legacy tables from a schema-only SQL file plus migrations A and B from this repository.
+ * Schema only: legacy tables from a schema-only SQL file plus migrations A, B and C from this repository.
  * No data is copied. The schema file must come from `mysqldump --no-data --triggers --routines`;
  * the script refuses a file that contains INSERT statements, CREATE DATABASE, or USE.
  * Migration A's own guard names pms_payment_db, so the guard literal is rewritten to the test
  * database in memory only (exactly one replacement, checked). The repository files are unchanged.
+ * Migration C (FS-T12) accepts pms_payment_db..._test natively and runs unchanged.
  *
  * Usage:
  *   ACADEMIC_TERM_TEST_PORT=3307 ACADEMIC_TERM_TEST_USER=root ACADEMIC_TERM_TEST_PASS=... \
@@ -108,6 +109,13 @@ runMysql(forTestDb("$migrations/fee-setup-v2-catalog-migration.sql"), 'migration
 $validationB = runMysql(forTestDb("$migrations/fee-setup-v2-catalog-validation.sql"), 'migration B validation');
 preg_match('/\|\s+(\d+)\s+\|\s+(\d+)\s+\|\s+(\d+)\s+\|/', $validationB, $mb);
 echo 'Migration B validation: ' . ($mb ? "{$mb[2]}/{$mb[1]} passed, {$mb[3]} failed" : 'no summary') . "\n";
+// FS-T12: migration C (billing snapshot, One-Time ledger, RESTRICT). Its guard accepts pms_payment_db..._test
+// databases natively, so the file is run unchanged.
+runMysql((string) file_get_contents("$migrations/billing-schedule-snapshot-preflight.sql"), 'migration C preflight');
+runMysql((string) file_get_contents("$migrations/billing-schedule-snapshot-migration.sql"), 'migration C');
+$validationC = runMysql((string) file_get_contents("$migrations/billing-schedule-snapshot-validation.sql"), 'migration C validation');
+preg_match('/\|\s+(\d+)\s+\|\s+(\d+)\s+\|\s+(\d+)\s+\|/', $validationC, $mc);
+echo 'Migration C validation: ' . ($mc ? "{$mc[2]}/{$mc[1]} passed, {$mc[3]} failed" : 'no summary') . "\n";
 echo trim(runMysql((string) file_get_contents(__DIR__ . '/fixtures/academic-term-test-db-preflight.sql'), 'test DB preflight')) . "\n";
 $total = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'")->fetchColumn();
 echo 'READY: ' . ACADEMIC_TERM_TEST_DB . " with $total tables.\n";
