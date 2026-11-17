@@ -53,7 +53,7 @@ Legend: `[x]` done · `[ ]` to do · **(you)** needs your decision or access · 
 
 **C. Billing (dev; production stays blocked until G0)**
 - [x] **(dev)** FS-T12: migration C (billing snapshot, One-Time ledger, `billing_items` FK to RESTRICT, one assessment billing per student-term, NULL-reason REVERSAL refused). **Done 2026-11-17, local dev only** (branch `fee-setup/fs-t12-migration-c`; validation 65/65, races 20/20, suite 11/11 on 11.8.8 and 10.4.32). Not approved yet: items 2, 3, and 4 of §2 are approved, and items 1 and 5 are open (`03-tests/FS-T12_REVIEW_CHECKS_REPORT.md`).
-- [ ] **(dev)** FS-T13: assessment reads the new schedule; fix L4 (new fees visible to cashier, allocation, online validation); tuition skipped. Student program and year come through an interface with a test double, because the real data is integration (DEF-11).
+- [ ] **(dev)** FS-T13: assessment reads the new schedule; fix L4 (new fees visible to cashier, allocation, online validation); tuition skipped. Student program and year come through an interface with a test double, because the real data is integration (DEF-11). Owner rule (2026-11-17): one billing per student-term; mid-term fees are added to the existing billing (Enrollment or Assessment), keeping each fee's own Standard or One-Time behaviour. The managed writer must append instead of refusing with `REVIEW_REQUIRED_LEGACY_TERM_BILLING` (see `03-tests/FS-T12_REVIEW_CHECKS_REPORT.md`, Owner decisions).
 - [ ] **(dev)** FS-T14: allocation order by snapshot (needs FS-05 from section A)
 - [ ] **(dev)** FS-T15: online tuition (remove the four `category_id = 1` blocks) with full payment regression
 

@@ -172,8 +172,21 @@ After S0-2a, both `pms_payment_db_test` databases had been rebuilt from the S0-2
 - The probe ran on 10.4.32 only. It tests constraint and trigger behaviour, not concurrency. The same constraints passed 65/65 on 11.8.8 in FS-T12.
 - Production and HostForge were not touched.
 
-## Owner decisions requested
+## Owner decisions (2026-11-17)
 
-1. **Rule 4:** keep "Enrollment or Assessment, one per student-term" (recommended), or narrow it to Assessment only.
-2. **Adjustments:** confirm the Release 2 direction, a separate append-only adjustment table, so migration C stays as built.
+1. **Rule 4: APPROVED as built (option A).** "Enrollment or Assessment, one per student-term" stays.
+   - Owner rule: a student has **one billing per term**, created at enrollment.
+   - Fees assessed later in the same term are **added to that same billing** as regular items. No second billing is created.
+   - This is the legacy rule (`BillingService::appendFeesToBilling`).
+   - Each added item keeps its own behaviour from Fee Setup (Standard or One-Time). An added fee is **not** forced to Standard.
+2. **Adjustments: APPROVED (option A).** Release 2 uses a separate append-only adjustment table that references the original item. Migration C stays as built.
+
+**Requirement for FS-T13, from decision 1:**
+- **What changes:** the managed assessment writer must add mid-term fees to the student-term's existing billing, of either type, Enrollment or Assessment.
+- **What it does today:** it creates its own `Assessment` billing, and it refuses with `REVIEW_REQUIRED_LEGACY_TERM_BILLING` when the term already has a billing.
+- **New test needed:** FS-T13 must also test adding a schedule item to an **Enrollment**-type billing under migration C. The probe above used an Assessment billing only.
+
+**Earlier requests, kept for reference:**
+- Rule 4: keep it (recommended), or narrow it to Assessment only.
+- Adjustments: confirm the Release 2 direction.
 3. **FS-T12 §2 item 5 (triggers):** the deploy question is answered. On 2026-11-17 the owner verified read-only on production that the Payment database user has `ALL PRIVILEGES`, including `TRIGGER`, and that `@@log_bin = 0`. The four triggers can be created at deploy. See FS-T12 report §2 item 5.
