@@ -81,6 +81,32 @@ The same `PaymentSafeError` approach fits the HIGH and MEDIUM rows (separate app
 - **Banners remain.** Generic "temporarily unavailable" banners remain on `payment-concern-portal.php:129` and `bank-reconciliation.php:76`. They show no raw text, but they still use banners (CLAUDE.md §14). Not changed.
 - **Production.** Not touched. This reaches production only through a later approved deploy.
 
+## Owner questions after approval (2026-11-17)
+
+**a) `ensureSequence()`: idempotent under concurrency, never consumes a number, and starts at the OR format's first value.**
+
+- **Idempotent (ACTUAL).**
+  - It runs one autocommit statement: `INSERT IGNORE INTO official_receipt_sequences (sequence_key, next_number) VALUES ('OR-<year>', 1)`.
+  - `sequence_key` is the table's **PRIMARY KEY** (`add_cashier_school_sales.sql:6–11`, `cashier-transaction-migration.sql:35–40`).
+  - When two requests run it at once, one inserts and the other waits on that key, sees the duplicate, and changes nothing.
+  - Each call is a single statement that holds only that one lock, so it cannot form a deadlock cycle, with another `ensureSequence()` or with a posting that holds the row `FOR UPDATE` (it simply waits until that posting commits).
+  - Inside a caller's transaction it does nothing.
+- **Never consumes a number (ACTUAL).**
+  - It never updates an existing row: `INSERT IGNORE` leaves it untouched.
+  - Only `consume()`, inside the posting transaction, advances `next_number`.
+  - The race test proved it. The second run started with **no** sequence row; `ensureSequence()` created it, and the 40 receipts were exactly `…-000001` to `…-000040`, gapless.
+- **Starting value and format (ACTUAL).**
+  - It starts at `next_number = 1`, so the first receipt is `OR-<year>-000001`.
+  - This is the same as the production migration seed (`add_cashier_school_sales.sql:13`: `CONCAT('OR-', YEAR(CURDATE())), 1`) and the unchanged production format `sprintf('%s-%06d', 'OR-<year>', n)` (`OfficialReceiptService`, as on `80dcc2b`).
+  - The year comes from PHP `date('Y')` with `Asia/Manila` (`config/config.php:142`), matching the `+08:00` database session.
+  - **Note:** no separate OR-format decision document exists in `docs/`. The format is the one already in production; the owner should confirm it is the approved format.
+
+**b) Does concern approval issue an OR? No (ACTUAL).**
+- `PaymentConcernService` has no reference to `OfficialReceiptService`, `reserve`, `receipt_number`, or `official_receipt_sequences`.
+- A verified concern posts a payment without an OR number; these are online or bank payments verified by Accounting.
+- So it takes no OR lock. Its locks follow the same order without that step: concern, reference, payment, then billing, billing items, allocations.
+- If concern approval ever starts issuing ORs, it must lock the OR sequence first, as the cashier paths do.
+
 ## Files
 
 | File | Change |
