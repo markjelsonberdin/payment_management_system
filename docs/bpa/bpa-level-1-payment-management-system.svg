@@ -14,26 +14,27 @@
 <path d="M1400,163 L1400,245 L1177,245 A7,7 0 0 0 1163,245 L1060,245 L1060,377" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
 <path d="M1790,163 L1790,350 L1647,350 A7,7 0 0 0 1633,350 L1367,350 A7,7 0 0 0 1353,350 L1177,350 A7,7 0 0 0 1163,350 L1090,350 L1090,377" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
 <path d="M1520,150 L1640,150 L1640,420 L1700,420" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
-<path d="M1120,990 L1170,990 L1170,120 L1120,120" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
-<path d="M880,420 L720,420" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1120,405 L1170,405 L1170,120 L1120,120" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M1120,1010 L1145,1010 L1145,450 L1120,450" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M880,420 L720,420" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
 <path d="M1000,463 L1000,677" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
-<path d="M1280,430 L1177,430 A7,7 0 0 0 1163,430 L1120,430" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1280,430 L1120,430" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
 <path d="M240,463 L240,560 L423,560 A7,7 0 0 1 437,560 L540,560 L540,677" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
-<path d="M600,463 L600,677" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
-<path d="M480,440 L430,440 L430,950 L520,950 L520,977" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M600,463 L600,677" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M480,440 L430,440 L430,950 L520,950 L520,977" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
 <path d="M480,700 L437,700 A7,7 0 0 0 423,700 L295,700" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
 <path d="M175,763 L175,905 L423,905 A7,7 0 0 1 437,905 L793,905 A7,7 0 0 1 807,905 L905,905 L905,977" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
 <path d="M660,763 L660,860 L793,860 A7,7 0 0 1 807,860 L940,860 L940,977" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
 <path d="M1000,763 L1000,977" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
-<path d="M1080,677 L1080,560 L1163,560 A7,7 0 0 1 1177,560 L1360,560 L1360,463" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
-<path d="M880,1000 L800,1000 L800,520 L660,520 L660,463" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M1080,677 L1080,560 L1138,560 A7,7 0 0 1 1152,560 L1360,560 L1360,463" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M880,1000 L800,1000 L800,520 L660,520 L660,463" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
 <path d="M720,1040 L880,1040" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
 <path d="M480,1000 L295,1000" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
 <path d="M295,1040 L480,1040" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
 <path d="M1120,1040 L1280,1040" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
 <path d="M1400,763 L1400,977" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
 <path d="M1520,700 L1700,700" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
-<path d="M1100,977 L1100,880 L1163,880 A7,7 0 0 1 1177,880 L1393,880 A7,7 0 0 1 1407,880 L1640,880 L1640,745 L1700,745" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<path d="M1100,977 L1100,880 L1138,880 A7,7 0 0 1 1152,880 L1393,880 A7,7 0 0 1 1407,880 L1640,880 L1640,745 L1700,745" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
 <path d="M1000,1063 L1000,1277" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
 <path d="M920,1277 L920,1170 L640,1170 L640,1063" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
 <path d="M175,1363 L175,1420 L593,1420 A7,7 0 0 1 607,1420 L1000,1420 L1000,1363" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
@@ -73,9 +74,10 @@
 <text x="175.0" y="420" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">POLICY</text>
 <text x="175.0" y="437" text-anchor="middle" font-size="11" fill="#111">(processing fee: pass to student</text>
 <text x="175.0" y="451" text-anchor="middle" font-size="11" fill="#111">or absorbed by school)</text>
-<rect x="480" y="377" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
-<text x="600.0" y="415" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">STUDENT ACCOUNT</text>
-<text x="600.0" y="434" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">PORTAL</text>
+<rect x="480" y="377" width="240" height="86" fill="#fff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="600.0" y="410" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">STUDENT PORTAL</text>
+<text x="600.0" y="427" text-anchor="middle" font-size="11" fill="#111">(other department;</text>
+<text x="600.0" y="441" text-anchor="middle" font-size="11" fill="#111">uses the PMS /api/v1)</text>
 <rect x="880" y="377" width="240" height="86" fill="#fff" stroke="#111" stroke-width="2"/>
 <text x="1000.0" y="415" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">STUDENT BILLING</text>
 <text x="1000.0" y="434" text-anchor="middle" font-size="15.5" font-weight="bold" fill="#111">AND ASSESSMENT</text>
@@ -142,7 +144,9 @@
 <text x="1490" y="342" text-anchor="middle" font-size="12.5" fill="#111">Year Level &amp; Term (per-unit tuition)</text>
 <text x="1615" y="250" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1615 258)">Document Requests</text>
 <text x="1615" y="266" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1615 258)">(process pending)</text>
-<text x="1188" y="640" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1188 640)">Payment Step Complete</text>
+<text x="1225" y="174" text-anchor="middle" font-size="12.5" fill="#111">Payment Step</text>
+<text x="1225" y="190" text-anchor="middle" font-size="12.5" fill="#111">Complete</text>
+<text x="1158" y="780" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1158 780)">Posted Payments</text>
 <text x="800" y="390" text-anchor="middle" font-size="12.5" fill="#111">Assessments &amp;</text>
 <text x="800" y="406" text-anchor="middle" font-size="12.5" fill="#111">Payable Balances</text>
 <text x="1015" y="580" text-anchor="middle" font-size="12.5" fill="#111" transform="rotate(-90 1015 580)">Student Balances</text>

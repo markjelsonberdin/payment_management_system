@@ -22,6 +22,7 @@
 | AD-5 | **Billing is separate from balance settlement.** Generating or updating an assessment publishes the obligations and outstanding balance to the Student Portal. It does not demand immediate full payment. Payment is a separate, student-initiated event, and students may settle progressively during the term, subject to approved payment policies, deadlines and enrollment requirements. | SET-1 to SET-11; context BPMN payment flow redrawn (no billing-to-channel link, student-initiated payment events, partial vs full settlement); hierarchy 2.6, 3.0, 4.4 |
 | AD-6 | **Two fixed fee categories and a separate Departmental Fees price list** (project owner, 2026-11-15; J1). The only fee categories are **Academic Fee** and **Non-Academic Fee**, organised as Category → Fee Group → Fee Breakdown (for example Non-Academic → Miscellaneous Fee → Registration). Miscellaneous and Supplementary are Fee Groups, not categories. **Departmental fees are the fees for documents a student requests from the Registrar.** They are kept in a **separate price list** (not in Fee Setup, not in enrollment assessment). How they are paid and released is not yet confirmed (DEP-2, DEP-3). | Replaces AD-1's four categories; FS-1, FS-1a, FS-4a, FS-11, FS-12, ALLOC-1, ALLOC-2; new DEP requirements; BPA Level 1 |
 | AD-7 | **Microservices target** (project owner decision, 2026-11-15). The target architecture is microservices with REST APIs. The current PHP application is a legacy modular monolith, migrated incrementally. The modules in the BPA describe business processes; they are not automatically one deployable service each. | Resolves the microservices vs modular-monolith contradiction; `modules/payment/.agents/rules/payment-system.md` and `.agents/skills/payment-architecture/SKILL.md` updated to match |
+| AD-8 | **Logical architecture gaps G-1 to G-4 approved** (project owner, 2026-11-17; `docs/payment-rebuild/05-architecture/LOGICAL_SYSTEM_ARCHITECTURE.md`, PR #24). **G-1:** the Student Portal belongs to another department and is an external consumer of the PMS `/api/v1`, so it is drawn as an external box. **G-2:** the Departmental Fees price list is owned by the Fee Catalogue and Policy service. **G-3:** billing adjustments belong to Billing and Assessment; the Student Credit Ledger belongs to Payment and Ledger. **G-4:** Student Billing and Assessment owns the Enrollment Department integration in both directions, so it sends "payment step complete" after it receives the posted payment. | BPA Level 1 (Student Portal external; posted payments to Billing; payment step complete from Billing); ENR-5; Level 1 flow table and module mapping |
 
 ## BPA Level 1: module interaction (main deliverable)
 
@@ -29,7 +30,7 @@
 
 Title: **BPA Payment Management System, Level 1 (To-Be)**. Revised 2026-11-15 after the FS-T1 fee-setup decisions and an architecture review.
 
-Solid boxes are PMS modules. Dashed boxes are external groups or systems we integrate with: the Enrollment Department, Registrar, Curriculum Department, PayMongo, Google Cloud Vision OCR, AUB Bank and the email service. Each arrow is a labeled data flow; dashed arrows carry data exchanged with an external group. The grey band at the bottom is a **cross-cutting control** that applies to every PMS module, so it is not drawn as one arrow per module.
+Solid boxes are PMS modules. Dashed boxes are external groups or systems we integrate with: the Student Portal (other department), the Enrollment Department, Registrar, Curriculum Department, PayMongo, Google Cloud Vision OCR, AUB Bank and the email service. Each arrow is a labeled data flow; dashed arrows carry data exchanged with an external group. The grey band at the bottom is a **cross-cutting control** that applies to every PMS module, so it is not drawn as one arrow per module.
 
 All flows are **To-Be**. Not yet implemented (verified against the code on 2026-11-15): Academic Year and Term Management, the Curriculum and Registrar integrations, Departmental Fees, per-unit tuition, and School Sales voids and reversals (the tables exist, but no code writes to them).
 
@@ -47,19 +48,20 @@ All flows are **To-Be**. Not yet implemented (verified against the code on 2026-
 | Payment Fee Policy | Processing fee policy (passed to the student or absorbed by the school) | Online Payment (QR Ph) |
 | Fee Setup Configuration | Affected assessments (fee version replacement) | Student Billing: Billing Adjustment (module "Billing Adjustment and Student Credit") |
 | Billing Adjustment and Student Credit | Credits and adjustments | Student Billing and Assessment |
-| Student Billing and Assessment | Assessments and payable balances | Student Account Portal |
+| Student Billing and Assessment | Assessments and payable balances | Student Portal (external, through the PMS `/api/v1`) |
 | Student Billing and Assessment | Student balances | Walk-in Payment Collection |
 | Walk-in Payment Collection | Excess cash as Student Credit | Billing Adjustment and Student Credit |
-| Student Account Portal | Pay online request | Online Payment (QR Ph) |
+| Student Portal | Pay online request | Online Payment (QR Ph) |
 | Online Payment (QR Ph) | QR Ph payment request | PayMongo |
 | PayMongo | Signed payment status webhook | Payment Verification and Allocation |
 | Online Payment / Walk-in / Payment Concern | Pending QR payments, walk-in payments, verified concern payments | Payment Verification and Allocation |
-| Payment Verification and Allocation | Payment step complete | Enrollment Department |
-| Payment Verification and Allocation | Payment history and updated balance | Student Account Portal |
+| Payment Verification and Allocation | Posted payments | Student Billing and Assessment |
+| Student Billing and Assessment | Payment step complete (after checking posted payments against the down-payment rule, PAY-1) | Enrollment Department |
+| Payment Verification and Allocation | Payment history and updated balance | Student Portal |
 | Payment Verification and Allocation | Collections | Collection Reports and Analytics |
 | Payment Verification and Allocation | Recorded payments | AUB Bank Reconciliation |
 | Payment Verification and Allocation / School Item Sales / User Accounts | Confirmations and receipts, sale notifications, login and password-reset emails | Email service |
-| Student Account Portal | Payment concern and receipt upload | Payment Concern and Receipt Verification |
+| Student Portal | Payment concern and receipt upload | Payment Concern and Receipt Verification |
 | Payment Concern and Receipt Verification ↔ Google Cloud Vision OCR | Receipt images → extracted text, for human review only | — |
 | AUB Bank | Bank statement file | AUB Bank Reconciliation |
 | AUB Bank Reconciliation | Bank matches for Accounting review (a match is not a confirmed payment) | Payment Concern and Receipt Verification |
@@ -102,7 +104,7 @@ A focused hierarchy of 1.0 and 2.0 only is in [`bpa-fee-setup-and-billing.png`](
 | Departmental Fees | Not yet in the hierarchy |
 | Student Billing and Assessment | 2.0 |
 | Billing Adjustment and Student Credit (Student Billing: Billing Adjustment) | 8.0 |
-| Student Account Portal | Student-facing parts of 2.0, 3.0, 4.0 and 6.0 (2.6, 3.1, 3.4, 4.6, 6.1) |
+| Student Portal (external since AD-8; it uses the PMS `/api/v1`) | Student-facing parts of 2.0, 3.0, 4.0 and 6.0 (2.6, 3.1, 3.4, 4.6, 6.1) |
 | Online Payment (QR Ph) | 3.0 (3.1, 3.4, 3.5, 3.6, 3.8) |
 | Walk-in Payment Collection | 3.0 (3.1, 3.2, 3.3, 3.5, 3.7, 3.8) |
 | School Item Sales | 5.0 |
@@ -335,7 +337,7 @@ Existing and verified: billing does not start a payment today. The student start
 | ENR-2 | Payment is a **mandatory enrollment step**, with no skipped steps. A student is not officially enrolled until the Payment step is complete. | CONFIRMED BUSINESS RULE |
 | ENR-3 | Students must be **assessable while awaiting enrollment completion**, at the Payment step, and not only after reaching Enrolled status. | CONFIRMED BUSINESS RULE |
 | ENR-4 | Billing for a student is triggered by a validated Enrollment Department notification that the student reached the Payment step (BILL-1). | CONFIRMED BUSINESS RULE |
-| ENR-5 | After a verified payment that satisfies the down-payment rule (PAY-1), the PMS sends "Payment step complete" to the Enrollment Department. | PROPOSED SYSTEM SOLUTION |
+| ENR-5 | After a verified payment that satisfies the down-payment rule (PAY-1), the PMS sends "Payment step complete" to the Enrollment Department. Student Billing and Assessment sends it, after it receives the posted payment (AD-8, G-4). | PROPOSED SYSTEM SOLUTION |
 | ENR-6 | Remove the "Enrolled only" eligibility filter used today by bulk billing (`RegistrarCohortClient.php` requires `enrollment_status = Enrolled`). | TECHNICAL IMPLEMENTATION REQUIREMENT |
 | ENR-7 | Separate integrations: the Enrollment Department (term, status, Payment-step signal, enrolled units, completion callback) and the Registrar (student information). Today one "Registrar" client does both. | TECHNICAL IMPLEMENTATION REQUIREMENT |
 | ENR-8 | An integration contract with the Enrollment Department: transport (push or pull), message formats, identifiers, error handling. Build it behind an adapter with a test provider until the contract is known. | TECHNICAL IMPLEMENTATION REQUIREMENT |
