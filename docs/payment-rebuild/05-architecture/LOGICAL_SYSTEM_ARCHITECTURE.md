@@ -49,7 +49,7 @@ It does not redo M0. The service list, the merges (Receipt into Collections and 
 | 10 | Audit and Operations | Audit events, jobs, alerts | Partial: one shared outbox today (V-08) |
 | — | API Gateway (edge, not a business service) | `/api/v1` and `/internal/v1` routing, one owner per path | `/api/v1` exists only as drafts |
 
-Table owners are listed per table in `DATA_OWNERSHIP_MATRIX.csv`.
+Table owners are listed per table in `DATA_OWNERSHIP_MATRIX.csv` (M0 evidence). The target rules (only the owner writes, how others read, what breaks the rules today, and the fix) are in [`DATA_OWNERSHIP_MATRIX.md`](DATA_OWNERSHIP_MATRIX.md) and `DATA_OWNERSHIP_TARGET.csv`.
 
 ## 4. BPA Level 1 modules mapped to services (PROPOSED)
 
