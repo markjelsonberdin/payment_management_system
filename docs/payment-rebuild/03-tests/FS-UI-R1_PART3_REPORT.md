@@ -163,3 +163,47 @@ The success pop-up comes from saving the Laboratory draft again; nothing was act
 - **"Same as group" in the Edit draft select.** The spec's Edit draft section names this option "Same as group", but acceptance #2 forbids the text anywhere. The option now reads "Whole group", and the other option reads "Only some…". The saved values are unchanged (`same` / `narrow`).
 - **Phone label rows are uppercase.** Below 768 px, the label rows in the fee lines are uppercase 12px (CSS `::before`), as table headers. This is consistent with "uppercase only in table headers"; the audit does not read pseudo-elements.
 - **Activate when a check fails.** The main button is not offered, which is the current behaviour, rather than shown disabled.
+
+## 9. Closeout (2026-11-18)
+
+### Changes
+1. **Load-error pop-up:** [Retry] is the primary navy button (`#17477f`, hover `#123660`) in light and dark. Page-scoped: `loadFailed()` adds `.fs-retry` to that one button and `fee-setup-tabs.css` styles it. The error icon and title stay. `assets/css/sms-popup.css` is unchanged (`git diff` empty), so other pages and other pop-ups (e.g. "Archive <code>?") keep their styles.
+2. **Activate dialog, Fees list:** a fee archived in the catalogue shows the "Archived" tag (`fs-tag is-gray`, the same tag as on the schedule card), before its One-Time tag if any. Measured: "ID Lace Archived ₱80.00" in the Uniform dialog.
+
+### Re-run
+| Test | Result |
+|---|---|
+| `payment-fee-setup-ui-r1-regression` | **PASS 173** (+3 closeout checks) |
+| Mutation: Archived tag removed from the Activate list | FAIL as expected |
+| Mutation: Retry back to danger | FAIL as expected; both files restored, `cmp` identical |
+| Rendered markup (acceptance #2), `after/rendered` | **PASS 432 checks over 72 snapshots** |
+| AA contrast, re-taken shots | 0 failures (10: min 4.97 light, 6.16 dark; 20: min 7.69 light, 9.36 dark); all 72 after-shots: 0 failures, min 4.64 |
+| Console errors / icon-only buttons without name or tooltip | 0 / 0 |
+
+Re-taken screenshots (only these changed): `after/10-activate-failing-check-{light,dark,narrow}.png` and `after/20-load-error-popup-{light,dark,narrow}.png`; their rendered snapshots and `after-report.json` entries were replaced.
+
+### Branch lineage (actual git output; nothing merged or rebased)
+```
+$ git log --oneline -1 48454d5^          # parent of the first FS-UI-R1 commit
+919a714 S0-2a report: record production reference_number evidence for the NOT NULL task
+$ git ls-remote origin refs/heads/rebuild/future-payment-system refs/heads/merge/fs-t12-into-rebuild refs/heads/ui/fs-ui-r1-part1 refs/heads/ui/fs-ui-r1-part2 refs/heads/ui/fs-ui-r1-part3
+016daa8688f9b26473e6d9eb2a3deecdf59c4288	refs/heads/merge/fs-t12-into-rebuild
+919a714659b40360bae78cf1ff5d9fdd74a1c396	refs/heads/rebuild/future-payment-system
+9fe390d38d9960461106db1711843561aac97904	refs/heads/ui/fs-ui-r1-part1
+da148e18daee1b3d7fd4da3d8d24b0a97d427223	refs/heads/ui/fs-ui-r1-part2
+94fc7ddcb1934ac4fbfb8e6af8b25d36ba743bb5	refs/heads/ui/fs-ui-r1-part3
+$ git log --oneline --first-parent 919a714..ui/fs-ui-r1-part3
+94fc7dd FS-UI-R1 part 3: Fee Setup dialogs, drawers, states, responsive and a11y
+da148e1 FS-UI-R1 part 2: Fee Setup tab contents (schedule, catalogue, terms)
+9fe390d FS-UI-R1 part 1 fix-up: one primary, checks block, chips, mobile tabs, sticky toolbar
+48454d5 FS-UI-R1 part 1: Fee Setup design system and page shell
+$ git merge-base --is-ancestor 016daa8 ui/fs-ui-r1-part3; echo $?
+1
+$ git merge-base ui/fs-ui-r1-part3 016daa8
+919a714659b40360bae78cf1ff5d9fdd74a1c396
+$ git log --oneline 919a714..016daa8 | wc -l
+10
+```
+- `ui/fs-ui-r1-part1` was branched from **`919a714`**, which is the current tip of `rebuild/future-payment-system` on origin. Parts 2 and 3 are a straight line on top of it (4 commits, plus this closeout).
+- `ui/fs-ui-r1-part3` does **not** contain `merge/fs-t12-into-rebuild` (`016daa8`): the common base is `919a714`, and `016daa8` adds 10 commits (FS-T12 migration C and its review records) that are not on the FS-UI-R1 line.
+- File overlap between the two lines (`git diff --name-only 919a714 016daa8` vs `919a714 94fc7dd`): only `docs/payment-rebuild/PROGRESS.md`. No code file is touched by both. Integrating the two lines (merge order into `rebuild`) is a separate decision for the owner.

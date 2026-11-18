@@ -218,8 +218,14 @@
 
     /** Load error: an error pop-up with Retry (FS-UI-R1 "STATES"). */
     function loadFailed(title, message, retry) {
-        return window.smsPopup.confirm({ tone: 'danger', icon: 'ti-cloud-off', title: title, message: message || 'Nothing was changed. Check your connection, then try again.',
-            actionLabel: 'Retry', actionIcon: 'ti-refresh' }).then(function (r) { if (r && retry) retry(); });
+        var shown = window.smsPopup.confirm({ tone: 'danger', icon: 'ti-cloud-off', title: title, message: message || 'Nothing was changed. Check your connection, then try again.',
+            actionLabel: 'Retry', actionIcon: 'ti-refresh' });
+        // The pop-up is built synchronously. Retry is not destructive, so it takes the primary (navy) style on this
+        // page (fee-setup-tabs.css .fs-retry); the error icon and title stay. The shared pop-up CSS is not changed.
+        var shells = document.querySelectorAll('.sms-popup'), last = shells[shells.length - 1];
+        var action = last && last.querySelector('.sms-popup__footer .sms-popup__button--danger');
+        if (action) action.classList.add('fs-retry');
+        return shown.then(function (r) { if (r && retry) retry(); });
     }
 
     /**

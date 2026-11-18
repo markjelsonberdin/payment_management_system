@@ -39,7 +39,7 @@ $breadcrumbs = [
     ['label' => 'Fee Setup', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=7']);
+paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=8']);
 require_once ROOT_PATH . '/includes/layout-start.php';
 $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
@@ -454,9 +454,9 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     <?php endif; ?>
 </div>
 
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=2') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=3') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=2') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=3') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=2') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=3') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-copy.js?v=2') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

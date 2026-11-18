@@ -671,3 +671,10 @@
    light-theme danger fill (#b42318, 6.5:1) so the Retry and danger buttons meet AA. */
 .fs-ui[data-theme="dark"] .sms-popup__button--danger, [data-theme="dark"] .fs-ui .sms-popup__button--danger { background: #b42318; }
 .fs-ui[data-theme="dark"] .sms-popup__button--danger:hover:not(:disabled), [data-theme="dark"] .fs-ui .sms-popup__button--danger:hover:not(:disabled) { background: #912018; }
+
+/* Load-error pop-up (closeout): Retry is not destructive, so it is the primary navy button. Page-scoped:
+   fee-setup-common.js adds .fs-retry to this one button; other pop-ups keep the shared styles. */
+.fs-ui .sms-popup__button.fs-retry,
+.fs-ui[data-theme="dark"] .sms-popup__button.fs-retry, [data-theme="dark"] .fs-ui .sms-popup__button.fs-retry { background: #17477f; color: #fff; }
+.fs-ui .sms-popup__button.fs-retry:hover:not(:disabled),
+.fs-ui[data-theme="dark"] .sms-popup__button.fs-retry:hover:not(:disabled), [data-theme="dark"] .fs-ui .sms-popup__button.fs-retry:hover:not(:disabled) { background: #123660; }

@@ -337,7 +337,9 @@ document.addEventListener('DOMContentLoaded', function () {
         $('actTitle').textContent = ok ? 'Activate ' + v.group_name + ' v' + v.version_no + '?' : v.group_name + ' v' + v.version_no + ' cannot be activated yet';
         // Summary list without table borders: Applies to, Total, Fees (name, a One-Time tag only, amount).
         var fees = v.lines.length ? '<ul class="fs-fee-list">' + v.lines.map(function (l) {
-            return '<li><span>' + esc(l.breakdown_name) + (l.behavior !== 'Standard' ? ' <span class="fs-tag is-outline ms-1">' + esc(l.behavior) + '</span>' : '') + '</span><span class="fs-money">' + K.peso(l.amount) + '</span></li>';
+            // Same tags as the schedule card: "Archived" when the fee is archived in the catalogue; One-Time only when not Standard.
+            return '<li><span>' + esc(l.breakdown_name) + (l.breakdown_archived ? ' <span class="fs-tag is-gray ms-1">Archived</span>' : '') +
+                (l.behavior !== 'Standard' ? ' <span class="fs-tag is-outline ms-1">' + esc(l.behavior) + '</span>' : '') + '</span><span class="fs-money">' + K.peso(l.amount) + '</span></li>';
         }).join('') + '</ul>' : '<span class="fs-meta">No fees</span>';
         $('actSummary').innerHTML = [['Applies to', esc(K.appliesWords(v.all_programs, v.programs, v.all_year_levels, v.year_levels))], ['Total', '<span class="fs-money">' + K.peso(v.total) + '</span>'], ['Fees', fees]]
             .map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('');

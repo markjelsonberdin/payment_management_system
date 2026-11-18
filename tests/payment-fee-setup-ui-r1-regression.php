@@ -31,7 +31,7 @@ foreach (['--fs-text-title: 1.5rem', '--fs-text-dialog: 1.125rem', '--fs-text-ca
           '--fs-row-min: 3rem', '--fs-btn-h: 2.25rem', '--fs-btn-h-sm: 2rem', '--fs-btn-radius: 9px', '--fs-card-radius: 12px', '--fs-tag-h: 1.375rem'] as $token) {
     $check(str_contains($css, $token), "token $token");
 }
-$check(str_contains($page, "fee-setup-tabs.css?v=7"), 'stylesheet version bumped so browsers load the new rules');
+$check(str_contains($page, "fee-setup-tabs.css?v=8"), 'stylesheet version bumped so browsers load the new rules');
 
 // ---------------------------------------------------------------- page shell
 $headerStart = strpos($page, '<header class="payment-page-header fs-page-header">');
@@ -225,5 +225,10 @@ $check(str_contains($card, 'K.actionSet(v.group_name, a, [])') && str_contains($
 $check(substr_count($page, 'class="btn-close"') === substr_count($page, 'aria-label="Close" title="Close"'), 'every × has an aria-label and a tooltip');
 $check(str_contains($common, '__fsTrigger') && str_contains($common, "t.focus();"), 'focus returns to the trigger when a dialog or drawer closes');
 $check(!str_contains($page, 'data-bs-keyboard="false"'), 'Esc closes every dialog (Bootstrap focus trap kept)');
+
+// ---------------------------------------------------------------- closeout (2026-11-18)
+$check(str_contains($common, "action.classList.add('fs-retry')") && str_contains($css, '.fs-ui .sms-popup__button.fs-retry,') && str_contains($css, '{ background: #17477f; color: #fff; }'), 'load-error Retry is the primary navy button (page-scoped)');
+$check(!is_file($root . '/assets/css/sms-popup.css') || !str_contains($read('assets/css/sms-popup.css'), 'fs-retry'), 'the shared pop-up CSS is not changed');
+$check(str_contains($schedule, "(l.breakdown_archived ? ' <span class=\"fs-tag is-gray ms-1\">Archived</span>' : '')"), 'Activate fees list tags an archived fee "Archived" (same tag as the card)');
 
 echo "PASS: $checks FS-UI-R1 checks (part 1 shell and design system, part 2 tab contents, part 3 dialogs, drawers, states, responsive, a11y, FS-07).\n";
