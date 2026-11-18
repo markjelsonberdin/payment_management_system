@@ -27,7 +27,7 @@ foreach (['--fs-text-title: 1.5rem', '--fs-text-dialog: 1.125rem', '--fs-text-ca
           '--fs-row-min: 3rem', '--fs-btn-h: 2.25rem', '--fs-btn-h-sm: 2rem', '--fs-btn-radius: 9px', '--fs-card-radius: 12px', '--fs-tag-h: 1.375rem'] as $token) {
     $check(str_contains($css, $token), "token $token");
 }
-$check(str_contains($page, "fee-setup-tabs.css?v=5"), 'stylesheet version bumped so browsers load the new rules');
+$check(str_contains($page, "fee-setup-tabs.css?v=6"), 'stylesheet version bumped so browsers load the new rules');
 
 // ---------------------------------------------------------------- page shell
 $headerStart = strpos($page, '<header class="payment-page-header fs-page-header">');
@@ -103,4 +103,57 @@ $check(str_contains($common, "bar.classList.toggle('is-stuck'") && str_contains(
 // 6. "More" keeps the secondary style when open.
 $check(str_contains($css, "#feeSetupPage .fs-page-header .dropdown-toggle.show {"), "\"More\" stays secondary when open");
 
-echo "PASS: $checks FS-UI-R1 part 1 checks (tokens, page shell, buttons, tags, menu, dialog anatomy, pop-ups, fix-up).\n";
+// ---------------------------------------------------------------- PART 2: tab contents (2026-11-18)
+$fn = static function (string $src, string $start, string $end): string {
+    $a = strpos($src, $start); $b = $a === false ? false : strpos($src, $end, $a + 1);
+    return ($a === false || $b === false) ? '' : substr($src, $a, $b - $a);
+};
+$copy = $read('modules/payment/assets/js/fee-setup-copy.js');
+$card = $fn($schedule, 'function versionCard(', 'function btn(');
+$empty = $fn($schedule, 'function emptyCard(', 'function narrowWords(');
+$groupCard = $fn($catalogue, 'function groupCard(', 'function btn(');
+$termRow = $fn($tabs, 'function rowActions(', 'function btn(');
+$check($card !== '' && $empty !== '' && $groupCard !== '' && $termRow !== '', 'part 2 renderers found');
+// Global: tab label spacing, text-only secondary buttons, no codes in lists.
+foreach (['Fee </span>Schedule', 'Fee </span>Catalogue', 'Academic </span>Terms'] as $label) {
+    $check(str_contains($page, '<span class="fs-tab-label"><span class="fs-tab-prefix">' . $label . '</span></button>'), "tab label \"$label\" is one inline run (one space)");
+}
+$secondaryWithIcon = '#btn-(?:outline-[a-z]+|light|secondary)\b[^>
+]*>(?:<span[^>]*>[^<]*</span>)?<i class="ti [a-z0-9-]+(?: me-1)?" aria-hidden="true"></i>[A-Za-z]#';
+$check(!preg_match($secondaryWithIcon, $page . $schedule . $catalogue . $tabs . $copy), 'no secondary button has an icon next to its text');
+$check(str_contains($tabs, 'var withIcon = /(^|\s)btn-(primary|danger)(\s|$)/.test(cls);'), 'terms helper adds an icon only to primary or danger buttons');
+$check(!str_contains($card . $empty . $groupCard, 'fs-code') && !preg_match('/esc\((?:g\.group_code|l\.fee_code|b\.fee_code)\)/', $schedule . $catalogue), 'no GRP-/BRK- codes in lists');
+$check(substr_count($schedule, 'group_code') === 1 && str_contains($schedule, "\$('historyContext').textContent = g.group_code"), 'the group code shows only in the version history drawer');
+$check(!str_contains($fn($schedule, 'function renderDraft(', 'function updateTotal('), 'esc(l.code)'), 'no fee codes in the edit-draft lines');
+// Fee Schedule: one primary per card, normal-colour totals, tags only when needed.
+$check(substr_count($card, "'btn-primary'") === 1 && substr_count($card, 'btn btn-sm btn-primary" disabled') === 1 && !str_contains($card, 'btn-success'), 'draft card: Activate is the only primary (enabled or disabled)');
+foreach (["btn('edit', vid, 'Edit draft', 'btn-outline-primary')", "btn('archive', vid, 'Archive draft', 'btn-outline-primary')", "btn('duplicate', vid, 'Make a new draft', 'btn-outline-primary')"] as $b) $check(str_contains($card, $b), "secondary: $b");
+$check(!str_contains($css, '.fs-group.is-draft') && !str_contains($card, 'is-draft'), 'no coloured draft card or total');
+$check(str_contains($card, "(l.behavior !== 'Standard' ? '<span class=\"fs-tag is-outline\">'") && !str_contains($card, "'is-muted') + '\">' + esc(l.behavior)"), 'behavior: a tag only when not Standard');
+$check(!str_contains($card . $empty, 'Same as group') && str_contains($card, "'<td data-label=\"Applies to\">' + esc(narrow) + '</td>'"), 'applies to: only when narrower than the group');
+$check(str_contains($schedule, '<span class="fs-meta fs-priority-unset">Priority not set</span>') && str_contains($catalogue, '<span class="fs-meta fs-priority-unset">Priority not set</span>'), '"Priority not set" is muted text, no pill');
+$check(str_contains($schedule, "'<span class=\"fs-chip is-priority\">Priority '"), 'a set priority stays a tag');
+$check(str_contains($page, 'id="historyPanel"') && str_contains($page, 'class="offcanvas offcanvas-end fs-panel fs-panel-480"') && str_contains($page, '<ul class="fs-history-list" id="historyRows"></ul>')
+    && str_contains($css, '.fs-panel.fs-panel-480 { width: min(480px, 100vw); }'), 'version history is a 480px right drawer with a list');
+$check(str_contains($schedule, 'historyPanel.show();') && !str_contains($schedule, "<table class=\"table fs-history"), 'history opens the drawer, not a dialog or table');
+$check(str_contains($page, 'id="tbTerm"') && !str_contains($page, 'id="tbAy"') && !str_contains($page, 'id="tbSem"'), 'one term select');
+// Fee Catalogue: no Active tag; row and group "⋯" menus.
+$check(!str_contains($catalogue, '>Active</span>') && str_contains($catalogue, "status === 'Archived' ? '<span class=\"fs-tag is-gray\">Archived</span>' : ''"), 'only an Archived tag, never Active');
+$check(str_contains($groupCard, "btn('edit-group'") && str_contains($groupCard, "btn('add-bd'") && str_contains($groupCard, "K.moreMenu(g.group_name, more)")
+    && str_contains($groupCard, "label: 'Reorder', attrs: 'data-cat-action=\"reorder\"") && str_contains($groupCard, "label: 'Archive', attrs: 'data-cat-action=\"archive-group\""), 'group: Edit and Add breakdown visible; Reorder and Archive in the menu');
+$check(str_contains($groupCard, "label: 'Rename', attrs: 'data-cat-action=\"rename-bd\"") && str_contains($groupCard, "K.moreMenu(b.fee_name, items)") && !str_contains($groupCard, "btn('rename-bd'"), 'row: Rename and Archive in a row menu');
+// Academic Terms: one contextual action and a menu; no Semester column; J5.35 filters unchanged.
+$check(str_contains($termRow, "btn('open-term', t,") && str_contains($termRow, "btn('close-term', t,") && str_contains($termRow, 'window.FeeSetupKit.moreMenu(t.term_name, more)'), 'row: one contextual action + menu');
+foreach (['data-action="details"', 'data-action="edit-term"', 'data-action="archive-term"'] as $a) $check(str_contains($termRow, $a), "row menu holds $a");
+$check(!str_contains($tabs, '<th>Semester</th>') && str_contains($tabs, '<th>Term</th><th>Dates</th><th>Status</th>'), 'no Semester column');
+$check(str_contains($css, '.fs-row-actions { flex-wrap: nowrap; align-items: center; }'), 'row actions never wrap');
+$check(str_contains($tabs, "['fAy', 'fStatus', 'fSort'].forEach(function (id) { \$(id).addEventListener(id === 'fAy' ? 'input' : 'change', render); });")
+    && str_contains($page, 'id="fAy" type="search"') && str_contains($page, 'id="fStatus"') && str_contains($page, 'id="fSort"'), 'J5.35 search, filter and sort unchanged');
+foreach (['startClose(tid)', 'startArchive(tid)', 'startAyArchive(ay)', 'startOpen(tid)'] as $c) $check(str_contains($tabs, $c), "confirmation kept: $c");
+// "⋯" menus: keyboard accessible through the Bootstrap dropdown (Enter/Space, arrows, Esc).
+$more = $fn($common, 'function moreMenu(', 'function dateTime(');
+$check(str_contains($more, 'data-bs-toggle="dropdown"') && str_contains($more, 'aria-expanded="false"') && str_contains($more, 'aria-label="More actions for ')
+    && str_contains($more, 'title="More actions"') && str_contains($more, 'class="dropdown-item') && str_contains($more, '<button type="button" class="fs-more"'), 'menu: button toggle with aria-label, tooltip, button items');
+$check(str_contains($more, '{"strategy":"fixed"}'), 'menu is not clipped by a scrolling table');
+
+echo "PASS: $checks FS-UI-R1 part 1 checks (tokens, page shell, buttons, tags, menu, dialog anatomy, pop-ups, fix-up, part 2 tab contents).\n";

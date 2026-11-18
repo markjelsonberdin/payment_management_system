@@ -215,9 +215,7 @@
 /* ---------- group card (schedule and catalogue) ---------- */
 .fs-group { margin-bottom: 1rem; overflow: hidden; transition: var(--sms-transition); }
 .fs-group:hover { box-shadow: var(--sms-shadow-md); }
-.fs-group.is-draft { border-color: #fde68a; }
 .fs-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; padding: .95rem 1.1rem; background: var(--sms-surface-muted); border-bottom: 1px solid var(--sms-border-soft); }
-.fs-group.is-draft .fs-group-head { background: #fffbeb; }
 .fs-group-id { display: flex; align-items: flex-start; gap: .75rem; min-width: 0; flex: 1 1 22rem; }
 .fs-group-name { margin: 0; font-size: 1.02rem; font-weight: 800; color: var(--sms-heading); }
 .fs-code { font-family: var(--bs-font-monospace); font-size: .74rem; color: var(--sms-text-muted); }
@@ -226,7 +224,6 @@
 .fs-group-total { text-align: right; }
 .fs-group-total span { display: block; font-size: .66rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--sms-text-muted); }
 .fs-group-total strong { font-size: 1.1rem; font-weight: 800; color: var(--sms-heading); font-variant-numeric: tabular-nums; }
-.fs-group.is-draft .fs-group-total strong { color: #92400e; }
 .fs-group-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .fs-group-actions .fs-lock-hint { margin: 0; }
 .fs-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 700;
@@ -291,10 +288,6 @@
 .fs-skeleton.is-tall { height: 12rem; }
 @keyframes fs-pulse { 50% { opacity: .55; } }
 
-/* ---------- dark theme: draft tints from the payment-status warning palette ---------- */
-[data-theme="dark"] .fs-group.is-draft { border-color: rgba(251, 191, 36, .35); }
-[data-theme="dark"] .fs-group.is-draft .fs-group-head { background: rgba(146, 64, 14, .18); }
-[data-theme="dark"] .fs-group.is-draft .fs-group-total strong { color: #fbbf24; }
 [data-theme="dark"] .fs-dialog-note.is-info { border-color: rgba(56, 189, 248, .35); background: rgba(7, 89, 133, .2); color: #7dd3fc; }
 
 @media (max-width: 767.98px) {
@@ -494,3 +487,61 @@
 }
 :is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-checks-toggle:hover { text-decoration: underline; }
 [data-theme="dark"] :is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-checks-toggle { color: var(--sms-primary-light); }
+
+/* ======================================================================
+ * FS-UI-R1 PART 2 (2026-11-18): the three tab contents. Same features, less noise.
+ * ====================================================================== */
+
+/* Tabs: the label is one inline run, so words keep a single normal space. */
+.fs-tab-label { white-space: nowrap; }
+
+/* Group cards (schedule and catalogue): no coloured background for any state; total in the normal text colour. */
+.fs-group-head { background: transparent; }
+.fs-group-name { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: var(--fs-text-card); font-weight: 600; }
+.fs-group-meta { font-size: var(--fs-text-meta); color: var(--sms-text-muted); }
+.fs-group-total span { color: var(--sms-text-muted); }
+.fs-group-total strong { font-size: var(--fs-text-card); font-weight: 600; color: var(--sms-heading); }
+.fs-group-actions { align-items: center; }
+.fs-priority-unset { white-space: nowrap; padding-top: .125rem; }
+
+/* Fee Schedule toolbar: one compact row, label beside the term select. */
+.fs-termbar-fields > div { display: flex; align-items: center; gap: .5rem; }
+.fs-termbar #tbTerm { min-width: 15rem; }
+
+/* Fee lines: Fee, Behavior, Applies to, Amount (last, right, 120px). Empty cells stay empty. */
+.fs-lines { table-layout: fixed; }
+.fs-lines td { height: var(--fs-row-min); }
+.fs-lines th:nth-child(2), .fs-lines td:nth-child(2) { width: 140px; }
+.fs-lines th:nth-child(3), .fs-lines td:nth-child(3) { width: 220px; }
+.fs-lines th:last-child, .fs-lines td:last-child { width: 120px; }
+.fs-lines .fs-line-name { font-weight: 500; }
+
+/* "⋯" menus */
+.fs-more-wrap { display: inline-flex; }
+.fs-row-actions { flex-wrap: nowrap; align-items: center; }
+
+/* Catalogue rows: order number, name, an Archived tag only when archived, a row menu. */
+.fs-bd { min-height: var(--fs-row-min); padding-top: .375rem; padding-bottom: .375rem; }
+.fs-bd-left { gap: .5rem; }
+.fs-bd-left .fs-line-name { font-weight: 500; }
+.fs-order { flex: 0 0 auto; width: auto; min-width: 1.25rem; height: auto; background: transparent; color: var(--sms-text-muted);
+    font-size: var(--fs-text-meta); font-weight: 500; }
+
+/* Terms: the Semester column is gone and the row actions never wrap. */
+.fs-term-table { min-width: 720px; }
+.fs-term-table td { vertical-align: middle; }
+
+/* Version history: a 480px drawer with a list, no horizontal scroll. */
+.fs-panel.fs-panel-480 { width: min(480px, 100vw); }
+.fs-history-list { list-style: none; margin: 0; padding: 0; }
+.fs-history-item { padding: .75rem 0; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-history-item:last-child { border-bottom: 0; }
+.fs-history-top { display: flex; align-items: center; gap: .5rem; margin-bottom: .125rem; }
+.fs-history-version { font-weight: 600; color: var(--sms-text-strong); }
+
+@media (max-width: 767.98px) {
+    .fs-term-table { min-width: 0; }
+    .fs-lines { table-layout: auto; }
+    .fs-lines th, .fs-lines td { width: auto !important; height: auto; }
+    .fs-ay .table tbody td:last-child .fs-row-actions { justify-content: flex-start; }
+}

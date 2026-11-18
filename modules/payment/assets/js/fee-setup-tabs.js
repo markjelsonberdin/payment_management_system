@@ -206,19 +206,21 @@ document.addEventListener('DOMContentLoaded', function () {
             var ts = termsOf(y.academic_year_id).sort(function (a, b) { return a.start_date < b.start_date ? -1 : 1; });
             var shown = st ? ts.filter(function (t) { return t.status === st; }) : ts;
             var editable = y.status === 'UPCOMING' || y.status === 'ACTIVE';
-            var actions;
+            var actions, more = [];
+            // Year header (FS-UI-R1): "Add term" visible; Edit and Archive year in the "⋯" menu.
             if (editable) {
-                actions = '<button type="button" class="btn btn-sm btn-outline-primary" data-action="create-term" data-ay="' + y.academic_year_id + '"><i class="ti ti-calendar-plus me-1" aria-hidden="true"></i>Add term</button>' +
-                    '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-ay" data-ay="' + y.academic_year_id + '"><i class="ti ti-pencil me-1" aria-hidden="true"></i>Edit</button>';
+                actions = '<button type="button" class="btn btn-sm btn-outline-primary" data-action="create-term" data-ay="' + y.academic_year_id + '">Add term</button>';
+                more.push({ label: 'Edit', attrs: 'data-action="edit-ay" data-ay="' + y.academic_year_id + '"' });
             } else {
                 actions = '<span class="fs-lock-hint m-0"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span>';
                 // J5.16 (owner 2026-11-14): Archive on a Completed year that is not the current year.
                 if (y.can_archive) {
-                    actions += '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="archive-ay" data-ay="' + y.academic_year_id + '"><i class="ti ti-archive me-1" aria-hidden="true"></i>Archive</button>';
+                    more.push({ label: 'Archive year', attrs: 'data-action="archive-ay" data-ay="' + y.academic_year_id + '"', danger: true });
                 } else if (y.status === 'COMPLETED' && y.is_current) {
                     actions += '<span class="fs-lock-hint m-0" title="The current academic year cannot be archived."><i class="ti ti-info-circle" aria-hidden="true"></i>Current year</span>';
                 }
             }
+            actions += window.FeeSetupKit.moreMenu('AY ' + y.ay_code, more);
             var head = '<div class="fs-ay-head"><div><h2 class="fs-ay-title">AY ' + esc(y.ay_code) + '</h2>' +
                 '<div class="fs-ay-meta"><span><i class="ti ti-calendar" aria-hidden="true"></i> <span class="fs-dates">' + fmtDate(y.start_date) + ' – ' + fmtDate(y.end_date) + '</span></span>' +
                 '<span><i class="ti ti-list-numbers" aria-hidden="true"></i> ' + ts.length + (ts.length === 1 ? ' term' : ' terms') + '</span></div></div>' +
@@ -226,8 +228,8 @@ document.addEventListener('DOMContentLoaded', function () {
             var body;
             if (!ts.length) body = '<div class="fs-ay-empty">No terms yet.' + (editable ? ' Use <strong>Add term</strong> to create the first term of this year.' : '') + '</div>';
             else if (!shown.length) body = '<div class="fs-ay-empty">No ' + esc(WORD[st] || st) + ' terms in this year.</div>';
-            else body = '<div class="table-responsive"><table class="table fs-term-table"><colgroup><col style="width:20%"><col style="width:11%"><col style="width:24%"><col style="width:11%"><col style="width:34%"></colgroup>' +
-                '<thead><tr><th>Term name</th><th>Semester</th><th>Dates</th><th>Status</th><th class="text-end">Actions</th></tr></thead><tbody>' +
+            else body = '<div class="table-responsive"><table class="table fs-term-table"><colgroup><col style="width:32%"><col style="width:32%"><col style="width:14%"><col style="width:22%"></colgroup>' +
+                '<thead><tr><th>Term</th><th>Dates</th><th>Status</th><th class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>' +
                 shown.map(termRow).join('') + '</tbody></table></div>';
             return '<article class="fs-card fs-ay">' + head + body + '</article>';
         }).join('');
@@ -244,13 +246,27 @@ document.addEventListener('DOMContentLoaded', function () {
         // No Reopen and no Restore, not even disabled (J5.2, OR-03, J5.32).
         return a.join('');
     }
-    function termRow(t) {
-        return '<tr><td><div class="fs-term-name">' + esc(t.term_name) + '</div>' + (t.description ? '<div class="fs-term-desc">' + esc(t.description) + '</div>' : '') + '</td>' +
-            '<td>' + esc(SEM[t.semester_type] || t.semester_type) + '</td><td class="fs-dates">' + fmtDate(t.start_date) + ' – ' + fmtDate(t.end_date) + '</td><td>' + badge(t.status) + '</td>' +
-            '<td><div class="fs-row-actions">' + termActions(t, false) + '</div></td></tr>';
+    // Row actions (FS-UI-R1): one contextual action (Upcoming -> Open, Open -> Close, otherwise none) and a "⋯" menu.
+    // Close and Archive still open their confirmation dialogs.
+    function rowActions(t) {
+        var main = t.status === 'UPCOMING' ? btn('open-term', t, 'ti-door-enter', 'Open', 'btn-outline-primary')
+            : t.status === 'OPEN' ? btn('close-term', t, 'ti-lock', 'Close', 'btn-outline-primary') : '';
+        var more = [{ label: t.status === 'CLOSED' || t.status === 'ARCHIVED' ? 'View details' : 'Details', attrs: 'data-action="details" data-term="' + t.academic_term_id + '"' }];
+        if (t.status === 'UPCOMING' || t.status === 'OPEN') more.push({ label: 'Edit', attrs: 'data-action="edit-term" data-term="' + t.academic_term_id + '"' });
+        // OR-12: an Upcoming term can be archived only if it was never opened.
+        if (t.status === 'CLOSED' || (t.status === 'UPCOMING' && !t.opened_at)) more.push({ label: 'Archive', attrs: 'data-action="archive-term" data-term="' + t.academic_term_id + '"', danger: true });
+        return main + window.FeeSetupKit.moreMenu(t.term_name, more);
     }
-    function btn(action, t, icon, label, cls) {
-        return '<button type="button" class="btn btn-sm ' + cls + '" data-action="' + action + '" data-term="' + t.academic_term_id + '"><i class="ti ' + icon + ' me-1" aria-hidden="true"></i>' + esc(label) + '</button>';
+    function termRow(t) {
+        var sem = SEM[t.semester_type] || t.semester_type;
+        // No Semester column: the term column shows the semester; a custom term name is a second line only when it differs.
+        var custom = t.term_name && t.term_name !== sem + ', AY ' + t.ay_code;
+        return '<tr><td><div class="fs-term-name">' + esc(sem) + '</div>' + (custom ? '<div class="fs-term-desc">' + esc(t.term_name) + '</div>' : '') + '</td>' +
+            '<td class="fs-dates">' + fmtDate(t.start_date) + ' – ' + fmtDate(t.end_date) + '</td><td>' + badge(t.status) + '</td>' +
+            '<td><div class="fs-row-actions">' + rowActions(t) + '</div></td></tr>';
+    }    function btn(action, t, icon, label, cls) {
+        var withIcon = /(^|\s)btn-(primary|danger)(\s|$)/.test(cls);
+        return '<button type="button" class="btn btn-sm ' + cls + '" data-action="' + action + '" data-term="' + t.academic_term_id + '">' + (withIcon ? '<i class="ti ' + icon + '" aria-hidden="true"></i>' : '') + esc(label) + '</button>';
     }
 
     ['fAy', 'fStatus', 'fSort'].forEach(function (id) { $(id).addEventListener(id === 'fAy' ? 'input' : 'change', render); });

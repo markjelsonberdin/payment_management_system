@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function failedCard() {
         return '<div class="fs-card"><div class="payment-empty-state"><i class="ti ti-cloud-off" aria-hidden="true"></i><p class="fw-semibold mb-1">The fee schedule could not be loaded</p>' +
-            '<p class="mb-3">Nothing was changed. Check your connection, then try again.</p><button type="button" class="btn btn-outline-primary" data-sch-action="reload"><i class="ti ti-refresh me-1" aria-hidden="true"></i>Try again</button></div></div>';
+            '<p class="mb-3">Nothing was changed. Check your connection, then try again.</p><button type="button" class="btn btn-outline-primary" data-sch-action="reload">Try again</button></div></div>';
     }
     function noTermsCard() {
         return '<div class="fs-card"><div class="payment-empty-state"><i class="ti ti-calendar-off" aria-hidden="true"></i><p class="fw-semibold mb-1">No academic terms yet</p><p class="mb-0">Add an academic year and its terms in the Academic Terms tab first.</p></div></div>';
@@ -82,23 +82,26 @@ document.addEventListener('DOMContentLoaded', function () {
     // ------------------------------------------------------------------ term bar
     function renderTermBar() {
         var t = term(state.termId);
+        // One select for every term, grouped by academic year, newest first (FS-UI-R1).
         var ays = []; state.terms.forEach(function (x) { if (ays.indexOf(x.ay_code) === -1) ays.push(x.ay_code); });
-        $('tbAy').innerHTML = ays.map(function (a) { return '<option' + (t && a === t.ay_code ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('');
-        $('tbSem').innerHTML = state.terms.filter(function (x) { return t && x.ay_code === t.ay_code; }).slice().reverse()
-            .map(function (x) { return '<option value="' + x.academic_term_id + '"' + (x.academic_term_id === state.termId ? ' selected' : '') + '>' + esc(SEM[x.semester_type]) + '</option>'; }).join('');
+        ays.sort().reverse();
+        var rank = { 'Summer': 3, '2nd': 2, '1st': 1 };
+        $('tbTerm').innerHTML = ays.map(function (a) {
+            var ts = state.terms.filter(function (x) { return x.ay_code === a; }).sort(function (x, y) { return (rank[y.semester_type] || 0) - (rank[x.semester_type] || 0); });
+            return '<optgroup label="AY ' + esc(a.replace('-', '–')) + '">' + ts.map(function (x) {
+                return '<option value="' + x.academic_term_id + '"' + (x.academic_term_id === state.termId ? ' selected' : '') + '>' + esc(K.termContext(x.semester_type, x.ay_code)) + '</option>';
+            }).join('') + '</optgroup>';
+        }).join('');
         $('tbStatus').innerHTML = t ? pill(t.status) : '';
-        $('tbHint').textContent = !t ? '' : t.status === 'OPEN' ? 'Drafts can be activated in this term.'
+        $('tbHint').textContent = !t || t.status === 'OPEN' ? ''
             : t.status === 'UPCOMING' ? 'You can prepare drafts now. They can be activated when the term opens.' : 'This term is ' + WORD[t.status].toLowerCase() + '. Its schedule is view-only.';
     }
-    $('tbAy').addEventListener('change', function () {
-        var list = state.terms.filter(function (x) { return x.ay_code === $('tbAy').value; });
-        state.termId = (list.filter(function (x) { return x.status === 'OPEN'; })[0] || list[list.length - 1]).academic_term_id; loadSchedule();
-    });
-    $('tbSem').addEventListener('change', function () { state.termId = parseInt($('tbSem').value, 10); loadSchedule(); });
+    $('tbTerm').addEventListener('change', function () { state.termId = parseInt($('tbTerm').value, 10); loadSchedule(); });
 
     // ------------------------------------------------------------------ schedule
     var CATS = [['NON_ACADEMIC', 'Non-Academic Fees', 'General school services charged each term'], ['ACADEMIC', 'Academic Fees', 'Laboratory, tuition, and other academic fees']];
-    function priorityChip(g) { return g.allocation_priority ? '<span class="fs-chip is-priority">Priority ' + esc(g.allocation_priority) + '</span>' : '<span class="fs-chip is-unset">Priority not set</span>'; }
+    // A set priority is a tag; an unset one is muted text (FS-UI-R1).
+    function priorityChip(g) { return g.allocation_priority ? '<span class="fs-chip is-priority">Priority ' + esc(g.allocation_priority) + '</span>' : '<span class="fs-meta fs-priority-unset">Priority not set</span>'; }
     function render() {
         var t = term(state.termId), groups = state.schedule.groups;
         var any = groups.some(function (g) { return g.versions.length; });
@@ -115,7 +118,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var gs = groups.filter(function (g) { return g.category_code === c[0]; });
             if (!gs.length) return '';
             var n = gs.filter(function (g) { return g.versions.length; }).length;
-            return '<div class="fs-cat-head"><div><h2 class="fs-cat-title">' + esc(c[1]) + '</h2><p class="fs-cat-sub">' + esc(c[2]) + '</p></div><span class="fs-cat-count">' + n + (n === 1 ? ' group' : ' groups') + ' scheduled</span></div>' +
+            return '<div class="fs-cat-head"><div><h2 class="fs-cat-title">' + esc(c[1]) + '</h2></div><span class="fs-cat-count">' + n + (n === 1 ? ' group' : ' groups') + ' scheduled</span></div>' +
                 gs.map(function (g) { return g.versions.length ? g.versions.map(function (v) { return versionCard(g, t, v, g.versions); }).join('') : emptyCard(g, t); }).join('');
         }).join('');
         $('scheduleBody').innerHTML = html || noTermsCard();
@@ -126,42 +129,50 @@ document.addEventListener('DOMContentLoaded', function () {
                 : '<span class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i>Add breakdowns in the Fee Catalogue first</span>')
             : '<span class="fs-lock-hint"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span>';
         return '<article class="fs-card fs-group fs-group-empty"><div class="fs-group-head"><div class="fs-group-id">' + priorityChip(g) +
-            '<div><h3 class="fs-group-name">' + esc(g.group_name) + ' <span class="fs-code">' + esc(g.group_code) + '</span></h3><div class="fs-group-meta">' +
-            (g.excluded_from_enrollment_priority ? '<span class="fs-chip me-1">Not included in enrollment payments</span>' : '') + 'No schedule yet for ' + esc(termLabel(t)) + '.</div></div></div>' +
+            '<div><h3 class="fs-group-name">' + esc(g.group_name) + '</h3><div class="fs-group-meta">' +
+            (g.excluded_from_enrollment_priority ? '<span class="fs-tag is-outline-gray me-1">Not included in enrollment payments</span>' : '') + 'No schedule yet for ' + esc(termLabel(t)) + '.</div></div></div>' +
             '<div class="fs-group-actions">' + action + '</div></div></article>';
+    }
+    /** Applies-to of a line, only for the part narrowed from the group, e.g. "1st year" or "BSCS only". */
+    function narrowWords(l) {
+        var p = l.programs ? (l.programs.length === 1 ? l.programs[0] + ' only' : K.joinWords(l.programs)) : '';
+        var y = l.year_levels ? K.joinWords(l.year_levels.map(function (x) { return YEAR_LABEL[x] || x; })) : '';
+        return [p, y].filter(Boolean).join(' · ');
     }
     function versionCard(g, t, v, all) {
         var draft = v.status === 'Draft', a = [], hasDraft = all.some(function (x) { return x.status === 'Draft'; });
         var vid = v.fee_group_version_id;
+        // One primary per card (FS-UI-R1): Activate on a draft. Every other action is secondary, text only.
         if (editable(t) && canManage && draft) {
-            a.push(btn('edit', vid, 'ti-pencil', 'Edit draft', 'btn-primary'));
-            if (canActivate) a.push(t.status === 'OPEN' ? btn('activate', vid, 'ti-circle-check', 'Activate', 'btn-success')
-                : '<button type="button" class="btn btn-sm btn-success" disabled title="Activate when the term is open"><i class="ti ti-circle-check me-1" aria-hidden="true"></i>Activate</button>');
-            a.push(btn('archive', vid, 'ti-archive', 'Archive draft', 'btn-outline-secondary'));
+            a.push(btn('edit', vid, 'Edit draft', 'btn-outline-primary'));
+            a.push(btn('archive', vid, 'Archive draft', 'btn-outline-primary'));
+            if (canActivate) a.push(t.status === 'OPEN' ? btn('activate', vid, 'Activate', 'btn-primary', 'ti-circle-check')
+                : '<button type="button" class="btn btn-sm btn-primary" disabled title="Activate when the term is open"><i class="ti ti-circle-check" aria-hidden="true"></i>Activate</button>');
         }
-        if (editable(t) && canManage && !draft && !hasDraft && g.status === 'Active') a.push(btn('duplicate', vid, 'ti-copy', 'Make a new draft', 'btn-outline-secondary'));
+        if (editable(t) && canManage && !draft && !hasDraft && g.status === 'Active') a.push(btn('duplicate', vid, 'Make a new draft', 'btn-outline-primary'));
         if (!editable(t)) a.push('<span class="fs-lock-hint"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span>');
-        a.push('<button type="button" class="btn btn-sm btn-outline-secondary" data-sch-action="history" data-group="' + g.fee_catalog_group_id + '" aria-label="Version history of ' + esc(g.group_name) + '"><i class="ti ti-history" aria-hidden="true"></i></button>');
+        a.push('<button type="button" class="btn btn-sm fs-btn-ghost fs-icon-btn" data-sch-action="history" data-group="' + g.fee_catalog_group_id + '" aria-label="Version history of ' + esc(g.group_name) + '" title="Version history"><i class="ti ti-history" aria-hidden="true"></i></button>');
         var rows = v.lines.map(function (l) {
-            var narrow = l.programs || l.year_levels;
-            return '<tr><td data-label="Breakdown"><span class="fs-line-name">' + esc(l.breakdown_name) + '</span>' + (l.breakdown_archived ? ' <span class="payment-status is-muted">Archived</span>' : '') +
-                '<div class="fs-code">' + esc(l.fee_code) + '</div></td><td data-label="Amount" class="fs-amount">' + K.peso(l.amount) + '</td>' +
-                '<td data-label="Behavior"><span class="payment-status ' + (l.behavior === 'One-Time' ? 'is-info' : 'is-muted') + '">' + esc(l.behavior) + '</span></td>' +
-                '<td data-label="Applies to">' + (narrow ? '<span class="fs-narrow">' + esc(K.appliesWords(!l.programs, l.programs || [], !l.year_levels, l.year_levels || [])) + '</span>' : 'Same as group') + '</td></tr>';
+            var narrow = narrowWords(l);
+            // Behavior: a tag only when it is not Standard. Applies to: a value only when narrower than the group.
+            return '<tr><td data-label="Fee"><span class="fs-line-name">' + esc(l.breakdown_name) + '</span>' + (l.breakdown_archived ? ' <span class="fs-tag is-gray">Archived</span>' : '') + '</td>' +
+                '<td data-label="Behavior">' + (l.behavior !== 'Standard' ? '<span class="fs-tag is-outline">' + esc(l.behavior) + '</span>' : '') + '</td>' +
+                '<td data-label="Applies to">' + esc(narrow) + '</td>' +
+                '<td data-label="Amount" class="fs-amount">' + K.peso(l.amount) + '</td></tr>';
         }).join('');
-        return '<article class="fs-card fs-group' + (draft ? ' is-draft' : '') + '"><div class="fs-group-head"><div class="fs-group-id">' + priorityChip(g) +
-            '<div><h3 class="fs-group-name">' + esc(v.group_name) + ' <span class="fs-code">' + esc(g.group_code) + '</span> ' + pill(v.status, v.status + ' v' + v.version_no) + '</h3>' +
-            '<div class="fs-group-meta">Applies to: <strong>' + esc(K.appliesWords(v.all_programs, v.programs, v.all_year_levels, v.year_levels)) + '</strong>' +
-            (g.excluded_from_enrollment_priority ? ' · <span class="fs-chip">Not included in enrollment payments</span>' : '') + '</div></div></div>' +
-            '<div class="fs-group-total"><span>' + (draft ? 'Draft total' : 'Group total') + '</span><strong>' + K.peso(v.total) + '</strong></div>' +
+        return '<article class="fs-card fs-group"><div class="fs-group-head"><div class="fs-group-id">' + priorityChip(g) +
+            '<div><h3 class="fs-group-name">' + esc(v.group_name) + ' ' + pill(v.status, v.status + ' · v' + v.version_no) + '</h3>' +
+            '<div class="fs-group-meta">' + esc(K.appliesWords(v.all_programs, v.programs, v.all_year_levels, v.year_levels)) +
+            (g.excluded_from_enrollment_priority ? ' <span class="fs-tag is-outline-gray ms-1">Not included in enrollment payments</span>' : '') + '</div></div></div>' +
+            '<div class="fs-group-total"><span>Total</span><strong>' + K.peso(v.total) + '</strong></div>' +
             '<div class="fs-group-actions">' + a.join('') + '</div></div>' +
-            (v.lines.length ? '<div class="table-responsive"><table class="table fs-lines"><thead><tr><th>Fee breakdown</th><th class="text-end">Amount</th><th>Behavior</th><th>Applies to</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+            (v.lines.length ? '<div class="table-responsive"><table class="table fs-lines"><thead><tr><th>Fee</th><th>Behavior</th><th>Applies to</th><th class="text-end">Amount</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
                 : '<div class="fs-group-note">No lines yet. Use <strong>Edit draft</strong> to add breakdowns.</div>') + '</article>';
     }
-    function btn(action, vid, icon, label, cls) {
-        return '<button type="button" class="btn btn-sm ' + cls + '" data-sch-action="' + action + '" data-version="' + vid + '"><i class="ti ' + icon + ' me-1" aria-hidden="true"></i>' + esc(label) + '</button>';
-    }
-    function versionById(id) {
+    /** Text only for a secondary button; an icon only on a primary (FS-UI-R1). */
+    function btn(action, vid, label, cls, icon) {
+        return '<button type="button" class="btn btn-sm ' + cls + '" data-sch-action="' + action + '" data-version="' + vid + '">' + (icon ? '<i class="ti ' + icon + '" aria-hidden="true"></i>' : '') + esc(label) + '</button>';
+    }    function versionById(id) {
         var out = null;
         (state.schedule ? state.schedule.groups : []).forEach(function (g) { g.versions.forEach(function (v) { if (v.fee_group_version_id === id) out = v; }); });
         return out;
@@ -211,7 +222,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 var narrow = !!(l.programs || l.year_levels);
                 return '<div class="fs-line-row" data-line="' + i + '"><div class="fs-move"><button type="button" class="btn btn-sm btn-outline-secondary" data-move="-1" aria-label="Move ' + esc(l.name) + ' up"' + (i === 0 ? ' disabled' : '') + '><i class="ti ti-chevron-up" aria-hidden="true"></i></button>' +
                     '<button type="button" class="btn btn-sm btn-outline-secondary" data-move="1" aria-label="Move ' + esc(l.name) + ' down"' + (i === draft.lines.length - 1 ? ' disabled' : '') + '><i class="ti ti-chevron-down" aria-hidden="true"></i></button></div>' +
-                    '<div><span class="fs-line-name">' + esc(l.name) + '</span>' + (l.archived ? ' <span class="payment-status is-danger">Archived</span>' : '') + '<div class="fs-code">' + esc(l.code) + '</div></div>' +
+                    '<div><span class="fs-line-name">' + esc(l.name) + '</span>' + (l.archived ? ' <span class="payment-status is-danger">Archived</span>' : '') + '</div>' +
                     '<div class="fs-line-amount"><div class="input-group input-group-sm"><span class="input-group-text">₱</span><input class="form-control text-end" inputmode="decimal" data-field="amount" value="' + esc(l.amount) + '" aria-label="Amount for ' + esc(l.name) + '"></div></div>' +
                     '<div class="fs-line-behavior"><select class="form-select form-select-sm" data-field="behavior" aria-label="Behavior for ' + esc(l.name) + '"><option' + (l.behavior === 'Standard' ? ' selected' : '') + '>Standard</option><option' + (l.behavior === 'One-Time' ? ' selected' : '') + '>One-Time</option></select></div>' +
                     '<div class="fs-line-applies"><select class="form-select form-select-sm" data-field="narrow" aria-label="Applies to for ' + esc(l.name) + '"><option value="same"' + (narrow ? '' : ' selected') + '>Same as group</option><option value="narrow"' + (narrow ? ' selected' : '') + '>Narrow…</option></select></div>' +
@@ -388,14 +399,16 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!r.body || !r.body.ok) return K.serverError(r, 'The history could not be loaded');
             var g = (state.schedule.groups.filter(function (x) { return x.fee_catalog_group_id === gid; })[0] || {});
             $('historyTitle').textContent = g.group_name || 'Group';
+            // The group code is shown here and in Details only, never in the lists (FS-UI-R1).
+            $('historyContext').textContent = g.group_code || '';
             $('historyRows').innerHTML = r.body.data.map(function (h) {
-                return '<tr><td class="text-nowrap">' + esc(h.term_name) + '</td><td>v' + esc(h.version_no) + '</td><td>' + pill(h.status) + '</td><td class="text-nowrap">' + esc(h.activated_at || '—') +
-                    '</td><td class="text-nowrap">' + esc(h.activated_by_name || '—') + '</td><td class="text-end fs-amount">' + K.peso(h.total) + '</td></tr>';
-            }).join('') || '<tr><td colspan="6" class="text-muted">No versions yet.</td></tr>';
+                return '<li class="fs-history-item"><div class="fs-history-top"><span class="fs-history-version">v' + esc(h.version_no) + '</span>' + pill(h.status) +
+                    '<span class="fs-money ms-auto">' + K.peso(h.total) + '</span></div><div class="fs-meta">' + esc(h.term_name) + '</div>' +
+                    '<div class="fs-meta">' + (h.activated_at ? 'Activated ' + esc(K.dateTime(h.activated_at)) + (h.activated_by_name ? ' by ' + esc(h.activated_by_name) : '') : 'Not activated') + '</div></li>';
+            }).join('') || '<li class="fs-history-item fs-meta">No versions yet.</li>';
             historyPanel.show();
         });
-    }
-    function afterHidden(el, fn) { el.addEventListener('hidden.bs.modal', function once() { el.removeEventListener('hidden.bs.modal', once); fn(); }); }
+    }    function afterHidden(el, fn) { el.addEventListener('hidden.bs.modal', function once() { el.removeEventListener('hidden.bs.modal', once); fn(); }); }
 
     // ------------------------------------------------------------------ events
     document.addEventListener('click', function (e) {

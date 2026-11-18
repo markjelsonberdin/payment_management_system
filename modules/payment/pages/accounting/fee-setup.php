@@ -39,7 +39,7 @@ $breadcrumbs = [
     ['label' => 'Fee Setup', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=5']);
+paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=6']);
 require_once ROOT_PATH . '/includes/layout-start.php';
 $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
@@ -75,17 +75,16 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     </header>
 
     <ul class="nav fs-tabs" role="tablist">
-        <li class="nav-item" role="presentation"><button class="nav-link active" type="button" role="tab" id="tabbtn-schedule" data-tab="schedule" aria-controls="tab-schedule" aria-selected="true" aria-label="Fee Schedule"><i class="ti ti-list-details" aria-hidden="true"></i><span class="fs-tab-prefix">Fee </span>Schedule</button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-catalogue" data-tab="catalogue" aria-controls="tab-catalogue" aria-selected="false" aria-label="Fee Catalogue"><i class="ti ti-category" aria-hidden="true"></i><span class="fs-tab-prefix">Fee </span>Catalogue</button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="false" aria-label="Academic Terms"><i class="ti ti-calendar-event" aria-hidden="true"></i><span class="fs-tab-prefix">Academic </span>Terms</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link active" type="button" role="tab" id="tabbtn-schedule" data-tab="schedule" aria-controls="tab-schedule" aria-selected="true" aria-label="Fee Schedule"><i class="ti ti-list-details" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Fee </span>Schedule</span></button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-catalogue" data-tab="catalogue" aria-controls="tab-catalogue" aria-selected="false" aria-label="Fee Catalogue"><i class="ti ti-category" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Fee </span>Catalogue</span></button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="false" aria-label="Academic Terms"><i class="ti ti-calendar-event" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Academic </span>Terms</span></button></li>
     </ul>
 
     <!-- Fee Schedule (FS-T8, frames 1-2): term bar, group versions, drafts, activation. -->
     <section id="tab-schedule" role="tabpanel" aria-labelledby="tabbtn-schedule">
         <div class="fs-toolbar-sticky fs-termbar">
             <div class="fs-termbar-fields">
-                <div><label for="tbAy">Academic Year</label><select class="form-select form-select-sm d-inline-block" id="tbAy"></select></div>
-                <div><label for="tbSem">Semester</label><select class="form-select form-select-sm d-inline-block" id="tbSem"></select></div>
+                <div><label for="tbTerm">Term</label><select class="form-select form-select-sm" id="tbTerm"></select></div>
                 <span id="tbStatus"></span>
             </div>
             <span class="fs-termbar-hint" id="tbHint"></span>
@@ -96,16 +95,15 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     <!-- Fee Catalogue (FS-T7): groups, breakdowns, priority, order, program codes. -->
     <section id="tab-catalogue" role="tabpanel" aria-labelledby="tabbtn-catalogue" hidden>
         <div class="fs-toolbar-sticky fs-toolbar-row">
-            <div class="form-check form-switch m-0">
+            <div class="form-check form-switch m-0" title="Show archived groups and breakdowns. Changes here apply to new drafts only; active schedules and bills keep their names and amounts.">
                 <input class="form-check-input" type="checkbox" id="showArchived">
-                <label class="form-check-label" for="showArchived">Show archived groups and breakdowns</label>
+                <label class="form-check-label" for="showArchived">Show archived</label>
             </div>
-            <span class="fs-termbar-hint">Changes here apply to new drafts only. Active schedules and bills keep their names and amounts.</span>
         </div>
         <div id="catalogueLoading" class="fs-card"><div class="payment-empty-state"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><p class="mb-0 mt-2">Loading the fee catalogue…</p></div></div>
         <div id="catalogueFailed" class="fs-card" hidden><div class="payment-empty-state"><i class="ti ti-cloud-off" aria-hidden="true"></i>
             <p class="fw-semibold mb-1">The fee catalogue could not be loaded</p><p class="mb-3">Nothing was changed. Check your connection, then try again.</p>
-            <button type="button" class="btn btn-outline-primary" data-cat-action="reload"><i class="ti ti-refresh me-1" aria-hidden="true"></i>Try again</button></div></div>
+            <button type="button" class="btn btn-outline-primary" data-cat-action="reload">Try again</button></div></div>
         <div id="catalogueBody" aria-live="polite"></div>
     </section>
 
@@ -154,7 +152,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                     <i class="ti ti-cloud-off" aria-hidden="true"></i>
                     <p class="fw-semibold mb-1">Academic years could not be loaded</p>
                     <p class="mb-3">Check your connection, then try again.</p>
-                    <button type="button" class="btn btn-outline-primary" data-action="reload"><i class="ti ti-refresh me-1" aria-hidden="true"></i>Try again</button>
+                    <button type="button" class="btn btn-outline-primary" data-action="reload">Try again</button>
                 </div>
             </div>
         <?php endif; ?>
@@ -366,7 +364,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                 <div class="fs-section-title mb-2">Fee breakdowns</div>
                 <div class="d-flex gap-2 mb-2">
                     <select class="form-select form-select-sm" id="dAddSelect" aria-label="Breakdown to add"></select>
-                    <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="dAddBtn"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="dAddBtn">Add</button>
                 </div>
             </div>
             <div class="fs-line-editor" id="dLines"></div>
@@ -418,14 +416,12 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 </div>
 
 <!-- ============ Fee Schedule: version history drawer ============ -->
-<div class="offcanvas offcanvas-end fs-panel" tabindex="-1" id="historyPanel" aria-labelledby="historyTitle">
-    <div class="offcanvas-header"><div><h2 class="offcanvas-title h5" id="historyTitle"></h2></div>
+<div class="offcanvas offcanvas-end fs-panel fs-panel-480" tabindex="-1" id="historyPanel" aria-labelledby="historyTitle">
+    <div class="offcanvas-header"><div><h2 class="offcanvas-title h5" id="historyTitle"></h2><p class="fs-dialog-context" id="historyContext"></p></div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
     <div class="offcanvas-body">
-        <div class="table-responsive"><table class="table fs-history mb-0">
-            <thead><tr><th>Term</th><th>Version</th><th>Status</th><th>Activated</th><th>By</th><th class="text-end">Total</th></tr></thead>
-            <tbody id="historyRows"></tbody></table></div>
-        <p class="fs-dialog-sub mt-2 mb-0">History is permanent. Superseded and archived versions cannot be changed.</p>
+        <ul class="fs-history-list" id="historyRows"></ul>
+        <p class="fs-meta mt-3 mb-0">History can't be edited.</p>
     </div>
 </div>
 

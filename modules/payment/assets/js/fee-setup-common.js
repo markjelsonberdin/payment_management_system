@@ -142,6 +142,30 @@
         return (SEMESTER[semesterType] || semesterType || '') + ' · AY ' + String(ayCode || '').replace('-', '–');
     }
 
+    /**
+     * Card and row "⋯" menu (FS-UI-R1): an icon-only ghost button with aria-label and tooltip, and a Bootstrap
+     * dropdown (Enter or Space opens it, arrow keys move, Esc closes it and returns focus to the button).
+     * Destructive items go last, in the danger colour. items: [{ label, attrs, danger }]; attrs holds ids only.
+     */
+    function moreMenu(subject, items) {
+        if (!items.length) return '';
+        var normal = items.filter(function (i) { return !i.danger; }), danger = items.filter(function (i) { return i.danger; });
+        function li(i) { return '<li><button type="button" class="dropdown-item' + (i.danger ? ' is-danger' : '') + '" ' + i.attrs + '>' + esc(i.label) + '</button></li>'; }
+        return '<div class="dropdown fs-more-wrap"><button type="button" class="fs-more" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\'' +
+            ' aria-expanded="false" aria-label="More actions for ' + esc(subject) + '" title="More actions"><i class="ti ti-dots" aria-hidden="true"></i></button>' +
+            '<ul class="dropdown-menu dropdown-menu-end fs-menu">' + normal.map(li).join('') + (normal.length && danger.length ? '<li><hr class="dropdown-divider"></li>' : '') +
+            danger.map(li).join('') + '</ul></div>';
+    }
+
+    /** "2026-11-15 15:21:25" (Manila) -> "Nov 15, 2026, 3:21 PM". Formats the string; never through Date(). */
+    var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    function dateTime(s) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(s || ''));
+        if (!m) return s ? String(s) : '';
+        var h = +m[4];
+        return MONTHS[+m[2] - 1] + ' ' + (+m[3]) + ', ' + m[1] + ', ' + (h % 12 || 12) + ':' + m[5] + ' ' + (h < 12 ? 'AM' : 'PM');
+    }
+
     window.FeeSetupKit = { esc: esc, uuid: uuid, notify: notify, busy: busy, api: api, submit: submit, serverError: serverError,
-        appliesWords: appliesWords, joinWords: joinWords, peso: peso, termContext: termContext };
+        appliesWords: appliesWords, joinWords: joinWords, peso: peso, termContext: termContext, moreMenu: moreMenu, dateTime: dateTime };
 })();

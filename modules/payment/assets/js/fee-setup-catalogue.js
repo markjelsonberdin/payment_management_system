@@ -43,14 +43,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // ------------------------------------------------------------------ render
-    function pill(status) {
-        return status === 'Archived' ? '<span class="payment-status is-muted"><i class="ti ti-archive" aria-hidden="true"></i>Archived</span>'
-            : '<span class="payment-status is-success"><i class="ti ti-circle-check" aria-hidden="true"></i>Active</span>';
-    }
+    // Only an archived item is tagged; an active one needs no tag (FS-UI-R1).
+    function pill(status) { return status === 'Archived' ? '<span class="fs-tag is-gray">Archived</span>' : ''; }
+    // A set priority is a tag; an unset one is muted text.
     function priorityChip(g) {
-        return g.allocation_priority ? '<span class="fs-chip is-priority">Priority ' + esc(g.allocation_priority) + '</span>' : '<span class="fs-chip is-unset">Priority not set</span>';
-    }
-    function render() {
+        return g.allocation_priority ? '<span class="fs-chip is-priority">Priority ' + esc(g.allocation_priority) + '</span>' : '<span class="fs-meta fs-priority-unset">Priority not set</span>';
+    }    function render() {
         var html = CATS.map(function (c) {
             var gs = state.groups.filter(function (g) { return g.category_code === c[0] && (state.showArchived || g.status === 'Active'); });
             return '<div class="fs-cat-head"><div><h2 class="fs-cat-title">' + esc(c[1]) + '</h2></div><span class="fs-cat-count">' + gs.length + (gs.length === 1 ? ' group' : ' groups') + '</span></div>' +
@@ -59,36 +57,38 @@ document.addEventListener('DOMContentLoaded', function () {
         $('catalogueBody').innerHTML = html;
     }
     function groupCard(g) {
-        var arch = g.status === 'Archived', a = [], gid = g.fee_catalog_group_id;
+        var arch = g.status === 'Archived', a = [], more = [], gid = g.fee_catalog_group_id;
         var active = g.breakdowns.filter(function (b) { return b.status === 'Active'; });
+        // Group header (FS-UI-R1): Edit and Add breakdown visible; Reorder and Archive in the "⋯" menu.
         if (canManage && !arch) {
-            a.push(btn('edit-group', 'data-group="' + gid + '"', 'ti-pencil', 'Edit', 'btn-outline-secondary'));
-            a.push(btn('add-bd', 'data-group="' + gid + '"', 'ti-plus', 'Add breakdown', 'btn-outline-primary'));
-            if (active.length > 1) a.push(btn('reorder', 'data-group="' + gid + '"', 'ti-arrows-sort', 'Reorder', 'btn-outline-secondary'));
-            a.push(btn('archive-group', 'data-group="' + gid + '"', 'ti-archive', 'Archive', 'btn-outline-secondary'));
+            a.push(btn('edit-group', 'data-group="' + gid + '"', 'Edit'));
+            a.push(btn('add-bd', 'data-group="' + gid + '"', 'Add breakdown'));
+            if (active.length > 1) more.push({ label: 'Reorder', attrs: 'data-cat-action="reorder" data-group="' + gid + '"' });
+            more.push({ label: 'Archive', attrs: 'data-cat-action="archive-group" data-group="' + gid + '"', danger: true });
         }
-        if (canManage && arch) a.push(btn('restore-group', 'data-group="' + gid + '"', 'ti-arrow-back-up', 'Restore', 'btn-outline-primary'));
+        if (canManage && arch) a.push(btn('restore-group', 'data-group="' + gid + '"', 'Restore'));
         var bds = g.breakdowns.filter(function (b) { return state.showArchived || b.status === 'Active'; })
             .sort(function (x, y) { return (x.status === 'Archived') - (y.status === 'Archived') || (x.catalog_sort_order || 999) - (y.catalog_sort_order || 999); });
         return '<article class="fs-card fs-group' + (arch ? ' opacity-75' : '') + '"><div class="fs-group-head"><div class="fs-group-id">' + priorityChip(g) +
-            '<div><h3 class="fs-group-name">' + esc(g.group_name) + ' <span class="fs-code">' + esc(g.group_code) + '</span> ' + pill(g.status) + '</h3>' +
-            '<div class="fs-group-meta">' + esc(g.description || '') + (g.excluded_from_enrollment_priority ? ' <span class="fs-chip ms-1">Not included in enrollment payments</span>' : '') + '</div></div></div>' +
-            '<div class="fs-group-actions">' + a.join('') + '</div></div>' +
+            '<div><h3 class="fs-group-name">' + esc(g.group_name) + ' ' + pill(g.status) + '</h3>' +
+            '<div class="fs-group-meta">' + esc(g.description || '') + (g.excluded_from_enrollment_priority ? ' <span class="fs-tag is-outline-gray ms-1">Not included in enrollment payments</span>' : '') + '</div></div></div>' +
+            '<div class="fs-group-actions">' + a.join('') + K.moreMenu(g.group_name, more) + '</div></div>' +
             // The number shown is the position among active breakdowns (1..n). Stored numbers may have gaps
             // after an archive; only their order matters. Active rows are sorted first.
             (bds.length ? '<div class="fs-bd-list">' + bds.map(function (b, i) {
-                var ba = b.status === 'Archived', acts = '';
-                if (canManage && !arch) acts = ba ? btn('restore-bd', 'data-bd="' + b.fee_id + '"', '', 'Restore', 'btn-outline-primary')
-                    : btn('rename-bd', 'data-bd="' + b.fee_id + '"', '', 'Rename', 'btn-outline-secondary') + btn('archive-bd', 'data-bd="' + b.fee_id + '"', '', 'Archive', 'btn-outline-secondary');
+                var ba = b.status === 'Archived', items = [];
+                // Row actions in a "⋯" menu: Rename and Archive, or Restore for an archived row.
+                if (canManage && !arch) items = ba ? [{ label: 'Restore', attrs: 'data-cat-action="restore-bd" data-bd="' + b.fee_id + '"' }]
+                    : [{ label: 'Rename', attrs: 'data-cat-action="rename-bd" data-bd="' + b.fee_id + '"' }, { label: 'Archive', attrs: 'data-cat-action="archive-bd" data-bd="' + b.fee_id + '"', danger: true }];
                 return '<div class="fs-bd' + (ba ? ' is-archived' : '') + '"><div class="fs-bd-left"><span class="fs-order">' + (ba ? '–' : (i + 1)) + '</span>' +
-                    '<div><span class="fs-line-name">' + esc(b.fee_name) + '</span> <span class="fs-code ms-1">' + esc(b.fee_code) + '</span></div></div>' +
-                    '<div class="fs-bd-actions">' + pill(b.status) + acts + '</div></div>';
+                    '<span class="fs-line-name">' + esc(b.fee_name) + '</span>' + pill(b.status) + '</div>' +
+                    '<div class="fs-bd-actions">' + K.moreMenu(b.fee_name, items) + '</div></div>';
             }).join('') + '</div>' : '<div class="fs-group-note">No breakdowns yet.</div>') + '</article>';
     }
-    function btn(action, attr, icon, label, cls) {
-        return '<button type="button" class="btn btn-sm ' + cls + '" data-cat-action="' + action + '" ' + attr + '>' + (icon ? '<i class="ti ' + icon + ' me-1" aria-hidden="true"></i>' : '') + esc(label) + '</button>';
-    }
-    $('showArchived').addEventListener('change', function () { state.showArchived = this.checked; render(); });
+    /** Secondary buttons are text only (FS-UI-R1). */
+    function btn(action, attr, label) {
+        return '<button type="button" class="btn btn-sm btn-outline-primary" data-cat-action="' + action + '" ' + attr + '>' + esc(label) + '</button>';
+    }    $('showArchived').addEventListener('change', function () { state.showArchived = this.checked; render(); });
 
     function group(id) { return state.groups.filter(function (g) { return String(g.fee_catalog_group_id) === String(id); })[0]; }
     function breakdown(id) { var r = null; state.groups.forEach(function (g) { g.breakdowns.forEach(function (b) { if (String(b.fee_id) === String(id)) r = b; }); }); return r; }
