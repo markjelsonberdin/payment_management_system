@@ -20,8 +20,8 @@
             function label(t) { return SEM[t.semester_type] + ', AY ' + t.ay_code + ' · ' + WORD[t.status]; }
             var targets = state.terms.filter(function (t) { return t.status === 'UPCOMING' || t.status === 'OPEN'; });
             var sources = state.terms.filter(function (t) { return t.status === 'CLOSED' || t.status === 'ARCHIVED'; });
-            if (!targets.length) return K.notify('info', 'No term to copy into', 'Copy Schedule needs an upcoming or open term. Add one in the Academic Terms tab.');
-            if (!sources.length) return K.notify('info', 'No term to copy from', 'Copy Schedule needs a closed or archived term with a schedule.');
+            if (!targets.length) return K.notify('info', 'No term to copy into', 'Copy schedule needs an upcoming or open term. Add one in the Academic Terms tab.');
+            if (!sources.length) return K.notify('info', 'No term to copy from', 'Copy schedule needs a closed or archived term with a schedule.');
             var current = state.terms.filter(function (t) { return t.academic_term_id === state.termId; })[0];
             var target = current && (current.status === 'UPCOMING' || current.status === 'OPEN') ? current : targets[0];
 

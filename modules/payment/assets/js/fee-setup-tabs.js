@@ -208,7 +208,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var editable = y.status === 'UPCOMING' || y.status === 'ACTIVE';
             var actions;
             if (editable) {
-                actions = '<button type="button" class="btn btn-sm btn-outline-primary" data-action="create-term" data-ay="' + y.academic_year_id + '"><i class="ti ti-calendar-plus me-1" aria-hidden="true"></i>Add Term</button>' +
+                actions = '<button type="button" class="btn btn-sm btn-outline-primary" data-action="create-term" data-ay="' + y.academic_year_id + '"><i class="ti ti-calendar-plus me-1" aria-hidden="true"></i>Add term</button>' +
                     '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-ay" data-ay="' + y.academic_year_id + '"><i class="ti ti-pencil me-1" aria-hidden="true"></i>Edit</button>';
             } else {
                 actions = '<span class="fs-lock-hint m-0"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span>';
@@ -224,7 +224,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 '<span><i class="ti ti-list-numbers" aria-hidden="true"></i> ' + ts.length + (ts.length === 1 ? ' term' : ' terms') + '</span></div></div>' +
                 badge(y.status) + '<div class="fs-ay-actions">' + actions + '</div></div>';
             var body;
-            if (!ts.length) body = '<div class="fs-ay-empty">No terms yet.' + (editable ? ' Use <strong>Add Term</strong> to create the first term of this year.' : '') + '</div>';
+            if (!ts.length) body = '<div class="fs-ay-empty">No terms yet.' + (editable ? ' Use <strong>Add term</strong> to create the first term of this year.' : '') + '</div>';
             else if (!shown.length) body = '<div class="fs-ay-empty">No ' + esc(WORD[st] || st) + ' terms in this year.</div>';
             else body = '<div class="table-responsive"><table class="table fs-term-table"><colgroup><col style="width:20%"><col style="width:11%"><col style="width:24%"><col style="width:11%"><col style="width:34%"></colgroup>' +
                 '<thead><tr><th>Term name</th><th>Semester</th><th>Dates</th><th>Status</th><th class="text-end">Actions</th></tr></thead><tbody>' +
@@ -273,7 +273,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function openAyForm(ayId) {
         var y = ayId ? year(ayId) : null;
         ayCtx.editing = y; ayCtx.cid = null;
-        $('ayModalTitle').textContent = y ? 'Edit Academic Year' : 'Add Academic Year';
+        $('ayModalTitle').textContent = y ? 'Edit Academic Year' : 'Add academic year';
         $('ayLabel').value = y ? y.ay_code : '';
         $('ayStart').value = y ? y.start_date : '';
         $('ayEnd').value = y ? y.end_date : '';
@@ -331,7 +331,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!t && !options.length) {
             return notify('info', 'Add an academic year first', 'No Upcoming or Active academic year can take a new term. Add an academic year, then add its terms.');
         }
-        $('termModalTitle').textContent = t ? 'Edit Term' : 'Add Term';
+        $('termModalTitle').textContent = t ? 'Edit Term' : 'Add term';
         $('tAy').innerHTML = options.map(function (y) { return '<option value="' + y.academic_year_id + '">AY ' + esc(y.ay_code) + '</option>'; }).join('');
         if (t) $('tAy').value = String(t.academic_year_id);
         else if (ayId) $('tAy').value = String(ayId);

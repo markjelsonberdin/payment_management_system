@@ -443,3 +443,54 @@
 @media (prefers-reduced-motion: reduce) {
     .fs-skeleton { animation: none; }
 }
+
+/* ======================================================================
+ * FS-UI-R1 part 1 fix-up (2026-11-18): sticky toolbar, More button, mobile tabs, edit-draft chips, checks block.
+ * ====================================================================== */
+
+/* Sticky toolbar: top 0 of .sms-content, which starts right under the fixed navbar (offset = navbar height).
+ * Solid page background across the whole content width; the 1px line shows only while stuck
+ * (fee-setup-common.js sets .is-stuck). */
+.fs-toolbar-sticky.fs-termbar, .fs-toolbar-sticky.fs-toolbar-row, .fs-toolbar-sticky.fs-toolbar,
+.fs-toolbar-sticky { border-bottom: 0; }
+.fs-toolbar-sticky.is-stuck { box-shadow: 0 0 0 100vmax var(--sms-body-bg); clip-path: inset(0 -100vmax -1px); }
+.fs-toolbar-sticky::after {
+    content: ""; position: absolute; left: -100vmax; right: -100vmax; bottom: -1px; height: 1px;
+    background: var(--sms-border); opacity: 0; pointer-events: none;
+}
+.fs-toolbar-sticky.is-stuck::after { opacity: 1; }
+
+/* "More" looks like every other secondary button, open or closed. */
+#feeSetupPage .fs-page-header .dropdown-toggle.show {
+    background: var(--sms-surface-solid); border-color: var(--sms-border); color: var(--sms-primary);
+}
+[data-theme="dark"] #feeSetupPage .fs-page-header .dropdown-toggle.show { color: var(--sms-primary-light); }
+.fs-page-header .dropdown-toggle::after { margin-left: .125rem; }
+
+/* Mobile tabs: below 576px the first word and the icon are hidden ("Schedule", "Catalogue", "Terms"),
+ * so all three tabs fit; the full name stays the accessible name (aria-label). */
+@media (max-width: 575.98px) {
+    .fs-tab-prefix, .fs-tabs .nav-link .ti { display: none; }
+    .fs-tabs .nav-link { padding: .625rem .75rem; }
+}
+
+/* Edit draft chips: a clear selected state (navy fill and a check mark). The checkbox keeps the checked state. */
+.fs-dialog .btn-check + .btn { gap: .25rem; }
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn-check:checked + .btn,
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn-check:checked + .btn:hover {
+    background: #17477f; border-color: #17477f; color: #fff;
+}
+.fs-dialog .btn-check:checked + .btn::before { content: "\2713"; font-weight: 700; }
+.fs-dialog .btn-check:focus-visible + .btn { outline: 2px solid var(--sms-primary); outline-offset: 2px; }
+
+/* Checks block: one summary row; the list expands under it. */
+.fs-checks > li[hidden] { display: none; }
+.fs-checks-summary { align-items: center; }
+.fs-checks-summary .fs-check-title { flex: 1 1 auto; }
+.fs-checks-summary:has(.fs-checks-toggle[aria-expanded="false"]) { border-bottom: 0; }
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-checks-toggle {
+    min-height: 0; padding: 0 .25rem; border: 0; font-size: var(--fs-text-body); font-weight: 500;
+    color: var(--sms-primary); text-decoration: none;
+}
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-checks-toggle:hover { text-decoration: underline; }
+[data-theme="dark"] :is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-checks-toggle { color: var(--sms-primary-light); }

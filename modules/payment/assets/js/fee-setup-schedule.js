@@ -108,7 +108,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var html = '';
         if (!any) {
             html += '<div class="fs-card mb-3"><div class="payment-empty-state"><i class="ti ti-calendar-off" aria-hidden="true"></i><p class="fw-semibold mb-1">No fee schedule for ' + esc(termLabel(t)) + ' yet</p>' +
-                (editable(t) && canManage ? '<p class="mb-3">Copy the schedule of an earlier term, or create a draft for each group.</p><button type="button" class="btn btn-primary" data-sch-action="copy"><i class="ti ti-copy me-1" aria-hidden="true"></i>Copy Schedule</button>'
+                (editable(t) && canManage ? '<p class="mb-0">Copy the schedule of an earlier term, or create a draft for each group.</p>'
                     : '<p class="mb-0">' + (editable(t) ? 'Nothing has been set up for this term.' : 'This term is view-only.') + '</p>') + '</div></div>';
         }
         html += CATS.map(function (c) {
@@ -122,7 +122,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function emptyCard(g, t) {
         var action = editable(t) && canManage && g.status === 'Active'
-            ? (g.active_breakdowns ? '<button type="button" class="btn btn-sm btn-primary" data-sch-action="create" data-group="' + g.fee_catalog_group_id + '"><i class="ti ti-plus me-1" aria-hidden="true"></i>Create draft</button>'
+            ? (g.active_breakdowns ? '<button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="create" data-group="' + g.fee_catalog_group_id + '">Create draft</button>'
                 : '<span class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i>Add breakdowns in the Fee Catalogue first</span>')
             : '<span class="fs-lock-hint"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span>';
         return '<article class="fs-card fs-group fs-group-empty"><div class="fs-group-head"><div class="fs-group-id">' + priorityChip(g) +
@@ -206,7 +206,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('dAddSelect').innerHTML = avail.length ? avail.map(function (b) { return '<option value="' + b.fee_id + '">' + esc(b.fee_name) + '</option>'; }).join('') : '<option value="">All breakdowns added</option>';
         $('dAddBtn').disabled = !avail.length;
         var gp = draft.all_programs === false ? draft.programs : state.programs, gy = draft.all_year_levels === false ? draft.year_levels : YEARS;
-        $('dLines').innerHTML = '<div class="fs-line-row is-head"><span>Order</span><span>Breakdown</span><span>Amount</span><span>Behavior</span><span>Applies to</span><span></span></div>' +
+        $('dLines').innerHTML = '<div class="fs-line-row is-head"><span><span class="visually-hidden">Order</span></span><span>Breakdown</span><span>Amount</span><span>Behavior</span><span>Applies to</span><span></span></div>' +
             (draft.lines.length ? draft.lines.map(function (l, i) {
                 var narrow = !!(l.programs || l.year_levels);
                 return '<div class="fs-line-row" data-line="' + i + '"><div class="fs-move"><button type="button" class="btn btn-sm btn-outline-secondary" data-move="-1" aria-label="Move ' + esc(l.name) + ' up"' + (i === 0 ? ' disabled' : '') + '><i class="ti ti-chevron-up" aria-hidden="true"></i></button>' +
@@ -284,12 +284,36 @@ document.addEventListener('DOMContentLoaded', function () {
         NO_ARCHIVED_BREAKDOWN: 'No archived breakdown in the lines', SCOPE_VALUES_VALID: 'Every program code is still in the list' };
     function checkDetail(c) {
         var d = c.details || {};
-        if (c.check === 'TERM_IS_OPEN') return 'The term is ' + (WORD[d.term_status] || d.term_status) + '.';
+        if (c.passed && c.check !== 'HAS_LINES') return '';
+        if (c.check === 'TERM_IS_OPEN') return 'The term is ' + (WORD[d.term_status] || d.term_status) + '. Drafts can be activated only while the term is Open.';
         if (c.check === 'HAS_LINES') return d.lines + (d.lines === 1 ? ' line.' : ' lines.');
         if (c.check === 'NO_ARCHIVED_BREAKDOWN') return d.breakdowns && d.breakdowns.length ? 'Remove: ' + d.breakdowns.join(', ') + '.' : 'None.';
         if (c.check === 'SCOPE_VALUES_VALID') return d.invalid_programs && d.invalid_programs.length ? 'Not in the list: ' + d.invalid_programs.join(', ') + '.' : 'All valid.';
         return c.passed ? 'Chosen.' : 'Choose "All" or the exact values for both.';
     }
+    /**
+     * Checks block (FS-UI-R1): all passed -> one row "All N checks passed" with a Show control that expands the list;
+     * any failure -> expanded, failures first, each with its specific reason (J5.44).
+     */
+    function checksHtml(checks, ok) {
+        var failed = checks.filter(function (c) { return !c.passed; });
+        var order = failed.concat(checks.filter(function (c) { return c.passed; }));
+        var head = ok
+            ? '<li class="is-pass fs-checks-summary"><i class="ti ti-circle-check fs-check-icon" aria-hidden="true"></i><div class="fs-check-title">All ' + checks.length + ' checks passed</div>' +
+                '<button type="button" class="btn btn-link fs-checks-toggle" data-checks-toggle aria-expanded="false" aria-controls="actChecks">Show</button></li>'
+            : '<li class="is-fail fs-checks-summary"><i class="ti ti-circle-x fs-check-icon" aria-hidden="true"></i><div class="fs-check-title">' + failed.length + ' of ' + checks.length + ' checks failed</div></li>';
+        return head + order.map(function (c) {
+            var detail = checkDetail(c);
+            return '<li class="fs-check-item ' + (c.passed ? 'is-pass' : 'is-fail') + '"' + (ok ? ' hidden' : '') + '><i class="ti ' + (c.passed ? 'ti-circle-check' : 'ti-circle-x') + ' fs-check-icon" aria-hidden="true"></i><div><div class="fs-check-title">' + esc(CHECK[c.check] || c.check) +
+                (c.passed ? '' : ' <span class="payment-status is-danger ms-1">Failed</span>') + '</div>' + (detail ? '<div class="fs-check-detail">' + esc(detail) + '</div>' : '') + '</div></li>';
+        }).join('');
+    }
+    $('actChecks').addEventListener('click', function (e) {
+        var t = e.target.closest('[data-checks-toggle]'); if (!t) return;
+        var open = t.getAttribute('aria-expanded') !== 'true';
+        t.setAttribute('aria-expanded', open ? 'true' : 'false'); t.textContent = open ? 'Hide' : 'Show';
+        $('actChecks').querySelectorAll('.fs-check-item').forEach(function (li) { li.hidden = !open; });
+    });
     function renderActivate(info, checks) {
         var v = info.version, ok = checks.every(function (c) { return c.passed; }), failed = checks.filter(function (c) { return !c.passed; }).length;
         var at = term(state.termId);
@@ -303,10 +327,7 @@ document.addEventListener('DOMContentLoaded', function () {
             ['Applies to', esc(K.appliesWords(v.all_programs, v.programs, v.all_year_levels, v.year_levels))], ['Group total', '<strong>' + K.peso(v.total) + '</strong>']]
             .map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('');
         $('actLines').innerHTML = v.lines.map(function (l) { return '<li><span>' + esc(l.breakdown_name) + ' <span class="payment-status ' + (l.behavior === 'One-Time' ? 'is-info' : 'is-muted') + ' ms-1">' + esc(l.behavior) + '</span></span><span class="fs-amount">' + K.peso(l.amount) + '</span></li>'; }).join('') || '<li>No lines</li>';
-        $('actChecks').innerHTML = checks.map(function (c) {
-            return '<li class="' + (c.passed ? 'is-pass' : 'is-fail') + '"><i class="ti ' + (c.passed ? 'ti-circle-check' : 'ti-circle-x') + ' fs-check-icon" aria-hidden="true"></i><div><div class="fs-check-title">' + esc(CHECK[c.check] || c.check) +
-                (c.passed ? '' : ' <span class="payment-status is-danger ms-1">Failed</span>') + '</div><div class="fs-check-detail">' + esc(checkDetail(c)) + '</div></div></li>';
-        }).join('');
+        $('actChecks').innerHTML = checksHtml(checks, ok);
         $('actSupersede').textContent = info.current_active_version_no ? 'The current active version (v' + info.current_active_version_no + ') becomes Superseded and stays in the history.' : 'This becomes the first active schedule of this group for the term.';
         $('actConfirm').hidden = !ok; $('actCancel').textContent = ok ? 'Cancel' : 'OK';
         K.busy($('actConfirm'), false);

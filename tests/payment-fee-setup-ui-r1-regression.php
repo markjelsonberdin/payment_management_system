@@ -27,7 +27,7 @@ foreach (['--fs-text-title: 1.5rem', '--fs-text-dialog: 1.125rem', '--fs-text-ca
           '--fs-row-min: 3rem', '--fs-btn-h: 2.25rem', '--fs-btn-h-sm: 2rem', '--fs-btn-radius: 9px', '--fs-card-radius: 12px', '--fs-tag-h: 1.375rem'] as $token) {
     $check(str_contains($css, $token), "token $token");
 }
-$check(str_contains($page, "fee-setup-tabs.css?v=4"), 'stylesheet version bumped so browsers load the new rules');
+$check(str_contains($page, "fee-setup-tabs.css?v=5"), 'stylesheet version bumped so browsers load the new rules');
 
 // ---------------------------------------------------------------- page shell
 $headerStart = strpos($page, '<header class="payment-page-header fs-page-header">');
@@ -81,4 +81,26 @@ $check(str_contains($common, "document.documentElement.classList.add('fs-ui')"),
 $check(str_contains($css, '.fs-ui .sms-popup__dialog:not(.sms-popup__dialog--wide) { max-width: 420px; }')
     && str_contains($css, 'width: 40px; height: 40px; border-radius: 50%;'), 'result pop-up: 420px, 40px round icon');
 
-echo "PASS: $checks FS-UI-R1 part 1 checks (tokens, page shell, buttons, tags, menu, dialog anatomy, pop-ups).\n";
+// ---------------------------------------------------------------- part 1 fix-up (owner review 2026-11-18)
+// 1. Empty term: one primary on the page (the header "Copy schedule"); the empty card is text only; "Create draft" is secondary.
+$check(!str_contains($schedule, 'data-sch-action="copy"'), 'empty term card has no copy button (the header one is the only primary)');
+$check(str_contains($schedule, 'class="btn btn-sm btn-outline-primary" data-sch-action="create"'), '"Create draft" is secondary');
+foreach (['>Copy Schedule<', "'Copy Schedule", 'Add Academic Year', '>Add Term<', "'Add Term'"] as $title) $check(!str_contains($page . $tabs . $schedule . $read('modules/payment/assets/js/fee-setup-copy.js'), $title), "sentence case: no \"$title\"");
+// 2. Activate checks: collapsed when all pass, failures first and expanded otherwise, no sub-text repeating the title.
+$check(str_contains($schedule, "All ' + checks.length + ' checks passed") && str_contains($schedule, 'data-checks-toggle aria-expanded="false" aria-controls="actChecks"'), 'all passed: one row with a Show control');
+$check(str_contains($schedule, 'var order = failed.concat(') && str_contains($schedule, "(ok ? ' hidden' : '')"), 'any failure: failures first, list expanded');
+$check(str_contains($schedule, "if (c.passed && c.check !== 'HAS_LINES') return '';"), 'a passed check has no sub-text repeating its title');
+$check(str_contains($css, '.fs-checks > li[hidden] { display: none; }'), 'collapsed items are hidden');
+// 3. Edit draft: order header fits (screen-reader text only), clear chip selected state, "Group total".
+$check(str_contains($schedule, '<span><span class="visually-hidden">Order</span></span>'), 'order column header is screen-reader text only');
+$check(str_contains($css, '.fs-dialog .btn-check:checked + .btn::before { content: "\2713"; }') || str_contains($css, '.fs-dialog .btn-check:checked + .btn::before { content: "\2713"; font-weight: 700; }'), 'selected chip shows a check mark');
+$check(str_contains($page, '<span>Group total</span>') && !str_contains($page, 'preview; the server computes'), 'total label is "Group total"');
+// 4. Mobile tabs: short labels below 576px, full accessible names.
+foreach (['Fee Schedule', 'Fee Catalogue', 'Academic Terms'] as $tab) $check(str_contains($page, 'aria-label="' . $tab . '"'), "tab \"$tab\" keeps its full accessible name");
+$check(substr_count($page, 'class="fs-tab-prefix"') === 3 && str_contains($css, '.fs-tab-prefix, .fs-tabs .nav-link .ti { display: none; }'), 'tab prefixes hidden on phones');
+// 5. Sticky toolbar: solid background across the width, 1px line only while stuck.
+$check(str_contains($common, "bar.classList.toggle('is-stuck'") && str_contains($css, '.fs-toolbar-sticky.is-stuck::after { opacity: 1; }'), 'stuck state draws the 1px line');
+// 6. "More" keeps the secondary style when open.
+$check(str_contains($css, "#feeSetupPage .fs-page-header .dropdown-toggle.show {"), "\"More\" stays secondary when open");
+
+echo "PASS: $checks FS-UI-R1 part 1 checks (tokens, page shell, buttons, tags, menu, dialog anatomy, pop-ups, fix-up).\n";

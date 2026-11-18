@@ -128,7 +128,53 @@
 - pop-up 420 px with a round icon;
 - 0 console errors, 0 `.alert` elements.
 
+**Note:** the "after" set was taken again in the fix-up (section 6), which replaces it.
+
 **Data and harness:** the data was synthetic, made in `pms_payment_db_test` through the real APIs by a local harness:
 - the harness is `php -S` plus a router that signs in a local Accounting Admin, using a local copy of the core DB (`pms_core_db_ui_test`);
 - the harness lives in the session scratchpad only and is not committed;
 - the test DB was backed up first (`backups/pms_payment_db_test-11.8.8-pre-fs-ui-r1-20261117.sql`), then recreated before the suite run.
+
+## 6. Fix-up after owner review (2026-11-18)
+
+Same branch, no Part 2 work. UI only: no API, SQL or permission change.
+
+| # | Owner item | Done |
+|---|---|---|
+| 1 | Empty term: one primary on the page | The header "Copy schedule" is the only primary. The empty-term card is text only. "Create draft" is secondary, with no icon. Remaining Title Case labels are now sentence case: "Add academic year", "Add term", and the two "Copy schedule needs…" messages. |
+| 2 | Activate checks | All pass: one row, "All N checks passed", with a Show/Hide control (`aria-expanded`). Any failure: the list is expanded, failures come first with their reason, and a "1 of 5 checks failed" row heads it. A passed check has no sub-text, except the line count. A failed term check says why ("Drafts can be activated only while the term is Open."). |
+| 3 | Edit draft | The order column header is screen-reader text only (no "ORDE/R" wrap). A selected chip has a navy fill and a ✓. Its state stays the native checkbox `checked`, see the note below. The total label is "Group total". |
+| 4 | Mobile tabs | Below 576 px the tabs read "Schedule · Catalogue · Terms" with no icons. All three fit: `scrollWidth 332 = clientWidth 332` at 390 px. The full names stay the accessible names (`aria-label`). |
+| 5 | Sticky toolbar | Offset 0 inside `.sms-content`, which starts under the 64 px navbar: measured bar top 64 = navbar bottom 64, so there is no gap. Solid page background across the whole content width. A 1px line shows only while stuck (`is-stuck`, set by `fee-setup-common.js`). |
+| 6 | "More" button | Same secondary look, open or closed: white fill, `#e5eaf0` border, navy text, 36 px. Cause of the old look: the `.show` state used the hover tint, and the shared `:is(#feeSetupPage, …)` rules carry ID specificity. |
+| 7 | Screenshots 01–19 | One fixture for all shots, made through the real APIs: Miscellaneous v1 Active, Laboratory v1 Draft, and Uniform v1 Draft with an archived line in the Open term; one Upcoming term. **Every pop-up is real:** the success pop-up comes from a real activation ("Laboratory v1 is now active. No one was billed."), and the error pop-ups from a real refused save ("An amount cannot be zero. (line 1)"). New shots: 18 (failed check, expanded, failures first) and 19 (all passed, expanded). |
+
+**Note on item 3 (`aria-pressed`):** `aria-pressed` was not added.
+- The chips are native checkboxes (`input.btn-check` with a `label`). Screen readers already announce "checked" or "not checked".
+- `aria-pressed` is valid only on a button. On a checkbox it is invalid ARIA.
+- Turning the chips into toggle buttons would mean changing the editor's event handling. That belongs in Part 3 (Edit draft), if still wanted.
+
+**Count note:** the server sends **5** checks for activation (term open, at least one line, applies-to chosen, no archived breakdown, valid scope values). So the row reads "All 5 checks passed". The number always comes from the server.
+
+**Still Part 2:** two primary buttons on a draft card ("Edit draft" and "Activate"). The spec makes "Edit" secondary in Part 2.
+
+### Fix-up tests (MariaDB 11.8.8, snapshot isolation ON)
+
+| Test | Result |
+|---|---|
+| `payment-fee-setup-ui-r1-regression` | **PASS 86** (66 + 20 fix-up checks) |
+| Fee Setup tabs | PASS 39 |
+| `run-academic-term-tests` | **SUITE PASS 10/10** |
+| **Full suite (85 runs)** | **75 PASS, 0 FAIL** |
+
+**NOT RUN (environment, as before):**
+- 4 payment-history export tests;
+- accounting reporting;
+- `managed-billing-run` (Phase 5 migration);
+- personnel preflight;
+- the OCR probe;
+- School Sales catalogue concurrency.
+
+**Browser:**
+- 19 shots, 0 console errors;
+- probes: dialog widths 480/640/880, pop-up 420, `is-stuck` true while scrolled.

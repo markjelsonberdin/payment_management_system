@@ -11,6 +11,31 @@
     // FS-UI-R1: page-scoped styles for the shared pop-ups (fee-setup-tabs.css, "Result pop-ups").
     document.documentElement.classList.add('fs-ui');
 
+    // FS-UI-R1: mark a sticky tab toolbar while it is stuck under the navbar; the CSS then shows its 1px line.
+    // .sms-content is the scroll container (layout.css); the window is the fallback.
+    function watchStickyToolbars() {
+        var bars = document.querySelectorAll('.fs-toolbar-sticky');
+        if (!bars.length) return;
+        var scroller = document.querySelector('.sms-content'), frame = 0;
+        function update() {
+            frame = 0;
+            var edge = scroller ? scroller.getBoundingClientRect().top : 0;
+            var scrolled = scroller ? scroller.scrollTop > 0 : window.scrollY > 0;
+            bars.forEach(function (bar) {
+                if (bar.offsetParent === null) return;
+                var offset = parseFloat(window.getComputedStyle(bar).top) || 0;
+                bar.classList.toggle('is-stuck', scrolled && bar.getBoundingClientRect().top - edge <= offset + 0.5);
+            });
+        }
+        function schedule() { if (!frame) frame = window.requestAnimationFrame(update); }
+        (scroller || window).addEventListener('scroll', schedule, { passive: true });
+        window.addEventListener('resize', schedule);
+        document.addEventListener('click', schedule);
+        update();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchStickyToolbars);
+    else watchStickyToolbars();
+
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];

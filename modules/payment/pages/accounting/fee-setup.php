@@ -39,7 +39,7 @@ $breadcrumbs = [
     ['label' => 'Fee Setup', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=4']);
+paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=5']);
 require_once ROOT_PATH . '/includes/layout-start.php';
 $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
@@ -75,9 +75,9 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     </header>
 
     <ul class="nav fs-tabs" role="tablist">
-        <li class="nav-item" role="presentation"><button class="nav-link active" type="button" role="tab" id="tabbtn-schedule" data-tab="schedule" aria-controls="tab-schedule" aria-selected="true"><i class="ti ti-list-details" aria-hidden="true"></i>Fee Schedule</button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-catalogue" data-tab="catalogue" aria-controls="tab-catalogue" aria-selected="false"><i class="ti ti-category" aria-hidden="true"></i>Fee Catalogue</button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="false"><i class="ti ti-calendar-event" aria-hidden="true"></i>Academic Terms</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link active" type="button" role="tab" id="tabbtn-schedule" data-tab="schedule" aria-controls="tab-schedule" aria-selected="true" aria-label="Fee Schedule"><i class="ti ti-list-details" aria-hidden="true"></i><span class="fs-tab-prefix">Fee </span>Schedule</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-catalogue" data-tab="catalogue" aria-controls="tab-catalogue" aria-selected="false" aria-label="Fee Catalogue"><i class="ti ti-category" aria-hidden="true"></i><span class="fs-tab-prefix">Fee </span>Catalogue</button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="false" aria-label="Academic Terms"><i class="ti ti-calendar-event" aria-hidden="true"></i><span class="fs-tab-prefix">Academic </span>Terms</button></li>
     </ul>
 
     <!-- Fee Schedule (FS-T8, frames 1-2): term bar, group versions, drafts, activation. -->
@@ -146,7 +146,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                     <i class="ti ti-calendar-off" aria-hidden="true"></i>
                     <p class="fw-semibold mb-1">No academic years yet</p>
                     <p class="mb-3">Add an academic year first. Then add its terms.</p>
-                    <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Academic Year</button>
+                    <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add academic year</button>
                 </div>
             </div>
             <div id="ayLoadFailed" class="fs-card" hidden>
@@ -165,7 +165,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <!-- ============ Academic Year form ============ -->
 <div class="modal fade fs-dialog" id="ayModal" tabindex="-1" aria-labelledby="ayModalTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered fs-w-sm"><div class="modal-content">
-        <div class="modal-header"><div><h2 class="modal-title" id="ayModalTitle">Add Academic Year</h2></div>
+        <div class="modal-header"><div><h2 class="modal-title" id="ayModalTitle">Add academic year</h2></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="mb-3">
@@ -189,7 +189,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <!-- ============ Term form ============ -->
 <div class="modal fade fs-dialog" id="termModal" tabindex="-1" aria-labelledby="termModalTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
-        <div class="modal-header"><div><h2 class="modal-title" id="termModalTitle">Add Term</h2></div>
+        <div class="modal-header"><div><h2 class="modal-title" id="termModalTitle">Add term</h2></div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
         <div class="modal-body">
             <div class="row g-3">
@@ -370,7 +370,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                 </div>
             </div>
             <div class="fs-line-editor" id="dLines"></div>
-            <div class="fs-total-bar mt-2 rounded"><span>Group total (preview; the server computes the saved total)</span><strong id="dTotal">₱0.00</strong></div>
+            <div class="fs-total-bar mt-2 rounded"><span>Group total</span><strong id="dTotal">₱0.00</strong></div>
             <div class="mt-3"><label class="form-label" for="dReason">Reason for change <span class="fs-required">*</span></label>
                 <textarea class="form-control" id="dReason" rows="2" maxlength="500" placeholder="Why is this changing?"></textarea></div>
         </div>
@@ -391,7 +391,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
             <div class="fs-section-title">Lines</div>
             <ul class="fs-preview-list" id="actLines"></ul>
             <div class="fs-section-title">Checks</div>
-            <ul class="fs-checks" id="actChecks"></ul>
+            <ul class="fs-checks" id="actChecks" aria-live="polite"></ul>
             <div class="fs-dialog-note is-info mt-3"><i class="ti ti-info-circle" aria-hidden="true"></i>
                 <div><strong>Activating does not bill anyone.</strong> Bills already made stay the same. <span id="actSupersede"></span></div></div>
         </div>
