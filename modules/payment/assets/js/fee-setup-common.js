@@ -150,12 +150,142 @@
     function moreMenu(subject, items) {
         if (!items.length) return '';
         var normal = items.filter(function (i) { return !i.danger; }), danger = items.filter(function (i) { return i.danger; });
-        function li(i) { return '<li><button type="button" class="dropdown-item' + (i.danger ? ' is-danger' : '') + '" ' + i.attrs + '>' + esc(i.label) + '</button></li>'; }
-        return '<div class="dropdown fs-more-wrap"><button type="button" class="fs-more" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\'' +
+        // Part 3: items marked narrow are the card's visible actions, listed in the menu only below 768px.
+        var allNarrow = items.every(function (i) { return i.narrow; });
+        // The divider shows from 768px up only when both sides have an item there.
+        var normalNarrow = normal.every(function (i) { return i.narrow; }) || danger.every(function (i) { return i.narrow; });
+        function li(i) {
+            return '<li' + (i.narrow ? ' class="fs-narrow-only"' : '') + '><button type="button" class="dropdown-item' + (i.danger ? ' is-danger' : '') + '" ' + i.attrs +
+                (i.disabled ? ' disabled' : '') + (i.title ? ' title="' + esc(i.title) + '"' : '') + '>' + esc(i.label) + '</button></li>';
+        }
+        return '<div class="dropdown fs-more-wrap' + (allNarrow ? ' fs-narrow-only' : '') + '"><button type="button" class="fs-more" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\'' +
             ' aria-expanded="false" aria-label="More actions for ' + esc(subject) + '" title="More actions"><i class="ti ti-dots" aria-hidden="true"></i></button>' +
-            '<ul class="dropdown-menu dropdown-menu-end fs-menu">' + normal.map(li).join('') + (normal.length && danger.length ? '<li><hr class="dropdown-divider"></li>' : '') +
+            '<ul class="dropdown-menu dropdown-menu-end fs-menu">' + normal.map(li).join('') +
+            (normal.length && danger.length ? '<li' + (normalNarrow ? ' class="fs-narrow-only"' : '') + '><hr class="dropdown-divider"></li>' : '') +
             danger.map(li).join('') + '</ul></div>';
     }
+
+    /**
+     * Card and row actions (FS-UI-R1 part 3, "RESPONSIVE"): the visible buttons from 768px up; below 768px the
+     * same actions are items of the "⋯" menu. visible: [{ html, label, attrs, disabled, title }]; menu: moreMenu items.
+     */
+    function actionSet(subject, visible, menu) {
+        var wide = visible.map(function (v) { return v.html; }).join('');
+        var narrow = visible.filter(function (v) { return v.label; }).map(function (v) { return { label: v.label, attrs: v.attrs, disabled: v.disabled, title: v.title, danger: v.danger, narrow: true }; });
+        return (wide ? '<span class="fs-wide-only">' + wide + '</span>' : '') + moreMenu(subject, narrow.concat(menu || []));
+    }
+
+    /**
+     * Checks block (FS-UI-R1 "DIALOGS"): all passed -> one row "All N checks passed" with a Show control that
+     * expands the list; any failure -> only the failing checks, expanded, each with its specific reason (J5.44).
+     * items: [{ passed, title, detail (HTML, already escaped) }]; notes: extra rows shown with the expanded list.
+     */
+    function checksBlock(listId, items, notes) {
+        var failed = items.filter(function (c) { return !c.passed; }), ok = !failed.length;
+        function row(c, cls) {
+            return '<li class="fs-check-item ' + cls + '"' + (ok ? ' hidden' : '') + '><i class="ti ' + (cls === 'is-pass' ? 'ti-circle-check' : cls === 'is-fail' ? 'ti-circle-x' : 'ti-info-circle') +
+                ' fs-check-icon" aria-hidden="true"></i><div><div class="fs-check-title">' + esc(c.title) + '</div>' + (c.detail ? '<div class="fs-check-detail">' + c.detail + '</div>' : '') + '</div></li>';
+        }
+        var head = ok
+            ? '<li class="is-pass fs-checks-summary"><i class="ti ti-circle-check fs-check-icon" aria-hidden="true"></i><div class="fs-check-title">All ' + items.length + ' checks passed</div>' +
+                '<button type="button" class="btn btn-link fs-checks-toggle" data-checks-toggle aria-expanded="false" aria-controls="' + esc(listId) + '">Show</button></li>'
+            : '<li class="is-fail fs-checks-summary"><i class="ti ti-circle-x fs-check-icon" aria-hidden="true"></i><div class="fs-check-title">' + failed.length + ' of ' + items.length + (items.length === 1 ? ' check' : ' checks') + ' failed</div></li>';
+        // When something fails, only the failing checks are listed.
+        return head + (ok ? items.map(function (c) { return row(c, 'is-pass'); }).join('') : failed.map(function (c) { return row(c, 'is-fail'); }).join('')) +
+            (notes || []).map(function (n) { return row(n, 'is-note'); }).join('');
+    }
+    document.addEventListener('click', function (e) {
+        var t = e.target.closest('[data-checks-toggle]'); if (!t) return;
+        var list = t.closest('.fs-checks'), open = t.getAttribute('aria-expanded') !== 'true';
+        t.setAttribute('aria-expanded', open ? 'true' : 'false'); t.textContent = open ? 'Hide' : 'Show';
+        list.querySelectorAll('.fs-check-item').forEach(function (li) { li.hidden = !open; });
+    });
+
+    /** Main button disabled until the required fields are valid (FS-UI-R1 "DIALOGS"). Returns refresh(). */
+    function gate(root, button, valid) {
+        function refresh() { if (button.getAttribute('aria-busy') !== 'true') button.disabled = !valid(); }
+        root.addEventListener('input', refresh);
+        root.addEventListener('change', refresh);
+        return refresh;
+    }
+
+    /** Loading state: skeleton rows, no spinner in the middle of the page. */
+    function skeleton(rows) {
+        var out = '';
+        for (var i = 0; i < (rows || 3); i++) out += '<div class="fs-skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div>';
+        return '<div class="fs-skeleton-list" role="status"><span class="visually-hidden">Loading…</span>' + out + '</div>';
+    }
+
+    /** Load error: an error pop-up with Retry (FS-UI-R1 "STATES"). */
+    function loadFailed(title, message, retry) {
+        return window.smsPopup.confirm({ tone: 'danger', icon: 'ti-cloud-off', title: title, message: message || 'Nothing was changed. Check your connection, then try again.',
+            actionLabel: 'Retry', actionIcon: 'ti-refresh' }).then(function (r) { if (r && retry) retry(); });
+    }
+
+    /**
+     * Reorder by drag handle (FS-UI-R1 "Edit draft", "Reorder fees"). Mouse: drag the row by its handle.
+     * Keyboard: focus the handle and press Arrow Up or Arrow Down. onMove(from, to) changes the data and re-renders;
+     * focus then returns to the moved row's handle.
+     */
+    function sortable(container, onMove) {
+        var from = null;
+        container.addEventListener('dragstart', function (e) {
+            var h = e.target.closest && e.target.closest('.fs-drag'); var row = h && h.closest('[data-sort]');
+            if (!row) return;
+            from = +row.getAttribute('data-sort');
+            e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(from));
+            row.classList.add('is-dragging');
+        });
+        container.addEventListener('dragover', function (e) { if (from !== null && e.target.closest('[data-sort]')) e.preventDefault(); });
+        container.addEventListener('drop', function (e) {
+            var row = e.target.closest('[data-sort]'); if (from === null || !row) return;
+            e.preventDefault();
+            var to = +row.getAttribute('data-sort'), f = from; from = null;
+            if (to !== f) onMove(f, to);
+        });
+        container.addEventListener('dragend', function () { from = null; container.querySelectorAll('.is-dragging').forEach(function (r) { r.classList.remove('is-dragging'); }); });
+        container.addEventListener('keydown', function (e) {
+            var h = e.target.closest('.fs-drag'); if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+            var row = h.closest('[data-sort]'), i = +row.getAttribute('data-sort'), j = i + (e.key === 'ArrowUp' ? -1 : 1);
+            var count = container.querySelectorAll('[data-sort]').length;
+            e.preventDefault();
+            if (j < 0 || j >= count) return;
+            onMove(i, j);
+            var moved = container.querySelector('[data-sort="' + j + '"] .fs-drag');
+            if (moved) moved.focus();
+        });
+    }
+    /** Moves one item of an array from index a to index b. */
+    function move(arr, a, b) { var x = arr.splice(a, 1)[0]; arr.splice(b, 0, x); }
+
+    /*
+     * Focus returns to the trigger when a dialog or drawer closes (FS-UI-R1 "ACCESSIBILITY"). Bootstrap traps focus
+     * and closes on Esc; it returns focus only for data-api triggers, and these dialogs open from code after a request.
+     * A trigger inside a "⋯" menu is mapped to the menu's button, because the menu item is hidden by then.
+     */
+    // The shared pop-up's × has an aria-label; on this page it also gets the matching tooltip.
+    document.addEventListener('show.bs.modal', function (e) {
+        e.target.querySelectorAll('.sms-popup__close[aria-label]:not([title])').forEach(function (b) { b.title = b.getAttribute('aria-label'); });
+    });
+    var lastTrigger = null;
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('button, a'); if (!b || b.closest('.modal, .offcanvas')) return;
+        var menu = b.closest('.dropdown-menu');
+        lastTrigger = menu ? menu.parentNode.querySelector('[data-bs-toggle="dropdown"]') : b;
+    }, true);
+    ['show.bs.modal', 'show.bs.offcanvas'].forEach(function (ev) {
+        document.addEventListener(ev, function (e) {
+            if (!e.target.matches('.fs-dialog, .fs-panel') || e.target.__fsTrigger) return;
+            e.target.__fsTrigger = lastTrigger && lastTrigger.isConnected ? lastTrigger : null;
+        });
+    });
+    ['hidden.bs.modal', 'hidden.bs.offcanvas'].forEach(function (ev) {
+        document.addEventListener(ev, function (e) {
+            var t = e.target.__fsTrigger; e.target.__fsTrigger = null;
+            if (!e.target.matches('.fs-dialog, .fs-panel') || !t || !t.isConnected || document.querySelector('.modal.show')) return;
+            t.focus();
+        });
+    });
 
     /** "2026-11-15 15:21:25" (Manila) -> "Nov 15, 2026, 3:21 PM". Formats the string; never through Date(). */
     var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -167,5 +297,6 @@
     }
 
     window.FeeSetupKit = { esc: esc, uuid: uuid, notify: notify, busy: busy, api: api, submit: submit, serverError: serverError,
-        appliesWords: appliesWords, joinWords: joinWords, peso: peso, termContext: termContext, moreMenu: moreMenu, dateTime: dateTime };
+        appliesWords: appliesWords, joinWords: joinWords, peso: peso, termContext: termContext, moreMenu: moreMenu, dateTime: dateTime,
+        actionSet: actionSet, checksBlock: checksBlock, gate: gate, skeleton: skeleton, loadFailed: loadFailed, sortable: sortable, move: move };
 })();

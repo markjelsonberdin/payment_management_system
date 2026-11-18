@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function load() {
         return client.get({ action: 'catalogue' }).then(function (r) {
             $('catalogueLoading').hidden = true;
-            if (!r.body || !r.body.ok) { $('catalogueFailed').hidden = false; return K.serverError(r, 'The fee catalogue could not be loaded'); }
+            if (!r.body || !r.body.ok) { $('catalogueFailed').hidden = false; return r.status === 401 ? K.serverError(r, 'The fee catalogue could not be loaded') : K.loadFailed('The fee catalogue could not be loaded', r.body && r.body.message, reload); }
             $('catalogueFailed').hidden = true;
             state.groups = r.body.data.groups; state.codes = r.body.data.program_codes; state.loaded = true;
             render();
@@ -38,9 +38,11 @@ document.addEventListener('DOMContentLoaded', function () {
             onTab(active ? active.getAttribute('data-tab') : '');
         }, function () {
             $('catalogueLoading').hidden = true; $('catalogueFailed').hidden = false;
-            K.notify('error', 'The fee catalogue could not be loaded', 'The server could not be reached. Check your connection, then try again.');
+            K.loadFailed('The fee catalogue could not be loaded', null, reload);
         });
     }
+    // Load error (FS-UI-R1 "STATES"): an error pop-up with Retry; the tab keeps one muted line and a Retry button.
+    function reload() { $('catalogueFailed').hidden = true; $('catalogueLoading').hidden = false; return load(); }
 
     // ------------------------------------------------------------------ render
     // Only an archived item is tagged; an active one needs no tag (FS-UI-R1).
@@ -52,7 +54,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var html = CATS.map(function (c) {
             var gs = state.groups.filter(function (g) { return g.category_code === c[0] && (state.showArchived || g.status === 'Active'); });
             return '<div class="fs-cat-head"><div><h2 class="fs-cat-title">' + esc(c[1]) + '</h2></div><span class="fs-cat-count">' + gs.length + (gs.length === 1 ? ' group' : ' groups') + '</span></div>' +
-                (gs.length ? gs.map(groupCard).join('') : '<div class="fs-card"><div class="fs-group-note">No groups yet.' + (canManage ? ' Use <strong>Add group</strong> to create one.' : '') + '</div></div>');
+                (gs.length ? gs.map(groupCard).join('') : '<p class="fs-meta fs-empty-line">No groups yet.' + (canManage ? ' Use Add group to create one.' : '') + '</p>');
         }).join('');
         $('catalogueBody').innerHTML = html;
     }
@@ -61,18 +63,19 @@ document.addEventListener('DOMContentLoaded', function () {
         var active = g.breakdowns.filter(function (b) { return b.status === 'Active'; });
         // Group header (FS-UI-R1): Edit and Add breakdown visible; Reorder and Archive in the "⋯" menu.
         if (canManage && !arch) {
-            a.push(btn('edit-group', 'data-group="' + gid + '"', 'Edit'));
-            a.push(btn('add-bd', 'data-group="' + gid + '"', 'Add breakdown'));
+            // Below 768px the visible buttons move into the "⋯" menu (K.actionSet).
+            a.push({ html: btn('edit-group', 'data-group="' + gid + '"', 'Edit'), label: 'Edit', attrs: 'data-cat-action="edit-group" data-group="' + gid + '"' });
+            a.push({ html: btn('add-bd', 'data-group="' + gid + '"', 'Add breakdown'), label: 'Add breakdown', attrs: 'data-cat-action="add-bd" data-group="' + gid + '"' });
             if (active.length > 1) more.push({ label: 'Reorder', attrs: 'data-cat-action="reorder" data-group="' + gid + '"' });
             more.push({ label: 'Archive', attrs: 'data-cat-action="archive-group" data-group="' + gid + '"', danger: true });
         }
-        if (canManage && arch) a.push(btn('restore-group', 'data-group="' + gid + '"', 'Restore'));
+        if (canManage && arch) a.push({ html: btn('restore-group', 'data-group="' + gid + '"', 'Restore'), label: 'Restore', attrs: 'data-cat-action="restore-group" data-group="' + gid + '"' });
         var bds = g.breakdowns.filter(function (b) { return state.showArchived || b.status === 'Active'; })
             .sort(function (x, y) { return (x.status === 'Archived') - (y.status === 'Archived') || (x.catalog_sort_order || 999) - (y.catalog_sort_order || 999); });
-        return '<article class="fs-card fs-group' + (arch ? ' opacity-75' : '') + '"><div class="fs-group-head"><div class="fs-group-id">' + priorityChip(g) +
+        return '<article class="fs-card fs-group' + (arch ? ' is-archived' : '') + '"><div class="fs-group-head"><div class="fs-group-id">' + priorityChip(g) +
             '<div><h3 class="fs-group-name">' + esc(g.group_name) + ' ' + pill(g.status) + '</h3>' +
             '<div class="fs-group-meta">' + esc(g.description || '') + (g.excluded_from_enrollment_priority ? ' <span class="fs-tag is-outline-gray ms-1">Not included in enrollment payments</span>' : '') + '</div></div></div>' +
-            '<div class="fs-group-actions">' + a.join('') + K.moreMenu(g.group_name, more) + '</div></div>' +
+            '<div class="fs-group-actions">' + K.actionSet(g.group_name, a, more) + '</div></div>' +
             // The number shown is the position among active breakdowns (1..n). Stored numbers may have gaps
             // after an archive; only their order matters. Active rows are sorted first.
             (bds.length ? '<div class="fs-bd-list">' + bds.map(function (b, i) {
@@ -105,7 +108,10 @@ document.addEventListener('DOMContentLoaded', function () {
         b.innerHTML = o.submit; b.dataset.busy = o.busy || 'Saving…'; b.setAttribute('aria-busy', 'false'); b.disabled = false;
         formModal.show();
         if (o.after) o.after();
+        formGate();
     }
+    // Main button disabled until the required fields are valid (FS-UI-R1 "DIALOGS").
+    var formGate = K.gate($('fcFormModal'), $('fcFormSubmit'), function () { return !!form && !(form.check && form.check()); });
     $('fcFormSubmit').addEventListener('click', function () {
         var problem = form.check ? form.check() : null;
         if (problem) return K.notify('warning', problem[0], problem[1]);
@@ -131,23 +137,27 @@ document.addEventListener('DOMContentLoaded', function () {
         return '<div class="mb-3"><label class="form-label" for="' + id + '">' + label + ' <span class="fs-required">*</span></label><input class="form-control" id="' + id + '" value="' + esc(value || '') + '"' + (extra || '') + '></div>';
     }
     function reasonField(placeholder) {
-        return '<label class="form-label" for="fcReason">Reason <span class="fs-required">*</span></label><textarea class="form-control" id="fcReason" rows="2" maxlength="500" placeholder="' + esc(placeholder) + '"></textarea>';
+        return '<label class="form-label" for="fcReason">Reason <span class="fs-required">*</span></label><textarea class="form-control" id="fcReason" rows="3" maxlength="500" placeholder="' + esc(placeholder) + '"></textarea>';
     }
-    function noteInfo(html) { return '<div class="fs-dialog-note is-info mt-3"><i class="ti ti-info-circle" aria-hidden="true"></i><div>' + html + '</div></div>'; }
+    /** One muted 13px line inside a dialog (no coloured box). */
+    function noteInfo(html) { return '<p class="fs-dialog-note mt-3 mb-0">' + html + '</p>'; }
+    function optional(id, label, value) {
+        return '<div class="mb-3"><label class="form-label" for="' + id + '">' + label + ' <span class="fs-optional">(optional)</span></label><input class="form-control" id="' + id + '" maxlength="500" value="' + esc(value || '') + '"></div>';
+    }
     function reason() { return $('fcReason').value.trim(); }
     function needReason() { return reason() ? null : ['Add a reason', 'Please enter a reason for this change.']; }
 
     function addGroup() {
-        openForm({ title: 'Add a fee group', submit: '<i class="ti ti-plus me-1" aria-hidden="true"></i>Add group', failTitle: 'The group was not added',
-            html: '<div class="mb-3"><span class="form-label d-block">Category <span class="fs-required">*</span></span>' +
+        openForm({ title: 'Add group', submit: '<i class="ti ti-plus me-1" aria-hidden="true"></i>Add group', failTitle: 'The group was not added',
+            html: '<div class="mb-3" role="radiogroup" aria-labelledby="fcCatLabel"><span class="form-label d-block" id="fcCatLabel">Category <span class="fs-required">*</span></span>' +
                 '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcCat" id="fcCatA" value="ACADEMIC"><label class="form-check-label" for="fcCatA">Academic</label></div>' +
-                '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcCat" id="fcCatN" value="NON_ACADEMIC"><label class="form-check-label" for="fcCatN">Non-Academic</label></div>' +
-                '<div class="fs-lock-hint"><i class="ti ti-lock" aria-hidden="true"></i><span>The category cannot change later.</span></div></div>' +
-                input('fcName', 'Group name', '', ' maxlength="100" autocomplete="off"') +
-                '<div class="mb-3"><label class="form-label" for="fcDesc">Description</label><input class="form-control" id="fcDesc" maxlength="500"></div>' +
-                '<div class="mb-3"><span class="form-label d-block">Include this group in enrollment payments? <span class="fs-required">*</span></span>' +
+                '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcCat" id="fcCatN" value="NON_ACADEMIC"><label class="form-check-label" for="fcCatN">Non-academic</label></div>' +
+                '<div class="fs-lock-hint">Can\'t be changed later.</div></div>' +
+                input('fcName', 'Name', '', ' maxlength="100" autocomplete="off"') +
+                optional('fcDesc', 'Description', '') +
+                '<div class="mb-3" role="radiogroup" aria-labelledby="fcEnrLabel"><span class="form-label d-block" id="fcEnrLabel">Include in enrollment payments? <span class="fs-required">*</span></span>' +
                 '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcEnr" id="fcEnrY" value="yes"><label class="form-check-label" for="fcEnrY">Yes</label></div>' +
-                '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcEnr" id="fcEnrN" value="no"><label class="form-check-label" for="fcEnrN">No (like Tuition)</label></div></div>' +
+                '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcEnr" id="fcEnrN" value="no"><label class="form-check-label" for="fcEnrN">No</label></div></div>' +
                 reasonField('Why is this group being added?'),
             check: function () {
                 var miss = [];
@@ -164,9 +174,9 @@ document.addEventListener('DOMContentLoaded', function () {
             doneTitle: 'Group added', doneMessage: function (d) { return d.group_name + ' was added. Add its breakdowns next.'; } });
     }
     function editGroup(g) {
-        openForm({ title: 'Edit ' + g.group_name, submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save', failTitle: 'The group was not saved',
-            html: input('fcName', 'Group name', g.group_name, ' maxlength="100"') +
-                '<div class="mb-3"><label class="form-label" for="fcDesc">Description</label><input class="form-control" id="fcDesc" maxlength="500" value="' + esc(g.description || '') + '"></div>' +
+        openForm({ title: 'Edit group', context: g.group_name, submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save', failTitle: 'The group was not saved',
+            html: input('fcName', 'Name', g.group_name, ' maxlength="100"') +
+                optional('fcDesc', 'Description', g.description) +
                 '<div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="fcExcl"' + (g.excluded_from_enrollment_priority ? ' checked' : '') + '><label class="form-check-label" for="fcExcl">Not included in enrollment payments</label></div>' +
                 reasonField('Why is this changing?') + noteInfo('The new name is used in drafts only. Active schedules and bills keep the old name.'),
             check: function () { return $('fcName').value.trim() ? needReason() : ['Add a name', 'Please enter the group name.']; },
@@ -194,10 +204,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function archive(kind, item) {
         var name = kind === 'group' ? item.group_name : item.fee_name;
-        openForm({ title: 'Archive ' + name + '?', danger: true, submit: '<i class="ti ti-archive me-1" aria-hidden="true"></i>Yes, archive', busy: 'Archiving…', failTitle: 'It was not archived',
-            html: '<div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-warning"><i class="ti ti-archive" aria-hidden="true"></i></span><div><p class="fs-dialog-msg">' +
-                (kind === 'group' ? 'The group is no longer offered in new drafts.' : 'The breakdown is no longer offered in new drafts.') +
-                '</p><p class="fs-dialog-sub">Active schedules and bills that use it are not changed. You can restore it later.</p></div></div>' + reasonField('Why is this being archived?'),
+        var owner = kind === 'group' ? null : state.groups.filter(function (x) { return x.breakdowns.indexOf(item) !== -1; })[0];
+        openForm({ title: 'Archive ' + name + '?', context: owner ? owner.group_name : 'Fee group', danger: true,
+            submit: '<i class="ti ti-archive me-1" aria-hidden="true"></i>Archive', busy: 'Archiving…', failTitle: 'It was not archived',
+            html: reasonField('Why is this being archived?') + noteInfo((kind === 'group' ? 'The group is no longer offered in new drafts.' : 'The breakdown is no longer offered in new drafts.') +
+                ' Active schedules and bills that use it are not changed. You can restore it later.'),
             check: needReason,
             request: function () {
                 return kind === 'group' ? { action: 'archive_group', body: { fee_catalog_group_id: item.fee_catalog_group_id, data: { reason: reason(), confirm: true } } }
@@ -207,8 +218,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function restore(kind, item) {
         var name = kind === 'group' ? item.group_name : item.fee_name;
-        openForm({ title: 'Restore ' + name + '?', submit: '<i class="ti ti-arrow-back-up me-1" aria-hidden="true"></i>Yes, restore', failTitle: 'It was not restored',
-            html: '<p class="fs-dialog-sub mt-0">It becomes available again for new drafts only. It is not added back to any schedule.</p>' + reasonField('Why is this being restored?'),
+        openForm({ title: 'Restore ' + name + '?', submit: '<i class="ti ti-arrow-back-up me-1" aria-hidden="true"></i>Restore', failTitle: 'It was not restored',
+            html: reasonField('Why is this being restored?') + noteInfo('It becomes available again for new drafts only. It is not added back to any schedule.'),
             check: needReason,
             request: function () {
                 return kind === 'group' ? { action: 'restore_group', body: { fee_catalog_group_id: item.fee_catalog_group_id, data: { reason: reason() } } }
@@ -220,7 +231,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var gs = state.groups.filter(function (g) { return g.status === 'Active'; });
         if (!gs.length) return K.notify('info', 'No groups yet', 'Add a group first.');
         openForm({ title: 'Set payment priority', submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save priority', failTitle: 'The priority was not saved',
-            html: '<p class="fs-dialog-sub mt-0">When a student pays part of a balance, groups with a lower number are paid first. Leave blank if not decided yet.</p>' +
+            html: '<p class="fs-meta mt-0">When a student pays part of a balance, groups with a lower number are paid first. Leave blank if not decided yet.</p>' +
                 gs.map(function (g) {
                     return '<div class="d-flex align-items-center justify-content-between gap-3 mb-2"><label class="form-label m-0" for="fcPr' + g.fee_catalog_group_id + '">' + esc(g.group_name) +
                         (g.excluded_from_enrollment_priority ? ' <span class="fs-chip ms-1">Not in enrollment payments</span>' : '') + '</label>' +
@@ -241,14 +252,17 @@ document.addEventListener('DOMContentLoaded', function () {
     function reorder(g) {
         var order = g.breakdowns.filter(function (b) { return b.status === 'Active'; }).sort(function (a, b) { return (a.catalog_sort_order || 999) - (b.catalog_sort_order || 999); });
         function rows() {
+            // Numbered rows: a drag handle (mouse, or Up/Down arrow keys on the handle) and up/down ghost icon buttons.
             return order.map(function (b, i) {
-                return '<div class="fs-bd mb-2" data-i="' + i + '"><div class="fs-bd-left"><span class="fs-order">' + (i + 1) + '</span><span class="fs-line-name">' + esc(b.fee_name) + '</span></div>' +
-                    '<div class="d-flex gap-1"><button type="button" class="btn btn-sm btn-outline-secondary" data-up aria-label="Move ' + esc(b.fee_name) + ' up"' + (i ? '' : ' disabled') + '><i class="ti ti-chevron-up" aria-hidden="true"></i></button>' +
-                    '<button type="button" class="btn btn-sm btn-outline-secondary" data-down aria-label="Move ' + esc(b.fee_name) + ' down"' + (i < order.length - 1 ? '' : ' disabled') + '><i class="ti ti-chevron-down" aria-hidden="true"></i></button></div></div>';
+                return '<div class="fs-sort-row" data-i="' + i + '" data-sort="' + i + '">' +
+                    '<button type="button" class="fs-drag" draggable="true" aria-label="Reorder ' + esc(b.fee_name) + '. Use the Up and Down arrow keys." title="Drag to reorder"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>' +
+                    '<span class="fs-order">' + (i + 1) + '</span><span class="fs-line-name">' + esc(b.fee_name) + '</span>' +
+                    '<span class="fs-sort-moves"><button type="button" class="btn btn-sm fs-btn-ghost fs-icon-btn" data-up aria-label="Move ' + esc(b.fee_name) + ' up" title="Move up"' + (i ? '' : ' disabled') + '><i class="ti ti-chevron-up" aria-hidden="true"></i></button>' +
+                    '<button type="button" class="btn btn-sm fs-btn-ghost fs-icon-btn" data-down aria-label="Move ' + esc(b.fee_name) + ' down" title="Move down"' + (i < order.length - 1 ? '' : ' disabled') + '><i class="ti ti-chevron-down" aria-hidden="true"></i></button></span></div>';
             }).join('');
         }
-        openForm({ context: g.group_name, title: 'Reorder breakdowns', submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save order', failTitle: 'The order was not saved',
-            html: '<p class="fs-dialog-sub mt-0">Payments inside this group go to the breakdowns in this order. New drafts use this order.</p><div id="fcOrder">' + rows() + '</div>' + reasonField('Why is the order changing?'),
+        openForm({ context: g.group_name, title: 'Reorder fees', submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save order', failTitle: 'The order was not saved',
+            html: '<div id="fcOrder" class="fs-sort-list mb-3">' + rows() + '</div>' + reasonField('Why is the order changing?'),
             check: needReason,
             request: function () { return { action: 'set_breakdown_order', body: { fee_catalog_group_id: g.fee_catalog_group_id, data: { reason: reason(), fee_ids: order.map(function (b) { return b.fee_id; }) } } }; },
             doneTitle: 'Order saved', doneMessage: function () { return 'The breakdown order of ' + g.group_name + ' was saved.'; },
@@ -256,8 +270,14 @@ document.addEventListener('DOMContentLoaded', function () {
                 $('fcOrder').addEventListener('click', function (e) {
                     var row = e.target.closest('[data-i]'); if (!row) return;
                     var i = +row.getAttribute('data-i'), j = e.target.closest('[data-up]') ? i - 1 : e.target.closest('[data-down]') ? i + 1 : i;
-                    if (j !== i && j >= 0 && j < order.length) { var t = order[i]; order[i] = order[j]; order[j] = t; $('fcOrder').innerHTML = rows(); }
+                    if (j !== i && j >= 0 && j < order.length) {
+                        var up = !!e.target.closest('[data-up]'), t = order[i]; order[i] = order[j]; order[j] = t; $('fcOrder').innerHTML = rows();
+                        // Keep focus on the same control of the moved row; at the end of the list, on its handle.
+                        var same = $('fcOrder').querySelector('[data-i="' + j + '"] ' + (up ? '[data-up]' : '[data-down]'));
+                        (same && !same.disabled ? same : $('fcOrder').querySelector('[data-i="' + j + '"] .fs-drag')).focus();
+                    }
                 });
+                K.sortable($('fcOrder'), function (from, to) { K.move(order, from, to); $('fcOrder').innerHTML = rows(); });
             } });
     }
 
@@ -283,6 +303,8 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         });
     });
+    var codeGate = K.gate($('fcCodesPanel'), $('fcCodeAdd'), function () { return !!($('fcCode').value.trim() && $('fcCodeName').value.trim() && $('fcCodeReason').value.trim()); });
+    codeGate();
     $('fcCodeAdd').addEventListener('click', function () {
         var code = $('fcCode').value, name = $('fcCodeName').value.trim(), why = $('fcCodeReason').value.trim();
         if (!code || !name || !why) return K.notify('warning', 'Some details are missing', 'Please enter the code, the program name, and a reason.');
@@ -309,7 +331,7 @@ document.addEventListener('DOMContentLoaded', function () {
         else if (a === 'rename-bd') renameBreakdown(b);
         else if (a === 'archive-bd') archive('breakdown', b);
         else if (a === 'restore-bd') restore('breakdown', b);
-        else if (a === 'reload') { $('catalogueFailed').hidden = true; $('catalogueLoading').hidden = false; load(); }
+        else if (a === 'reload') reload();
     });
 
     var current = document.querySelector('.fs-tabs .nav-link.active');

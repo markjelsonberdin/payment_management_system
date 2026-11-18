@@ -39,7 +39,7 @@ $breadcrumbs = [
     ['label' => 'Fee Setup', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=6']);
+paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=7']);
 require_once ROOT_PATH . '/includes/layout-start.php';
 $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
@@ -89,7 +89,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
             </div>
             <span class="fs-termbar-hint" id="tbHint"></span>
         </div>
-        <div id="scheduleLoading"><div class="fs-skeleton"></div><div class="fs-skeleton is-tall"></div></div>
+        <div id="scheduleLoading"><div class="fs-skeleton-list" role="status"><span class="visually-hidden">Loading…</span><div class="fs-skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div><div class="fs-skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div><div class="fs-skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div></div></div>
         <div id="scheduleBody" aria-live="polite"></div>
     </section>
     <!-- Fee Catalogue (FS-T7): groups, breakdowns, priority, order, program codes. -->
@@ -100,10 +100,9 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                 <label class="form-check-label" for="showArchived">Show archived</label>
             </div>
         </div>
-        <div id="catalogueLoading" class="fs-card"><div class="payment-empty-state"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><p class="mb-0 mt-2">Loading the fee catalogue…</p></div></div>
-        <div id="catalogueFailed" class="fs-card" hidden><div class="payment-empty-state"><i class="ti ti-cloud-off" aria-hidden="true"></i>
-            <p class="fw-semibold mb-1">The fee catalogue could not be loaded</p><p class="mb-3">Nothing was changed. Check your connection, then try again.</p>
-            <button type="button" class="btn btn-outline-primary" data-cat-action="reload">Try again</button></div></div>
+        <div id="catalogueLoading"><div class="fs-skeleton-list" role="status"><span class="visually-hidden">Loading…</span><div class="fs-skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div><div class="fs-skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div><div class="fs-skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div></div></div>
+        <div id="catalogueFailed" class="fs-empty" hidden><p class="fs-meta">The fee catalogue could not be loaded.</p>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-cat-action="reload">Retry</button></div>
         <div id="catalogueBody" aria-live="polite"></div>
     </section>
 
@@ -135,25 +134,15 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                     </div>
                 </div>
             </div>
-            <div id="ayLoading" class="fs-card"><div class="payment-empty-state">
-                <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-                <p class="mb-0 mt-2">Loading academic years…</p></div></div>
+            <div id="ayLoading"><div class="fs-skeleton-list" role="status"><span class="visually-hidden">Loading…</span><div class="fs-skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div><div class="fs-skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div><div class="fs-skeleton-row" aria-hidden="true"><span></span><span></span><span></span></div></div></div>
             <div id="ayList" aria-live="polite"></div>
-            <div id="ayEmpty" class="fs-card" hidden>
-                <div class="payment-empty-state">
-                    <i class="ti ti-calendar-off" aria-hidden="true"></i>
-                    <p class="fw-semibold mb-1">No academic years yet</p>
-                    <p class="mb-3">Add an academic year first. Then add its terms.</p>
-                    <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add academic year</button>
-                </div>
+            <div id="ayEmpty" class="fs-empty" hidden>
+                <p class="fs-meta">No academic years yet. Add one, then add its terms.</p>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-action="create-ay">Add academic year</button>
             </div>
-            <div id="ayLoadFailed" class="fs-card" hidden>
-                <div class="payment-empty-state">
-                    <i class="ti ti-cloud-off" aria-hidden="true"></i>
-                    <p class="fw-semibold mb-1">Academic years could not be loaded</p>
-                    <p class="mb-3">Check your connection, then try again.</p>
-                    <button type="button" class="btn btn-outline-primary" data-action="reload">Try again</button>
-                </div>
+            <div id="ayLoadFailed" class="fs-empty" hidden>
+                <p class="fs-meta">Academic years could not be loaded.</p>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-action="reload">Retry</button>
             </div>
         <?php endif; ?>
     </section>
@@ -164,7 +153,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <div class="modal fade fs-dialog" id="ayModal" tabindex="-1" aria-labelledby="ayModalTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered fs-w-sm"><div class="modal-content">
         <div class="modal-header"><div><h2 class="modal-title" id="ayModalTitle">Add academic year</h2></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body">
             <div class="mb-3">
                 <label class="form-label" for="ayLabel">Academic Year <span class="fs-required">*</span></label>
@@ -176,8 +165,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                 <div class="col-sm-6"><label class="form-label" for="ayEnd">End date <span class="fs-required">*</span></label><input class="form-control" id="ayEnd" type="date"></div>
                 <div class="col-12"><div class="fs-lock-hint" id="ayDatesHint" hidden><i class="ti ti-info-circle" aria-hidden="true"></i><span>Dates can change only if every term stays inside the new range.</span></div></div>
             </div>
-            <div class="mb-3"><label class="form-label" for="ayDesc">Description</label><textarea class="form-control" id="ayDesc" rows="2" maxlength="500"></textarea></div>
-            <div id="ayReasonWrap" hidden><label class="form-label" for="ayReason">Reason for change <span class="fs-required">*</span></label><textarea class="form-control" id="ayReason" rows="2" maxlength="500" placeholder="Why is this changing?"></textarea></div>
+            <div class="mb-3"><label class="form-label" for="ayDesc">Description <span class="fs-optional">(optional)</span></label><textarea class="form-control" id="ayDesc" rows="2" maxlength="500"></textarea></div>
+            <div id="ayReasonWrap" hidden><label class="form-label" for="ayReason">Reason <span class="fs-required">*</span></label><textarea class="form-control" id="ayReason" rows="3" maxlength="500" placeholder="Why is this changing?"></textarea></div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
             <button type="button" class="btn btn-primary" id="aySave" data-label="Save" data-busy="Saving…" data-icon="ti-device-floppy"><i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save</button></div>
@@ -188,7 +177,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <div class="modal fade fs-dialog" id="termModal" tabindex="-1" aria-labelledby="termModalTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
         <div class="modal-header"><div><h2 class="modal-title" id="termModalTitle">Add term</h2></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body">
             <div class="row g-3">
                 <div class="col-md-6">
@@ -216,12 +205,12 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                     <div class="fs-lock-hint" data-lock="end" hidden><i class="ti ti-lock" aria-hidden="true"></i><span></span></div>
                 </div>
                 <div class="col-12">
-                    <label class="form-label" for="tDesc">Description / remarks</label>
+                    <label class="form-label" for="tDesc">Description <span class="fs-optional">(optional)</span></label>
                     <textarea class="form-control" id="tDesc" rows="2" maxlength="500"></textarea>
                 </div>
                 <div class="col-12" id="tReasonWrap" hidden>
-                    <label class="form-label" for="tReason">Reason for change <span class="fs-required">*</span></label>
-                    <textarea class="form-control" id="tReason" rows="2" maxlength="500" placeholder="Why is this changing?"></textarea>
+                    <label class="form-label" for="tReason">Reason <span class="fs-required">*</span></label>
+                    <textarea class="form-control" id="tReason" rows="3" maxlength="500" placeholder="Why is this changing?"></textarea>
                 </div>
             </div>
             <p class="fs-dialog-sub mb-0 mt-3" id="tHelp">Dates are calendar days in Manila time. Start and end days are included.</p>
@@ -231,22 +220,19 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     </div></div>
 </div>
 
-<!-- ============ Open term: confirmation summary (J5.43) ============ -->
+<!-- ============ Open term: confirmation summary (J5.43). FS-UI-R1 dialog anatomy: title, context line, body, footer. ============ -->
 <div class="modal fade fs-dialog" id="openModal" tabindex="-1" aria-labelledby="openModalTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-md"><div class="modal-content">
         <div class="modal-header"><div><h2 class="modal-title" id="openModalTitle">Open this term?</h2><p class="fs-dialog-context" id="openKicker"></p></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body">
-            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-info" id="openIcon"><i class="ti ti-door-enter" aria-hidden="true"></i></span>
-                <div><p class="fs-dialog-msg" id="openMsg">Opening lets Accounting activate fees and start billing for this term.</p>
-                    <p class="fs-dialog-sub" id="openSub">Only one term can be open at a time. Check the details below.</p></div></div>
-            <div class="fs-section-title">Term</div>
             <dl class="fs-summary" id="openSummary"></dl>
             <div class="fs-section-title">Checks</div>
-            <ul class="fs-checks" id="openChecks"></ul>
+            <ul class="fs-checks" id="openChecks" aria-live="polite"></ul>
+            <p class="fs-dialog-note mt-3 mb-0" id="openNote">Opening lets Accounting activate fees and start billing for this term. Only one term can be open at a time.</p>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" id="openCancel">Cancel</button>
-            <button type="button" class="btn btn-primary" id="openConfirm" data-label="Yes, open term" data-busy="Opening…" data-icon="ti-door-enter"><i class="ti ti-door-enter me-1" aria-hidden="true"></i>Yes, open term</button></div>
+            <button type="button" class="btn btn-primary" id="openConfirm" data-label="Open term" data-busy="Opening…" data-icon="ti-door-enter"><i class="ti ti-door-enter me-1" aria-hidden="true"></i>Open term</button></div>
     </div></div>
 </div>
 
@@ -254,211 +240,182 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <div class="modal fade fs-dialog" id="closeModal" tabindex="-1" aria-labelledby="closeModalTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-md"><div class="modal-content">
         <div class="modal-header"><div><h2 class="modal-title" id="closeModalTitle">Close this term?</h2><p class="fs-dialog-context" id="closeKicker"></p></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body">
-            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon" id="closeIcon"><i class="ti ti-lock" aria-hidden="true"></i></span>
-                <div><p class="fs-dialog-msg" id="closeMsg"></p><p class="fs-dialog-sub" id="closeSub"></p></div></div>
-            <dl class="fs-summary mb-0" id="closeSummary"></dl>
-            <div class="fs-section-title" id="closeChecksTitle">Checks before closing</div>
-            <ul class="fs-checks" id="closeBlockers"></ul>
-            <div id="closeBlockedNote" class="fs-dialog-sub mt-2" hidden>The <strong>Yes, close term</strong> button turns on when every item above is finished.</div>
-            <div id="closeInputs">
-                <div class="fs-section-title">Confirm and give a reason</div>
+            <dl class="fs-summary" id="closeSummary"></dl>
+            <div class="fs-section-title" id="closeChecksTitle">Checks</div>
+            <ul class="fs-checks" id="closeBlockers" aria-live="polite"></ul>
+            <p id="closeBlockedNote" class="fs-dialog-note mt-2 mb-0" hidden>Close term turns on when every item above is finished. Unpaid student balances do not block closing.</p>
+            <div id="closeInputs" class="mt-3">
                 <div class="form-check mb-3">
                     <input class="form-check-input" type="checkbox" id="closeAssessed">
-                    <label class="form-check-label" for="closeAssessed">I confirm that every enrolled student in this term has been assessed.</label>
-                    <div class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Needed until the Registrar enrollment list is connected. Your confirmation is recorded.</span></div>
+                    <label class="form-check-label" for="closeAssessed">I confirm every enrolled student in this term has been assessed. <span class="fs-required">*</span></label>
+                    <div class="fs-lock-hint">Needed until the Registrar enrollment list is connected. Your confirmation is recorded.</div>
                 </div>
-                <label class="form-label" for="closeReason">Reason for closing <span class="fs-required">*</span></label>
-                <textarea class="form-control mb-3" id="closeReason" rows="2" maxlength="500" placeholder="Why is this term being closed?"></textarea>
+                <label class="form-label" for="closeReason">Reason <span class="fs-required">*</span></label>
+                <textarea class="form-control" id="closeReason" rows="3" maxlength="500" placeholder="Why is this term being closed?"></textarea>
             </div>
-            <div class="fs-dialog-note mt-3"><i class="ti ti-alert-octagon" aria-hidden="true"></i>
-                <div><strong>Closing is permanent.</strong> A closed term cannot be opened again. Its fees can no longer change, and no new assessments or billing can be made for it. Payments on unpaid balances still continue.</div></div>
+            <p class="fs-dialog-note mt-3 mb-0"><strong>Closing is permanent.</strong> A closed term cannot be opened again. Its fees can no longer change, and no new assessments or billing can be made for it. Payments on unpaid balances still continue.</p>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="button" class="btn btn-danger" id="closeConfirm" data-label="Yes, close term" data-busy="Closing…" data-icon="ti-lock"><i class="ti ti-lock me-1" aria-hidden="true"></i>Yes, close term</button></div>
+            <button type="button" class="btn btn-danger" id="closeConfirm" data-label="Close term" data-busy="Closing…" data-icon="ti-lock"><i class="ti ti-lock me-1" aria-hidden="true"></i>Close term</button></div>
     </div></div>
 </div>
 
 <!-- ============ Archive term (J5.28, OR-12) ============ -->
 <div class="modal fade fs-dialog" id="archiveModal" tabindex="-1" aria-labelledby="archiveModalTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
-        <div class="modal-header"><div><h2 class="modal-title" id="archiveModalTitle">Archive this term?</h2></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-md"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="archiveModalTitle">Archive this term?</h2><p class="fs-dialog-context" id="archiveKicker"></p></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body">
-            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-warning"><i class="ti ti-archive" aria-hidden="true"></i></span>
-                <div><p class="fs-dialog-msg" id="archiveMsg"></p><p class="fs-dialog-sub">The term stays visible as history. Nothing is deleted.</p></div></div>
-            <div class="fs-dialog-note is-warning mb-3" id="archiveRetireNote" hidden><i class="ti ti-alert-triangle" aria-hidden="true"></i>
-                <div><strong id="archiveRetireTitle"></strong> <span id="archiveRetireText"></span></div></div>
-            <label class="form-label" for="archiveReason">Reason for archiving <span class="fs-required">*</span></label>
-            <textarea class="form-control mb-3" id="archiveReason" rows="2" maxlength="500" placeholder="Why is this term being archived?"></textarea>
-            <div class="fs-dialog-note"><i class="ti ti-alert-octagon" aria-hidden="true"></i>
-                <div><strong>Archiving is permanent.</strong> An archived term cannot be restored or changed.</div></div>
+            <dl class="fs-summary" id="archiveSummary"></dl>
+            <p class="fs-dialog-note mt-3 mb-0" id="archiveRetireNote" hidden><strong id="archiveRetireTitle"></strong> <span id="archiveRetireText"></span></p>
+            <div class="mt-3"><label class="form-label" for="archiveReason">Reason <span class="fs-required">*</span></label>
+                <textarea class="form-control" id="archiveReason" rows="3" maxlength="500" placeholder="Why is this term being archived?"></textarea></div>
+            <p class="fs-dialog-note mt-3 mb-0"><strong>Archiving is permanent.</strong> An archived term cannot be restored or changed. It stays visible as history; nothing is deleted.</p>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="button" class="btn btn-danger" id="archiveConfirm" data-label="Yes, archive term" data-busy="Archiving…" data-icon="ti-archive"><i class="ti ti-archive me-1" aria-hidden="true"></i>Yes, archive term</button></div>
+            <button type="button" class="btn btn-danger" id="archiveConfirm" data-label="Archive term" data-busy="Archiving…" data-icon="ti-archive"><i class="ti ti-archive me-1" aria-hidden="true"></i>Archive term</button></div>
     </div></div>
 </div>
 
-<!-- ============ Archive academic year (J5.16, owner 2026-11-14). Not drawn in the FS-T5a mockup;
-     built with the same parts as the Archive term dialog. ============ -->
+<!-- ============ Archive academic year (J5.16, owner 2026-11-14). Same anatomy as Archive term. ============ -->
 <div class="modal fade fs-dialog" id="ayArchiveModal" tabindex="-1" aria-labelledby="ayArchiveTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
-        <div class="modal-header"><div><h2 class="modal-title" id="ayArchiveTitle">Archive this academic year?</h2></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-md"><div class="modal-content">
+        <div class="modal-header"><div><h2 class="modal-title" id="ayArchiveTitle">Archive this academic year?</h2><p class="fs-dialog-context" id="ayArchiveKicker"></p></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body">
-            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-warning"><i class="ti ti-archive" aria-hidden="true"></i></span>
-                <div><p class="fs-dialog-msg" id="ayArchiveMsg"></p><p class="fs-dialog-sub">The year and its terms stay visible as history. Nothing is deleted.</p></div></div>
-            <div class="fs-section-title">Academic year</div>
-            <dl class="fs-summary mb-3" id="ayArchiveSummary"></dl>
+            <dl class="fs-summary" id="ayArchiveSummary"></dl>
             <div class="fs-section-title">Checks</div>
-            <ul class="fs-checks mb-3" id="ayArchiveChecks"></ul>
-            <label class="form-label" for="ayArchiveReason">Reason for archiving <span class="fs-required">*</span></label>
-            <textarea class="form-control mb-3" id="ayArchiveReason" rows="2" maxlength="500" placeholder="Why is this academic year being archived?"></textarea>
-            <div class="fs-dialog-note"><i class="ti ti-alert-octagon" aria-hidden="true"></i>
-                <div><strong>Archiving is permanent.</strong> An archived academic year cannot be restored, changed, or given new terms.</div></div>
+            <ul class="fs-checks" id="ayArchiveChecks"></ul>
+            <div class="mt-3"><label class="form-label" for="ayArchiveReason">Reason <span class="fs-required">*</span></label>
+                <textarea class="form-control" id="ayArchiveReason" rows="3" maxlength="500" placeholder="Why is this academic year being archived?"></textarea></div>
+            <p class="fs-dialog-note mt-3 mb-0"><strong>Archiving is permanent.</strong> An archived academic year cannot be restored, changed, or given new terms. The year and its terms stay visible as history; nothing is deleted.</p>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="button" class="btn btn-danger" id="ayArchiveConfirm" data-label="Yes, archive year" data-busy="Archiving…" data-icon="ti-archive"><i class="ti ti-archive me-1" aria-hidden="true"></i>Yes, archive year</button></div>
+            <button type="button" class="btn btn-danger" id="ayArchiveConfirm" data-label="Archive year" data-busy="Archiving…" data-icon="ti-archive"><i class="ti ti-archive me-1" aria-hidden="true"></i>Archive year</button></div>
     </div></div>
 </div>
 
 <!-- ============ Term details and status history (J5.33) ============ -->
 <div class="offcanvas offcanvas-end fs-panel" tabindex="-1" id="detailsPanel" aria-labelledby="detailsTitle">
-    <div class="offcanvas-header"><div><h2 class="offcanvas-title h5" id="detailsTitle"></h2></div>
-        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
+    <div class="offcanvas-header"><div><h2 class="offcanvas-title h5" id="detailsTitle"></h2><p class="fs-dialog-context" id="detailsContext"></p></div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close" title="Close"></button></div>
     <div class="offcanvas-body">
         <div class="d-flex align-items-center gap-2 mb-3" id="detailsBadges"></div>
         <dl class="fs-summary" id="detailsSummary"></dl>
         <div class="fs-section-title">Status history</div>
-        <div class="table-responsive"><table class="table fs-history mb-0">
-            <thead><tr><th>When</th><th>Action</th><th>By</th><th>Reason</th></tr></thead>
-            <tbody id="detailsHistory"></tbody></table></div>
-        <p class="fs-dialog-sub mt-2 mb-0">History is permanent. It cannot be edited or deleted.</p>
+        <ul class="fs-history-list" id="detailsHistory"></ul>
+        <p class="fs-meta mt-3 mb-0">History can't be edited or deleted.</p>
     </div>
     <div class="fs-panel-footer" id="detailsActions"></div>
 </div>
 <?php endif; ?>
 
-<!-- ============ Fee Schedule: edit draft (FS-T8, frame 2) ============ -->
+<!-- ============ Fee Schedule: edit draft (FS-T8; FS-UI-R1 "Edit draft", 880px, no boxes inside) ============ -->
 <div class="modal fade fs-dialog" id="draftModal" tabindex="-1" aria-labelledby="draftTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-lg"><div class="modal-content">
         <div class="modal-header"><div><h2 class="modal-title" id="draftTitle">Edit draft</h2><p class="fs-dialog-context" id="draftKicker"></p></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body">
             <div class="fs-section-title">Applies to</div>
-            <div class="fs-choice">
-                <div class="fs-choice-title">Programs <span class="fs-required">*</span></div>
-                <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="dProg" id="dProgAll"><label class="form-check-label" for="dProgAll">All programs</label></div>
-                <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="dProg" id="dProgSome"><label class="form-check-label" for="dProgSome">Only these programs</label></div>
-                <div class="fs-chips" id="dProgChips"></div>
-            </div>
-            <div class="fs-choice">
-                <div class="fs-choice-title">Year levels <span class="fs-required">*</span></div>
-                <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="dYear" id="dYearAll"><label class="form-check-label" for="dYearAll">All year levels</label></div>
-                <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="dYear" id="dYearSome"><label class="form-check-label" for="dYearSome">Only these year levels</label></div>
-                <div class="fs-chips" id="dYearChips"></div>
-            </div>
-            <div class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Nothing is chosen for you. Pick "All" or the exact values for each part before activating.</span></div>
-            <div class="d-flex justify-content-between align-items-end mt-3 flex-wrap gap-2">
-                <div class="fs-section-title mb-2">Fee breakdowns</div>
-                <div class="d-flex gap-2 mb-2">
-                    <select class="form-select form-select-sm" id="dAddSelect" aria-label="Breakdown to add"></select>
-                    <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="dAddBtn">Add</button>
+            <!-- FS-07: nothing is pre-selected on a new draft; "All" or "Choose" must be picked for each part. -->
+            <div class="fs-applies">
+                <div class="fs-applies-row" role="radiogroup" aria-labelledby="dProgLabel">
+                    <span class="fs-applies-label" id="dProgLabel">Programs <span class="fs-required">*</span></span>
+                    <div class="form-check form-check-inline m-0"><input class="form-check-input" type="radio" name="dProg" id="dProgAll"><label class="form-check-label" for="dProgAll">All</label></div>
+                    <div class="form-check form-check-inline m-0"><input class="form-check-input" type="radio" name="dProg" id="dProgSome"><label class="form-check-label" for="dProgSome">Choose</label></div>
+                    <div class="fs-chips" id="dProgChips"></div>
+                </div>
+                <div class="fs-applies-row" role="radiogroup" aria-labelledby="dYearLabel">
+                    <span class="fs-applies-label" id="dYearLabel">Year levels <span class="fs-required">*</span></span>
+                    <div class="form-check form-check-inline m-0"><input class="form-check-input" type="radio" name="dYear" id="dYearAll"><label class="form-check-label" for="dYearAll">All</label></div>
+                    <div class="form-check form-check-inline m-0"><input class="form-check-input" type="radio" name="dYear" id="dYearSome"><label class="form-check-label" for="dYearSome">Choose</label></div>
+                    <div class="fs-chips" id="dYearChips"></div>
                 </div>
             </div>
+            <div class="fs-section-title">Fees</div>
             <div class="fs-line-editor" id="dLines"></div>
-            <div class="fs-total-bar mt-2 rounded"><span>Group total</span><strong id="dTotal">₱0.00</strong></div>
-            <div class="mt-3"><label class="form-label" for="dReason">Reason for change <span class="fs-required">*</span></label>
-                <textarea class="form-control" id="dReason" rows="2" maxlength="500" placeholder="Why is this changing?"></textarea></div>
+            <div class="fs-line-foot"><div id="dAddWrap"></div>
+                <div class="fs-total-row"><span>Total</span><strong id="dTotal">₱0.00</strong></div></div>
+            <div class="mt-3"><label class="form-label" for="dReason">Reason <span class="fs-required">*</span></label>
+                <textarea class="form-control" id="dReason" rows="3" maxlength="500" placeholder="Why is this changing?"></textarea></div>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
             <button type="button" class="btn btn-primary" id="dSave" data-busy="Saving…"><i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save draft</button></div>
     </div></div>
 </div>
 
-<!-- ============ Fee Schedule: activate (confirmation with checks) ============ -->
+<!-- ============ Fee Schedule: activate (FS-UI-R1 "Activate", 640px) ============ -->
 <div class="modal fade fs-dialog" id="activateModal" tabindex="-1" aria-labelledby="actTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-md"><div class="modal-content">
         <div class="modal-header"><div><h2 class="modal-title" id="actTitle">Activate this draft?</h2><p class="fs-dialog-context" id="actKicker"></p></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body">
-            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-success" id="actIcon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
-                <div><p class="fs-dialog-msg" id="actMsg"></p><p class="fs-dialog-sub" id="actSub"></p></div></div>
-            <dl class="fs-summary mb-0" id="actSummary"></dl>
-            <div class="fs-section-title">Lines</div>
-            <ul class="fs-preview-list" id="actLines"></ul>
+            <dl class="fs-summary" id="actSummary"></dl>
             <div class="fs-section-title">Checks</div>
             <ul class="fs-checks" id="actChecks" aria-live="polite"></ul>
-            <div class="fs-dialog-note is-info mt-3"><i class="ti ti-info-circle" aria-hidden="true"></i>
-                <div><strong>Activating does not bill anyone.</strong> Bills already made stay the same. <span id="actSupersede"></span></div></div>
+            <p class="fs-dialog-note mt-3 mb-0" id="actNote">Activating does not bill anyone. Bills already made stay the same. <span id="actSupersede"></span></p>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" id="actCancel">Cancel</button>
-            <button type="button" class="btn btn-primary" id="actConfirm" data-busy="Activating…"><i class="ti ti-circle-check me-1" aria-hidden="true"></i>Yes, activate</button></div>
+            <button type="button" class="btn btn-primary" id="actConfirm" data-busy="Activating…"><i class="ti ti-circle-check me-1" aria-hidden="true"></i>Activate</button></div>
     </div></div>
 </div>
 
 <!-- ============ Fee Schedule: archive a draft (permanent) ============ -->
 <div class="modal fade fs-dialog" id="fsArchiveModal" tabindex="-1" aria-labelledby="fsArchiveTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered fs-w-md"><div class="modal-content">
-        <div class="modal-header"><div><h2 class="modal-title" id="fsArchiveTitle">Archive this draft?</h2></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-header"><div><h2 class="modal-title" id="fsArchiveTitle">Archive this draft?</h2><p class="fs-dialog-context" id="fsArchiveKicker"></p></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body">
-            <div class="fs-dialog-hero mb-3"><span class="fs-dialog-icon is-warning"><i class="ti ti-archive" aria-hidden="true"></i></span>
-                <div><p class="fs-dialog-msg">The draft stays in the history but can no longer be edited or activated.</p></div></div>
             <label class="form-label" for="fsArchiveReason">Reason <span class="fs-required">*</span></label>
-            <textarea class="form-control" id="fsArchiveReason" rows="2" maxlength="500" placeholder="Why is this draft being archived?"></textarea>
-            <div class="fs-dialog-note mt-3"><i class="ti ti-alert-octagon" aria-hidden="true"></i><div><strong>This is permanent.</strong> An archived draft cannot be restored. Make a new draft if needed.</div></div>
+            <textarea class="form-control" id="fsArchiveReason" rows="3" maxlength="500" placeholder="Why is this draft being archived?"></textarea>
+            <p class="fs-dialog-note mt-3 mb-0"><strong>This is permanent.</strong> The draft stays in the history but can no longer be edited, activated, or restored. Make a new draft if needed.</p>
         </div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-            <button type="button" class="btn btn-danger" id="fsArchiveConfirm" data-busy="Archiving…"><i class="ti ti-archive me-1" aria-hidden="true"></i>Yes, archive draft</button></div>
+            <button type="button" class="btn btn-danger" id="fsArchiveConfirm" data-busy="Archiving…"><i class="ti ti-archive me-1" aria-hidden="true"></i>Archive draft</button></div>
     </div></div>
 </div>
 
-<!-- ============ Fee Schedule: version history drawer ============ -->
+<!-- ============ Fee Schedule: version history drawer (480px, a list; no codes) ============ -->
 <div class="offcanvas offcanvas-end fs-panel fs-panel-480" tabindex="-1" id="historyPanel" aria-labelledby="historyTitle">
-    <div class="offcanvas-header"><div><h2 class="offcanvas-title h5" id="historyTitle"></h2><p class="fs-dialog-context" id="historyContext"></p></div>
-        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
+    <div class="offcanvas-header"><div><h2 class="offcanvas-title h5" id="historyTitle">Version history</h2><p class="fs-dialog-context" id="historyContext"></p></div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close" title="Close"></button></div>
     <div class="offcanvas-body">
         <ul class="fs-history-list" id="historyRows"></ul>
         <p class="fs-meta mt-3 mb-0">History can't be edited.</p>
     </div>
 </div>
 
-<!-- ============ Copy Schedule (FS-T9, frame 6) ============ -->
+<!-- ============ Copy Schedule (FS-T9; FS-UI-R1 "Copy schedule", 640px, 2 steps) ============ -->
 <div class="modal fade fs-dialog" id="copyModal" tabindex="-1" aria-labelledby="copyTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable fs-w-md"><div class="modal-content">
-        <div class="modal-header"><div>
-            <span class="fs-step is-current" id="copyStep1Label"><i class="ti ti-circle-number-1" aria-hidden="true"></i>Choose terms</span>
-            <span class="fs-step ms-2" id="copyStep2Label"><i class="ti ti-circle-number-2" aria-hidden="true"></i>Check and copy</span>
-            <h2 class="modal-title mt-1" id="copyTitle">Copy a fee schedule</h2></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-header"><div><h2 class="modal-title" id="copyTitle">Copy schedule</h2>
+            <p class="fs-dialog-context"><span class="fs-step is-current" id="copyStep1Label" aria-current="step"><span class="fs-step-no">1</span>Choose terms</span>
+                <span aria-hidden="true">·</span> <span class="fs-step" id="copyStep2Label"><span class="fs-step-no">2</span>Review</span></p></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body">
             <div id="copyStep1">
-                <div class="row g-3">
-                    <div class="col-md-6"><label class="form-label" for="cSource">Copy from <span class="fs-required">*</span></label>
-                        <select class="form-select" id="cSource"></select>
-                        <div class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Closed or archived terms only. Suggested: the same semester of the previous year.</span></div></div>
-                    <div class="col-md-6"><label class="form-label" for="cTarget">Copy into <span class="fs-required">*</span></label>
-                        <select class="form-select" id="cTarget"></select>
-                        <div class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Upcoming or open terms only.</span></div></div>
-                    <div class="col-12"><label class="form-label" for="cReason">Reason <span class="fs-required">*</span></label>
-                        <textarea class="form-control" id="cReason" rows="2" maxlength="500" placeholder="Why is this schedule being copied?"></textarea></div>
-                </div>
+                <div class="mb-3"><label class="form-label" for="cSource">Copy from <span class="fs-required">*</span></label>
+                    <select class="form-select" id="cSource"></select>
+                    <div class="fs-lock-hint">Closed or archived terms only. Suggested: the same semester of the previous year.</div></div>
+                <div class="mb-3"><label class="form-label" for="cTarget">Copy into <span class="fs-required">*</span></label>
+                    <select class="form-select" id="cTarget"></select>
+                    <div class="fs-lock-hint">Upcoming or open terms only.</div></div>
+                <label class="form-label" for="cReason">Reason <span class="fs-required">*</span></label>
+                <textarea class="form-control" id="cReason" rows="3" maxlength="500" placeholder="Why is this schedule being copied?"></textarea>
             </div>
             <div id="copyStep2" hidden>
-                <dl class="fs-summary mb-0" id="cSummary"></dl>
-                <div class="fs-section-title">Will be copied as drafts</div><ul class="fs-preview-list" id="cWill"></ul>
-                <div class="fs-section-title">Skipped: already has a schedule in this term</div><ul class="fs-preview-list" id="cSkipGroups"></ul>
-                <div class="fs-section-title">Skipped breakdowns: archived in the catalogue</div><ul class="fs-preview-list" id="cSkipLines"></ul>
-                <div class="fs-dialog-note is-info mt-3"><i class="ti ti-info-circle" aria-hidden="true"></i>
-                    <div><strong>Nothing is activated.</strong> The copies are drafts you can edit. The source term is not changed.</div></div>
+                <dl class="fs-summary" id="cSummary"></dl>
+                <div class="fs-section-title" id="cWillTitle">Will be copied</div><ul class="fs-plain-list" id="cWill"></ul>
+                <div class="fs-section-title" id="cSkipTitle">Skipped</div><ul class="fs-plain-list" id="cSkip"></ul>
+                <p class="fs-dialog-note mt-3 mb-0">Nothing is activated. The copies are drafts you can edit. The source term is not changed.</p>
             </div>
         </div>
         <div class="modal-footer">
             <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
             <button type="button" class="btn btn-outline-secondary" id="cBack" hidden>Back</button>
-            <button type="button" class="btn btn-primary" id="cNext" data-busy="Checking…">Next: check<i class="ti ti-arrow-right ms-1" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-primary" id="cNext" data-busy="Checking…">Next<i class="ti ti-arrow-right" aria-hidden="true"></i></button>
             <button type="button" class="btn btn-primary" id="cCopy" data-busy="Copying…" hidden><i class="ti ti-copy me-1" aria-hidden="true"></i>Copy as drafts</button>
         </div>
     </div></div>
@@ -468,7 +425,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <div class="modal fade fs-dialog" id="fcFormModal" tabindex="-1" aria-labelledby="fcFormTitle" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-dialog-centered fs-w-sm"><div class="modal-content">
         <div class="modal-header"><div><h2 class="modal-title" id="fcFormTitle"></h2><p class="fs-dialog-context" id="fcFormKicker"></p></div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" title="Close"></button></div>
         <div class="modal-body" id="fcFormBody"></div>
         <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
             <button type="button" class="btn btn-primary" id="fcFormSubmit">Save</button></div>
@@ -478,7 +435,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <!-- ============ Program codes drawer (OD-2, OD-11) ============ -->
 <div class="offcanvas offcanvas-end fs-panel" tabindex="-1" id="fcCodesPanel" aria-labelledby="fcCodesTitle">
     <div class="offcanvas-header"><div><h2 class="offcanvas-title h5" id="fcCodesTitle">Program codes</h2></div>
-        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close" title="Close"></button></div>
     <div class="offcanvas-body">
         <p class="fs-dialog-sub mt-0">The list of programs a fee can apply to, kept by Accounting Admin until the Registrar connection is ready. Year levels are fixed: 1, 2, 3, 4.</p>
         <div id="fcCodesList"></div>
@@ -497,9 +454,9 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     <?php endif; ?>
 </div>
 
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=1') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=1') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=2') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=1') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-copy.js?v=1') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=2') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=2') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=3') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=2') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-copy.js?v=2') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

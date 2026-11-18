@@ -545,3 +545,129 @@
     .fs-lines th, .fs-lines td { width: auto !important; height: auto; }
     .fs-ay .table tbody td:last-child .fs-row-actions { justify-content: flex-start; }
 }
+
+/* ======================================================================
+ * FS-UI-R1 PART 3 (2026-11-18): dialogs, drawers, states, responsive and accessibility.
+ * Spec: docs/payment-rebuild/04-ui/FS-UI-R1_SPEC.md ("DIALOGS", "STATES", "RESPONSIVE / ACCESSIBILITY / DARK MODE").
+ * ====================================================================== */
+
+/* ---------- form markers: required "*", optional "(optional)" ---------- */
+.fs-optional { font-size: var(--fs-text-meta); font-weight: 400; color: var(--sms-text-muted); }
+
+/* ---------- dialog notes: one muted 13px line, no coloured box (not an inline alert) ---------- */
+.fs-dialog-note, .fs-dialog-note.is-info, .fs-dialog-note.is-warning,
+[data-theme="dark"] .fs-dialog-note.is-info {
+    display: block; padding: 0; border: 0; border-radius: 0; background: transparent;
+    color: var(--sms-text-muted); font-size: var(--fs-text-meta); line-height: 1.5;
+}
+.fs-dialog-note strong { color: var(--sms-text-strong); font-weight: 600; }
+.fs-dialog-note[hidden] { display: none; }
+.fs-lock-hint { font-size: var(--fs-text-meta); }
+
+/* ---------- summary list: label and value, no table borders ---------- */
+.fs-summary { border: 0; border-radius: 0; overflow: visible; }
+.fs-summary > div { padding: .375rem 0; border-bottom: 0; }
+.fs-summary dt { flex: 0 0 7.5rem; padding-top: .0625rem; color: var(--sms-text-muted); }
+.fs-summary dd { flex: 1 1 auto; min-width: 0; font-weight: 500; }
+.fs-fee-list { list-style: none; margin: 0; padding: 0; }
+.fs-fee-list li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .125rem 0; }
+.fs-fee-list .fs-money { font-weight: 500; }
+
+/* ---------- checks block: rows only, no outer box ---------- */
+.fs-checks { border: 0; border-radius: 0; }
+.fs-checks > li { padding: .5rem 0; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-checks > li:last-child { border-bottom: 0; }
+.fs-check-title { font-weight: 600; }
+.fs-check-detail { font-size: var(--fs-text-meta); }
+
+/* ---------- Edit draft (880px): no bordered boxes inside ---------- */
+.fs-applies { display: grid; gap: .75rem; }
+.fs-applies-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
+.fs-applies-label { flex: 0 0 7.5rem; font-weight: 600; color: var(--sms-text-strong); }
+.fs-applies .fs-chips { margin-top: 0; }
+.fs-chip-set { display: flex; flex-wrap: wrap; gap: .375rem; }
+.fs-line-editor { border: 0; border-radius: 0; overflow: visible; }
+.fs-line-row { grid-template-columns: 2rem minmax(9rem, 1.6fr) 8.5rem 8rem minmax(8rem, 1fr) 2rem; padding: .5rem 0; }
+.fs-line-row.is-head { background: transparent; padding-top: 0; }
+.fs-line-row.is-dragging, .fs-sort-row.is-dragging { opacity: .5; }
+.fs-line-narrow { padding-left: .25rem; }
+.fs-drag, .fs-remove {
+    width: var(--fs-btn-h-sm); height: var(--fs-btn-h-sm); padding: 0; display: inline-grid; place-items: center;
+    border: 1px solid transparent; border-radius: var(--fs-btn-radius); background: transparent; color: var(--sms-text-muted); font-size: 1rem;
+}
+.fs-drag { cursor: grab; }
+.fs-drag:is(:hover, :focus-visible) { background: var(--sms-surface-muted); color: var(--sms-text-strong); }
+.fs-remove:is(:hover, :focus-visible) { background: var(--sms-surface-muted); color: var(--sms-danger); }
+.fs-drag:focus-visible, .fs-remove:focus-visible { outline: 2px solid var(--sms-primary); outline-offset: 2px; }
+.fs-line-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem;
+    margin-top: .25rem; padding-top: .5rem; border-top: 1px solid var(--sms-border-soft); }
+.fs-total-row { margin-left: auto; display: flex; align-items: baseline; gap: .75rem; }
+.fs-total-row > span { color: var(--sms-text-muted); }
+.fs-total-row strong { font-size: var(--fs-text-card); font-weight: 600; color: var(--sms-heading); font-variant-numeric: tabular-nums; }
+.fs-total-row strong .fs-meta { font-weight: 400; }
+
+/* ---------- Reorder fees (480px): numbered rows, drag handle and up/down ghost icons ---------- */
+.fs-sort-list { display: grid; }
+.fs-sort-row { display: flex; align-items: center; gap: .5rem; min-height: var(--fs-row-min); border-bottom: 1px solid var(--sms-border-soft); }
+.fs-sort-row:last-child { border-bottom: 0; }
+.fs-sort-row .fs-line-name { flex: 1 1 auto; min-width: 0; font-weight: 500; }
+.fs-sort-moves { display: inline-flex; gap: .125rem; }
+
+/* ---------- Copy schedule: step indicator "1 Choose terms · 2 Review" (13px) and plain lists ---------- */
+.fs-dialog-context .fs-step { color: var(--sms-text-muted); font-weight: 500; }
+.fs-dialog-context .fs-step.is-current { color: var(--sms-primary); font-weight: 600; }
+[data-theme="dark"] .fs-dialog-context .fs-step.is-current { color: var(--sms-primary-light); }
+.fs-step-no { display: inline-grid; place-items: center; width: 1.125rem; height: 1.125rem; margin-right: .25rem; border: 1px solid currentColor; border-radius: 50%; font-size: .6875rem; line-height: 1; }
+.fs-plain-list { list-style: none; margin: 0; padding: 0; }
+.fs-plain-list li { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: .375rem 0; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-plain-list li:last-child { border-bottom: 0; }
+.fs-plain-list li > .fs-meta:last-child { text-align: right; }
+
+/* ---------- drawers ---------- */
+.fs-history-reason { margin-top: .125rem; color: var(--sms-text); }
+
+/* ---------- states: skeleton rows while loading; one muted sentence (+ a button) when empty or failed ---------- */
+.fs-skeleton-list { display: grid; gap: .75rem; margin-bottom: var(--fs-card-gap); }
+.fs-skeleton-row { display: grid; grid-template-columns: 2fr 1fr 6rem; gap: 1rem; align-items: center; height: var(--fs-row-min); padding: 0 var(--fs-card-pad);
+    border: 1px solid var(--sms-border-soft); border-radius: var(--fs-card-radius); background: var(--sms-surface-solid); }
+.fs-skeleton-row span { height: .75rem; border-radius: 6px; background: var(--sms-surface-muted); animation: fs-pulse 1.4s ease-in-out infinite; }
+.fs-empty { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .5rem 0 var(--fs-card-gap); }
+.fs-empty p { margin: 0; }
+.fs-empty[hidden] { display: none; }
+.fs-empty-line { margin: 0 0 var(--fs-card-gap); }
+@media (prefers-reduced-motion: reduce) { .fs-skeleton-row span { animation: none; } }
+
+/* ---------- responsive: visible actions from 768px; below 768px the same actions are in the "⋯" menu ---------- */
+.fs-wide-only { display: contents; }
+@media (min-width: 768px) { .fs-narrow-only { display: none !important; } }
+@media (max-width: 767.98px) { .fs-wide-only { display: none !important; } }
+
+/* 768-1199px: the Applies-to column moves under the fee name (and stays there on phones). */
+.fs-applies-sub { display: none; margin-top: .125rem; }
+@media (max-width: 1199.98px) {
+    .fs-applies-sub { display: block; }
+    .fs-lines th:nth-child(3), .fs-lines td:nth-child(3) { display: none; }
+}
+@media (max-width: 767.98px) {
+    /* Cards stack; a label row with no value (e.g. Behavior for a Standard fee) is not shown. */
+    .fs-lines tbody td:empty { display: none; }
+    .fs-group-head { align-items: flex-start; }
+    .fs-group-id { flex-basis: 100%; }
+    .fs-group-total { order: 2; }
+    .fs-group-actions { order: 3; margin-left: auto; }
+    .fs-applies-label { flex-basis: 100%; }
+    .fs-line-row { grid-template-columns: 2rem 1fr 2rem; }
+    .fs-line-row > .fs-drag { grid-column: 1; grid-row: 1 / span 4; align-self: start; }
+    .fs-line-row > .fs-remove { grid-column: 3; grid-row: 1; }
+    .fs-line-foot { flex-direction: column; align-items: stretch; }
+    .fs-summary dt { flex-basis: 6rem; }
+}
+
+/* Archived rows and cards: muted text, no opacity, so text keeps AA contrast (opacity dropped it to 2.6:1). */
+.fs-bd.is-archived, .fs-code-row.is-archived, .fs-group.is-archived { opacity: 1; }
+.fs-bd.is-archived .fs-line-name, .fs-group.is-archived .fs-group-name, .fs-code-row.is-archived strong { color: var(--sms-text-muted); }
+
+/* Dark theme: the shared pop-up danger button (white on #f04438) is 3.8:1. On this page it uses the existing
+   light-theme danger fill (#b42318, 6.5:1) so the Retry and danger buttons meet AA. */
+.fs-ui[data-theme="dark"] .sms-popup__button--danger, [data-theme="dark"] .fs-ui .sms-popup__button--danger { background: #b42318; }
+.fs-ui[data-theme="dark"] .sms-popup__button--danger:hover:not(:disabled), [data-theme="dark"] .fs-ui .sms-popup__button--danger:hover:not(:disabled) { background: #912018; }

@@ -1,6 +1,6 @@
 /*
  * Fee Schedule tab (FS-T8) and Copy Schedule (FS-T9), following
- * docs/payment-rebuild/04-ui/fs-t7-t9-fee-setup-mockup.html (owner-approved 2026-11-14).
+ * docs/payment-rebuild/04-ui/fs-t7-t9-fee-setup-mockup.html (owner-approved 2026-11-14) and FS-UI-R1.
  *
  * Data and every rule come from modules/payment/api/accounting/fee-schedule.php (FeeScheduleVersionService).
  * Amounts are text from the server; the live total in the editor is computed in whole centavos (never
@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var catalogueClient = K.api(page.getAttribute('data-catalogue-api'));
     var canManage = page.getAttribute('data-can-manage-fees') === '1';
     var canActivate = page.getAttribute('data-can-activate-fees') === '1';
+    var canManageTerms = page.getAttribute('data-can-manage-terms') === '1';
     var state = { loaded: false, terms: [], termId: null, schedule: null, catalogue: [], programs: [] };
     function $(id) { return document.getElementById(id); }
     var SEM = { '1st': '1st Semester', '2nd': '2nd Semester', 'Summer': 'Summer' };
@@ -24,7 +25,7 @@ document.addEventListener('DOMContentLoaded', function () {
         Draft: ['is-warning', 'ti-pencil'], Active: ['is-success', 'ti-circle-check'], Superseded: ['is-muted', 'ti-history'], Archived: ['is-muted', 'ti-archive'] };
     function pill(key, text) { var p = PILL[key] || ['is-muted', 'ti-point']; return '<span class="payment-status ' + p[0] + '"><i class="ti ' + p[1] + '" aria-hidden="true"></i>' + esc(text || WORD[key] || key) + '</span>'; }
     function term(id) { return state.terms.filter(function (t) { return t.academic_term_id === id; })[0]; }
-    function termLabel(t) { return SEM[t.semester_type] + ', AY ' + t.ay_code; }
+    function termText(t) { return t ? K.termContext(t.semester_type, t.ay_code) : ''; }
     function editable(t) { return t.status === 'UPCOMING' || t.status === 'OPEN'; }
     // Preview only: whole centavos from text, never floating point.
     function cents(s) { var m = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(String(s).trim()); return m ? parseInt(m[1], 10) * 100 + parseInt((m[2] || '0').padEnd(2, '0'), 10) : null; }
@@ -53,30 +54,31 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             state.loaded = true;
             return loadSchedule();
-        }).catch(function (r) {
-            $('scheduleLoading').hidden = true;
-            $('scheduleBody').innerHTML = failedCard();
-            if (r && r.body) K.serverError(r, 'The fee schedule could not be loaded');
-        });
+        }).catch(function (r) { failed(r); });
     }
+    /** Load error (FS-UI-R1 "STATES"): an error pop-up with Retry; the tab keeps one muted line and a Retry button. */
+    function failed(r) {
+        $('scheduleLoading').hidden = true;
+        $('scheduleBody').innerHTML = '<div class="fs-empty"><p class="fs-meta">The fee schedule could not be loaded.</p><button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="reload">Retry</button></div>';
+        if (r && r.status === 401) return K.serverError(r, 'The fee schedule could not be loaded');
+        K.loadFailed('The fee schedule could not be loaded', r && r.body && r.body.message ? r.body.message : null, reload);
+    }
+    function reload() { $('scheduleBody').innerHTML = ''; $('scheduleLoading').hidden = false; return state.loaded ? loadSchedule() : loadAll(); }
     function loadSchedule() {
         renderTermBar();
-        if (!state.termId) { $('scheduleLoading').hidden = true; $('scheduleBody').innerHTML = noTermsCard(); return Promise.resolve(); }
+        if (!state.termId) { $('scheduleLoading').hidden = true; $('scheduleBody').innerHTML = noTermsLine(); return Promise.resolve(); }
         return client.get({ action: 'schedule', academic_term_id: state.termId }).then(function (r) {
             $('scheduleLoading').hidden = true;
-            if (!r.body || !r.body.ok) { $('scheduleBody').innerHTML = failedCard(); return K.serverError(r, 'The fee schedule could not be loaded'); }
+            if (!r.body || !r.body.ok) return failed(r);
             state.schedule = r.body.data;
             render();
             var active = document.querySelector('.fs-tabs .nav-link.active');
             onTab(active ? active.getAttribute('data-tab') : '');
-        }, function () { $('scheduleLoading').hidden = true; $('scheduleBody').innerHTML = failedCard(); });
+        }, function () { failed(null); });
     }
-    function failedCard() {
-        return '<div class="fs-card"><div class="payment-empty-state"><i class="ti ti-cloud-off" aria-hidden="true"></i><p class="fw-semibold mb-1">The fee schedule could not be loaded</p>' +
-            '<p class="mb-3">Nothing was changed. Check your connection, then try again.</p><button type="button" class="btn btn-outline-primary" data-sch-action="reload">Try again</button></div></div>';
-    }
-    function noTermsCard() {
-        return '<div class="fs-card"><div class="payment-empty-state"><i class="ti ti-calendar-off" aria-hidden="true"></i><p class="fw-semibold mb-1">No academic terms yet</p><p class="mb-0">Add an academic year and its terms in the Academic Terms tab first.</p></div></div>';
+    function noTermsLine() {
+        return '<div class="fs-empty"><p class="fs-meta">No academic terms yet. Add an academic year and its terms first.</p>' +
+            (canManageTerms ? '<button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="goto-terms">Go to Academic Terms</button>' : '') + '</div>';
     }
 
     // ------------------------------------------------------------------ term bar
@@ -96,10 +98,14 @@ document.addEventListener('DOMContentLoaded', function () {
         $('tbHint').textContent = !t || t.status === 'OPEN' ? ''
             : t.status === 'UPCOMING' ? 'You can prepare drafts now. They can be activated when the term opens.' : 'This term is ' + WORD[t.status].toLowerCase() + '. Its schedule is view-only.';
     }
-    $('tbTerm').addEventListener('change', function () { state.termId = parseInt($('tbTerm').value, 10); loadSchedule(); });
+    $('tbTerm').addEventListener('change', function () {
+        state.termId = parseInt($('tbTerm').value, 10);
+        $('scheduleBody').innerHTML = ''; $('scheduleLoading').hidden = false;
+        loadSchedule();
+    });
 
     // ------------------------------------------------------------------ schedule
-    var CATS = [['NON_ACADEMIC', 'Non-Academic Fees', 'General school services charged each term'], ['ACADEMIC', 'Academic Fees', 'Laboratory, tuition, and other academic fees']];
+    var CATS = [['NON_ACADEMIC', 'Non-Academic Fees'], ['ACADEMIC', 'Academic Fees']];
     // A set priority is a tag; an unset one is muted text (FS-UI-R1).
     function priorityChip(g) { return g.allocation_priority ? '<span class="fs-chip is-priority">Priority ' + esc(g.allocation_priority) + '</span>' : '<span class="fs-meta fs-priority-unset">Priority not set</span>'; }
     function render() {
@@ -109,11 +115,9 @@ document.addEventListener('DOMContentLoaded', function () {
         var copyBtn = $('schCopyBtn');
         if (copyBtn) { copyBtn.classList.toggle('btn-primary', !any); copyBtn.classList.toggle('btn-outline-primary', any); }
         var html = '';
-        if (!any) {
-            html += '<div class="fs-card mb-3"><div class="payment-empty-state"><i class="ti ti-calendar-off" aria-hidden="true"></i><p class="fw-semibold mb-1">No fee schedule for ' + esc(termLabel(t)) + ' yet</p>' +
-                (editable(t) && canManage ? '<p class="mb-0">Copy the schedule of an earlier term, or create a draft for each group.</p>'
-                    : '<p class="mb-0">' + (editable(t) ? 'Nothing has been set up for this term.' : 'This term is view-only.') + '</p>') + '</div></div>';
-        }
+        // Empty term: one muted sentence; the header's "Copy schedule" and each group's "Create draft" are the actions.
+        if (!any) html += '<p class="fs-meta fs-empty-line">' + (editable(t) && canManage ? 'No schedule for this term yet. Copy one from an earlier term, or create a draft for each group.'
+            : editable(t) ? 'No schedule for this term yet.' : 'No schedule was set up for this term.') + '</p>';
         html += CATS.map(function (c) {
             var gs = groups.filter(function (g) { return g.category_code === c[0]; });
             if (!gs.length) return '';
@@ -121,17 +125,18 @@ document.addEventListener('DOMContentLoaded', function () {
             return '<div class="fs-cat-head"><div><h2 class="fs-cat-title">' + esc(c[1]) + '</h2></div><span class="fs-cat-count">' + n + (n === 1 ? ' group' : ' groups') + ' scheduled</span></div>' +
                 gs.map(function (g) { return g.versions.length ? g.versions.map(function (v) { return versionCard(g, t, v, g.versions); }).join('') : emptyCard(g, t); }).join('');
         }).join('');
-        $('scheduleBody').innerHTML = html || noTermsCard();
+        $('scheduleBody').innerHTML = html || noTermsLine();
     }
     function emptyCard(g, t) {
-        var action = editable(t) && canManage && g.status === 'Active'
-            ? (g.active_breakdowns ? '<button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="create" data-group="' + g.fee_catalog_group_id + '">Create draft</button>'
-                : '<span class="fs-lock-hint"><i class="ti ti-info-circle" aria-hidden="true"></i>Add breakdowns in the Fee Catalogue first</span>')
-            : '<span class="fs-lock-hint"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span>';
+        var action = '';
+        if (editable(t) && canManage && g.status === 'Active') {
+            action = g.active_breakdowns ? '<button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="create" data-group="' + g.fee_catalog_group_id + '">Create draft</button>'
+                : '<span class="fs-meta">Add fees in the Fee Catalogue first.</span>';
+        }
         return '<article class="fs-card fs-group fs-group-empty"><div class="fs-group-head"><div class="fs-group-id">' + priorityChip(g) +
             '<div><h3 class="fs-group-name">' + esc(g.group_name) + '</h3><div class="fs-group-meta">' +
-            (g.excluded_from_enrollment_priority ? '<span class="fs-tag is-outline-gray me-1">Not included in enrollment payments</span>' : '') + 'No schedule yet for ' + esc(termLabel(t)) + '.</div></div></div>' +
-            '<div class="fs-group-actions">' + action + '</div></div></article>';
+            (g.excluded_from_enrollment_priority ? '<span class="fs-tag is-outline-gray me-1">Not included in enrollment payments</span>' : '') + 'No schedule for this term.</div></div></div>' +
+            (action ? '<div class="fs-group-actions">' + action + '</div>' : '') + '</div></article>';
     }
     /** Applies-to of a line, only for the part narrowed from the group, e.g. "1st year" or "BSCS only". */
     function narrowWords(l) {
@@ -141,21 +146,25 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function versionCard(g, t, v, all) {
         var draft = v.status === 'Draft', a = [], hasDraft = all.some(function (x) { return x.status === 'Draft'; });
-        var vid = v.fee_group_version_id;
+        var vid = v.fee_group_version_id, at = function (action) { return 'data-sch-action="' + action + '" data-version="' + vid + '"'; };
         // One primary per card (FS-UI-R1): Activate on a draft. Every other action is secondary, text only.
+        // Below 768px the same actions move into the card's "⋯" menu (K.actionSet).
         if (editable(t) && canManage && draft) {
-            a.push(btn('edit', vid, 'Edit draft', 'btn-outline-primary'));
-            a.push(btn('archive', vid, 'Archive draft', 'btn-outline-primary'));
-            if (canActivate) a.push(t.status === 'OPEN' ? btn('activate', vid, 'Activate', 'btn-primary', 'ti-circle-check')
-                : '<button type="button" class="btn btn-sm btn-primary" disabled title="Activate when the term is open"><i class="ti ti-circle-check" aria-hidden="true"></i>Activate</button>');
+            a.push({ html: btn('edit', vid, 'Edit draft', 'btn-outline-primary'), label: 'Edit draft', attrs: at('edit') });
+            a.push({ html: btn('archive', vid, 'Archive draft', 'btn-outline-primary'), label: 'Archive draft', attrs: at('archive'), danger: true });
+            if (canActivate) a.push(t.status === 'OPEN' ? { html: btn('activate', vid, 'Activate', 'btn-primary', 'ti-circle-check'), label: 'Activate', attrs: at('activate') }
+                : { html: '<button type="button" class="btn btn-sm btn-primary" disabled title="Activate when the term is open"><i class="ti ti-circle-check" aria-hidden="true"></i>Activate</button>',
+                    label: 'Activate', attrs: at('activate'), disabled: true, title: 'Activate when the term is open' });
         }
-        if (editable(t) && canManage && !draft && !hasDraft && g.status === 'Active') a.push(btn('duplicate', vid, 'Make a new draft', 'btn-outline-primary'));
-        if (!editable(t)) a.push('<span class="fs-lock-hint"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span>');
-        a.push('<button type="button" class="btn btn-sm fs-btn-ghost fs-icon-btn" data-sch-action="history" data-group="' + g.fee_catalog_group_id + '" aria-label="Version history of ' + esc(g.group_name) + '" title="Version history"><i class="ti ti-history" aria-hidden="true"></i></button>');
+        if (editable(t) && canManage && !draft && !hasDraft && g.status === 'Active') a.push({ html: btn('duplicate', vid, 'Make a new draft', 'btn-outline-primary'), label: 'Make a new draft', attrs: at('duplicate') });
+        a.push({ html: '<button type="button" class="btn btn-sm fs-btn-ghost fs-icon-btn" data-sch-action="history" data-group="' + g.fee_catalog_group_id + '" aria-label="Version history of ' + esc(g.group_name) + '" title="Version history"><i class="ti ti-history" aria-hidden="true"></i></button>',
+            label: 'Version history', attrs: 'data-sch-action="history" data-group="' + g.fee_catalog_group_id + '"' });
         var rows = v.lines.map(function (l) {
             var narrow = narrowWords(l);
             // Behavior: a tag only when it is not Standard. Applies to: a value only when narrower than the group.
-            return '<tr><td data-label="Fee"><span class="fs-line-name">' + esc(l.breakdown_name) + '</span>' + (l.breakdown_archived ? ' <span class="fs-tag is-gray">Archived</span>' : '') + '</td>' +
+            // From 768px to 1199px (and on phones) the applies-to value shows under the fee name instead of in its column.
+            return '<tr><td data-label="Fee"><span class="fs-line-name">' + esc(l.breakdown_name) + '</span>' + (l.breakdown_archived ? ' <span class="fs-tag is-gray">Archived</span>' : '') +
+                (narrow ? '<div class="fs-meta fs-applies-sub">' + esc(narrow) + '</div>' : '') + '</td>' +
                 '<td data-label="Behavior">' + (l.behavior !== 'Standard' ? '<span class="fs-tag is-outline">' + esc(l.behavior) + '</span>' : '') + '</td>' +
                 '<td data-label="Applies to">' + esc(narrow) + '</td>' +
                 '<td data-label="Amount" class="fs-amount">' + K.peso(l.amount) + '</td></tr>';
@@ -165,83 +174,86 @@ document.addEventListener('DOMContentLoaded', function () {
             '<div class="fs-group-meta">' + esc(K.appliesWords(v.all_programs, v.programs, v.all_year_levels, v.year_levels)) +
             (g.excluded_from_enrollment_priority ? ' <span class="fs-tag is-outline-gray ms-1">Not included in enrollment payments</span>' : '') + '</div></div></div>' +
             '<div class="fs-group-total"><span>Total</span><strong>' + K.peso(v.total) + '</strong></div>' +
-            '<div class="fs-group-actions">' + a.join('') + '</div></div>' +
+            '<div class="fs-group-actions">' + K.actionSet(v.group_name, a, []) + '</div></div>' +
             (v.lines.length ? '<div class="table-responsive"><table class="table fs-lines"><thead><tr><th>Fee</th><th>Behavior</th><th>Applies to</th><th class="text-end">Amount</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-                : '<div class="fs-group-note">No lines yet. Use <strong>Edit draft</strong> to add breakdowns.</div>') + '</article>';
+                : '<div class="fs-group-note">No fees yet.</div>') + '</article>';
     }
     /** Text only for a secondary button; an icon only on a primary (FS-UI-R1). */
     function btn(action, vid, label, cls, icon) {
         return '<button type="button" class="btn btn-sm ' + cls + '" data-sch-action="' + action + '" data-version="' + vid + '">' + (icon ? '<i class="ti ' + icon + '" aria-hidden="true"></i>' : '') + esc(label) + '</button>';
-    }    function versionById(id) {
+    }
+    function versionById(id) {
         var out = null;
         (state.schedule ? state.schedule.groups : []).forEach(function (g) { g.versions.forEach(function (v) { if (v.fee_group_version_id === id) out = v; }); });
         return out;
     }
     function catGroup(id) { return state.catalogue.filter(function (g) { return g.fee_catalog_group_id === id; })[0]; }
 
-    // ------------------------------------------------------------------ Edit Draft (frame 2)
+    // ------------------------------------------------------------------ Edit Draft (FS-UI-R1 "Edit draft", 880px)
     var draftModal = bootstrap.Modal.getOrCreateInstance($('draftModal'));
     var draft = null, draftCtx = { cid: null };
+    // Main button disabled until the required field (Reason) is filled in.
+    var draftGate = K.gate($('draftModal'), $('dSave'), function () { return !!$('dReason').value.trim(); });
     function openDraft(v, group) {
         draftCtx.cid = null;
         var g = group || catGroup(v.fee_catalog_group_id) || { group_name: v.group_name, breakdowns: [] };
+        // FS-07: a new draft starts with nothing chosen (all_programs and all_year_levels are null).
         draft = { id: v ? v.fee_group_version_id : null, groupId: v ? v.fee_catalog_group_id : g.fee_catalog_group_id, row_version: v ? v.row_version : null,
             all_programs: v ? v.all_programs : null, programs: v ? v.programs.slice() : [], all_year_levels: v ? v.all_year_levels : null, year_levels: v ? v.year_levels.slice() : [],
-            lines: v ? v.lines.map(function (l) { return { fee_id: l.fee_id, name: l.breakdown_name, code: l.fee_code, archived: l.breakdown_archived, amount: l.amount, behavior: l.behavior,
+            lines: v ? v.lines.map(function (l) { return { fee_id: l.fee_id, name: l.breakdown_name, archived: l.breakdown_archived, amount: l.amount, behavior: l.behavior,
                 programs: l.programs ? l.programs.slice() : null, year_levels: l.year_levels ? l.year_levels.slice() : null }; }) : [] };
-        var dt = term(state.termId);
-        $('draftKicker').textContent = (v ? 'Draft v' + v.version_no : 'New draft') + ' · ' + K.termContext(dt.semester_type, dt.ay_code);
-        $('draftTitle').textContent = (v ? 'Edit draft — ' : 'New draft — ') + (v ? v.group_name : g.group_name);
+        $('draftKicker').textContent = termText(term(state.termId));
+        $('draftTitle').textContent = v ? 'Edit ' + v.group_name + ' draft v' + v.version_no : 'New ' + g.group_name + ' draft';
         $('dReason').value = '';
         renderDraft();
+        draftGate();
         draftModal.show();
     }
-    function chips(name, values, selected, labels) {
-        return values.map(function (val) {
+    function chips(name, values, selected, labels, label) {
+        return '<div class="fs-chip-set" role="group" aria-label="' + esc(label) + '">' + values.map(function (val) {
             var id = name + '-' + val;
             return '<input type="checkbox" class="btn-check" id="' + esc(id) + '" data-chip="' + esc(name) + '" value="' + esc(val) + '"' + (selected.indexOf(val) !== -1 ? ' checked' : '') + '>' +
                 '<label class="btn btn-sm btn-outline-primary" for="' + esc(id) + '">' + esc(labels ? labels[val] : val) + '</label>';
-        }).join('');
+        }).join('') + '</div>';
     }
-    var YEARS = ['1', '2', '3', '4'], YEAR_LABEL = { '1': '1st year', '2': '2nd year', '3': '3rd year', '4': '4th year' };
+    var YEARS = ['1', '2', '3', '4'], YEAR_LABEL = { '1': '1st year', '2': '2nd year', '3': '3rd year', '4': '4th year' }, YEAR_SHORT = { '1': '1st', '2': '2nd', '3': '3rd', '4': '4th' };
     function renderDraft() {
         $('dProgAll').checked = draft.all_programs === true; $('dProgSome').checked = draft.all_programs === false;
         $('dYearAll').checked = draft.all_year_levels === true; $('dYearSome').checked = draft.all_year_levels === false;
-        $('dProgChips').innerHTML = draft.all_programs === false ? (state.programs.length ? chips('prog', state.programs, draft.programs)
-            : '<span class="fs-lock-hint m-0">No program codes yet. Add them in Fee Catalogue › Program codes.</span>') : '';
-        $('dYearChips').innerHTML = draft.all_year_levels === false ? chips('year', YEARS, draft.year_levels, YEAR_LABEL) : '';
+        $('dProgChips').innerHTML = draft.all_programs === false ? (state.programs.length ? chips('prog', state.programs, draft.programs, null, 'Programs')
+            : '<span class="fs-meta">No program codes yet. Add them in Fee Catalogue › Program codes.</span>') : '';
+        $('dYearChips').innerHTML = draft.all_year_levels === false ? chips('year', YEARS, draft.year_levels, YEAR_SHORT, 'Year levels') : '';
         var g = catGroup(draft.groupId) || { breakdowns: [] };
         var used = draft.lines.map(function (l) { return l.fee_id; });
         var avail = g.breakdowns.filter(function (b) { return b.status === 'Active' && used.indexOf(b.fee_id) === -1; })
             .sort(function (a, b) { return (a.catalog_sort_order || 999) - (b.catalog_sort_order || 999); });
-        $('dAddSelect').innerHTML = avail.length ? avail.map(function (b) { return '<option value="' + b.fee_id + '">' + esc(b.fee_name) + '</option>'; }).join('') : '<option value="">All breakdowns added</option>';
-        $('dAddBtn').disabled = !avail.length;
+        // "+ Add fee" under the table: a menu of the fees not yet added; disabled with a tooltip when all are added.
+        $('dAddWrap').innerHTML = avail.length
+            ? '<div class="dropdown"><button type="button" class="btn btn-sm fs-btn-ghost" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\' aria-expanded="false" id="dAddBtn"><span aria-hidden="true">+</span> Add fee</button>' +
+                '<ul class="dropdown-menu fs-menu" aria-labelledby="dAddBtn">' + avail.map(function (b) { return '<li><button type="button" class="dropdown-item" data-add-fee="' + b.fee_id + '">' + esc(b.fee_name) + '</button></li>'; }).join('') + '</ul></div>'
+            : '<span class="d-inline-block" tabindex="0" title="Every fee in this group is already added"><button type="button" class="btn btn-sm fs-btn-ghost" id="dAddBtn" disabled><span aria-hidden="true">+</span> Add fee</button></span>';
         var gp = draft.all_programs === false ? draft.programs : state.programs, gy = draft.all_year_levels === false ? draft.year_levels : YEARS;
-        $('dLines').innerHTML = '<div class="fs-line-row is-head"><span><span class="visually-hidden">Order</span></span><span>Breakdown</span><span>Amount</span><span>Behavior</span><span>Applies to</span><span></span></div>' +
+        $('dLines').innerHTML = '<div class="fs-line-row is-head" aria-hidden="true"><span></span><span>Fee</span><span>Amount</span><span>Behavior</span><span>Applies to</span><span></span></div>' +
             (draft.lines.length ? draft.lines.map(function (l, i) {
                 var narrow = !!(l.programs || l.year_levels);
-                return '<div class="fs-line-row" data-line="' + i + '"><div class="fs-move"><button type="button" class="btn btn-sm btn-outline-secondary" data-move="-1" aria-label="Move ' + esc(l.name) + ' up"' + (i === 0 ? ' disabled' : '') + '><i class="ti ti-chevron-up" aria-hidden="true"></i></button>' +
-                    '<button type="button" class="btn btn-sm btn-outline-secondary" data-move="1" aria-label="Move ' + esc(l.name) + ' down"' + (i === draft.lines.length - 1 ? ' disabled' : '') + '><i class="ti ti-chevron-down" aria-hidden="true"></i></button></div>' +
-                    '<div><span class="fs-line-name">' + esc(l.name) + '</span>' + (l.archived ? ' <span class="payment-status is-danger">Archived</span>' : '') + '</div>' +
+                return '<div class="fs-line-row" data-line="' + i + '" data-sort="' + i + '">' +
+                    '<button type="button" class="fs-drag" draggable="true" aria-label="Reorder ' + esc(l.name) + '. Use the Up and Down arrow keys." title="Drag to reorder"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>' +
+                    '<div><span class="fs-line-name">' + esc(l.name) + '</span>' + (l.archived ? ' <span class="fs-tag is-gray">Archived</span>' : '') + '</div>' +
                     '<div class="fs-line-amount"><div class="input-group input-group-sm"><span class="input-group-text">₱</span><input class="form-control text-end" inputmode="decimal" data-field="amount" value="' + esc(l.amount) + '" aria-label="Amount for ' + esc(l.name) + '"></div></div>' +
                     '<div class="fs-line-behavior"><select class="form-select form-select-sm" data-field="behavior" aria-label="Behavior for ' + esc(l.name) + '"><option' + (l.behavior === 'Standard' ? ' selected' : '') + '>Standard</option><option' + (l.behavior === 'One-Time' ? ' selected' : '') + '>One-Time</option></select></div>' +
-                    '<div class="fs-line-applies"><select class="form-select form-select-sm" data-field="narrow" aria-label="Applies to for ' + esc(l.name) + '"><option value="same"' + (narrow ? '' : ' selected') + '>Same as group</option><option value="narrow"' + (narrow ? ' selected' : '') + '>Narrow…</option></select></div>' +
-                    '<button type="button" class="btn btn-sm btn-outline-danger" data-remove aria-label="Remove ' + esc(l.name) + ' from this draft"><i class="ti ti-x" aria-hidden="true"></i></button>' +
-                    (narrow ? '<div class="fs-line-narrow"><span class="fs-lock-hint m-0">Only inside the group\'s choice:</span>' + chips('lp' + i, gp, l.programs || []) + chips('ly' + i, gy, l.year_levels || [], { '1': '1st', '2': '2nd', '3': '3rd', '4': '4th' }) + '</div>' : '') + '</div>';
-            }).join('') : '<div class="fs-group-note">No lines yet. Add a breakdown above.</div>');
+                    '<div class="fs-line-applies"><select class="form-select form-select-sm" data-field="narrow" aria-label="Applies to for ' + esc(l.name) + '"><option value="same"' + (narrow ? '' : ' selected') + '>Whole group</option><option value="narrow"' + (narrow ? ' selected' : '') + '>Only some…</option></select></div>' +
+                    '<button type="button" class="fs-remove" data-remove aria-label="Remove ' + esc(l.name) + ' from this draft" title="Remove"><i class="ti ti-x" aria-hidden="true"></i></button>' +
+                    (narrow ? '<div class="fs-line-narrow"><span class="fs-meta">Only inside the group\'s choice:</span>' + chips('lp' + i, gp, l.programs || [], null, 'Programs for ' + l.name) +
+                        chips('ly' + i, gy, l.year_levels || [], YEAR_SHORT, 'Year levels for ' + l.name) + '</div>' : '') + '</div>';
+            }).join('') : '<div class="fs-group-note">No fees yet. Use Add fee below.</div>');
         updateTotal();
     }
     function updateTotal() {
         var bad = false, sum = draft.lines.reduce(function (s, l) { var c = cents(l.amount); if (c === null || c === 0) bad = true; return s + (c || 0); }, 0);
-        $('dTotal').textContent = K.peso(centsText(sum)) + (bad ? ' (check amounts)' : '');
+        $('dTotal').innerHTML = K.peso(centsText(sum)) + (bad ? ' <span class="fs-meta">(check amounts)</span>' : '');
     }
     ['dProgAll', 'dProgSome'].forEach(function (id) { $(id).addEventListener('change', function () { draft.all_programs = $('dProgAll').checked; if (draft.all_programs) draft.programs = []; renderDraft(); }); });
     ['dYearAll', 'dYearSome'].forEach(function (id) { $(id).addEventListener('change', function () { draft.all_year_levels = $('dYearAll').checked; if (draft.all_year_levels) draft.year_levels = []; renderDraft(); }); });
-    $('dAddBtn').addEventListener('click', function () {
-        var id = parseInt($('dAddSelect').value, 10), g = catGroup(draft.groupId);
-        var b = g && g.breakdowns.filter(function (x) { return x.fee_id === id; })[0];
-        if (b) { draft.lines.push({ fee_id: b.fee_id, name: b.fee_name, code: b.fee_code, archived: false, amount: '', behavior: 'Standard', programs: null, year_levels: null }); renderDraft(); }
-    });
     function toggle(arr, value, on) { var i = arr.indexOf(value); if (on && i === -1) arr.push(value); if (!on && i !== -1) arr.splice(i, 1); }
     $('draftModal').addEventListener('change', function (e) {
         var c = e.target.getAttribute('data-chip'), row = e.target.closest('[data-line]');
@@ -257,13 +269,26 @@ document.addEventListener('DOMContentLoaded', function () {
         if (e.target.getAttribute('data-field') === 'amount') { draft.lines[+e.target.closest('[data-line]').getAttribute('data-line')].amount = e.target.value.trim(); updateTotal(); }
     });
     $('draftModal').addEventListener('click', function (e) {
+        var add = e.target.closest('[data-add-fee]');
+        if (add) {
+            var id = parseInt(add.getAttribute('data-add-fee'), 10), g = catGroup(draft.groupId);
+            var b = g && g.breakdowns.filter(function (x) { return x.fee_id === id; })[0];
+            if (b) { draft.lines.push({ fee_id: b.fee_id, name: b.fee_name, archived: false, amount: '', behavior: 'Standard', programs: null, year_levels: null }); renderDraft(); }
+            var amount = $('dLines').querySelector('[data-line="' + (draft.lines.length - 1) + '"] [data-field="amount"]');
+            if (amount) amount.focus();
+            return;
+        }
         var row = e.target.closest('[data-line]'); if (!row) return; var i = +row.getAttribute('data-line');
-        var mv = e.target.closest('[data-move]');
-        if (mv) { var j = i + (+mv.getAttribute('data-move')), t = draft.lines[i]; draft.lines[i] = draft.lines[j]; draft.lines[j] = t; renderDraft(); }
-        if (e.target.closest('[data-remove]')) { draft.lines.splice(i, 1); renderDraft(); }
+        if (e.target.closest('[data-remove]')) {
+            draft.lines.splice(i, 1); renderDraft();
+            var next = $('dLines').querySelector('[data-line="' + Math.min(i, draft.lines.length - 1) + '"] .fs-remove') || $('dAddBtn');
+            if (next) next.focus();
+        }
     });
+    // Drag handle: drag with the mouse, or focus it and use the Up and Down arrow keys.
+    K.sortable($('dLines'), function (from, to) { K.move(draft.lines, from, to); renderDraft(); });
     function draftPayload() {
-        // A narrowed dimension with nothing picked means "same as group" for that dimension.
+        // A narrowed dimension with nothing picked means "the whole group" for that dimension.
         return { all_programs: draft.all_programs, programs: draft.all_programs === false ? draft.programs : [],
             all_year_levels: draft.all_year_levels, year_levels: draft.all_year_levels === false ? draft.year_levels : [],
             lines: draft.lines.map(function (l) { return { fee_id: l.fee_id, amount: l.amount, behavior: l.behavior,
@@ -288,58 +313,37 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // ------------------------------------------------------------------ Activate
+    // ------------------------------------------------------------------ Activate (FS-UI-R1 "Activate", 640px)
     var actModal = bootstrap.Modal.getOrCreateInstance($('activateModal'));
     var actCtx = { cid: null, version: null };
-    var CHECK = { TERM_IS_OPEN: 'The term is open', HAS_LINES: 'The draft has at least one line', APPLICABILITY_CHOSEN: 'Applies-to is chosen for programs and year levels',
-        NO_ARCHIVED_BREAKDOWN: 'No archived breakdown in the lines', SCOPE_VALUES_VALID: 'Every program code is still in the list' };
+    var CHECK = { TERM_IS_OPEN: 'The term is open', HAS_LINES: 'The draft has at least one fee', APPLICABILITY_CHOSEN: 'Applies-to is chosen for programs and year levels',
+        NO_ARCHIVED_BREAKDOWN: 'No archived fee in the draft', SCOPE_VALUES_VALID: 'Every program code is still in the list' };
     function checkDetail(c) {
         var d = c.details || {};
         if (c.passed && c.check !== 'HAS_LINES') return '';
         if (c.check === 'TERM_IS_OPEN') return 'The term is ' + (WORD[d.term_status] || d.term_status) + '. Drafts can be activated only while the term is Open.';
-        if (c.check === 'HAS_LINES') return d.lines + (d.lines === 1 ? ' line.' : ' lines.');
+        if (c.check === 'HAS_LINES') return d.lines + (d.lines === 1 ? ' fee.' : ' fees.');
         if (c.check === 'NO_ARCHIVED_BREAKDOWN') return d.breakdowns && d.breakdowns.length ? 'Remove: ' + d.breakdowns.join(', ') + '.' : 'None.';
         if (c.check === 'SCOPE_VALUES_VALID') return d.invalid_programs && d.invalid_programs.length ? 'Not in the list: ' + d.invalid_programs.join(', ') + '.' : 'All valid.';
         return c.passed ? 'Chosen.' : 'Choose "All" or the exact values for both.';
     }
-    /**
-     * Checks block (FS-UI-R1): all passed -> one row "All N checks passed" with a Show control that expands the list;
-     * any failure -> expanded, failures first, each with its specific reason (J5.44).
-     */
-    function checksHtml(checks, ok) {
-        var failed = checks.filter(function (c) { return !c.passed; });
-        var order = failed.concat(checks.filter(function (c) { return c.passed; }));
-        var head = ok
-            ? '<li class="is-pass fs-checks-summary"><i class="ti ti-circle-check fs-check-icon" aria-hidden="true"></i><div class="fs-check-title">All ' + checks.length + ' checks passed</div>' +
-                '<button type="button" class="btn btn-link fs-checks-toggle" data-checks-toggle aria-expanded="false" aria-controls="actChecks">Show</button></li>'
-            : '<li class="is-fail fs-checks-summary"><i class="ti ti-circle-x fs-check-icon" aria-hidden="true"></i><div class="fs-check-title">' + failed.length + ' of ' + checks.length + ' checks failed</div></li>';
-        return head + order.map(function (c) {
-            var detail = checkDetail(c);
-            return '<li class="fs-check-item ' + (c.passed ? 'is-pass' : 'is-fail') + '"' + (ok ? ' hidden' : '') + '><i class="ti ' + (c.passed ? 'ti-circle-check' : 'ti-circle-x') + ' fs-check-icon" aria-hidden="true"></i><div><div class="fs-check-title">' + esc(CHECK[c.check] || c.check) +
-                (c.passed ? '' : ' <span class="payment-status is-danger ms-1">Failed</span>') + '</div>' + (detail ? '<div class="fs-check-detail">' + esc(detail) + '</div>' : '') + '</div></li>';
-        }).join('');
+    /** Checks block: collapsed to one row when all pass; failing checks first and expanded otherwise (J5.44). */
+    function checksHtml(checks) {
+        return K.checksBlock('actChecks', checks.map(function (c) { var d = checkDetail(c); return { passed: c.passed, title: CHECK[c.check] || c.check, detail: d ? esc(d) : '' }; }));
     }
-    $('actChecks').addEventListener('click', function (e) {
-        var t = e.target.closest('[data-checks-toggle]'); if (!t) return;
-        var open = t.getAttribute('aria-expanded') !== 'true';
-        t.setAttribute('aria-expanded', open ? 'true' : 'false'); t.textContent = open ? 'Hide' : 'Show';
-        $('actChecks').querySelectorAll('.fs-check-item').forEach(function (li) { li.hidden = !open; });
-    });
     function renderActivate(info, checks) {
-        var v = info.version, ok = checks.every(function (c) { return c.passed; }), failed = checks.filter(function (c) { return !c.passed; }).length;
-        var at = term(state.termId);
-        $('actKicker').textContent = at ? K.termContext(at.semester_type, at.ay_code) : '';
-        $('actTitle').textContent = ok ? 'Activate this draft?' : 'This draft cannot be activated yet';
-        $('actIcon').className = 'fs-dialog-icon ' + (ok ? 'is-success' : 'is-danger');
-        $('actIcon').innerHTML = '<i class="ti ' + (ok ? 'ti-circle-check' : 'ti-circle-x') + '" aria-hidden="true"></i>';
-        $('actMsg').textContent = ok ? v.group_name + ' draft v' + v.version_no + ' is ready.' : v.group_name + ' draft v' + v.version_no + ' did not pass ' + failed + (failed === 1 ? ' check.' : ' checks.');
-        $('actSub').textContent = ok ? 'Check the summary below.' : 'Nothing was changed. Fix the items marked below, then try again.';
-        $('actSummary').innerHTML = [['Group', esc(v.group_name)], ['Term', esc(termLabel(term(v.academic_term_id)))], ['Version', 'v' + v.version_no + ' ' + pill('Draft') + ' → ' + pill('Active')],
-            ['Applies to', esc(K.appliesWords(v.all_programs, v.programs, v.all_year_levels, v.year_levels))], ['Group total', '<strong>' + K.peso(v.total) + '</strong>']]
+        var v = info.version, ok = checks.every(function (c) { return c.passed; });
+        $('actKicker').textContent = termText(term(v.academic_term_id) || term(state.termId));
+        $('actTitle').textContent = ok ? 'Activate ' + v.group_name + ' v' + v.version_no + '?' : v.group_name + ' v' + v.version_no + ' cannot be activated yet';
+        // Summary list without table borders: Applies to, Total, Fees (name, a One-Time tag only, amount).
+        var fees = v.lines.length ? '<ul class="fs-fee-list">' + v.lines.map(function (l) {
+            return '<li><span>' + esc(l.breakdown_name) + (l.behavior !== 'Standard' ? ' <span class="fs-tag is-outline ms-1">' + esc(l.behavior) + '</span>' : '') + '</span><span class="fs-money">' + K.peso(l.amount) + '</span></li>';
+        }).join('') + '</ul>' : '<span class="fs-meta">No fees</span>';
+        $('actSummary').innerHTML = [['Applies to', esc(K.appliesWords(v.all_programs, v.programs, v.all_year_levels, v.year_levels))], ['Total', '<span class="fs-money">' + K.peso(v.total) + '</span>'], ['Fees', fees]]
             .map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('');
-        $('actLines').innerHTML = v.lines.map(function (l) { return '<li><span>' + esc(l.breakdown_name) + ' <span class="payment-status ' + (l.behavior === 'One-Time' ? 'is-info' : 'is-muted') + ' ms-1">' + esc(l.behavior) + '</span></span><span class="fs-amount">' + K.peso(l.amount) + '</span></li>'; }).join('') || '<li>No lines</li>';
-        $('actChecks').innerHTML = checksHtml(checks, ok);
+        $('actChecks').innerHTML = checksHtml(checks);
         $('actSupersede').textContent = info.current_active_version_no ? 'The current active version (v' + info.current_active_version_no + ') becomes Superseded and stays in the history.' : 'This becomes the first active schedule of this group for the term.';
+        // A failing check: the dialog cannot activate (current behaviour). The main button is not offered and Cancel reads OK.
         $('actConfirm').hidden = !ok; $('actCancel').textContent = ok ? 'Cancel' : 'OK';
         K.busy($('actConfirm'), false);
     }
@@ -376,11 +380,14 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     var archModal = bootstrap.Modal.getOrCreateInstance($('fsArchiveModal'));
     var archCtx = { cid: null, version: null };
+    var archGate = K.gate($('fsArchiveModal'), $('fsArchiveConfirm'), function () { return !!$('fsArchiveReason').value.trim(); });
     function openArchive(v) {
         archCtx.cid = null; archCtx.version = v;
         $('fsArchiveTitle').textContent = 'Archive ' + v.group_name + ' draft v' + v.version_no + '?';
+        $('fsArchiveKicker').textContent = termText(term(v.academic_term_id) || term(state.termId));
         $('fsArchiveReason').value = '';
         K.busy($('fsArchiveConfirm'), false);
+        archGate();
         archModal.show();
     }
     $('fsArchiveConfirm').addEventListener('click', function () {
@@ -398,23 +405,24 @@ document.addEventListener('DOMContentLoaded', function () {
         client.get({ action: 'history', fee_catalog_group_id: gid }).then(function (r) {
             if (!r.body || !r.body.ok) return K.serverError(r, 'The history could not be loaded');
             var g = (state.schedule.groups.filter(function (x) { return x.fee_catalog_group_id === gid; })[0] || {});
-            $('historyTitle').textContent = g.group_name || 'Group';
-            // The group code is shown here and in Details only, never in the lists (FS-UI-R1).
-            $('historyContext').textContent = g.group_code || '';
+            // Header: "Version history" and the group name. No system codes anywhere visible (FS-UI-R1 acceptance 2).
+            $('historyContext').textContent = g.group_name || '';
             $('historyRows').innerHTML = r.body.data.map(function (h) {
                 return '<li class="fs-history-item"><div class="fs-history-top"><span class="fs-history-version">v' + esc(h.version_no) + '</span>' + pill(h.status) +
-                    '<span class="fs-money ms-auto">' + K.peso(h.total) + '</span></div><div class="fs-meta">' + esc(h.term_name) + '</div>' +
+                    '<span class="fs-money ms-auto">' + K.peso(h.total) + '</span></div><div class="fs-meta">' + esc(K.termContext(h.semester_type, h.ay_code)) + '</div>' +
                     '<div class="fs-meta">' + (h.activated_at ? 'Activated ' + esc(K.dateTime(h.activated_at)) + (h.activated_by_name ? ' by ' + esc(h.activated_by_name) : '') : 'Not activated') + '</div></li>';
             }).join('') || '<li class="fs-history-item fs-meta">No versions yet.</li>';
             historyPanel.show();
         });
-    }    function afterHidden(el, fn) { el.addEventListener('hidden.bs.modal', function once() { el.removeEventListener('hidden.bs.modal', once); fn(); }); }
+    }
+    function afterHidden(el, fn) { el.addEventListener('hidden.bs.modal', function once() { el.removeEventListener('hidden.bs.modal', once); fn(); }); }
 
     // ------------------------------------------------------------------ events
     document.addEventListener('click', function (e) {
-        var el = e.target.closest('[data-sch-action]'); if (!el) return;
+        var el = e.target.closest('[data-sch-action]'); if (!el || el.disabled) return;
         var a = el.getAttribute('data-sch-action'), vid = parseInt(el.getAttribute('data-version') || '0', 10), gid = parseInt(el.getAttribute('data-group') || '0', 10);
-        if (a === 'reload') { $('scheduleLoading').hidden = false; loadAll(); }
+        if (a === 'reload') reload();
+        else if (a === 'goto-terms') { var tb = document.querySelector('.fs-tabs [data-tab="terms"]'); if (tb) { tb.click(); tb.focus(); } }
         else if (a === 'create') openDraft(null, catGroup(gid));
         else if (a === 'edit') openDraft(versionById(vid));
         else if (a === 'activate') openActivate(vid);

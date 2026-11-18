@@ -42,6 +42,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!canManage) return; // The tab shows a "no permission" empty state; nothing to load.
 
     var API = page.getAttribute('data-terms-api');
+    var K = window.FeeSetupKit; // shared FS-UI-R1 parts: "⋯" menus, checks block, form gates, load-error pop-up
 
     // ------------------------------------------------------------------ helpers
     function $(id) { return document.getElementById(id); }
@@ -163,14 +164,29 @@ document.addEventListener('DOMContentLoaded', function () {
         modals[id] = bootstrap.Modal.getOrCreateInstance($(id));
     });
     var panel = bootstrap.Offcanvas.getOrCreateInstance($('detailsPanel'));
+    // Main buttons disabled until the required fields are valid (FS-UI-R1 "DIALOGS"). Each returns refresh().
+    var gates = {
+        ay: K.gate($('ayModal'), $('aySave'), function () {
+            return !!(($('ayLabel').disabled || $('ayLabel').value.trim()) && $('ayStart').value && $('ayEnd').value && (!ayCtx.editing || $('ayReason').value.trim()));
+        }),
+        term: K.gate($('termModal'), $('termSave'), function () {
+            return !!($('tAy').value && $('tName').value.trim() && $('tStart').value && $('tEnd').value && (!termCtx.editing || $('tReason').value.trim()));
+        }),
+        close: K.gate($('closeModal'), $('closeConfirm'), function () { return !closeCtx.blocked && $('closeAssessed').checked && !!$('closeReason').value.trim(); }),
+        archive: K.gate($('archiveModal'), $('archiveConfirm'), function () { return !!$('archiveReason').value.trim(); }),
+        ayArchive: K.gate($('ayArchiveModal'), $('ayArchiveConfirm'), function () { return !!$('ayArchiveReason').value.trim(); })
+    };
 
     // ------------------------------------------------------------------ load and render
+    // Load error (FS-UI-R1 "STATES"): an error pop-up with Retry; the tab keeps one muted line and a Retry button.
+    function reload() { $('ayLoadFailed').hidden = true; $('ayList').innerHTML = ''; $('ayLoading').hidden = false; return load(); }
     function load() {
         return get({ action: 'overview' }).then(function (r) {
             $('ayLoading').hidden = true;
             if (!r.body || !r.body.ok) {
                 $('ayLoadFailed').hidden = false;
-                serverError(r, 'Academic years could not be loaded');
+                if (r.status === 401) serverError(r, 'Academic years could not be loaded');
+                else K.loadFailed('Academic years could not be loaded', r.body && r.body.message, reload);
                 return;
             }
             $('ayLoadFailed').hidden = true;
@@ -184,7 +200,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }, function () {
             $('ayLoading').hidden = true;
             $('ayLoadFailed').hidden = false;
-            networkError('Academic years could not be loaded');
+            K.loadFailed('Academic years could not be loaded', null, reload);
         });
     }
 
@@ -198,35 +214,32 @@ document.addEventListener('DOMContentLoaded', function () {
         $('ayEmpty').hidden = state.years.length !== 0;
         $('termsToolbar').hidden = state.years.length === 0;
         if (state.years.length && !years.length) {
-            $('ayList').innerHTML = '<div class="fs-card"><div class="payment-empty-state"><i class="ti ti-search" aria-hidden="true"></i>' +
-                '<p class="fw-semibold mb-1">No academic year matches “' + esc(q) + '”</p><p class="mb-0">Try another year.</p></div></div>';
+            $('ayList').innerHTML = '<p class="fs-meta fs-empty-line">No academic year matches “' + esc(q) + '”. Try another year.</p>';
             return;
         }
         $('ayList').innerHTML = years.map(function (y) {
             var ts = termsOf(y.academic_year_id).sort(function (a, b) { return a.start_date < b.start_date ? -1 : 1; });
             var shown = st ? ts.filter(function (t) { return t.status === st; }) : ts;
             var editable = y.status === 'UPCOMING' || y.status === 'ACTIVE';
-            var actions, more = [];
-            // Year header (FS-UI-R1): "Add term" visible; Edit and Archive year in the "⋯" menu.
+            var actions = '', visible = [], more = [];
+            // Year header (FS-UI-R1): "Add term" visible; Edit and Archive year in the "⋯" menu. Below 768px "Add term" moves into the menu too.
             if (editable) {
-                actions = '<button type="button" class="btn btn-sm btn-outline-primary" data-action="create-term" data-ay="' + y.academic_year_id + '">Add term</button>';
+                visible.push({ html: '<button type="button" class="btn btn-sm btn-outline-primary" data-action="create-term" data-ay="' + y.academic_year_id + '">Add term</button>',
+                    label: 'Add term', attrs: 'data-action="create-term" data-ay="' + y.academic_year_id + '"' });
                 more.push({ label: 'Edit', attrs: 'data-action="edit-ay" data-ay="' + y.academic_year_id + '"' });
-            } else {
-                actions = '<span class="fs-lock-hint m-0"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span>';
+            } else if (y.can_archive) {
                 // J5.16 (owner 2026-11-14): Archive on a Completed year that is not the current year.
-                if (y.can_archive) {
-                    more.push({ label: 'Archive year', attrs: 'data-action="archive-ay" data-ay="' + y.academic_year_id + '"', danger: true });
-                } else if (y.status === 'COMPLETED' && y.is_current) {
-                    actions += '<span class="fs-lock-hint m-0" title="The current academic year cannot be archived."><i class="ti ti-info-circle" aria-hidden="true"></i>Current year</span>';
-                }
+                more.push({ label: 'Archive year', attrs: 'data-action="archive-ay" data-ay="' + y.academic_year_id + '"', danger: true });
+            } else if (y.status === 'COMPLETED' && y.is_current) {
+                actions = '<span class="fs-meta" title="The current academic year cannot be archived.">Current year</span>';
             }
-            actions += window.FeeSetupKit.moreMenu('AY ' + y.ay_code, more);
+            actions += K.actionSet('AY ' + y.ay_code, visible, more);
             var head = '<div class="fs-ay-head"><div><h2 class="fs-ay-title">AY ' + esc(y.ay_code) + '</h2>' +
                 '<div class="fs-ay-meta"><span><i class="ti ti-calendar" aria-hidden="true"></i> <span class="fs-dates">' + fmtDate(y.start_date) + ' – ' + fmtDate(y.end_date) + '</span></span>' +
                 '<span><i class="ti ti-list-numbers" aria-hidden="true"></i> ' + ts.length + (ts.length === 1 ? ' term' : ' terms') + '</span></div></div>' +
                 badge(y.status) + '<div class="fs-ay-actions">' + actions + '</div></div>';
             var body;
-            if (!ts.length) body = '<div class="fs-ay-empty">No terms yet.' + (editable ? ' Use <strong>Add term</strong> to create the first term of this year.' : '') + '</div>';
+            if (!ts.length) body = '<div class="fs-ay-empty">No terms yet.</div>';
             else if (!shown.length) body = '<div class="fs-ay-empty">No ' + esc(WORD[st] || st) + ' terms in this year.</div>';
             else body = '<div class="table-responsive"><table class="table fs-term-table"><colgroup><col style="width:32%"><col style="width:32%"><col style="width:14%"><col style="width:22%"></colgroup>' +
                 '<thead><tr><th>Term</th><th>Dates</th><th>Status</th><th class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>' +
@@ -240,7 +253,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!inPanel) a.push(btn('details', t, 'ti-file-description', t.status === 'CLOSED' || t.status === 'ARCHIVED' ? 'View' : 'Details', 'btn-outline-secondary'));
         if (t.status === 'UPCOMING' || t.status === 'OPEN') a.push(btn('edit-term', t, 'ti-pencil', 'Edit', 'btn-outline-secondary'));
         if (t.status === 'UPCOMING') a.push(btn('open-term', t, 'ti-door-enter', 'Open', 'btn-outline-primary'));
-        if (t.status === 'OPEN') a.push(btn('close-term', t, 'ti-lock', 'Close', 'btn-outline-danger'));
+        // Close is danger only inside its confirmation dialog (FS-UI-R1).
+        if (t.status === 'OPEN') a.push(btn('close-term', t, 'ti-lock', 'Close', 'btn-outline-primary'));
         // OR-12: an Upcoming term can be archived only if it was never opened.
         if (t.status === 'CLOSED' || (t.status === 'UPCOMING' && !t.opened_at)) a.push(btn('archive-term', t, 'ti-archive', 'Archive', 'btn-outline-secondary'));
         // No Reopen and no Restore, not even disabled (J5.2, OR-03, J5.32).
@@ -248,14 +262,16 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     // Row actions (FS-UI-R1): one contextual action (Upcoming -> Open, Open -> Close, otherwise none) and a "⋯" menu.
     // Close and Archive still open their confirmation dialogs.
+    // Below 768px the contextual action moves into the "⋯" menu too (K.actionSet).
     function rowActions(t) {
-        var main = t.status === 'UPCOMING' ? btn('open-term', t, 'ti-door-enter', 'Open', 'btn-outline-primary')
-            : t.status === 'OPEN' ? btn('close-term', t, 'ti-lock', 'Close', 'btn-outline-primary') : '';
+        var at = function (a) { return 'data-action="' + a + '" data-term="' + t.academic_term_id + '"'; };
+        var main = t.status === 'UPCOMING' ? [{ html: btn('open-term', t, 'ti-door-enter', 'Open', 'btn-outline-primary'), label: 'Open', attrs: at('open-term') }]
+            : t.status === 'OPEN' ? [{ html: btn('close-term', t, 'ti-lock', 'Close', 'btn-outline-primary'), label: 'Close', attrs: at('close-term') }] : [];
         var more = [{ label: t.status === 'CLOSED' || t.status === 'ARCHIVED' ? 'View details' : 'Details', attrs: 'data-action="details" data-term="' + t.academic_term_id + '"' }];
         if (t.status === 'UPCOMING' || t.status === 'OPEN') more.push({ label: 'Edit', attrs: 'data-action="edit-term" data-term="' + t.academic_term_id + '"' });
         // OR-12: an Upcoming term can be archived only if it was never opened.
         if (t.status === 'CLOSED' || (t.status === 'UPCOMING' && !t.opened_at)) more.push({ label: 'Archive', attrs: 'data-action="archive-term" data-term="' + t.academic_term_id + '"', danger: true });
-        return main + window.FeeSetupKit.moreMenu(t.term_name, more);
+        return K.actionSet(t.term_name, main, more);
     }
     function termRow(t) {
         var sem = SEM[t.semester_type] || t.semester_type;
@@ -304,6 +320,8 @@ document.addEventListener('DOMContentLoaded', function () {
         $('ayLabelLock').hidden = !lockText;
         $('ayLabelLock').querySelector('span').textContent = lockText;
         $('ayDatesHint').hidden = !(y && y.status === 'ACTIVE');
+        setBusy($('aySave'), false);
+        gates.ay();
         modals.ayModal.show();
     }
     $('aySave').addEventListener('click', function () {
@@ -368,6 +386,8 @@ document.addEventListener('DOMContentLoaded', function () {
         $('tHelp').textContent = t && t.status === 'UPCOMING' && !billed
             ? 'While a term is Upcoming, every field can be corrected. Dates are calendar days in Manila time; start and end days are included.'
             : 'Dates are calendar days in Manila time. Start and end days are included.';
+        setBusy($('termSave'), false);
+        gates.term();
         modals.termModal.show();
     }
     $('termSave').addEventListener('click', function () {
@@ -441,28 +461,23 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         return [];
     }
-    function checkItems(checks, t) {
-        return checks.map(function (c) {
+    /** Checks block: "All N checks passed" + Show when all pass; only the failing checks, expanded, otherwise (J5.44). */
+    function checkItems(listId, checks, t) {
+        return K.checksBlock(listId, checks.map(function (c) {
             var lines = checkText(c, t);
-            return '<li class="' + (c.passed ? 'is-pass' : 'is-fail') + '"><i class="ti ' + (c.passed ? 'ti-circle-check' : 'ti-circle-x') + ' fs-check-icon" aria-hidden="true"></i><div>' +
-                '<div class="fs-check-title">' + esc(CHECK_TITLES[c.check] || c.check) + (c.passed ? '' : ' <span class="payment-status is-danger ms-1">Failed</span>') + '</div>' +
-                '<div class="fs-check-detail">' + (c.passed ? esc(lines.join(' ')) : list(lines)) + '</div></div></li>';
-        }).join('');
+            return { passed: c.passed, title: CHECK_TITLES[c.check] || c.check, detail: c.passed ? esc(lines.join(' ')) : list(lines) };
+        }));
     }
     var openCtx = { cid: null, term: null };
     function renderOpen(t, checks, ready) {
-        var failed = checks.filter(function (c) { return !c.passed; }).length;
-        $('openKicker').textContent = window.FeeSetupKit.termContext(t.semester_type, t.ay_code);
+        $('openKicker').textContent = K.termContext(t.semester_type, t.ay_code);
         $('openModalTitle').textContent = ready ? 'Open this term?' : 'This term cannot be opened yet';
-        $('openIcon').className = 'fs-dialog-icon ' + (ready ? 'is-info' : 'is-danger');
-        $('openIcon').innerHTML = '<i class="ti ' + (ready ? 'ti-door-enter' : 'ti-circle-x') + '" aria-hidden="true"></i>';
-        $('openMsg').textContent = ready ? 'Opening lets Accounting activate fees and start billing for this term.'
-            : t.term_name + ' did not pass ' + failed + (failed === 1 ? ' check.' : ' checks.');
-        $('openSub').textContent = ready ? 'Only one term can be open at a time. Check the details below.'
-            : 'Nothing was changed. The term is still Upcoming. Fix the items marked below, then try again.';
-        $('openSummary').innerHTML = summary([['Academic Year', 'AY ' + esc(t.ay_code)], ['Term name', esc(t.term_name)], ['Semester', esc(SEM[t.semester_type] || t.semester_type)],
-            ['Dates', fmtDate(t.start_date) + ' – ' + fmtDate(t.end_date)], ['Current status', badge(t.status)], ['After opening', badge('OPEN')]]);
-        $('openChecks').innerHTML = checkItems(checks, t);
+        // Summary list (no borders). Nothing is changed while a check fails; the term stays Upcoming.
+        $('openSummary').innerHTML = summary([['Term name', esc(t.term_name)], ['Dates', fmtDate(t.start_date) + ' – ' + fmtDate(t.end_date)],
+            ['Status', badge(t.status) + ' → ' + badge('OPEN')]]);
+        $('openChecks').innerHTML = checkItems('openChecks', checks, t);
+        $('openNote').textContent = ready ? 'Opening lets Accounting activate fees and start billing for this term. Only one term can be open at a time.'
+            : 'Nothing was changed. The term is still Upcoming. Fix the failed checks, then try again.';
         $('openConfirm').hidden = !ready;
         $('openCancel').textContent = ready ? 'Cancel' : 'OK';
         setBusy($('openConfirm'), false);
@@ -508,35 +523,26 @@ document.addEventListener('DOMContentLoaded', function () {
         if (i.link_problem) bits.push(ISSUE[i.link_problem] || i.link_problem);
         return 'Concern #' + i.concern_id + ' (' + bits.join(', ') + ')';
     }
-    var closeCtx = { cid: null, term: null };
+    var closeCtx = { cid: null, term: null, blocked: true };
     function renderClose(t, blockers) {
         var blocked = blockers.length > 0;
-        $('closeIcon').className = 'fs-dialog-icon ' + (blocked ? 'is-danger' : 'is-warning');
-        $('closeIcon').innerHTML = '<i class="ti ' + (blocked ? 'ti-lock-x' : 'ti-lock') + '" aria-hidden="true"></i>';
+        closeCtx.blocked = blocked;
         $('closeModalTitle').textContent = blocked ? 'This term cannot be closed yet' : 'Close this term?';
-        $('closeKicker').textContent = window.FeeSetupKit.termContext(t.semester_type, t.ay_code);
-        $('closeChecksTitle').textContent = blocked ? 'Items that must be finished first' : 'Checks before closing';
-        $('closeMsg').textContent = blocked
-            ? t.term_name + ' has ' + blockers.length + ' unfinished ' + (blockers.length === 1 ? 'item type' : 'item types') + '.'
-            : t.term_name + ' is ready to close.';
-        $('closeSub').textContent = blocked
-            ? 'Finish the items below first. Unpaid student balances do not block closing.'
-            : 'All checks passed. Confirm below and give a reason. Unpaid student balances do not block closing.';
-        $('closeSummary').innerHTML = summary([['Academic Year', 'AY ' + esc(t.ay_code)], ['Dates', fmtDate(t.start_date) + ' – ' + fmtDate(t.end_date)],
+        $('closeKicker').textContent = K.termContext(t.semester_type, t.ay_code);
+        $('closeSummary').innerHTML = summary([['Term name', esc(t.term_name)], ['Dates', fmtDate(t.start_date) + ' – ' + fmtDate(t.end_date)],
             ['Status', badge(t.status) + ' → ' + badge('CLOSED')]]);
-        $('closeBlockers').innerHTML = BLOCKERS.map(function (def) {
+        // Checks block: one row when every check passes; otherwise only the unfinished items, each with its details.
+        $('closeBlockers').innerHTML = K.checksBlock('closeBlockers', BLOCKERS.map(function (def) {
             var b = blockers.filter(function (x) { return x.code === def[0]; })[0];
-            if (!b) return '<li class="is-pass"><i class="ti ti-circle-check fs-check-icon" aria-hidden="true"></i><div><div class="fs-check-title">' + esc(def[1]) + '</div><div class="fs-check-detail">None.</div></div></li>';
+            if (!b) return { passed: true, title: def[1], detail: 'None.' };
             var lines = (b.items || []).map(function (i) { return blockerLine(def[0], i); });
             if (b.items_truncated) lines.push('… and ' + (b.count - b.items.length) + ' more');
-            return '<li class="is-fail"><i class="ti ti-circle-x fs-check-icon" aria-hidden="true"></i><div><div class="fs-check-title">' + esc(def[1]) +
-                ' <span class="payment-status is-danger ms-1">' + esc(b.count) + '</span></div><div class="fs-check-detail">' + esc(b.message) + list(lines) + '</div></div></li>';
-        }).join('') + '<li class="is-note"><i class="ti ti-user-check fs-check-icon" aria-hidden="true"></i><div><div class="fs-check-title">Every enrolled student has been assessed</div>' +
-            '<div class="fs-check-detail">Confirmed by you below, until Registrar enrollment data is connected.</div></div></li>';
+            return { passed: false, title: def[1] + ' (' + b.count + ')', detail: esc(b.message) + list(lines) };
+        }));
         $('closeInputs').hidden = blocked;
         $('closeBlockedNote').hidden = !blocked;
         setBusy($('closeConfirm'), false);
-        $('closeConfirm').disabled = blocked;
+        gates.close();
     }
     function startClose(termId) {
         get({ action: 'closing_readiness', academic_term_id: termId }).then(function (r) {
@@ -569,12 +575,15 @@ document.addEventListener('DOMContentLoaded', function () {
         var t = term(termId), neverOpened = t.status === 'UPCOMING' && !t.opened_at, sem = SEM[t.semester_type] || t.semester_type;
         archiveCtx.term = t; archiveCtx.cid = null;
         $('archiveModalTitle').textContent = neverOpened ? 'Archive this unused term?' : 'Archive this term?';
-        $('archiveMsg').textContent = 'Archive ' + t.term_name + '?';
+        $('archiveKicker').textContent = K.termContext(t.semester_type, t.ay_code);
+        $('archiveSummary').innerHTML = summary([['Term name', esc(t.term_name)], ['Dates', fmtDate(t.start_date) + ' – ' + fmtDate(t.end_date)],
+            ['Status', badge(t.status) + ' → ' + badge('ARCHIVED')]]);
         $('archiveRetireNote').hidden = !neverOpened;
         $('archiveRetireTitle').textContent = sem + ' in AY ' + t.ay_code + ' will be retired forever.';
         $('archiveRetireText').textContent = 'This term was never opened. After archiving, no new ' + sem + ' term can ever be created for AY ' + t.ay_code + '.';
         $('archiveReason').value = '';
         setBusy($('archiveConfirm'), false);
+        gates.archive();
         modals.archiveModal.show();
     }
     $('archiveConfirm').addEventListener('click', function () {
@@ -592,8 +601,8 @@ document.addEventListener('DOMContentLoaded', function () {
     function startAyArchive(ayId) {
         var y = year(ayId), ts = termsOf(ayId);
         ayArchiveCtx.year = y; ayArchiveCtx.cid = null;
-        $('ayArchiveMsg').textContent = 'Archive AY ' + y.ay_code + '?';
-        $('ayArchiveSummary').innerHTML = summary([['Academic Year', 'AY ' + esc(y.ay_code)], ['Dates', fmtDate(y.start_date) + ' – ' + fmtDate(y.end_date)],
+        $('ayArchiveKicker').textContent = 'AY ' + String(y.ay_code).replace('-', '–');
+        $('ayArchiveSummary').innerHTML = summary([['Dates', fmtDate(y.start_date) + ' – ' + fmtDate(y.end_date)],
             ['Terms', esc(ts.length) + (ts.length === 1 ? ' term' : ' terms')], ['Status', badge(y.status) + ' → ' + badge('ARCHIVED')]]);
         var finished = ts.filter(function (t) { return t.status === 'CLOSED' || t.status === 'ARCHIVED'; }).length;
         var checks = [
@@ -601,12 +610,10 @@ document.addEventListener('DOMContentLoaded', function () {
             [ts.length > 0 && finished === ts.length, 'Every term is Closed or Archived', finished + ' of ' + ts.length + ' finished.'],
             [!y.is_current, 'It is not the current academic year', y.is_current ? 'This is the current year.' : 'Another year is current.']
         ];
-        $('ayArchiveChecks').innerHTML = checks.map(function (c) {
-            return '<li class="' + (c[0] ? 'is-pass' : 'is-fail') + '"><i class="ti ' + (c[0] ? 'ti-circle-check' : 'ti-circle-x') + ' fs-check-icon" aria-hidden="true"></i><div>' +
-                '<div class="fs-check-title">' + esc(c[1]) + '</div><div class="fs-check-detail">' + esc(c[2]) + '</div></div></li>';
-        }).join('');
+        $('ayArchiveChecks').innerHTML = K.checksBlock('ayArchiveChecks', checks.map(function (c) { return { passed: c[0], title: c[1], detail: esc(c[2]) }; }));
         $('ayArchiveReason').value = '';
         setBusy($('ayArchiveConfirm'), false);
+        gates.ayArchive();
         modals.ayArchiveModal.show();
     }
     $('ayArchiveConfirm').addEventListener('click', function () {
@@ -629,14 +636,16 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!r.body || !r.body.ok) return failWrite(r, 'The term details could not be loaded');
             var t = r.body.data.term, ro = t.status === 'CLOSED' || t.status === 'ARCHIVED';
             $('detailsTitle').textContent = t.term_name;
+            $('detailsContext').textContent = K.termContext(t.semester_type, t.ay_code);
             $('detailsBadges').innerHTML = badge(t.status) + (ro ? '<span class="payment-status is-muted"><i class="ti ti-eye" aria-hidden="true"></i>View-only</span>' : '');
             $('detailsSummary').innerHTML = summary([['Academic Year', 'AY ' + esc(t.ay_code)], ['Semester', esc(SEM[t.semester_type] || t.semester_type)], ['Term name', esc(t.term_name)],
                 ['Start date', fmtDate(t.start_date)], ['End date', fmtDate(t.end_date)], ['Description', t.description ? esc(t.description) : '<span class="text-muted">None</span>'],
                 ['Billing', t.has_financial_activity ? 'Billing exists for this term' : '<span class="text-muted">No billing yet</span>']]);
+            // Status history as a list (no table, no horizontal scroll): action, when and who, then the reason.
             $('detailsHistory').innerHTML = r.body.data.history.slice().reverse().map(function (h) {
                 var action = ACTIONS[String(h.from_status) + '>' + h.to_status] || ((WORD[h.from_status] || h.from_status) + ' → ' + (WORD[h.to_status] || h.to_status));
-                return '<tr><td class="text-nowrap">' + esc(fmtStamp(h.created_at)) + '</td><td>' + esc(action) + '</td><td class="text-nowrap">' + esc(h.actor_name) + '</td><td>' +
-                    (h.reason ? esc(h.reason) : '<span class="text-muted">—</span>') + '</td></tr>';
+                return '<li class="fs-history-item"><div class="fs-history-version">' + esc(action) + '</div><div class="fs-meta">' + esc(fmtStamp(h.created_at)) + ' by ' + esc(h.actor_name) + '</div>' +
+                    (h.reason ? '<div class="fs-history-reason">' + esc(h.reason) + '</div>' : '') + '</li>';
             }).join('');
             // Use the list copy for actions so row_version matches what the dialogs send.
             var listed = term(t.academic_term_id) || t;
@@ -661,7 +670,7 @@ document.addEventListener('DOMContentLoaded', function () {
         else if (act === 'close-term') startClose(tid);
         else if (act === 'archive-term') startArchive(tid);
         else if (act === 'details') openDetails(tid);
-        else if (act === 'reload') { $('ayLoadFailed').hidden = true; $('ayLoading').hidden = false; load(); }
+        else if (act === 'reload') reload();
     });
 
     load();
