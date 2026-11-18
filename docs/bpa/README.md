@@ -117,15 +117,17 @@ A focused hierarchy of 1.0 and 2.0 only is in [`bpa-fee-setup-and-billing.png`](
 
 Processes 10.3 to 10.5 (PayMongo and Google OCR configuration, security monitoring) have no separate module box in the Level 1 diagram.
 
-**Known outdated (to update in a separate task):** the process hierarchy, the Fee Setup focused hierarchy, and the Level 2 Fee Setup model still say "four canonical categories" (AD-1) and do not show Academic Year and Term Management, Payment Fee Policy or Departmental Fees.
+**Known outdated (to update in a separate task):** the process hierarchy, the Fee Setup focused hierarchy, and the earlier Level 2 Fee Setup model (now replaced by the To-Be BPMN) still say "four canonical categories" (AD-1) and do not show Academic Year and Term Management, Payment Fee Policy or Departmental Fees.
 
 ## BPMN process models (detail behind the BPA)
 
 | Model | Diagram | Status |
 |---|---|---|
 | Overview of 1.0 → 2.0, with the Enrollment Department, Registrar and Student | [`level-1-fee-setup-and-billing.bpmn`](level-1-fee-setup-and-billing.bpmn) · [PNG](level-1-fee-setup-and-billing.png) | Draft |
-| 1.0 Fee Setup Configuration and Management | [`level-2-fee-setup.bpmn`](level-2-fee-setup.bpmn) · [PNG](level-2-fee-setup.png) · [notes](level-2-fee-setup.md) | Draft, ready for review |
-| 2.0 Student Billing and Assessment | — | Pending (needs answers in [Unresolved business policies](#unresolved-business-policies)) |
+| **1.0 Fee Setup Configuration and Management (To-Be, planned)**: A. create and open the academic term; B. configure, validate, activate and publish the fee schedule; C. fee version replacement; D. close and archive the term | [`bpmn-to-be-fee-setup.bpmn`](bpmn-to-be-fee-setup.bpmn) · [PNG](bpmn-to-be-fee-setup.png) | Draft (2026-11-18), PROPOSED. Uses AD-6 (two categories), FS-T1 Rev 3 and the ACTUAL term and close-blocker code. Replaces the Level 2 model below |
+| 1.0 Fee Setup Configuration and Management (earlier Level 2) | [`level-2-fee-setup.bpmn`](level-2-fee-setup.bpmn) · [PNG](level-2-fee-setup.png) · [notes](level-2-fee-setup.md) | **Outdated**: still uses the four categories (AD-1). Kept for history; use the To-Be model above |
+| **2.0 Student Billing and Assessment (To-Be, planned)**: A. assessment generation (automatic, one student at a time, plus authorized runs and exceptions); B. enrollment payment step completion; C. Billing Adjustment and Student Credit | [`bpmn-to-be-student-billing.bpmn`](bpmn-to-be-student-billing.bpmn) · [PNG](bpmn-to-be-student-billing.png) | Draft (2026-11-18), PROPOSED. Uses AD-3, AD-5, AD-8, BILL, REV, REP and the FS-T12 owner decisions (one billing per student-term; mid-term fees appended; append-only adjustments). The open policies (REV-4, REP-4, REP-5, CR-7, CLS-5, ENR-9) are shown as notes, not decided |
+| **Integration: Fee Setup and Student Billing** | [`integration-fee-setup-and-billing.png`](integration-fee-setup-and-billing.png), editable as [`.drawio`](integration-fee-setup-and-billing.drawio) · [`.svg`](integration-fee-setup-and-billing.svg) | Draft (2026-11-18). Each contract is marked ACTUAL (exists in the rebuild code) or PROPOSED, PLANNED or FUTURE. Sources: `LOGICAL_SYSTEM_ARCHITECTURE.md`, `API_CONTRACT_CATALOGUE.md`, `DATA_OWNERSHIP_MATRIX.md` (PR #24) |
 | Context: Student Billing (publication only), separate student-initiated payment and balance settlement (partial or full), Billing Adjustment, the Student Credit Ledger, and the enrollment hand-off | [`context-payment-landscape.bpmn`](context-payment-landscape.bpmn) · [PNG](context-payment-landscape.png) | Draft; detail pending |
 
 The BPMN models are BPMN 2.0 and open in Camunda Modeler or at bpmn.io.
@@ -432,6 +434,7 @@ Existing and verified: billing does not start a payment today. The student start
 
 | Contradiction | Status |
 |---|---|
-| AD-1 / FS-1 "four categories" still appear in the process hierarchy and the Level 2 Fee Setup model | Open. Diagrams to be updated (see "Known outdated" above). |
+| AD-1 / FS-1 "four categories" still appear in the process hierarchy and the Level 2 Fee Setup model | Open for the process hierarchy. The Level 2 Fee Setup model is replaced by the To-Be BPMN (2026-11-18), which uses AD-6. |
+| FS-10 says a term cannot close while Draft versions remain, but `AcademicTermService::closeTerm` (rebuild branch) does not check Drafts. Its blockers come only from Payment and Ledger: pending payment verification, unresolved or unplaced payment concerns, unfinished reconciliation | Open (found 2026-11-18). Either add the Draft check to closeTerm or change FS-10. Shown as PENDING in the Fee Setup To-Be BPMN. |
 
 The other open items are policy gaps (Q1 to Q24), not contradictions.

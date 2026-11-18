@@ -1,0 +1,212 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2160" height="1420" viewBox="0 0 2160 1420" font-family="DejaVu Sans, Arial, sans-serif">
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,1 L10,5 L0,9 z" fill="#111"/></marker></defs>
+<rect width="2160" height="1420" fill="#fff"/>
+<text x="1080.0" y="42" text-anchor="middle" font-size="30" font-weight="bold" fill="#111">Integration Diagram: Fee Setup and Student Billing (To-Be)</text>
+<text x="1080.0" y="70" text-anchor="middle" font-size="14.5" fill="#444">PROPOSED target · ACTUAL = exists in the rebuild code today · contracts are in-process PHP interfaces now, REST /internal/v1 or outbox events after extraction</text>
+<g transform="translate(0,90)">
+<rect x="40" y="30" width="220" height="80" rx="30" fill="#fff8e6" stroke="#111" stroke-width="1.5"/>
+<text x="150.0" y="66" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">ACCOUNTING ADMIN</text>
+<text x="150.0" y="84" text-anchor="middle" font-size="11.5" fill="#222">(staff, Fee Setup screens)</text>
+<rect x="330" y="30" width="280" height="80" rx="0" fill="#ffffff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="470.0" y="66" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">REGISTRAR</text>
+<text x="470.0" y="84" text-anchor="middle" font-size="11.5" fill="#222">(students, program, year level)</text>
+<rect x="690" y="30" width="300" height="80" rx="0" fill="#ffffff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="840.0" y="66" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">ENROLLMENT DEPARTMENT</text>
+<text x="840.0" y="84" text-anchor="middle" font-size="11.5" fill="#222">(Payment step of enrollment)</text>
+<rect x="1310" y="30" width="220" height="80" rx="0" fill="#ffffff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="1420.0" y="58" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">CURRICULUM</text>
+<text x="1420.0" y="76" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">DEPARTMENT</text>
+<text x="1420.0" y="92" text-anchor="middle" font-size="11.5" fill="#222">(subjects and units)</text>
+<rect x="1590" y="30" width="220" height="80" rx="30" fill="#fff8e6" stroke="#111" stroke-width="1.5"/>
+<text x="1700.0" y="66" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">ACCOUNTING OFFICER</text>
+<text x="1700.0" y="84" text-anchor="middle" font-size="11.5" fill="#222">(staff, billing screens)</text>
+<rect x="1880" y="30" width="240" height="80" rx="0" fill="#ffffff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="2000.0" y="66" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">STUDENT PORTAL</text>
+<text x="2000.0" y="84" text-anchor="middle" font-size="11.5" fill="#222">(other department)</text>
+<rect x="40" y="400" width="860" height="480" rx="10" fill="#eef3f9" stroke="#17477f" stroke-width="2.5"/>
+<text x="470.0" y="432" text-anchor="middle" font-size="18" font-weight="bold" fill="#17477f">FEE CATALOGUE AND POLICY SERVICE  (Fee Setup)</text>
+<rect x="1260" y="400" width="860" height="480" rx="10" fill="#eef3f9" stroke="#17477f" stroke-width="2.5"/>
+<text x="1690.0" y="432" text-anchor="middle" font-size="18" font-weight="bold" fill="#17477f">BILLING AND ASSESSMENT SERVICE  (Student Billing)</text>
+<rect x="60" y="450" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="260.0" y="486" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Academic Year and Term</text>
+<text x="260.0" y="504" text-anchor="middle" font-size="11.5" fill="#1b6e35">ACTUAL: AcademicTermService (FS-T4)</text>
+<rect x="480" y="450" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="680.0" y="479" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Fee Catalogue</text>
+<text x="680.0" y="496" text-anchor="middle" font-size="11.5" fill="#1b6e35">ACTUAL: FeeCatalogService</text>
+<text x="680.0" y="511" text-anchor="middle" font-size="11.5" fill="#222">fee groups and breakdowns, 2 fixed categories</text>
+<rect x="60" y="550" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="260.0" y="579" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Fee Schedule Versions</text>
+<text x="260.0" y="596" text-anchor="middle" font-size="11.5" fill="#1b6e35">ACTUAL: FeeScheduleVersionService</text>
+<text x="260.0" y="611" text-anchor="middle" font-size="11.5" fill="#222">Draft → Active → Superseded; publish</text>
+<rect x="480" y="550" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="680.0" y="579" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Applicability scope</text>
+<text x="680.0" y="596" text-anchor="middle" font-size="11.5" fill="#1b6e35">ACTUAL: AdminProgramListScopeProvider</text>
+<text x="680.0" y="611" text-anchor="middle" font-size="11.5" fill="#222">program and year-level codes</text>
+<rect x="60" y="650" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="260.0" y="679" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Payment Fee Policy</text>
+<text x="260.0" y="696" text-anchor="middle" font-size="11.5" fill="#1b6e35">ACTUAL: PaymentFeePolicyService</text>
+<text x="260.0" y="711" text-anchor="middle" font-size="11.5" fill="#222">processing fee for QR Ph</text>
+<rect x="480" y="650" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="680.0" y="679" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Departmental Fees price list</text>
+<text x="680.0" y="696" text-anchor="middle" font-size="11.5" fill="#a14f00">PLANNED (G-2): document requests</text>
+<text x="680.0" y="711" text-anchor="middle" font-size="11.5" fill="#222">process not confirmed (DEP-2 to DEP-4)</text>
+<rect x="60" y="760" width="820" height="100" rx="0" fill="#f7f7f7" stroke="#555" stroke-width="1.2"/>
+<text x="72" y="786" font-size="13" font-weight="bold" fill="#111">Owns (only this service writes):</text>
+<text x="72" y="810" font-size="12.5" fill="#222">academic_*, fee_catalog_groups, fee_group_versions, fee_breakdown_lines, fees, fee_program_codes</text>
+<text x="72" y="828" font-size="12.5" fill="#222">audit events through its own outbox, in the same transaction (S0-5)</text>
+<rect x="1280" y="450" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="1480.0" y="479" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Assessment generation</text>
+<text x="1480.0" y="496" text-anchor="middle" font-size="11.5" fill="#1b6e35">ACTUAL (legacy and managed billing)</text>
+<text x="1480.0" y="511" text-anchor="middle" font-size="11.5" fill="#a14f00">PLANNED: append mid-term fees (FS-T13)</text>
+<rect x="1700" y="450" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="1900.0" y="479" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Billing Adjustment</text>
+<text x="1900.0" y="496" text-anchor="middle" font-size="11.5" fill="#a14f00">PLANNED (G-3): append-only adjustments,</text>
+<text x="1900.0" y="511" text-anchor="middle" font-size="11.5" fill="#222">controlled reversal, re-assessment</text>
+<rect x="1280" y="550" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="1480.0" y="579" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Students read model</text>
+<text x="1480.0" y="596" text-anchor="middle" font-size="11.5" fill="#222">owned by Billing (D-1)</text>
+<text x="1480.0" y="611" text-anchor="middle" font-size="11.5" fill="#222">fed by the Registrar contract</text>
+<rect x="1700" y="550" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="1900.0" y="579" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Enrollment adapter</text>
+<text x="1900.0" y="596" text-anchor="middle" font-size="11.5" fill="#a14f00">PLANNED (G-4): payment-step in,</text>
+<text x="1900.0" y="611" text-anchor="middle" font-size="11.5" fill="#222">payment-step complete out</text>
+<rect x="1280" y="650" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="1480.0" y="679" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Registrar adapter</text>
+<text x="1480.0" y="696" text-anchor="middle" font-size="11.5" fill="#1b6e35">ACTUAL: RegistrarStudentClient,</text>
+<text x="1480.0" y="711" text-anchor="middle" font-size="11.5" fill="#222">RegistrarCohortClient (not connected, DEF-11)</text>
+<rect x="1700" y="650" width="400" height="80" rx="6" fill="#ffffff" stroke="#17477f" stroke-width="1.2"/>
+<text x="1900.0" y="679" text-anchor="middle" font-size="14" font-weight="bold" fill="#111">Curriculum adapter</text>
+<text x="1900.0" y="696" text-anchor="middle" font-size="11.5" fill="#a14f00">FUTURE (G-5): units for per-unit tuition</text>
+<text x="1900.0" y="711" text-anchor="middle" font-size="11.5" fill="#222">(FS-T16)</text>
+<rect x="1280" y="760" width="820" height="100" rx="0" fill="#f7f7f7" stroke="#555" stroke-width="1.2"/>
+<text x="1292" y="786" font-size="13" font-weight="bold" fill="#111">Owns (only this service writes):</text>
+<text x="1292" y="810" font-size="12.5" fill="#222">billing, billing_items (+ schedule snapshot), one_time_fee_ledger, managed_assessment_headers,</text>
+<text x="1292" y="828" font-size="12.5" fill="#222">billing_runs*, scholarships, students (read model); billing adjustments (planned)</text>
+<rect x="60" y="980" width="300" height="100" rx="0" fill="#ffffff" stroke="#111" stroke-width="1.8"/>
+<text x="210.0" y="1026" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">PAYMENT GATEWAY</text>
+<text x="210.0" y="1044" text-anchor="middle" font-size="11.5" fill="#222">QR Ph intents</text>
+<rect x="880" y="980" width="360" height="100" rx="0" fill="#ffffff" stroke="#111" stroke-width="1.8"/>
+<text x="1060.0" y="1019" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">PAYMENT AND LEDGER</text>
+<text x="1060.0" y="1036" text-anchor="middle" font-size="11.5" fill="#222">posts and allocates payments;</text>
+<text x="1060.0" y="1051" text-anchor="middle" font-size="11.5" fill="#222">Student Credit Ledger (planned)</text>
+<rect x="1500" y="980" width="280" height="100" rx="0" fill="#ffffff" stroke="#111" stroke-width="1.8"/>
+<text x="1640.0" y="1018" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">COLLECTIONS AND</text>
+<text x="1640.0" y="1036" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">CASHIER</text>
+<text x="1640.0" y="1052" text-anchor="middle" font-size="11.5" fill="#222">walk-in payments</text>
+<rect x="1840" y="980" width="280" height="100" rx="0" fill="#ffffff" stroke="#111" stroke-width="1.8"/>
+<text x="1980.0" y="1026" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">NOTIFICATION</text>
+<text x="1980.0" y="1044" text-anchor="middle" font-size="11.5" fill="#222">email and in-app notices</text>
+<rect x="40" y="1150" width="1020" height="80" rx="6" fill="#f4f4f4" stroke="#666" stroke-width="1.2"/>
+<text x="550.0" y="1179" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">IDENTITY AND ACCESS (applies to every arrow)</text>
+<text x="550.0" y="1196" text-anchor="middle" font-size="11.5" fill="#222">Accounting Admin: fee.* and academic_term.manage · Accounting Officer: billing.* ·</text>
+<text x="550.0" y="1211" text-anchor="middle" font-size="11.5" fill="#222">other systems: signed service requests with scopes (S0-7) · the API gateway routes /api/v1</text>
+<rect x="1100" y="1150" width="1020" height="80" rx="6" fill="#f4f4f4" stroke="#666" stroke-width="1.2"/>
+<text x="1610.0" y="1179" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">AUDIT AND OPERATIONS</text>
+<text x="1610.0" y="1196" text-anchor="middle" font-size="11.5" fill="#222">each service writes its audit events to its own outbox in the same transaction;</text>
+<text x="1610.0" y="1211" text-anchor="middle" font-size="11.5" fill="#222">the worker delivers them (S0-5). Who, when, why and the reference are always recorded (REC-7).</text>
+<path d="M150,110 L150,400" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="158" y="165" width="123" height="14" fill="#fff" opacity="0.9"/>
+<text x="160" y="176" text-anchor="start" font-size="11.5" fill="#1b6e35">Fee Setup screens:</text>
+<rect x="158" y="179" width="169" height="14" fill="#fff" opacity="0.9"/>
+<text x="160" y="190" text-anchor="start" font-size="11.5" fill="#1b6e35">/api/v1 terms, catalogue,</text>
+<rect x="158" y="193" width="116" height="14" fill="#fff" opacity="0.9"/>
+<text x="160" y="204" text-anchor="start" font-size="11.5" fill="#1b6e35">schedule (ACTUAL)</text>
+<path d="M400,110 L400,400" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<rect x="408" y="165" width="149" height="14" fill="#fff" opacity="0.9"/>
+<text x="410" y="176" text-anchor="start" font-size="11.5" fill="#a14f00">program and year-level</text>
+<rect x="408" y="179" width="156" height="14" fill="#fff" opacity="0.9"/>
+<text x="410" y="190" text-anchor="start" font-size="11.5" fill="#a14f00">codes (admin list until</text>
+<rect x="408" y="193" width="110" height="14" fill="#fff" opacity="0.9"/>
+<text x="410" y="204" text-anchor="start" font-size="11.5" fill="#a14f00">connected, OD-2)</text>
+<path d="M560,110 L560,330 L1300,330 L1300,400" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<rect x="700" y="309" width="459" height="14" fill="#fff" opacity="0.9"/>
+<text x="930" y="320" text-anchor="middle" font-size="11.5" fill="#111">students: number, program, year level (ACTUAL clients; not connected)</text>
+<path d="M780,110 L780,170 L893,170 A7,7 0 0 1 907,170 L1340,170 L1340,400" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<rect x="761" y="149" width="598" height="14" fill="#fff" opacity="0.9"/>
+<text x="1060" y="160" text-anchor="middle" font-size="11.5" fill="#a14f00">POST /api/v1/enrollment/payment-step-events (signed; key = Enrollment event id) · PROPOSED</text>
+<path d="M1380,400 L1380,235 L1347,235 A7,7 0 0 0 1333,235 L900,235 L900,110" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<rect x="874" y="214" width="532" height="14" fill="#fff" opacity="0.9"/>
+<text x="1140" y="225" text-anchor="middle" font-size="11.5" fill="#a14f00">&quot;payment step complete&quot; (Enrollment's endpoint, not defined yet, A-4) · PROPOSED</text>
+<path d="M1420,110 L1420,400" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<rect x="1428" y="262" width="116" height="14" fill="#fff" opacity="0.9"/>
+<text x="1430" y="273" text-anchor="start" font-size="11.5" fill="#a14f00">units per subject</text>
+<rect x="1428" y="276" width="57" height="14" fill="#fff" opacity="0.9"/>
+<text x="1430" y="287" text-anchor="start" font-size="11.5" fill="#a14f00">(FUTURE)</text>
+<path d="M1700,110 L1700,400" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="1708" y="262" width="169" height="14" fill="#fff" opacity="0.9"/>
+<text x="1710" y="273" text-anchor="start" font-size="11.5" fill="#a14f00">exceptions, reprocessing,</text>
+<rect x="1708" y="276" width="143" height="14" fill="#fff" opacity="0.9"/>
+<text x="1710" y="287" text-anchor="start" font-size="11.5" fill="#a14f00">adjustments (PLANNED)</text>
+<path d="M2000,110 L2000,400" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="1836" y="235" width="156" height="14" fill="#fff" opacity="0.9"/>
+<text x="1990" y="246" text-anchor="end" font-size="11.5" fill="#a14f00">GET /api/v1/me/billing,</text>
+<rect x="1849" y="249" width="143" height="14" fill="#fff" opacity="0.9"/>
+<text x="1990" y="260" text-anchor="end" font-size="11.5" fill="#a14f00">/me/billing/statement</text>
+<rect x="1882" y="263" width="110" height="14" fill="#fff" opacity="0.9"/>
+<text x="1990" y="274" text-anchor="end" font-size="11.5" fill="#a14f00">(read only, A-1)</text>
+<path d="M900,490 L1260,490" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="986" y="420" width="189" height="14" fill="#fff" opacity="0.9"/>
+<text x="1080" y="431" text-anchor="middle" font-size="11.5" fill="#1b6e35">GET /internal/v1/terms/{id}/</text>
+<rect x="1005" y="434" width="149" height="14" fill="#fff" opacity="0.9"/>
+<text x="1080" y="445" text-anchor="middle" font-size="11.5" fill="#1b6e35">published-fee-schedule</text>
+<rect x="962" y="448" width="235" height="14" fill="#fff" opacity="0.9"/>
+<text x="1080" y="459" text-anchor="middle" font-size="11.5" fill="#1b6e35">PublishedFeeScheduleReader (ACTUAL)</text>
+<path d="M1260,610 L900,610" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="986" y="540" width="189" height="14" fill="#fff" opacity="0.9"/>
+<text x="1080" y="551" text-anchor="middle" font-size="11.5" fill="#1b6e35">GET /internal/v1/terms/{id}/</text>
+<rect x="1025" y="554" width="110" height="14" fill="#fff" opacity="0.9"/>
+<text x="1080" y="565" text-anchor="middle" font-size="11.5" fill="#1b6e35">billing-activity</text>
+<rect x="989" y="568" width="182" height="14" fill="#fff" opacity="0.9"/>
+<text x="1080" y="579" text-anchor="middle" font-size="11.5" fill="#1b6e35">TermActivityReader (ACTUAL)</text>
+<path d="M900,730 L1260,730" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="999" y="660" width="162" height="14" fill="#fff" opacity="0.9"/>
+<text x="1080" y="671" text-anchor="middle" font-size="11.5" fill="#a14f00">fee version replacement:</text>
+<rect x="986" y="674" width="189" height="14" fill="#fff" opacity="0.9"/>
+<text x="1080" y="685" text-anchor="middle" font-size="11.5" fill="#a14f00">billed items read + affected</text>
+<rect x="966" y="688" width="228" height="14" fill="#fff" opacity="0.9"/>
+<text x="1080" y="699" text-anchor="middle" font-size="11.5" fill="#a14f00">assessments handed over (PROPOSED)</text>
+<path d="M210,880 L210,980" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="218" y="924" width="248" height="14" fill="#fff" opacity="0.9"/>
+<text x="220" y="935" text-anchor="start" font-size="11.5" fill="#a14f00">processing fee policy (PROPOSED read)</text>
+<path d="M920,980 L920,930 L700,930 L700,880" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="762" y="890" width="96" height="14" fill="#fff" opacity="0.9"/>
+<text x="810" y="901" text-anchor="middle" font-size="11.5" fill="#1b6e35">close blockers</text>
+<rect x="706" y="904" width="209" height="14" fill="#fff" opacity="0.9"/>
+<text x="810" y="915" text-anchor="middle" font-size="11.5" fill="#1b6e35">TermCloseBlockerReader (ACTUAL)</text>
+<path d="M1200,980 L1200,930 L1340,930 L1340,880" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="1222" y="890" width="96" height="14" fill="#fff" opacity="0.9"/>
+<text x="1270" y="901" text-anchor="middle" font-size="11.5" fill="#a14f00">payment.posted</text>
+<rect x="1212" y="904" width="116" height="14" fill="#fff" opacity="0.9"/>
+<text x="1270" y="915" text-anchor="middle" font-size="11.5" fill="#a14f00">(event, PROPOSED)</text>
+<path d="M1440,880 L1440,1050 L1240,1050" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="1282" y="1012" width="116" height="14" fill="#fff" opacity="0.9"/>
+<text x="1340" y="1023" text-anchor="middle" font-size="11.5" fill="#a14f00">excess to Student</text>
+<rect x="1282" y="1026" width="116" height="14" fill="#fff" opacity="0.9"/>
+<text x="1340" y="1037" text-anchor="middle" font-size="11.5" fill="#a14f00">Credit (PROPOSED)</text>
+<path d="M1640,880 L1640,980" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="1648" y="907" width="103" height="14" fill="#fff" opacity="0.9"/>
+<text x="1650" y="918" text-anchor="start" font-size="11.5" fill="#a14f00">student balance</text>
+<rect x="1648" y="921" width="103" height="14" fill="#fff" opacity="0.9"/>
+<text x="1650" y="932" text-anchor="start" font-size="11.5" fill="#a14f00">read (PROPOSED)</text>
+<path d="M1980,880 L1980,980" fill="none" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="1988" y="907" width="143" height="14" fill="#fff" opacity="0.9"/>
+<text x="1990" y="918" text-anchor="start" font-size="11.5" fill="#a14f00">billing.notification_</text>
+<rect x="1988" y="921" width="116" height="14" fill="#fff" opacity="0.9"/>
+<text x="1990" y="932" text-anchor="start" font-size="11.5" fill="#a14f00">requested (event)</text>
+<rect x="60" y="1276" width="40" height="22" fill="#eef3f9" stroke="#17477f" stroke-width="2"/>
+<text x="110" y="1292" font-size="12.5">Service (owns its tables)</text>
+<rect x="305" y="1276" width="40" height="22" fill="#fff" stroke="#17477f" stroke-width="2"/>
+<text x="355" y="1292" font-size="12.5">Module inside a service</text>
+<rect x="536" y="1276" width="40" height="22" fill="#fff" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4"/>
+<text x="586" y="1292" font-size="12.5">External system</text>
+<rect x="711" y="1276" width="40" height="22" rx="11" fill="#fff8e6" stroke="#111" stroke-width="1.5"/>
+<text x="761" y="1292" font-size="12.5">Staff role</text>
+<line x1="851" y1="1287" x2="891" y2="1287" stroke="#111" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="901" y="1292" font-size="12.5">Internal contract</text>
+<line x1="1041" y1="1287" x2="1081" y2="1287" stroke="#111" stroke-width="1.5" stroke-dasharray="6,4" marker-end="url(#a)"/>
+<text x="1091" y="1292" font-size="12.5">External integration</text>
+<text x="1251" y="1292" font-size="12.5" fill="#1b6e35" font-weight="bold">ACTUAL</text>
+<text x="1313" y="1292" font-size="12.5">exists in rebuild code</text>
+<text x="1471" y="1292" font-size="12.5" fill="#a14f00" font-weight="bold">PROPOSED / PLANNED / FUTURE</text>
+<text x="1723" y="1292" font-size="12.5">not built yet</text>
+</g></svg>
