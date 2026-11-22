@@ -8,6 +8,7 @@ Requirements: Python 3 with `matplotlib`. For BPMN checks: Node.js and `npx bpmn
 |---|---|---|
 | `build_bpmn.py` (uses `bpmn_engine.py`) | `DG-06-bpmn-fee-setup-and-billing.drawio` (3 pages), `DG-06.1/.2/.3-*.bpmn` | `python3 build_bpmn.py` (writes to `../diagrams/`; prints a layout check) |
 | `bpmn_preview.py` | `DG-06.1/.2/.3-*-preview.png` | `python3 bpmn_preview.py` |
+| `build_bpmn_dg07_dg08.py` (uses `bpmn_engine.py`, `bpmn_preview.py`) | `DG-07-*.drawio`, `DG-08-*.drawio` (2 pages each), `DG-07.1/.2-*.bpmn`, `DG-08.1/.2-*.bpmn`, and their previews | `python3 build_bpmn_dg07_dg08.py --preview` (writes to `../diagrams/`; prints a layout check) |
 | `build_dg01.py` | DG-01 system context | `python3 build_dg01.py <out.drawio> <preview.png>` |
 | `build_dg04.py` | DG-04 use cases | `python3 build_dg04.py <out.drawio> <preview.png>` |
 | `build_dg06.py` | DG-06 Fee Setup → Billing swimlane overview | `python3 build_dg06.py <out.drawio> <preview.png>` |
@@ -19,6 +20,10 @@ Checks after regenerating BPMN:
 npx bpmnlint ../diagrams/DG-06.1-bpmn-fee-setup.bpmn
 npx bpmnlint ../diagrams/DG-06.2-bpmn-student-billing.bpmn
 npx bpmnlint ../diagrams/DG-06.3-bpmn-billing-during-term.bpmn
+npx bpmnlint ../diagrams/DG-07.1-bpmn-adjustments.bpmn
+npx bpmnlint ../diagrams/DG-07.2-bpmn-credit-refunds.bpmn
+npx bpmnlint ../diagrams/DG-08.1-bpmn-walk-in-receipts.bpmn
+npx bpmnlint ../diagrams/DG-08.2-bpmn-close-my-day.bpmn
 ```
 
 The `.bpmnlintrc` used: `{ "extends": "bpmnlint:recommended" }`.
