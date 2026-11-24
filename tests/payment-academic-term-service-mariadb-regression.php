@@ -84,8 +84,8 @@ final class FakeCloseBlockers implements TermCloseBlockerReader
 // ---------------------------------------------------------------- guards
 $dsn = (string) getenv('ACADEMIC_TERM_DEV_DSN');
 if ($dsn === '') {
-    echo "NOT RUN: ACADEMIC_TERM_DEV_DSN is not set. No database access was attempted.\n";
-    exit(0);
+    echo "SKIP: ACADEMIC_TERM_DEV_DSN is not set. No database access was attempted.\n";
+    exit(77);
 }
 if (!preg_match('/dbname=([^;]+)/i', $dsn, $m) || !in_array($m[1], ALLOWED_DBS, true)) {
     fwrite(STDERR, 'REFUSED: DSN must name dbname=' . implode(' or ', ALLOWED_DBS) . ".\n");

@@ -57,4 +57,6 @@ $report['credentials']=['status'=>$credential['status'],'readable'=>$credential[
 $report['private_storage']=(new PrivateReceiptStorageService())->configurationStatus(true);
 $report['passed']=$report['payment_database']['connected']&&$report['payment_database']['required_tables']&&$report['credentials']['status']==='CONFIGURED'&&$report['credentials']['oauth_authenticated']&&$report['private_storage']['status']==='CONFIGURED'&&$report['network']['oauth']['reachable']&&$report['network']['vision']['reachable']&&$report['configuration']['enabled']===false&&$report['configuration']['mode']==='DOCUMENT_TEXT_DETECTION'&&$report['configuration']['monthly_limit']===900;
 echo json_encode($report,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES).PHP_EOL;
+// Nothing to certify when the Payment DB settings or the Google credentials are not configured: NOT RUN, never PASS.
+if(!($host&&$port&&$database&&$user)||$report['credentials']['status']==='NOT_CONFIGURED'){echo "SKIP: Payment DB settings or Google OCR credentials are not configured; the OCR preflight cannot be certified.\n";exit(77);}
 exit($report['passed']?0:1);

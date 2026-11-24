@@ -23,7 +23,7 @@ declare(strict_types=1);
 
 if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
 require_once __DIR__ . '/helpers/academic-term-test-db.php';
-if (getenv('ACADEMIC_TERM_TEST_USER') === false) { echo "NOT RUN: ACADEMIC_TERM_TEST_* settings are not set.\n"; exit(0); }
+if (getenv('ACADEMIC_TERM_TEST_USER') === false) { echo "SKIP: ACADEMIC_TERM_TEST_* settings are not set.\n"; exit(77); }
 
 $rounds = max(1, (int) (getopt('', ['rounds:'])['rounds'] ?? 20));
 $checks = 0;

@@ -5,7 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../modules/payment/includes/ManagedBillingRunService.php';
 
 $dsn = (string)getenv('MANAGED_BILLING_TEST_DSN');
-if ($dsn === '' || !preg_match('/dbname=([^;]+)/i', $dsn, $match) || !str_ends_with(strtolower($match[1]), '_test')) {
+if ($dsn === '') { echo "SKIP: MANAGED_BILLING_TEST_DSN is not set. No database access was attempted.\n"; exit(77); }
+if (!preg_match('/dbname=([^;]+)/i', $dsn, $match) || !str_ends_with(strtolower($match[1]), '_test')) {
     fwrite(STDERR, "Refusing to run: MANAGED_BILLING_TEST_DSN must name a MariaDB database ending in _test.\n"); exit(2);
 }
 putenv('APP_ENV=test'); putenv('PAYMENT_MANAGED_BILLING_DEV_CONTEXT_ENABLED=true');

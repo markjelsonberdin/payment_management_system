@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/../modules/payment/includes/ManagedBillingNotificationDispatcher.php';
-if(!in_array('sqlite',PDO::getAvailableDrivers(),true)){fwrite(STDERR,"SKIP: PDO SQLite is unavailable.\n");exit(0);}
+if(!in_array('sqlite',PDO::getAvailableDrivers(),true)){echo "SKIP: PDO SQLite is unavailable.\n";exit(77);}
 $pdo=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 foreach([
  'CREATE TABLE students (student_id INTEGER PRIMARY KEY,user_id INTEGER)',

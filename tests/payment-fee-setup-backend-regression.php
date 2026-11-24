@@ -20,7 +20,11 @@ require_once __DIR__ . '/../modules/payment/includes/FeeSetupService.php';
 require_once __DIR__ . '/helpers/fee-schedule-test-kit.php';
 
 $dsn = (string) getenv('FEE_SETUP_TEST_DSN');
-if ($dsn === '' || !preg_match('/dbname=([^;]+)/', $dsn, $match) || !str_ends_with($match[1], '_test')) {
+if ($dsn === '') {
+    echo "SKIP: FEE_SETUP_TEST_DSN is not set. No database access was attempted.\n";
+    exit(77);
+}
+if (!preg_match('/dbname=([^;]+)/', $dsn, $match) || !str_ends_with($match[1], '_test')) {
     fwrite(STDERR, "Refusing to run: FEE_SETUP_TEST_DSN must target a database whose name ends in _test.\n");
     exit(2);
 }

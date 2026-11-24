@@ -2,8 +2,10 @@
 declare(strict_types=1);
 set_time_limit(0);
 $dsn = (string) getenv('ACCOUNTING_REPORTING_TEST_DSN');
-if (!preg_match('/(?:^|;)dbname=([^;]+)/i', $dsn, $dbm) || strtolower(trim($dbm[1])) !== 'payment_history_test'
-    || !preg_match('/(?:^|[;:])host=([^;]+)/i', $dsn, $hm) || !in_array(strtolower(trim($hm[1])), ['127.0.0.1','localhost'], true)
+if (!preg_match('/(?:^|;)dbname=([^;]+)/i', $dsn, $dbm) || strtolower(trim($dbm[1])) !== 'payment_history_test') {
+    echo "SKIP: ACCOUNTING_REPORTING_TEST_DSN does not name the payment_history_test UAT database. No database access was attempted.\n"; exit(77);
+}
+if (!preg_match('/(?:^|[;:])host=([^;]+)/i', $dsn, $hm) || !in_array(strtolower(trim($hm[1])), ['127.0.0.1','localhost'], true)
     || !preg_match('/(?:^|;)port=([^;]+)/i', $dsn, $pm) || trim($pm[1]) !== '3307') {
     fwrite(STDERR, "BLOCKED: exact local payment_history_test DSN required.\n"); exit(2);
 }

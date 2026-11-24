@@ -2,6 +2,10 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../modules/payment/includes/SimpleXlsxWriter.php';
+if (!class_exists('ZipArchive')) {
+    echo "SKIP: the PHP ZipArchive extension is not loaded in this PHP binary.\n";
+    exit(77);
+}
 
 $scenario = $argv[1] ?? 'success';
 if (!in_array($scenario, ['success', 'generatorfailure'], true)) {
