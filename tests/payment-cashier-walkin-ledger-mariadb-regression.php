@@ -22,6 +22,10 @@ declare(strict_types=1);
  * same moment, --rounds times (default 20): exactly one payment and one receipt number; the other gets the first
  * receipt back as a replay; allocated once (AC-30.03, AC-31.03).
  *
+ * Part 3 (S0-2b follow-up): float-sensitive amounts (0.29, 0.1 + 0.2, 1.15 * 3, ...) keep the c8168cb fingerprint
+ * and are stored as exact decimals; amounts with more than two decimals (1.005, 1/3, 2.675) are refused before any
+ * claim or OR number. Not part of the --record/--compare parity record.
+ *
  * On MariaDB 11.6+ the test refuses to report PASS unless innodb_snapshot_isolation is ON.
  * Usage: ACADEMIC_TERM_TEST_PORT=... ACADEMIC_TERM_TEST_USER=... ACADEMIC_TERM_TEST_PASS=... \
  *        php tests/payment-cashier-walkin-ledger-mariadb-regression.php [--rounds=20] [--record=PATH] [--compare=PATH]
@@ -321,6 +325,70 @@ if (!$failed) {
     }
 }
 
+// ---------------------------------------------------------------- Part 3: float-sensitive amounts (S0-2b follow-up)
+// Forms whose amounts are awkward in binary floating point (0.29, 0.57, 4.35, 0.1 + 0.2, 1.15 * 3, ...) are posted
+// through the real service. For each accepted form the stored claim fingerprint must be byte-identical to the
+// c8168cb formula, and the stored amount, cash and change must be the exact decimals. Forms with more than two
+// decimals (1.005, 1/3, 2.675) must be refused before any claim or OR number, as at c8168cb.
+// Kept out of the parity record on purpose, so the recorded 46-scenario comparison is unchanged.
+$part3 = ['accepted' => 0, 'fingerprint_same' => 0, 'refused' => 0];
+if (!$failed) {
+    try {
+        $claimOf = $pdo->prepare('SELECT request_fingerprint, payment_id FROM cashier_payment_idempotency WHERE cashier_user_id = ? AND idempotency_key = ?');
+        $paymentOf = $pdo->prepare('SELECT amount, cash_received, change_amount FROM payments WHERE payment_id = ?');
+        $accepted = [
+            ['f01 0.29 with 1.15 cash', '0.29', '1.15', ['0.29', '1.15', '0.86']],
+            ['f02 float 0.1 + 0.2 with float 0.1 + 0.2 + 0.4 cash', 0.1 + 0.2, 0.1 + 0.2 + 0.4, ['0.30', '0.70', '0.40']],
+            ['f03 4.35 exact cash', '4.35', '4.35', ['4.35', '4.35', '0.00']],
+            ['f04 0.57 with 1.13 cash', '0.57', '1.13', ['0.57', '1.13', '0.56']],
+            ['f05 one decimal 8.2 with 16.1 cash', '8.2', '16.1', ['8.20', '16.10', '7.90']],
+            ['f06 float 1.15 * 3 with 3.45 cash', 1.15 * 3, '3.45', ['3.45', '3.45', '0.00']],
+            ['f07 1234.56 with 2000.10 cash', '1234.56', '2000.10', ['1234.56', '2000.10', '765.54']],
+        ];
+        foreach ($accepted as [$name, $amount, $cash, $stored]) {
+            $form = s02bKitForm($s3, $b3, $amount, $cash, 'GENERAL_PRIORITY', [], $key('P3|' . $name));
+            $seq0 = orKitSequence($pdo) ?? 1;
+            $r = $svc->post($form, $c1);
+            $claimOf->execute([$c1, $form['idempotency_key']]);
+            $claim = $claimOf->fetch(PDO::FETCH_ASSOC) ?: [];
+            $paymentOf->execute([(int) $r['payment_id']]);
+            $row = array_values($paymentOf->fetch(PDO::FETCH_ASSOC) ?: []);
+            $same = hash_equals($c8168cbFingerprint($form), (string) ($claim['request_fingerprint'] ?? ''));
+            $part3['accepted']++;
+            $part3['fingerprint_same'] += (int) $same;
+            echo "  part 3 $name: fingerprint " . ($same ? 'same as c8168cb' : 'DIFFERENT') . '; stored ' . json_encode($row) . "\n";
+            wl($same && $r['replay'] === false && (int) ($claim['payment_id'] ?? 0) === (int) $r['payment_id']
+                && $row === $stored && (orKitSequence($pdo) ?? 1) - $seq0 === 1,
+                "part 3 $name: posted with one OR number; stored fingerprint = c8168cb formula; amount/cash/change stored as " . json_encode($stored));
+        }
+        $mustUse = 'must be a positive amount with up to two decimal places.';
+        $refused = [
+            ['x01 string 1.005', '1.005', '2.00', "Amount applied $mustUse"],
+            ['x02 float 1.005', 1.005, '2.00', "Amount applied $mustUse"],
+            ['x03 float 1/3', 1 / 3, '2.00', "Amount applied $mustUse"],
+            ['x04 cash 2.675', '1.00', '2.675', "Cash received $mustUse"],
+            ['x05 float 0.1 + 0.2 with cash 0.305', 0.1 + 0.2, '0.305', "Cash received $mustUse"],
+        ];
+        foreach ($refused as [$name, $amount, $cash, $message]) {
+            $form = s02bKitForm($s3, $b3, $amount, $cash, 'GENERAL_PRIORITY', [], $key('P3|' . $name));
+            $seq0 = orKitSequence($pdo) ?? 1;
+            $got = null;
+            try {
+                $svc->post($form, $c1);
+            } catch (Throwable $e) {
+                $got = $e->getMessage();
+            }
+            $claimOf->execute([$c1, $form['idempotency_key']]);
+            $part3['refused'] += (int) ($got === $message);
+            wl($got === $message && $claimOf->fetch() === false && (orKitSequence($pdo) ?? 1) === $seq0,
+                "part 3 $name: refused with \"$message\", no claim, no OR number (got " . json_encode($got) . ')');
+        }
+    } catch (Throwable $e) {
+        echo 'PART 3 ERROR: ' . $e->getMessage() . ' (line ' . $e->getLine() . ")\n";
+        $failed = true;
+    }
+}
+
 try {
     s02bKitCleanup(academicTestPdo(), $fx, $sequenceBefore);
 } catch (Throwable $e) {
@@ -359,6 +427,7 @@ if (isset($opts['compare'])) {
 }
 
 echo "race: {$race['one_post_one_replay']}/{$race['rounds']} rounds with exactly one posting and one replay, {$race['bad']} bad\n";
+echo "part 3: {$part3['fingerprint_same']}/{$part3['accepted']} float-sensitive postings keep the c8168cb fingerprint; {$part3['refused']}/5 forms with more than two decimals refused before any claim\n";
 if ($is116plus && !$snapOn) {
     echo "REFUSED: MariaDB {$identity['version']} with innodb_snapshot_isolation OFF. S0-2b must be proven with it ON.\n";
     $failed = true;
