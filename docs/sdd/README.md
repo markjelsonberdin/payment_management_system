@@ -32,9 +32,9 @@ Statuses: DRAFT (written, awaiting owner review) · APPROVED · PLANNED (not wri
 | SPEC-30 | Payment History and Ledger | **APPROVED** (rev 4, 2026-11-19) |
 | SPEC-31 | Cashier Collections and Receipts | **APPROVED** (rev 3, 2026-11-20); BIR treatment open with Accounting |
 | SPEC-32 | School Item Sales | PLANNED |
-| SPEC-40 | Online Payment (PayMongo QR Ph) | PLANNED |
-| SPEC-41 | Payment Concerns, Evidence, OCR | PLANNED |
-| SPEC-42 | AUB Bank Reconciliation | PLANNED |
+| SPEC-40 | Online Payment (PayMongo QR Ph) | **APPROVED** (rev 6, 2026-11-22) |
+| SPEC-41 | Payment Concerns, Evidence, OCR | **APPROVED** (rev 4, 2026-11-23; rev 6 2026-11-24: PC-7a superseded, channels HelloMoney Pay Bills and AUB walk-in only); retention to confirm with Accounting and DPO; Verify needs SPEC-42 |
+| SPEC-42 | AUB Bank Reconciliation | **APPROVED** (rev 9, 2026-11-24); open condition: redacted AUB sample for column names |
 | SPEC-50 | Notifications | PLANNED |
 | SPEC-60 | Reporting and Dashboards | PLANNED |
 | SPEC-70 | Audit and Operations | PLANNED |
