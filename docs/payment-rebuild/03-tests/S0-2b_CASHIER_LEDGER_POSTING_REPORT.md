@@ -19,7 +19,7 @@ Labels: **ACTUAL** = seen in the code or the database. **PROPOSED** = needs your
 | 2. `origin/rebuild/future-payment-system` = `c8168cb…` | **PASS** (checked with `git ls-remote` and a fetch of that branch) |
 | 3. `git switch -c ledger/s0-2b-cashier-posting origin/rebuild/future-payment-system` | **PASS** (branch did not exist locally or on the remote) |
 | 4. Test databases | 11.8.8: portable server on 127.0.0.1:3307, `innodb_snapshot_isolation` = 1, global `sql_mode` = production, `+08:00`; `pms_payment_db_test` as recreated on 2026-11-18 (migrations A, B, C). Backed up first: `D:\Payment-Rebuild-Lab\backups\pms_payment_db_test-11.8.8-pre-S0-2b-20261124.sql`. 10.4.32: see §7.4. Every test keeps its `_test` guard (`academicTestPdo()` refuses anything but `pms_payment_db_test` on localhost). |
-| 5. Baseline (every `tests/*.php` once on 11.8.8, before any change) | 86 files: **74 PASS, 0 money failures**, 1 FAIL (the known FS-T10b flake), 11 NOT RUN (environment). Details below. |
+| 5. Baseline (every test in `tests/*.php` once on 11.8.8, before any change) | 86 test files (`tests/*.php` holds 88 files; the other 2 are set-up scripts, not tests, and were not run: `setup-academic-term-test-db.php`, `seed-fee-setup-backend-test-db.php`): **74 PASS, 0 money failures**, 1 FAIL (the known FS-T10b flake), 11 NOT RUN (environment). Details below. |
 | 6. `SHOW COLUMNS FROM payments LIKE 'allocation_context'` | `enum('ENROLLMENT_PRIORITY','SPECIFIC_ITEM')`, `NOT NULL`, default **`ENROLLMENT_PRIORITY`** (evidence for S2B-3, see §8) |
 
 Baseline details (logs: `D:\Payment-Rebuild-Lab\logs\s0-2b-baseline-11.8.8\`):
@@ -131,7 +131,7 @@ New test `tests/payment-cashier-walkin-ledger-mariadb-regression.php` drives `Ca
 
 **1020 / deadlocks:** none on 11.8.8 in any race (D-1b walk-in 0 busy and 0 other; contract race 20/20; same-form race 20/20). The D-1b lock order was kept; no lock was reordered.
 
-### 7.3 Full suite on 11.8.8 after the change (89 test files)
+### 7.3 Full suite on 11.8.8 after the change (89 test files: 91 files in `tests/*.php` minus the same 2 set-up scripts)
 
 Logs: `D:\Payment-Rebuild-Lab\logs\s0-2b-after-11.8.8\`. **78 PASS, 0 FAIL, 11 NOT RUN** (the 74 baseline PASS + the FS-T10b test, which passed this time, + the 3 new tests; xlsx and Fee Setup backend run the same way as at baseline; the same 11 NOT RUN as at baseline). Every money suite from the S0-2a report §5 has the **same count as at baseline**:
 
