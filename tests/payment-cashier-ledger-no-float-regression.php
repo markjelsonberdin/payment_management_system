@@ -1,0 +1,89 @@
+<?php
+declare(strict_types=1);
+/*
+ * S0-2b source regression (no database): no float on the Cashier walk-in money path (AC-30.06, AC-31.13; CLAUDE.md §7;
+ * S0-2a decision 5). Fails if any of these contain a float cast, floatval(), round() or number_format() on money, or a
+ * `float` money parameter or return type:
+ *   - modules/payment/includes/CashierWalkInPaymentService.php (whole file)
+ *   - modules/payment/includes/ledger/InProcessPaymentLedger.php (whole file, so the CASHIER branch too)
+ *   - modules/payment/includes/ledger/PaymentLedgerPosting.php (whole file)
+ *   - PaymentSecurityService::validatePaymentContext (the method body and signature)
+ *   - modules/payment/api/paymongo/webhook.php (the audit after_state amount and the notification amount)
+ *   - the walk-in audit text in pages/cashier/payment-collection-portal.php
+ * Allowed on purpose: PaymentNotificationService::notifyVerifiedPayment keeps `string|float $amount` until S0-2c moves
+ * the payment-concern caller (it still passes a float). The string form is formatted without float.
+ * Usage: php tests/payment-cashier-ledger-no-float-regression.php
+ */
+if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
+$root = dirname(__DIR__);
+$checks = 0;
+$failures = [];
+$check = static function (bool $ok, string $message) use (&$checks, &$failures): void {
+    $checks++;
+    if (!$ok) $failures[] = $message;
+};
+/** Code without comments, so a comment that mentions float does not count. */
+$code = static function (string $source): string {
+    $out = '';
+    foreach (token_get_all($source) as $t) {
+        if (is_array($t) && in_array($t[0], [T_COMMENT, T_DOC_COMMENT], true)) continue;
+        $out .= is_array($t) ? $t[1] : $t;
+    }
+    return $out;
+};
+$floatPatterns = [
+    '(float) cast' => '/\(\s*float\s*\)/i',
+    'floatval()' => '/\bfloatval\s*\(/i',
+    'round()' => '/\bround\s*\(/i',
+    'number_format()' => '/\bnumber_format\s*\(/i',
+    'float parameter or return type' => '/(?<![|\w])float\s+\$|\)\s*:\s*\??float\b|\bfloat\s*\|/i',
+];
+$noFloat = static function (string $label, string $src) use ($check, $floatPatterns): void {
+    foreach ($floatPatterns as $what => $pattern) {
+        $check(!preg_match($pattern, $src, $m), "$label has no $what" . (isset($m[0]) ? " (found '{$m[0]}')" : ''));
+    }
+};
+$read = static fn(string $f): string => (string) file_get_contents($root . '/' . $f);
+
+foreach (['modules/payment/includes/CashierWalkInPaymentService.php', 'modules/payment/includes/ledger/InProcessPaymentLedger.php',
+    'modules/payment/includes/ledger/PaymentLedgerPosting.php'] as $file) {
+    $noFloat($file, $code($read($file)));
+}
+
+$security = $code($read('modules/payment/includes/PaymentSecurityService.php'));
+$start = strpos($security, 'function validatePaymentContext(');
+$end = strpos($security, 'function validatePaymentState(');
+$check($start !== false && $end !== false && $start < $end, 'validatePaymentContext is found');
+$noFloat('PaymentSecurityService::validatePaymentContext', $start !== false && $end !== false ? substr($security, $start, $end - $start) : '');
+
+$webhook = $code($read('modules/payment/api/paymongo/webhook.php'));
+$check(!preg_match('/\(\s*float\s*\)/i', $webhook) && !preg_match('/\bfloatval\s*\(/i', $webhook), 'webhook.php has no (float) cast and no floatval()');
+$check((bool) preg_match("/'amount'\s*=>\s*LedgerMoney::fromCentavos\(LedgerMoney::storedToCentavos\(\(string\) \\\$internalPayment\['amount'\]\)\)/", $webhook),
+    'webhook audit after_state.amount is a DECIMAL string from the stored value');
+$notify = substr($webhook, (int) strpos($webhook, 'notifyVerifiedPayment('), 400);
+$check(str_contains($notify, 'LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos((string) $internalPayment[\'amount\']))'),
+    'webhook passes the notification amount as a DECIMAL string');
+
+$page = $code($read('modules/payment/pages/cashier/payment-collection-portal.php'));
+$walkInAudit = substr($page, (int) strpos($page, "'process_walk_in_payment'"), 300);
+$check(!str_contains($walkInAudit, 'number_format(') && str_contains($walkInAudit, 'LedgerMoney::formatCentavos('), 'the walk-in audit text is built from centavos');
+
+$notification = $code($read('modules/payment/includes/PaymentNotificationService.php'));
+$check(str_contains($notification, 'function notifyVerifiedPayment(int $studentId, int $paymentId, string|float $amount,')
+    && str_contains($notification, 'LedgerMoney::formatCentavos(LedgerMoney::storedToCentavos($amount))'),
+    'notifyVerifiedPayment formats a DECIMAL string without float (string|float allowed until S0-2c)');
+
+// The money helpers themselves: formatCentavos gives number_format's text for the same amount.
+require_once $root . '/modules/payment/includes/ledger/PaymentLedgerPosting.php';
+$same = true;
+foreach ([0, 1, 9, 10, 99, 100, 101, 99999, 100000, 123456, 1000000, 99999999, 100000000, 123456789, 9999999999] as $c) {
+    $same = $same && LedgerMoney::formatCentavos($c) === number_format($c / 100, 2);   // test-only float, to compare the texts
+}
+$check($same, 'LedgerMoney::formatCentavos() text equals number_format() for the same amounts');
+
+if ($failures !== []) {
+    foreach ($failures as $f) echo "FAILED: $f\n";
+    echo "FAIL: " . count($failures) . " of $checks no-float checks failed.\n";
+    exit(1);
+}
+echo "PASS: $checks Cashier walk-in no-float source checks.\n";

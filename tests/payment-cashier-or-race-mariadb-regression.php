@@ -84,8 +84,11 @@ try {
     $concern = $read('modules/payment/includes/PaymentConcernService.php');
     $p = static fn(string $s, string $n): int => ($x = strpos($s, $n)) === false ? PHP_INT_MAX : $x;
     orc($p($walk, '$receipts->lock()') < $p($walk, 'INSERT INTO cashier_payment_idempotency') && $p($walk, 'INSERT INTO cashier_payment_idempotency') < $p($walk, 'lockBillingForPosting(')
-        && $p($walk, 'lockBillingForPosting(') < $p($walk, 'validatePaymentContext(') && $p($walk, 'validatePaymentContext(') < $p($walk, '$receipts->consume()'),
-        'walk-in: OR lock -> claim -> billing+items lock -> validation reads -> OR used');
+        && $p($walk, 'lockBillingForPosting(') < $p($walk, 'validatePaymentContext(') && $p($walk, 'validatePaymentContext(') < $p($walk, '$receipts->consume()')
+        // S0-2b (AC-31.04): the Ledger posts after the OR number is used, and the service itself writes no payment.
+        && $p($walk, '->postPayment(') !== PHP_INT_MAX && $p($walk, '$receipts->consume()') < $p($walk, '->postPayment(')
+        && !preg_match('/\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?(payments|payment_allocations)\b/i', $walk) && !str_contains($walk, '->allocatePayment('),
+        'walk-in: OR lock -> claim -> billing+items lock -> validation reads -> OR used -> Ledger postPayment (no direct payments write)');
     orc($p($sale, '$receipts->lock()') < $p($sale, 'FROM school_sale_item_variants') && $p($sale, 'FROM school_sale_item_applicability') < $p($sale, 'FROM cashier_transactions ct')
         && $p($sale, 'FROM students WHERE student_id=? FOR UPDATE') < $p($sale, 'FROM cashier_transactions ct') && $p($sale, 'FROM cashier_transactions ct') < $p($sale, '$receipts->consume()'),
         'school sale: OR lock -> catalogue -> applicability -> student lock -> plain reads -> OR used');

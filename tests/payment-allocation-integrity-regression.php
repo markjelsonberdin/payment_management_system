@@ -134,7 +134,16 @@ $cashier = file_get_contents(dirname(__DIR__) . '/modules/payment/pages/cashier/
     . file_get_contents(dirname(__DIR__) . '/modules/payment/includes/CashierWalkInPaymentService.php');
 $webhook = file_get_contents(dirname(__DIR__) . '/modules/payment/api/paymongo/webhook.php');
 $concern = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/PaymentConcernService.php');
-$check(str_contains($cashier, 'allocationTargetId =') && str_contains($cashier, 'SPECIFIC_ITEM') && str_contains($cashier, 'item_id : $category_id'), 'Cashier passes the correct target identifier.');
+// S0-2b: the Cashier hands the Ledger an AllocationSelection (item for SPECIFIC_ITEM, category for CATEGORY_PRIORITY);
+// the Ledger turns it into the same (context, target) pair for allocatePayment(). Same rule, checked where it now lives.
+$contract = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/ledger/PaymentLedgerPosting.php');
+$ledgerSource = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/ledger/InProcessPaymentLedger.php');
+$check(str_contains($cashier, "'SPECIFIC_ITEM' => AllocationSelection::specificItems([(int) \$itemId])")
+    && str_contains($cashier, "'CATEGORY_PRIORITY' => AllocationSelection::legacyCategory((int) \$categoryId)")
+    && str_contains($contract, "self::SPECIFIC_ITEMS => ['SPECIFIC_ITEM', \$this->billingItemIds[0]]")
+    && str_contains($contract, "self::LEGACY_CATEGORY => ['CATEGORY_PRIORITY', \$this->targetId]")
+    && str_contains($ledgerSource, '[$allocationContext, $allocationTargetId] = $selection->toAllocationContext();'),
+    'Cashier passes the correct target identifier.');
 // S0-2a: the webhook posts through the Ledger (postPayment allocates); the Ledger never owns a transaction.
 $ledger = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/ledger/InProcessPaymentLedger.php');
 // The failed/expired branches now have their own short transactions, so anchor on the posting transaction:

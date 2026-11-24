@@ -113,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['process_payment'])) {
                 (new PaymentNotificationService($pdo))->notifyVerifiedPayment(
                     $posted['student_id'],
                     $payment_id,
-                    $posted['amount'],
+                    $posted['amount'],   // S0-2b: DECIMAL string, no float
                     'Cashier walk-in',
                     $posted['receipt_number']
                 );
@@ -121,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['process_payment'])) {
                 // Payment is now durable in Payment DB. Audit is authoritative in SMS2 Core.
                 logActivity(
                     'process_walk_in_payment',
-                    "Processed walk-in payment of ₱" . number_format($posted['amount'], 2) . " (Context: {$posted['payment_context']}) for Billing ID #{$posted['billing_id']} with OR No: {$posted['receipt_number']}",
+                    "Processed walk-in payment of ₱" . LedgerMoney::formatCentavos(LedgerMoney::storedToCentavos($posted['amount'])) . " (Context: {$posted['payment_context']}) for Billing ID #{$posted['billing_id']} with OR No: {$posted['receipt_number']}",
                     'payment',
                     (int) $cashier_id
                 );
