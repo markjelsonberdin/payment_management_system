@@ -16,14 +16,16 @@
  * inside the same transaction. If anything later fails, the rollback also undoes consume(): no number is
  * used and no gap is left.
  */
+require_once __DIR__ . '/ledger/PaymentLedgerPosting.php';   // S0-2b2a (R-3): the receipt-number format lives in the Ledger contract
+
 class OfficialReceiptService
 {
     /**
-     * S0-2b: the receipt number consume() produces: sprintf('%s-%06d', 'OR-' . date('Y'), n). The Ledger accepts
-     * only this format as the key of a Cashier posting (payments.reference_number). Changing the OR format means
-     * changing this pattern in the same change.
+     * The receipt number consume() produces: sprintf('%s-%06d', 'OR-' . date('Y'), n). S0-2b2a (R-3): the pattern is
+     * defined once, in the Ledger contract (PostPaymentCommand::RECEIPT_NUMBER_PATTERN), which accepts only this format
+     * as the key of a Cashier posting. Changing the OR format means changing that pattern in the same change.
      */
-    public const RECEIPT_NUMBER_PATTERN = '/^OR-[0-9]{4}-[0-9]{6}$/D';
+    public const RECEIPT_NUMBER_PATTERN = PostPaymentCommand::RECEIPT_NUMBER_PATTERN;
 
     private ?string $lockedKey = null;
     private ?int $lockedNumber = null;

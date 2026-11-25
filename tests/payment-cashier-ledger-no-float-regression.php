@@ -10,6 +10,7 @@ declare(strict_types=1);
  *   - PaymentSecurityService::validatePaymentContext (the method body and signature)
  *   - modules/payment/api/paymongo/webhook.php (the audit after_state amount and the notification amount)
  *   - the walk-in audit text in pages/cashier/payment-collection-portal.php
+ *   - S0-2b2a: PaymentAllocationService::enrollmentPriorityScopeCentavos and the several-items (SPECIFIC_ITEMS) branch
  * Allowed on purpose: PaymentNotificationService::notifyVerifiedPayment keeps `string|float $amount` until S0-2c moves
  * the payment-concern caller (it still passes a float). The string form is formatted without float.
  * Usage: php tests/payment-cashier-ledger-no-float-regression.php
@@ -49,6 +50,19 @@ foreach (['modules/payment/includes/CashierWalkInPaymentService.php', 'modules/p
     'modules/payment/includes/ledger/PaymentLedgerPosting.php'] as $file) {
     $noFloat($file, $code($read($file)));
 }
+
+// S0-2b2a: the new allocation code (the enrollment scope total and the several-items branch). The rest of
+// PaymentAllocationService keeps its float-tolerant toCentavos() for the callers not moved yet (concerns, S0-2c).
+$allocation = $code($read('modules/payment/includes/PaymentAllocationService.php'));
+$scopeStart = strpos($allocation, 'function enrollmentPriorityScopeCentavos(');
+$scopeEnd = strpos($allocation, 'function allocatePayment(');
+$check($scopeStart !== false && $scopeEnd !== false && $scopeStart < $scopeEnd, 'AC-30.06 enrollmentPriorityScopeCentavos is found');
+$noFloat('AC-30.06 PaymentAllocationService::enrollmentPriorityScopeCentavos', $scopeStart !== false && $scopeEnd !== false ? substr($allocation, $scopeStart, $scopeEnd - $scopeStart) : '');
+$itemsStart = strpos($allocation, "if (\$context === 'SPECIFIC_ITEMS') {");
+$itemsEnd = strpos($allocation, "if (\$context === 'GENERAL_PRIORITY') {");
+$check($itemsStart !== false && $itemsEnd !== false && $itemsStart < $itemsEnd, 'AC-30.06 the several-items allocation branch is found');
+$noFloat('AC-31.13 PaymentAllocationService several-items branch', $itemsStart !== false && $itemsEnd !== false ? substr($allocation, $itemsStart, $itemsEnd - $itemsStart) : '');
+$check(str_contains($allocation, 'public function enrollmentPriorityScopeCentavos(int $billingId): int'), 'AC-30.06 the enrollment scope total is integer centavos');
 
 $security = $code($read('modules/payment/includes/PaymentSecurityService.php'));
 $start = strpos($security, 'function validatePaymentContext(');

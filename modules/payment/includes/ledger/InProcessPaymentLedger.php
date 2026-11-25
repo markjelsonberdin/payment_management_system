@@ -19,6 +19,10 @@ require_once __DIR__ . '/../PaymentAllocationService.php';
  * S0-2b: the Cashier walk-in posts here too (source CASHIER). Its key is the official receipt number the caller has
  * just used (S2B-2), stored in the same UNIQUE `payments.reference_number`, so again no new table or key. See
  * postCashier() for the replay rules.
+ *
+ * S0-2b2a: this class is the only writer of the Ledger-owned, append-only tables payment_allocation_selections and
+ * payment_selection_items (B2-2). A CASHIER posting stores its selection in the posting transaction, and a replay
+ * compares it. The enrollment minimum (B2-4) is checked here for CASHIER ENROLLMENT_PRIORITY postings.
  */
 final class InProcessPaymentLedger implements PaymentLedgerPosting
 {
@@ -102,9 +106,11 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
      * (OR sequence -> idempotency claim -> billing -> billing items -> payments / allocations). The OR sequence row
      * is locked by this transaction, so no other transaction can hold the same new receipt number.
      *
-     * Replay limit (S2B-3, written down on purpose): the allocation selection and the remarks are not stored on the
-     * payment row yet, so a replay cannot compare them. They stay protected by the Collections claim fingerprint
-     * (cashier_payment_idempotency.request_fingerprint) in CashierWalkInPaymentService. Storing the selection is S0-2b2.
+     * Replay (S0-2b2a, AC-30.01, AC-30.02): the selection is stored with the payment, so a replay compares it too
+     * (type, target, item list in order). A Cashier row posted before S0-2b2a has no selection row (B2-3, no
+     * backfill): it is compared on the body only, as in S0-2b, and the result says selectionCompared = false. No
+     * selection is invented for it. The remarks are still not stored on a separate record; the Collections claim
+     * fingerprint (cashier_payment_idempotency.request_fingerprint) keeps guarding them.
      */
     private function postCashier(PostPaymentCommand $command): LedgerPostingResult
     {
@@ -123,13 +129,30 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
         $stmt->execute([':reference_number' => $command->idempotencyKey]);
         $existing = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        // 2. Already posted with this receipt number: same body -> the first result; anything else -> 409.
+        // 2. Already posted with this receipt number: same body and same stored selection -> the first result;
+        //    anything else -> 409. Nothing is written.
         if ($existing !== false) {
             if (!$this->sameCashierBody($existing, $command)) {
                 throw new LedgerPostingException('IDEMPOTENCY_CONFLICT', 'This receipt number was already posted with different values.', 409);
             }
+            // Review S2A-1: the selection is read with a LOCKING read (FOR UPDATE), like the payment row above. A plain
+            // read would use this transaction's snapshot (REPEATABLE READ, or snapshot isolation), which can be older
+            // than the commit that created the payment and its selection, so a replay could miss a committed
+            // selection and compare the body only. A locking read always sees the latest committed rows.
+            $stored = $this->storedSelection((int) $existing['payment_id']);
+            if ($stored !== null && !$this->sameSelection($stored, $selection)) {
+                throw new LedgerPostingException('IDEMPOTENCY_CONFLICT', 'This receipt number was already posted with a different selection.', 409);
+            }
             $storedChange = $existing['change_amount'] === null ? null : LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos($existing['change_amount']));
-            return $this->resultFor($existing, true, $storedChange);
+            return $this->resultFor($existing, true, $storedChange, $stored !== null);
+        }
+
+        // 2b. Enrollment minimum (B2-4, AC-30.09, AC-31.07), before anything is written. The scope total comes from
+        //     the allocation service (the same scope query it allocates with). An amount ABOVE the scope is left to
+        //     the allocation, which refuses it as before; an empty scope too ("No eligible billing items").
+        if ($selection->type === AllocationSelection::ENROLLMENT_PRIORITY) {
+            $scopeCentavos = (new PaymentAllocationService($this->pdo))->enrollmentPriorityScopeCentavos($command->billingId);
+            $this->assertEnrollmentMinimum($command->amountCentavos, $scopeCentavos);
         }
 
         // 3. Change in integer centavos (no float). Excess cash is always change (no credit yet, SPEC-31 K-5).
@@ -152,7 +175,12 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
         ]);
         $paymentId = (int) $this->pdo->lastInsertId();
 
-        // 5. Allocate through the allocation service only (S0-2a rule 4), with the legacy pair of the selection.
+        // 4b. Store the selection (B2-2) in this transaction, right after the payment and before the allocation, so a
+        //     rollback removes both together.
+        $this->storeSelection($paymentId, PostPaymentCommand::SOURCE_CASHIER, $selection);
+
+        // 5. Allocate through the allocation service only (S0-2a rule 4), with the legacy pair of the selection and,
+        //    for several items, the item list.
         [$allocationContext, $allocationTargetId] = $selection->toAllocationContext();
         (new PaymentAllocationService($this->pdo))->allocatePayment(
             $paymentId,
@@ -160,7 +188,8 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
             $command->billingId,
             $command->amount,                        // DECIMAL string, never float
             $allocationContext,
-            $allocationTargetId
+            $allocationTargetId,
+            $selection->allocationItemIds()
         );
 
         $result = $this->resultFor(
@@ -178,6 +207,78 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
             throw new LedgerPostingException('ALLOCATION_EXCEEDS_PAYMENT', 'The allocation does not match the payment amount.', 422);
         }
         return $result;
+    }
+
+    /**
+     * B2-4: scope >= PHP 1,000.00 -> amount >= PHP 1,000.00; scope below that -> amount = scope exactly. Integer
+     * centavos only. Amounts above the scope, and an empty scope, are refused later by the allocation (as before).
+     */
+    private function assertEnrollmentMinimum(int $amountCentavos, int $scopeCentavos): void
+    {
+        if ($scopeCentavos <= 0 || $amountCentavos >= $scopeCentavos) {
+            return;
+        }
+        $minimum = PostPaymentCommand::ENROLLMENT_MINIMUM_CENTAVOS;
+        if ($scopeCentavos >= $minimum && $amountCentavos < $minimum) {
+            throw new LedgerPostingException('BELOW_ENROLLMENT_MINIMUM',
+                'Enrollment payment must be at least ₱' . LedgerMoney::formatCentavos($minimum) . '.', 422);
+        }
+        if ($scopeCentavos < $minimum) {
+            throw new LedgerPostingException('BELOW_ENROLLMENT_MINIMUM',
+                'Enrollment payment must be exactly the remaining enrollment balance of ₱' . LedgerMoney::formatCentavos($scopeCentavos) . '.', 422);
+        }
+    }
+
+    /** S0-2b2a: one selection row, plus one item row per listed item (in the order given) for SPECIFIC_ITEMS. */
+    private function storeSelection(int $paymentId, string $source, AllocationSelection $selection): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO payment_allocation_selections (payment_id, posting_source, selection_type, category_id, fee_catalog_group_id)
+             VALUES (:payment_id, :source, :type, :category_id, :group_id)'
+        )->execute([
+            ':payment_id' => $paymentId, ':source' => $source, ':type' => $selection->type,
+            ':category_id' => $selection->categoryId(), ':group_id' => $selection->feeCatalogGroupId(),
+        ]);
+        if ($selection->type !== AllocationSelection::SPECIFIC_ITEMS) {
+            return;
+        }
+        $item = $this->pdo->prepare('INSERT INTO payment_selection_items (payment_id, billing_item_id, `position`) VALUES (:payment_id, :item_id, :position)');
+        foreach ($selection->billingItemIds as $i => $itemId) {
+            $item->execute([':payment_id' => $paymentId, ':item_id' => $itemId, ':position' => $i + 1]);
+        }
+    }
+
+    /**
+     * The stored selection of a payment, or null when it has none (posted before S0-2b2a, B2-3).
+     * Both reads are locking reads (FOR UPDATE, review S2A-1), so they see the latest committed selection even when
+     * this transaction's snapshot is older. The rows are append-only, so the lock only waits for an uncommitted writer.
+     * @return array{type:string,category_id:?int,fee_catalog_group_id:?int,items:list<int>}|null
+     */
+    private function storedSelection(int $paymentId): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT selection_type, category_id, fee_catalog_group_id FROM payment_allocation_selections WHERE payment_id = :payment_id FOR UPDATE');
+        $stmt->execute([':payment_id' => $paymentId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            return null;
+        }
+        $items = $this->pdo->prepare('SELECT billing_item_id FROM payment_selection_items WHERE payment_id = :payment_id ORDER BY `position` FOR UPDATE');
+        $items->execute([':payment_id' => $paymentId]);
+        return [
+            'type' => (string) $row['selection_type'],
+            'category_id' => $row['category_id'] === null ? null : (int) $row['category_id'],
+            'fee_catalog_group_id' => $row['fee_catalog_group_id'] === null ? null : (int) $row['fee_catalog_group_id'],
+            'items' => array_map('intval', $items->fetchAll(PDO::FETCH_COLUMN)),
+        ];
+    }
+
+    /** Type, target and the item list in order must all be equal. */
+    private function sameSelection(array $stored, AllocationSelection $selection): bool
+    {
+        return $stored['type'] === $selection->type
+            && $stored['category_id'] === $selection->categoryId()
+            && $stored['fee_catalog_group_id'] === $selection->feeCatalogGroupId()
+            && $stored['items'] === $selection->billingItemIds;
     }
 
     /** The "body" of a Cashier posting: a verified cash walk-in by this cashier, for this student, billing, amount and cash. */
@@ -292,7 +393,7 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
     }
 
     /** Builds the result from the stored rows, so a replay returns exactly what the first post produced. */
-    private function resultFor(array $payment, bool $replayed, ?string $changeAmount = null): LedgerPostingResult
+    private function resultFor(array $payment, bool $replayed, ?string $changeAmount = null, ?bool $selectionCompared = null): LedgerPostingResult
     {
         $stmt = $this->pdo->prepare(
             'SELECT billing_item_id, allocated_amount FROM payment_allocations WHERE payment_id = :pid ORDER BY allocation_id'
@@ -313,7 +414,8 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
             $allocations !== [],
             $allocations,
             $replayed,
-            $changeAmount
+            $changeAmount,
+            $selectionCompared
         );
     }
 }
