@@ -187,3 +187,14 @@ Both together: the S0-2b2a Ledger writes the new tables and fails without them; 
 - **NOT TESTED:** the Cashier page in a browser (the screen is unchanged; the service is covered); HostForge; PHP 8.3/8.4; the full suite on 10.4.32.
 - No production, HostForge, live PayMongo key or real student data. Writes only to `pms_payment_db_test` (11.8.8 and 10.4.32), both backed up first. The dev DB `pms_payment_db` was only read (§7).
 - One local commit; **not pushed**, no PR, no merge.
+
+## Addendum: review fixes (bf5c072, 2026-11-25)
+
+Code review: reviews/S0-2b2a_code_review.md (APPROVE after fixes).
+
+| ID | Fix | Evidence on MariaDB 11.8.8 |
+|---|---|---|
+| S2A-1 | storedSelection() reads payment_allocation_selections and payment_selection_items with FOR UPDATE, so a replay sees the latest committed selection under REPEATABLE READ or snapshot isolation; comment corrected; source check added | Cashier contract PASS 113 |
+| S2A-2 | Strict parity compare (tests/helpers/cashier-parity-compare.php): no bulk acceptance of the state; each type-(2) posting is taken out of the old state by scenario id and every state part must then be equal; 7 self-test checks | Walk-in parity PASS 103; --compare vs 6fe5506: 0 unmapped, 7 x (1), 0 x (2) |
+
+Other counts on bf5c072 (11.8.8): migration test 35 (validation 37/37), D-1b race 18, no-float 40, GATEWAY contract 71, webhook 37. 10.4.32 was not re-run for bf5c072; its S0-2b2a counts (f09738b) are in the tables above.
