@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../OfficialReceiptService.php';   // S0-2b: the receipt-number format (CASHIER key)
+// S0-2b2a (R-3): the receipt-number format now lives in this contract (PostPaymentCommand::RECEIPT_NUMBER_PATTERN).
+// The contract depends on no caller; OfficialReceiptService (Collections & Cashier) refers to it instead.
 
 /*
  * S0-2a: the Ledger posting contract (in-process).
@@ -116,11 +117,13 @@ final class LedgerMoney
 
 /**
  * S0-2b: which billing items a posting may pay. This is the start of G-A1.1: the contract now carries the selection
- * instead of a free-form context string. Fee Group, several items and storing the selection on the payment come
- * in S0-2b2; until then only the modes the Cashier screen uses today are accepted.
+ * instead of a free-form context string.
+ * S0-2b2a: SPECIFIC_ITEMS accepts one or more items of one billing (at most MAX_ITEMS), and the Ledger stores the
+ * selection with the payment (payment_allocation_selections / payment_selection_items). FEE_GROUP stays refused until
+ * S0-2b2b (snapshot order, FS-T14).
  *
  * No allocation logic lives here (S0-2a rule 4): toAllocationContext() only names the legacy context pair that
- * PaymentAllocationService::allocatePayment() already understands.
+ * PaymentAllocationService::allocatePayment() already understands, and allocationItemIds() hands it the item list.
  */
 final class AllocationSelection
 {
@@ -130,10 +133,12 @@ final class AllocationSelection
     public const ALL_OUTSTANDING = 'ALL_OUTSTANDING';
     /** LEGACY: one fee_categories.category_id (CATEGORY_PRIORITY). Replaced by FEE_GROUP in S0-2b2 (SPEC-30 LD-2). */
     public const LEGACY_CATEGORY = 'LEGACY_CATEGORY';
-    /** Named billing items (SPECIFIC_ITEM). Exactly one item until S0-2b2. */
+    /** Named billing items of one billing, in the order the payer listed them (S0-2b2a: one or more). */
     public const SPECIFIC_ITEMS = 'SPECIFIC_ITEMS';
-    /** A Fee Group from the billing snapshot. Not accepted until S0-2b2. */
+    /** A Fee Group from the billing snapshot. Not accepted until S0-2b2b. */
     public const FEE_GROUP = 'FEE_GROUP';
+    /** S0-2b2a: the most billing items one SPECIFIC_ITEMS selection may list. */
+    public const MAX_ITEMS = 50;
 
     private const TYPES = [self::ENROLLMENT_PRIORITY, self::ALL_OUTSTANDING, self::LEGACY_CATEGORY, self::SPECIFIC_ITEMS, self::FEE_GROUP];
 
@@ -168,15 +173,15 @@ final class AllocationSelection
             if (count(array_unique($billingItemIds)) !== count($billingItemIds)) {
                 throw new LedgerPostingException('INVALID_COMMAND', 'A billing item is selected twice.');
             }
+            if (count($billingItemIds) > self::MAX_ITEMS) {
+                throw new LedgerPostingException('INVALID_COMMAND', 'Too many billing items are selected.');
+            }
         } elseif ($billingItemIds !== []) {
             throw new LedgerPostingException('INVALID_COMMAND', 'Only a specific-items selection lists billing items.');
         }
-        // The shape is valid. What S0-2b does not support yet is refused with its own code (S0-2b2 adds it).
+        // The shape is valid. What is not supported yet is refused with its own code (S0-2b2b adds Fee Group).
         if ($type === self::FEE_GROUP) {
             throw new LedgerPostingException('SELECTION_NOT_SUPPORTED', 'Paying a Fee Group is not available yet.', 422);
-        }
-        if ($type === self::SPECIFIC_ITEMS && count($billingItemIds) > 1) {
-            throw new LedgerPostingException('SELECTION_NOT_SUPPORTED', 'Paying several billing items at once is not available yet.', 422);
         }
         $this->billingItemIds = $billingItemIds;
     }
@@ -209,6 +214,8 @@ final class AllocationSelection
 
     /**
      * The legacy (context, target id) pair for PaymentAllocationService::allocatePayment().
+     * One item keeps the legacy single-item pair (SPECIFIC_ITEM, id), so that path behaves exactly as before.
+     * Several items use the context SPECIFIC_ITEMS with no single target; the list comes from allocationItemIds().
      * @return array{0:string,1:?int}
      */
     public function toAllocationContext(): array
@@ -217,8 +224,31 @@ final class AllocationSelection
             self::ENROLLMENT_PRIORITY => ['ENROLLMENT_PRIORITY', null],
             self::ALL_OUTSTANDING => ['GENERAL_PRIORITY', null],
             self::LEGACY_CATEGORY => ['CATEGORY_PRIORITY', $this->targetId],
-            self::SPECIFIC_ITEMS => ['SPECIFIC_ITEM', $this->billingItemIds[0]],
+            self::SPECIFIC_ITEMS => count($this->billingItemIds) === 1
+                ? ['SPECIFIC_ITEM', $this->billingItemIds[0]]
+                : ['SPECIFIC_ITEMS', null],
         };
+    }
+
+    /**
+     * S0-2b2a: the item list PaymentAllocationService::allocatePayment() needs for several specific items.
+     * Empty for every other selection, and for a single item (it uses the legacy pair above).
+     * @return list<int>
+     */
+    public function allocationItemIds(): array
+    {
+        return $this->type === self::SPECIFIC_ITEMS && count($this->billingItemIds) > 1 ? $this->billingItemIds : [];
+    }
+
+    /** S0-2b2a: the stored target of this selection (category for LEGACY_CATEGORY, Fee Group for FEE_GROUP). */
+    public function categoryId(): ?int
+    {
+        return $this->type === self::LEGACY_CATEGORY ? $this->targetId : null;
+    }
+
+    public function feeCatalogGroupId(): ?int
+    {
+        return $this->type === self::FEE_GROUP ? $this->targetId : null;
     }
 }
 
@@ -248,6 +278,20 @@ final class PostPaymentCommand
     public const SOURCE_GATEWAY = 'GATEWAY';   // PayMongo webhook (S0-2a)
     public const SOURCE_CASHIER = 'CASHIER';   // Cashier walk-in (S0-2b)
     public const SOURCE_CONCERN = 'CONCERN';   // S0-2c: not accepted yet
+
+    /**
+     * S0-2b / S0-2b2a (R-3): the official receipt number OfficialReceiptService::consume() produces:
+     * sprintf('%s-%06d', 'OR-' . date('Y'), n). The only key a CASHIER posting accepts (payments.reference_number).
+     * OfficialReceiptService::RECEIPT_NUMBER_PATTERN refers to this constant; changing the OR format means changing
+     * this pattern in the same change.
+     */
+    public const RECEIPT_NUMBER_PATTERN = '/^OR-[0-9]{4}-[0-9]{6}$/D';
+
+    /**
+     * S0-2b2a (B2-4, AC-30.09, AC-31.07): a CASHIER posting with ENROLLMENT_PRIORITY pays at least PHP 1,000.00, or
+     * exactly the remaining enrollment balance when that is lower.
+     */
+    public const ENROLLMENT_MINIMUM_CENTAVOS = 100000;
 
     /** The amount as a normalized DECIMAL string, e.g. "1500.50". */
     public readonly string $amount;
@@ -319,7 +363,7 @@ final class PostPaymentCommand
         }
         // S2B-2: the key is the receipt number the cashier has just used, in the exact format that
         // OfficialReceiptService::consume() produces. Nothing else is accepted.
-        if (!preg_match(OfficialReceiptService::RECEIPT_NUMBER_PATTERN, $this->idempotencyKey)) {
+        if (!preg_match(self::RECEIPT_NUMBER_PATTERN, $this->idempotencyKey)) {
             throw new LedgerPostingException('INVALID_COMMAND', 'A cashier posting key must be an official receipt number.');
         }
         if ($this->providerTotalCentavos !== null) {
@@ -348,7 +392,11 @@ final class LedgerPostingResult
         public readonly bool $allocationApplied,
         public readonly array $allocations,
         public readonly bool $replayed,
-        public readonly ?string $changeAmount = null   // S0-2b: CASHIER only (DECIMAL string); null for GATEWAY
+        public readonly ?string $changeAmount = null,   // S0-2b: CASHIER only (DECIMAL string); null for GATEWAY
+        // S0-2b2a: CASHIER replay only. true = the stored selection was compared; false = the payment was posted
+        // before S0-2b2a and has no selection row, so only the body was compared (B2-3). null = not a cashier replay.
+        // Not part of toArray(), so the GATEWAY result and the first-result comparison are unchanged.
+        public readonly ?bool $selectionCompared = null
     ) {
     }
 
