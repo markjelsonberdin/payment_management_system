@@ -418,6 +418,12 @@ try {
     $gatewayBranch = substr($src, (int) strpos($src, 'public function postPayment('), (int) strpos($src, 'private function postCashier(') - (int) strpos($src, 'public function postPayment('));
     cc($gatewayBranch !== '' && !str_contains($gatewayBranch, 'storeSelection(') && !str_contains($gatewayBranch, 'payment_allocation_selections'),
         'the GATEWAY branch writes no selection');
+    // Review S2A-1: the replay reads the stored selection with locking reads, so a committed selection is never missed.
+    $storedSelectionSrc = substr($src, (int) strpos($src, 'private function storedSelection('), (int) strpos($src, 'private function sameSelection(') - (int) strpos($src, 'private function storedSelection('));
+    cc($storedSelectionSrc !== '' && preg_match_all('/\bFOR UPDATE\b/', $storedSelectionSrc) === 2
+        && str_contains($storedSelectionSrc, 'FROM payment_allocation_selections WHERE payment_id = :payment_id FOR UPDATE')
+        && str_contains($storedSelectionSrc, 'FROM payment_selection_items WHERE payment_id = :payment_id ORDER BY `position` FOR UPDATE'),
+        'S2A-1 storedSelection() reads payment_allocation_selections and payment_selection_items with FOR UPDATE (locking reads)');
     // R-3: the receipt pattern lives in the contract, once; the contract requires no caller.
     $contractSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/ledger/PaymentLedgerPosting.php');
     cc(!preg_match('/require(_once)?\s*\(?[^;]*OfficialReceiptService\.php/', $contractSrc), 'R-3 the contract file does not require OfficialReceiptService.php');

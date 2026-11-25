@@ -29,7 +29,10 @@ declare(strict_types=1);
  * S0-2b2a:
  *   - the record also holds the stored selection of every posting ('selections'); --compare maps every difference
  *     to an allowed change: (1) the new selection rows, (2) an enrollment-priority scenario now refused by the
- *     enrollment minimum. Any other difference fails.
+ *     enrollment minimum. Any other difference fails. Review S2A-2: the state is never accepted in bulk; each type-(2)
+ *     scenario's own posting (payment, allocations, claim, OR number) is taken out of the old state, its allocations
+ *     are added back to the balances, and the rest must be equal (helpers/cashier-parity-compare.php, with a
+ *     self-test on synthetic records).
  *   - Part 4 (not part of the record): item_ids[] input checks (refused before any claim or OR number, AC-31.13);
  *     several items through the service, the fingerprint with item_ids, the same form twice (AC-31.03); the enrollment
  *     minimum through the service with the exact message and no OR number used (AC-30.09, AC-31.07, AC-31.05); and the
@@ -42,6 +45,7 @@ declare(strict_types=1);
  */
 if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
 require_once __DIR__ . '/helpers/cashier-ledger-test-kit.php';
+require_once __DIR__ . '/helpers/cashier-parity-compare.php';   // S0-2b2a review S2A-2: the strict --compare
 if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
     echo "NOT RUN: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
     exit(0);
@@ -569,6 +573,16 @@ try {
     $failed = true;
 }
 
+// S0-2b2a review S2A-2: the strict compare itself, on synthetic records (no database).
+if (!$legacyOnly) {
+    try {
+        foreach (s02bStrictParityCompareSelfTest() as [$ok, $message]) wl($ok, $message);
+    } catch (Throwable $e) {
+        echo 'COMPARE SELF-TEST ERROR: ' . $e->getMessage() . "\n";
+        $failed = true;
+    }
+}
+
 // ---------------------------------------------------------------- record / compare (the parity proof)
 if (isset($opts['record'])) {
     file_put_contents((string) $opts['record'], json_encode($record, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n");
@@ -577,46 +591,16 @@ if (isset($opts['record'])) {
 if (isset($opts['compare'])) {
     $old = json_decode((string) file_get_contents((string) $opts['compare']), true);
     $diffs = 0;
-    // S0-2b2a: only two kinds of difference are allowed, and each one is listed: (1) a new selection row; (2) an
-    // enrollment-priority scenario that the old code accepted and the new code refuses with the enrollment minimum.
-    $allowed = ['(1) stored selection' => 0, '(2) enrollment minimum' => 0];
-    $refusedByMinimum = static fn(?array $s): bool => is_array($s) && ($s['ok'] ?? true) === false && str_starts_with((string) ($s['message'] ?? ''), 'Enrollment payment must be');
-    foreach (['scenarios', 'state', 'race'] as $part) {
-        $a = json_encode($old[$part] ?? null, JSON_UNESCAPED_UNICODE);
-        $b = json_encode($record[$part] ?? null, JSON_UNESCAPED_UNICODE);
-        if ($part === 'scenarios') {
-            foreach (array_unique(array_merge(array_keys($old['scenarios'] ?? []), array_keys($record['scenarios']))) as $name) {
-                $was = $old['scenarios'][$name] ?? null;
-                $now = $record['scenarios'][$name] ?? null;
-                if ($was === $now) continue;
-                if (($was['ok'] ?? false) === true && $refusedByMinimum($now)) {
-                    $allowed['(2) enrollment minimum']++;
-                    echo "  ALLOWED (2) $name: was accepted, now refused: " . json_encode($now['message'], JSON_UNESCAPED_UNICODE) . "\n";
-                    continue;
-                }
-                $diffs++;
-                echo "  DIFF $name:\n    old " . json_encode($was, JSON_UNESCAPED_UNICODE) . "\n    new " . json_encode($now, JSON_UNESCAPED_UNICODE) . "\n";
-            }
-        } elseif ($a !== $b) {
-            if ($part === 'state' && $allowed['(2) enrollment minimum'] > 0) {
-                echo "  ALLOWED (2) state: differs only because of the refused enrollment-priority scenario(s) above\n    old $a\n    new $b\n";
-                continue;
-            }
-            $diffs++;
-            echo "  DIFF $part:\n    old $a\n    new $b\n";
-        }
-    }
-    if (($old['selections'] ?? []) !== []) {
-        $diffs++;
-        echo '  DIFF selections: the old record has selection rows: ' . json_encode($old['selections']) . "\n";
-    }
-    foreach ($record['selections'] ?? [] as $label => $selection) {
-        $allowed['(1) stored selection']++;
-        echo "  ALLOWED (1) $label: new selection row " . json_encode($selection) . "\n";
-    }
+    // S0-2b2a, review S2A-2: strict compare. Only (1) new selection rows and (2) enrollment-priority scenarios refused by
+    // the minimum are allowed; the state is never accepted in bulk: each type-(2) scenario's own posting is taken out of
+    // the old state and the rest must be equal (tests/helpers/cashier-parity-compare.php).
+    $result = s02bStrictParityCompare($old, $record);
+    foreach ($result['lines'] as $line) echo '  ' . $line . "\n";
+    $diffs = $result['unmapped'];
     $checks++;
     echo 'PARITY: ' . count($record['scenarios']) . " scenarios, state and race compared with {$opts['compare']}: $diffs unmapped difference(s); allowed: "
-        . $allowed['(1) stored selection'] . ' x (1) stored selection, ' . $allowed['(2) enrollment minimum'] . " x (2) enrollment minimum.\n";
+        . $result['type1'] . ' x (1) stored selection, ' . count($result['type2']) . ' x (2) enrollment minimum'
+        . ($result['type2'] !== [] ? ' (' . implode(', ', $result['type2']) . ')' : '') . ".\n";
     echo '  approved difference (not compared): returned amount type old=' . json_encode(array_unique(array_column($old['approved_differences'] ?? [], 'returned_amount_type')))
         . ' new=' . json_encode(array_unique(array_column($record['approved_differences'], 'returned_amount_type'))) . "\n";
     if ($diffs !== 0) $failed = true;

@@ -135,8 +135,10 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
             if (!$this->sameCashierBody($existing, $command)) {
                 throw new LedgerPostingException('IDEMPOTENCY_CONFLICT', 'This receipt number was already posted with different values.', 409);
             }
-            // Read after the payment row was locked: the selection was committed in the same transaction as that
-            // payment, so it is visible whenever the locked payment row is.
+            // Review S2A-1: the selection is read with a LOCKING read (FOR UPDATE), like the payment row above. A plain
+            // read would use this transaction's snapshot (REPEATABLE READ, or snapshot isolation), which can be older
+            // than the commit that created the payment and its selection, so a replay could miss a committed
+            // selection and compare the body only. A locking read always sees the latest committed rows.
             $stored = $this->storedSelection((int) $existing['payment_id']);
             if ($stored !== null && !$this->sameSelection($stored, $selection)) {
                 throw new LedgerPostingException('IDEMPOTENCY_CONFLICT', 'This receipt number was already posted with a different selection.', 409);
@@ -248,17 +250,19 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
 
     /**
      * The stored selection of a payment, or null when it has none (posted before S0-2b2a, B2-3).
+     * Both reads are locking reads (FOR UPDATE, review S2A-1), so they see the latest committed selection even when
+     * this transaction's snapshot is older. The rows are append-only, so the lock only waits for an uncommitted writer.
      * @return array{type:string,category_id:?int,fee_catalog_group_id:?int,items:list<int>}|null
      */
     private function storedSelection(int $paymentId): ?array
     {
-        $stmt = $this->pdo->prepare('SELECT selection_type, category_id, fee_catalog_group_id FROM payment_allocation_selections WHERE payment_id = :payment_id');
+        $stmt = $this->pdo->prepare('SELECT selection_type, category_id, fee_catalog_group_id FROM payment_allocation_selections WHERE payment_id = :payment_id FOR UPDATE');
         $stmt->execute([':payment_id' => $paymentId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($row === false) {
             return null;
         }
-        $items = $this->pdo->prepare('SELECT billing_item_id FROM payment_selection_items WHERE payment_id = :payment_id ORDER BY `position`');
+        $items = $this->pdo->prepare('SELECT billing_item_id FROM payment_selection_items WHERE payment_id = :payment_id ORDER BY `position` FOR UPDATE');
         $items->execute([':payment_id' => $paymentId]);
         return [
             'type' => (string) $row['selection_type'],
