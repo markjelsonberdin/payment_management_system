@@ -197,8 +197,10 @@ try {
     lcRefused(fn() => $ledger->postPayment(ledgerKitCommand($dead, $s2, $b2, '100.00', 10228)), 'INVALID_STATE', 'a Failed attempt cannot be posted', 409);
     lcRefused(fn() => $ledger->postPayment(new PostPaymentCommand(PostPaymentCommand::SOURCE_GATEWAY, 'S02A-TEST-unknown', $s2, $b2, '100.00', 10228)),
         'PAYMENT_NOT_FOUND', 'an unknown key is refused');
-    lcRefused(fn() => $ledger->postPayment(new PostPaymentCommand(PostPaymentCommand::SOURCE_CASHIER, $a2['reference'], $s2, $b2, '100.00')),
-        'SOURCE_NOT_MOVED', 'cashier posts are not accepted until S0-2b');
+    // S0-2b moved the Cashier onto the Ledger (its checks: payment-ledger-cashier-contract-mariadb-regression.php).
+    // Payment concerns are still refused until S0-2c.
+    lcRefused(fn() => $ledger->postPayment(new PostPaymentCommand(PostPaymentCommand::SOURCE_CONCERN, $a2['reference'], $s2, $b2, '100.00')),
+        'SOURCE_NOT_MOVED', 'concern posts are not accepted until S0-2c');
     $pdo->rollBack();
 
     // ---------------------------------------------------------------- 8. changePendingStatus: Pending rows only

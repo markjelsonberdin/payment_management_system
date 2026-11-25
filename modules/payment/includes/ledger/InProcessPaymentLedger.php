@@ -15,6 +15,10 @@ require_once __DIR__ . '/../PaymentAllocationService.php';
  *   - the row is locked FOR UPDATE by that key, so two identical posts run one after the other;
  *   - the first one posts; the second finds it Verified and gets the first result back (a replay);
  *   - a replay whose body differs (student, billing, amount, provider total) is refused with 409.
+ *
+ * S0-2b: the Cashier walk-in posts here too (source CASHIER). Its key is the official receipt number the caller has
+ * just used (S2B-2), stored in the same UNIQUE `payments.reference_number`, so again no new table or key. See
+ * postCashier() for the replay rules.
  */
 final class InProcessPaymentLedger implements PaymentLedgerPosting
 {
@@ -25,8 +29,11 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
     public function postPayment(PostPaymentCommand $command): LedgerPostingResult
     {
         $this->requireCallerTransaction();
+        if ($command->source === PostPaymentCommand::SOURCE_CASHIER) {
+            return $this->postCashier($command);
+        }
         if ($command->source !== PostPaymentCommand::SOURCE_GATEWAY) {
-            // Cashier and concerns still post directly until S0-2b / S0-2c move them.
+            // Payment concerns still post directly until S0-2c moves them.
             throw new LedgerPostingException('SOURCE_NOT_MOVED', 'This posting source does not use the Ledger yet.');
         }
 
@@ -87,6 +94,106 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
             throw new LedgerPostingException('ALLOCATION_EXCEEDS_PAYMENT', 'The allocation does not match the payment amount.', 422);
         }
         return $result;
+    }
+
+    /**
+     * S0-2b: a Cashier walk-in payment. Runs at the point where CashierWalkInPaymentService used to insert the row
+     * itself: after the receipt number was used, inside the caller's transaction, so the D-1b lock order is kept
+     * (OR sequence -> idempotency claim -> billing -> billing items -> payments / allocations). The OR sequence row
+     * is locked by this transaction, so no other transaction can hold the same new receipt number.
+     *
+     * Replay limit (S2B-3, written down on purpose): the allocation selection and the remarks are not stored on the
+     * payment row yet, so a replay cannot compare them. They stay protected by the Collections claim fingerprint
+     * (cashier_payment_idempotency.request_fingerprint) in CashierWalkInPaymentService. Storing the selection is S0-2b2.
+     */
+    private function postCashier(PostPaymentCommand $command): LedgerPostingResult
+    {
+        $selection = $command->selection;
+        $tender = $command->tender;
+        if ($selection === null || $tender === null || $command->actorUserId === null) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A cashier posting needs an allocation selection and the cash received.');
+        }
+
+        // 1. Lock by key. A missing key is locked too (gap lock on the UNIQUE index) until the caller commits.
+        $stmt = $this->pdo->prepare(
+            'SELECT payment_id, student_id, billing_id, verified_by, transaction_type, payment_method, payment_channel,
+                    payment_status, amount, cash_received, change_amount, reference_number
+             FROM payments WHERE reference_number = :reference_number FOR UPDATE'
+        );
+        $stmt->execute([':reference_number' => $command->idempotencyKey]);
+        $existing = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        // 2. Already posted with this receipt number: same body -> the first result; anything else -> 409.
+        if ($existing !== false) {
+            if (!$this->sameCashierBody($existing, $command)) {
+                throw new LedgerPostingException('IDEMPOTENCY_CONFLICT', 'This receipt number was already posted with different values.', 409);
+            }
+            $storedChange = $existing['change_amount'] === null ? null : LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos($existing['change_amount']));
+            return $this->resultFor($existing, true, $storedChange);
+        }
+
+        // 3. Change in integer centavos (no float). Excess cash is always change (no credit yet, SPEC-31 K-5).
+        $changeCentavos = $tender->cashReceivedCentavos - $command->amountCentavos;
+        if ($changeCentavos < 0) {
+            throw new LedgerPostingException('INVALID_AMOUNT', 'Cash received cannot be less than the amount.');
+        }
+        $changeAmount = LedgerMoney::fromCentavos($changeCentavos);
+
+        // 4. Insert: the same columns and values as the statement CashierWalkInPaymentService ran before S0-2b.
+        //    allocation_context is NOT set (S2B-3): the column default stays, exactly as before (known gap, S0-2b2).
+        $insert = $this->pdo->prepare("
+            INSERT INTO payments (student_id, billing_id, verified_by, transaction_type, payment_method, amount, cash_received, change_amount, payment_channel, reference_number, payment_status, payment_date, receipt_number, remarks, verified_at)
+            VALUES (:student_id, :billing_id, :verified_by, 'Walk-in', 'Walk-in', :amount, :cash_received, :change_amount, :channel, :ref, 'Verified', CURDATE(), :receipt, :remarks, CURRENT_TIMESTAMP)
+        ");
+        $insert->execute([
+            ':student_id' => $command->studentId, ':billing_id' => $command->billingId, ':verified_by' => $command->actorUserId,
+            ':amount' => $command->amount, ':cash_received' => $tender->cashReceived, ':change_amount' => $changeAmount,
+            ':channel' => 'Cash', ':ref' => $command->idempotencyKey, ':receipt' => $command->idempotencyKey, ':remarks' => $command->remarks,
+        ]);
+        $paymentId = (int) $this->pdo->lastInsertId();
+
+        // 5. Allocate through the allocation service only (S0-2a rule 4), with the legacy pair of the selection.
+        [$allocationContext, $allocationTargetId] = $selection->toAllocationContext();
+        (new PaymentAllocationService($this->pdo))->allocatePayment(
+            $paymentId,
+            $command->studentId,
+            $command->billingId,
+            $command->amount,                        // DECIMAL string, never float
+            $allocationContext,
+            $allocationTargetId
+        );
+
+        $result = $this->resultFor(
+            ['payment_id' => $paymentId, 'reference_number' => $command->idempotencyKey, 'amount' => $command->amount],
+            false,
+            $changeAmount
+        );
+
+        // 6. Defence in depth (AC-30.05): a walk-in payment is always allocated in full, never more.
+        $allocated = 0;
+        foreach ($result->allocations as $allocation) {
+            $allocated += LedgerMoney::storedToCentavos($allocation['amount']);
+        }
+        if ($allocated !== $command->amountCentavos) {
+            throw new LedgerPostingException('ALLOCATION_EXCEEDS_PAYMENT', 'The allocation does not match the payment amount.', 422);
+        }
+        return $result;
+    }
+
+    /** The "body" of a Cashier posting: a verified cash walk-in by this cashier, for this student, billing, amount and cash. */
+    private function sameCashierBody(array $payment, PostPaymentCommand $command): bool
+    {
+        return (string) $payment['transaction_type'] === 'Walk-in'
+            && (string) $payment['payment_method'] === 'Walk-in'
+            && (string) $payment['payment_channel'] === 'Cash'
+            && (string) $payment['payment_status'] === 'Verified'
+            && (int) $payment['student_id'] === $command->studentId
+            && (int) $payment['billing_id'] === $command->billingId
+            && (int) $payment['verified_by'] === $command->actorUserId
+            && LedgerMoney::storedToCentavos($payment['amount']) === $command->amountCentavos
+            && $payment['cash_received'] !== null
+            && $command->tender !== null
+            && LedgerMoney::storedToCentavos($payment['cash_received']) === $command->tender->cashReceivedCentavos;
     }
 
     public function changePendingStatus(PendingStatusChangeCommand $command): int
@@ -185,7 +292,7 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
     }
 
     /** Builds the result from the stored rows, so a replay returns exactly what the first post produced. */
-    private function resultFor(array $payment, bool $replayed): LedgerPostingResult
+    private function resultFor(array $payment, bool $replayed, ?string $changeAmount = null): LedgerPostingResult
     {
         $stmt = $this->pdo->prepare(
             'SELECT billing_item_id, allocated_amount FROM payment_allocations WHERE payment_id = :pid ORDER BY allocation_id'
@@ -205,7 +312,8 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
             LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos($payment['amount'])),
             $allocations !== [],
             $allocations,
-            $replayed
+            $replayed,
+            $changeAmount
         );
     }
 }

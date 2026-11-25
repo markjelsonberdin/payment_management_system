@@ -361,7 +361,8 @@ try {
                     'allocation_applied' => true,
                     'environment' => 'live',
                     'channel' => 'QRPh',
-                    'amount' => (float) $internalPayment['amount'],
+                    // S0-2b (S0-2a decision 5): DECIMAL string from the stored value, never float.
+                    'amount' => LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos((string) $internalPayment['amount'])),
                 ],
                 'actor_user_name' => 'PayMongo Webhook',
                 'actor_role_key' => 'payment_provider',
@@ -375,7 +376,7 @@ try {
         (new PaymentNotificationService($pdo))->notifyVerifiedPayment(
             (int) $internalPayment['student_id'],
             (int) $internalPayment['payment_id'],
-            (float) $internalPayment['amount'],
+            LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos((string) $internalPayment['amount'])),   // S0-2b: DECIMAL string
             (string) ($internalPayment['payment_channel'] ?? 'Online payment'),
             (string) ($internalPayment['reference_number'] ?? $internalPayment['checkout_session_id'] ?? '')
         );

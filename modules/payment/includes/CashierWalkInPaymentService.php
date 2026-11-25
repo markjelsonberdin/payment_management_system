@@ -8,13 +8,19 @@
  *   1. OR sequence row (FOR UPDATE)             - first, before any plain read
  *   2. cashier idempotency claim (insert + FOR UPDATE)
  *   3. billing and ALL its items (FOR UPDATE)
- *   then the validation reads, then the OR number is used, the payment inserted, and allocated.
+ *   then the validation reads, then the OR number is used, and the payment is posted and allocated.
  * On any failure the whole transaction rolls back: the OR number is not used and no gap is left. A replayed
  * submission (same idempotency key) commits without using an OR number.
+ *
+ * S0-2b: this service no longer writes `payments` or `payment_allocations`. At the point where it used to insert the
+ * row, it hands the Ledger one postPayment(CASHIER) command inside this same transaction (lock order unchanged). The
+ * Ledger key is the receipt number just used (S2B-2). The form key and its fingerprint stay here, in
+ * cashier_payment_idempotency, owned by Collections & Cashier. Money is integer centavos on this path (no float).
  */
 require_once __DIR__ . '/OfficialReceiptService.php';
 require_once __DIR__ . '/PaymentAllocationService.php';
 require_once __DIR__ . '/PaymentSecurityService.php';
+require_once __DIR__ . '/ledger/InProcessPaymentLedger.php';
 
 final class CashierWalkInPaymentService
 {
@@ -24,7 +30,8 @@ final class CashierWalkInPaymentService
 
     /**
      * @param array<string,mixed> $post the submitted form fields
-     * @return array{payment_id:int,receipt_number:string,student_id:int,billing_id:int,amount:float,payment_context:string,replay:bool}
+     * @return array{payment_id:int,receipt_number:string,student_id:int,billing_id:int,amount:string,payment_context:string,replay:bool}
+     *         amount is a normalized DECIMAL string (e.g. "1500.00") since S0-2b; it was a float before
      */
     public function post(array $post, int $cashierId): array
     {
@@ -39,13 +46,15 @@ final class CashierWalkInPaymentService
         if (!is_scalar($student_id) || !preg_match('/^\d+$/D', (string) $student_id)) {
             throw new InvalidArgumentException('Student record is required.');
         }
-        $amount_paid = self::money($post['amount_paid'] ?? null, 'Amount applied');
+        $amountCentavos = self::money($post['amount_paid'] ?? null, 'Amount applied');
         $cashReceivedInput = $post['cash_received'] ?? '';
         if (!is_scalar($cashReceivedInput)) {
             throw new InvalidArgumentException('Cash received must be a valid amount.');
         }
         $cashReceivedInput = trim((string) $cashReceivedInput);
-        $cash_received = $cashReceivedInput === '' ? $amount_paid : self::money($cashReceivedInput, 'Cash received');
+        $cashCentavos = $cashReceivedInput === '' ? $amountCentavos : self::money($cashReceivedInput, 'Cash received');
+        $amount_paid = LedgerMoney::fromCentavos($amountCentavos);     // DECIMAL string, e.g. "1500.00"
+        $cash_received = LedgerMoney::fromCentavos($cashCentavos);
         $payment_context = $post['payment_context'] ?? 'GENERAL_PRIORITY';
         $categoryInput = $post['category_id'] ?? null;
         $itemInput = $post['item_id'] ?? null;
@@ -69,11 +78,13 @@ final class CashierWalkInPaymentService
         if (!is_string($payment_context) || !in_array($payment_context, ['GENERAL_PRIORITY', 'ENROLLMENT_PRIORITY', 'CATEGORY_PRIORITY', 'SPECIFIC_ITEM'], true)) {
             throw new InvalidArgumentException('Select a valid payment context.');
         }
+        // The fingerprint text must stay byte-identical to the one stored before S0-2b ("1500.00"), so a form sent
+        // just before a deploy still replays. fromCentavos() gives the same text number_format($float, 2, '.', '') gave.
         $requestFingerprint = hash('sha256', json_encode([
             'student_id' => (int) $student_id,
             'billing_id' => (int) $billing_id,
-            'amount_paid' => number_format($amount_paid, 2, '.', ''),
-            'cash_received' => number_format($cash_received, 2, '.', ''),
+            'amount_paid' => $amount_paid,
+            'cash_received' => $cash_received,
             'payment_context' => $payment_context,
             'category_id' => $category_id,
             'item_id' => $item_id,
@@ -120,36 +131,36 @@ final class CashierWalkInPaymentService
             // Validation reads (plain reads are safe now: every row this posting will change is already locked).
             (new PaymentSecurityService($this->pdo))->validatePaymentContext(
                 $payment_context,
-                $amount_paid,
-                (float) $bill['remaining_balance'],
+                $amountCentavos,
+                LedgerMoney::storedToCentavos($bill['remaining_balance']),
                 $bill,
                 $payment_context === 'SPECIFIC_ITEM' ? $item_id : null,
                 $category_id
             );
-            if ($amount_paid <= 0) {
+            if ($amountCentavos <= 0) {
                 throw new Exception('Please enter a valid payment amount.');
             }
-            if ($cash_received < $amount_paid) {
-                throw new Exception('Cash received (₱' . number_format($cash_received, 2) . ') cannot be less than the amount applied to balance (₱' . number_format($amount_paid, 2) . ').');
+            if ($cashCentavos < $amountCentavos) {
+                throw new Exception('Cash received (₱' . LedgerMoney::formatCentavos($cashCentavos) . ') cannot be less than the amount applied to balance (₱' . LedgerMoney::formatCentavos($amountCentavos) . ').');
             }
-            $change_amount = round($cash_received - $amount_paid, 2);
 
             // 4. Use the locked OR number (rolled back with everything else if a later step fails).
             $reference_number = $receipts->consume();
 
-            $stmtPayment = $this->pdo->prepare("
-                INSERT INTO payments (student_id, billing_id, verified_by, transaction_type, payment_method, amount, cash_received, change_amount, payment_channel, reference_number, payment_status, payment_date, receipt_number, remarks, verified_at)
-                VALUES (:student_id, :billing_id, :verified_by, 'Walk-in', 'Walk-in', :amount, :cash_received, :change_amount, :channel, :ref, 'Verified', CURDATE(), :receipt, :remarks, CURRENT_TIMESTAMP)
-            ");
-            $stmtPayment->execute([
-                ':student_id' => $student_id, ':billing_id' => $billing_id, ':verified_by' => $cashierId, ':amount' => $amount_paid,
-                ':cash_received' => $cash_received, ':change_amount' => $change_amount, ':channel' => $payment_channel,
-                ':ref' => $reference_number, ':receipt' => $reference_number, ':remarks' => $remarks,
-            ]);
-            $payment_id = (int) $this->pdo->lastInsertId();
-
-            $allocationTargetId = $payment_context === 'SPECIFIC_ITEM' ? $item_id : $category_id;
-            $allocationService->allocatePayment($payment_id, (int) $student_id, (int) $billing_id, $amount_paid, $payment_context, $allocationTargetId);
+            // 5. The Ledger posts the walk-in payment and allocates it, inside this transaction (S0-2b). Its key is the
+            //    receipt number just used; the change is computed there in centavos.
+            $posting = (new InProcessPaymentLedger($this->pdo))->postPayment(new PostPaymentCommand(
+                source: PostPaymentCommand::SOURCE_CASHIER,
+                idempotencyKey: $reference_number,
+                studentId: (int) $student_id,
+                billingId: (int) $billing_id,
+                amount: $amount_paid,
+                actorUserId: $cashierId,
+                selection: self::selection($payment_context, $category_id, $item_id),
+                tender: new CashierTender($cash_received),
+                remarks: $remarks
+            ));
+            $payment_id = $posting->paymentId;
 
             $completeClaim = $this->pdo->prepare('UPDATE cashier_payment_idempotency SET payment_id = ? WHERE cashier_user_id = ? AND idempotency_key = ? AND payment_id IS NULL');
             $completeClaim->execute([$payment_id, $cashierId, $idempotency_key]);
@@ -167,15 +178,34 @@ final class CashierWalkInPaymentService
         }
     }
 
-    private static function money(mixed $value, string $field): float
+    /**
+     * The submitted amount as integer centavos. Same accepted text and same messages as before S0-2b; it no longer
+     * returns a float. Zero passes here and is refused by the validation, as before.
+     */
+    private static function money(mixed $value, string $field): int
     {
         if (!is_string($value) && !is_int($value) && !is_float($value)) {
             throw new InvalidArgumentException($field . ' must be a valid amount.');
         }
         $raw = trim((string) $value);
-        if (!preg_match('/^\d{1,8}(?:\.\d{1,2})?$/D', $raw)) {
+        if (!preg_match('/^(\d{1,8})(?:\.(\d{1,2}))?$/D', $raw, $m)) {
             throw new InvalidArgumentException($field . ' must be a positive amount with up to two decimal places.');
         }
-        return (float) $raw;
+        return ((int) $m[1]) * 100 + (int) str_pad($m[2] ?? '', 2, '0');
+    }
+
+    /**
+     * The screen's payment context as a Ledger allocation selection. The validation has already refused a missing
+     * category or item, so the targets here are positive. GENERAL and ENROLLMENT take no target (the allocation
+     * service ignored one before, too).
+     */
+    private static function selection(string $context, ?int $categoryId, ?int $itemId): AllocationSelection
+    {
+        return match ($context) {
+            'ENROLLMENT_PRIORITY' => AllocationSelection::enrollmentPriority(),
+            'CATEGORY_PRIORITY' => AllocationSelection::legacyCategory((int) $categoryId),
+            'SPECIFIC_ITEM' => AllocationSelection::specificItems([(int) $itemId]),
+            default => AllocationSelection::allOutstanding(),   // GENERAL_PRIORITY
+        };
     }
 }

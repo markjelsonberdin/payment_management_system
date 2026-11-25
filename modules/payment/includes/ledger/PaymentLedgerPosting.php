@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/../OfficialReceiptService.php';   // S0-2b: the receipt-number format (CASHIER key)
+
 /*
  * S0-2a: the Ledger posting contract (in-process).
  *
@@ -18,7 +20,7 @@ declare(strict_types=1);
  *   3. A posted payment is never changed again (append-only financial history, ADR-001 rule 4).
  *   4. Allocation goes through PaymentAllocationService only. The Ledger does not copy its logic.
  *
- * S0-2a moves only ONE caller: the PayMongo webhook. Cashier (S0-2b), payment concerns (S0-2c),
+ * S0-2a moved the PayMongo webhook (GATEWAY). S0-2b moves the Cashier walk-in (CASHIER). Payment concerns (S0-2c),
  * create-qr-payment (S0-2d) and the frozen Student Portal (S0-2e) still write directly for now.
  */
 
@@ -93,6 +95,148 @@ final class LedgerMoney
     {
         return sprintf('%d.%02d', intdiv($centavos, 100), $centavos % 100);
     }
+
+    /**
+     * S0-2b: integer centavos -> display text with thousands separators, e.g. 123456 -> "1,234.56". The same text
+     * number_format($amount, 2) gave for the same amount, without float (messages, audit text, notifications).
+     */
+    public static function formatCentavos(int $centavos): string
+    {
+        $sign = $centavos < 0 ? '-' : '';
+        $abs = $centavos < 0 ? -$centavos : $centavos;
+        $whole = (string) intdiv($abs, 100);
+        $grouped = '';
+        while (strlen($whole) > 3) {
+            $grouped = ',' . substr($whole, -3) . $grouped;
+            $whole = substr($whole, 0, -3);
+        }
+        return sprintf('%s%s%s.%02d', $sign, $whole, $grouped, $abs % 100);
+    }
+}
+
+/**
+ * S0-2b: which billing items a posting may pay. This is the start of G-A1.1: the contract now carries the selection
+ * instead of a free-form context string. Fee Group, several items and storing the selection on the payment come
+ * in S0-2b2; until then only the modes the Cashier screen uses today are accepted.
+ *
+ * No allocation logic lives here (S0-2a rule 4): toAllocationContext() only names the legacy context pair that
+ * PaymentAllocationService::allocatePayment() already understands.
+ */
+final class AllocationSelection
+{
+    /** Enrollment items only, never tuition (allocation context ENROLLMENT_PRIORITY). */
+    public const ENROLLMENT_PRIORITY = 'ENROLLMENT_PRIORITY';
+    /** Every outstanding item, tuition included, in priority order (allocation context GENERAL_PRIORITY). */
+    public const ALL_OUTSTANDING = 'ALL_OUTSTANDING';
+    /** LEGACY: one fee_categories.category_id (CATEGORY_PRIORITY). Replaced by FEE_GROUP in S0-2b2 (SPEC-30 LD-2). */
+    public const LEGACY_CATEGORY = 'LEGACY_CATEGORY';
+    /** Named billing items (SPECIFIC_ITEM). Exactly one item until S0-2b2. */
+    public const SPECIFIC_ITEMS = 'SPECIFIC_ITEMS';
+    /** A Fee Group from the billing snapshot. Not accepted until S0-2b2. */
+    public const FEE_GROUP = 'FEE_GROUP';
+
+    private const TYPES = [self::ENROLLMENT_PRIORITY, self::ALL_OUTSTANDING, self::LEGACY_CATEGORY, self::SPECIFIC_ITEMS, self::FEE_GROUP];
+
+    /** @var list<int> */
+    public readonly array $billingItemIds;
+
+    /**
+     * @param int|null  $targetId       LEGACY_CATEGORY: the category id; FEE_GROUP: the Fee Group id; otherwise null
+     * @param list<int> $billingItemIds SPECIFIC_ITEMS only
+     */
+    public function __construct(public readonly string $type, public readonly ?int $targetId = null, array $billingItemIds = [])
+    {
+        if (!in_array($type, self::TYPES, true)) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'Unknown allocation selection.');
+        }
+        $needsTarget = in_array($type, [self::LEGACY_CATEGORY, self::FEE_GROUP], true);
+        if ($needsTarget && ($targetId === null || $targetId <= 0)) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'The allocation selection needs a valid target.');
+        }
+        if (!$needsTarget && $targetId !== null) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'This allocation selection takes no target.');
+        }
+        if ($type === self::SPECIFIC_ITEMS) {
+            if ($billingItemIds === [] || !array_is_list($billingItemIds)) {
+                throw new LedgerPostingException('INVALID_COMMAND', 'Select at least one billing item.');
+            }
+            foreach ($billingItemIds as $itemId) {
+                if (!is_int($itemId) || $itemId <= 0) {
+                    throw new LedgerPostingException('INVALID_COMMAND', 'A billing item id is not valid.');
+                }
+            }
+            if (count(array_unique($billingItemIds)) !== count($billingItemIds)) {
+                throw new LedgerPostingException('INVALID_COMMAND', 'A billing item is selected twice.');
+            }
+        } elseif ($billingItemIds !== []) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'Only a specific-items selection lists billing items.');
+        }
+        // The shape is valid. What S0-2b does not support yet is refused with its own code (S0-2b2 adds it).
+        if ($type === self::FEE_GROUP) {
+            throw new LedgerPostingException('SELECTION_NOT_SUPPORTED', 'Paying a Fee Group is not available yet.', 422);
+        }
+        if ($type === self::SPECIFIC_ITEMS && count($billingItemIds) > 1) {
+            throw new LedgerPostingException('SELECTION_NOT_SUPPORTED', 'Paying several billing items at once is not available yet.', 422);
+        }
+        $this->billingItemIds = $billingItemIds;
+    }
+
+    public static function enrollmentPriority(): self
+    {
+        return new self(self::ENROLLMENT_PRIORITY);
+    }
+
+    public static function allOutstanding(): self
+    {
+        return new self(self::ALL_OUTSTANDING);
+    }
+
+    public static function legacyCategory(int $categoryId): self
+    {
+        return new self(self::LEGACY_CATEGORY, $categoryId);
+    }
+
+    /** @param list<int> $billingItemIds */
+    public static function specificItems(array $billingItemIds): self
+    {
+        return new self(self::SPECIFIC_ITEMS, null, $billingItemIds);
+    }
+
+    public static function feeGroup(int $feeGroupId): self
+    {
+        return new self(self::FEE_GROUP, $feeGroupId);
+    }
+
+    /**
+     * The legacy (context, target id) pair for PaymentAllocationService::allocatePayment().
+     * @return array{0:string,1:?int}
+     */
+    public function toAllocationContext(): array
+    {
+        return match ($this->type) {
+            self::ENROLLMENT_PRIORITY => ['ENROLLMENT_PRIORITY', null],
+            self::ALL_OUTSTANDING => ['GENERAL_PRIORITY', null],
+            self::LEGACY_CATEGORY => ['CATEGORY_PRIORITY', $this->targetId],
+            self::SPECIFIC_ITEMS => ['SPECIFIC_ITEM', $this->billingItemIds[0]],
+        };
+    }
+}
+
+/**
+ * S0-2b: the cash a Cashier received for a walk-in posting. The change is computed by the Ledger in integer
+ * centavos (cash received - amount). Change-or-credit (SPEC-31 K-5) is a later task: any excess is change, as today.
+ */
+final class CashierTender
+{
+    /** Normalized DECIMAL string, e.g. "2000.00". */
+    public readonly string $cashReceived;
+    public readonly int $cashReceivedCentavos;
+
+    public function __construct(string $cashReceived)
+    {
+        $this->cashReceivedCentavos = LedgerMoney::toCentavos($cashReceived, 'Cash received');
+        $this->cashReceived = LedgerMoney::fromCentavos($this->cashReceivedCentavos);
+    }
 }
 
 /**
@@ -102,7 +246,7 @@ final class LedgerMoney
 final class PostPaymentCommand
 {
     public const SOURCE_GATEWAY = 'GATEWAY';   // PayMongo webhook (S0-2a)
-    public const SOURCE_CASHIER = 'CASHIER';   // S0-2b: not accepted yet
+    public const SOURCE_CASHIER = 'CASHIER';   // Cashier walk-in (S0-2b)
     public const SOURCE_CONCERN = 'CONCERN';   // S0-2c: not accepted yet
 
     /** The amount as a normalized DECIMAL string, e.g. "1500.50". */
@@ -112,9 +256,15 @@ final class PostPaymentCommand
     /**
      * @param string      $idempotencyKey         GATEWAY: the payment attempt's reference number
      *                                            (payments.reference_number, UNIQUE). See the S0-2a report.
+     *                                            CASHIER (S2B-2): the official receipt number the caller has just
+     *                                            used (OfficialReceiptService::consume(), "OR-YYYY-NNNNNN"), stored
+     *                                            in payments.reference_number (UNIQUE). See the S0-2b report.
      * @param string      $amount                 Amount applied to the student balance, DECIMAL string
-     * @param int|null    $providerTotalCentavos  GATEWAY: what PayMongo charged, in centavos (required)
-     * @param int|null    $actorUserId            Staff user id; null means the system (webhook)
+     * @param int|null    $providerTotalCentavos  GATEWAY: what PayMongo charged, in centavos (required). CASHIER: null
+     * @param int|null    $actorUserId            Staff user id; null means the system (webhook). CASHIER: required
+     * @param AllocationSelection|null $selection CASHIER: required. GATEWAY: null (the attempt's stored context is used)
+     * @param CashierTender|null       $tender    CASHIER: required (cash received). GATEWAY: null
+     * @param string|null $remarks                CASHIER: plain text, already trimmed by the caller. GATEWAY: null
      */
     public readonly string $idempotencyKey;
 
@@ -125,7 +275,10 @@ final class PostPaymentCommand
         public readonly int $billingId,
         string $amount,
         public readonly ?int $providerTotalCentavos = null,
-        public readonly ?int $actorUserId = null
+        public readonly ?int $actorUserId = null,
+        public readonly ?AllocationSelection $selection = null,
+        public readonly ?CashierTender $tender = null,
+        public readonly ?string $remarks = null
     ) {
         if (!in_array($source, [self::SOURCE_GATEWAY, self::SOURCE_CASHIER, self::SOURCE_CONCERN], true)) {
             throw new LedgerPostingException('INVALID_COMMAND', 'Unknown posting source.');
@@ -146,6 +299,40 @@ final class PostPaymentCommand
             && ($providerTotalCentavos === null || $providerTotalCentavos <= 0 || $providerTotalCentavos > LedgerMoney::MAX_CENTAVOS)) {
             throw new LedgerPostingException('INVALID_AMOUNT', 'The provider total is required for a gateway posting.');
         }
+        // S0-2b: the gateway posts with the context stored on the attempt; it never sends its own.
+        if ($source === self::SOURCE_GATEWAY && ($selection !== null || $tender !== null || $remarks !== null)) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A gateway posting takes no selection, tender or remarks.');
+        }
+        if ($source === self::SOURCE_CASHIER) {
+            $this->assertCashierCommand();
+        }
+    }
+
+    /** S0-2b: the rules of a Cashier walk-in posting, checked before any database work. */
+    private function assertCashierCommand(): void
+    {
+        if ($this->selection === null || $this->tender === null) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A cashier posting needs an allocation selection and the cash received.');
+        }
+        if ($this->actorUserId === null || $this->actorUserId <= 0) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A cashier posting needs the cashier account.');
+        }
+        // S2B-2: the key is the receipt number the cashier has just used, in the exact format that
+        // OfficialReceiptService::consume() produces. Nothing else is accepted.
+        if (!preg_match(OfficialReceiptService::RECEIPT_NUMBER_PATTERN, $this->idempotencyKey)) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A cashier posting key must be an official receipt number.');
+        }
+        if ($this->providerTotalCentavos !== null) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A cashier posting has no provider total.');
+        }
+        if ($this->tender->cashReceivedCentavos < $this->amountCentavos) {
+            throw new LedgerPostingException('INVALID_AMOUNT', 'Cash received cannot be less than the amount.');
+        }
+        // Remarks: plain text, the same rule as the cashier form (trimmed text that fits the TEXT column).
+        $remarks = $this->remarks;
+        if ($remarks !== null && ($remarks !== trim($remarks) || !mb_check_encoding($remarks, 'UTF-8') || strlen($remarks) > 65535)) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'Remarks must be plain trimmed text.');
+        }
     }
 }
 
@@ -160,14 +347,15 @@ final class LedgerPostingResult
         public readonly string $amount,
         public readonly bool $allocationApplied,
         public readonly array $allocations,
-        public readonly bool $replayed
+        public readonly bool $replayed,
+        public readonly ?string $changeAmount = null   // S0-2b: CASHIER only (DECIMAL string); null for GATEWAY
     ) {
     }
 
-    /** The comparable body of the result (everything except the replay flag). */
+    /** The comparable body of the result (everything except the replay flag). Unchanged for GATEWAY. */
     public function toArray(): array
     {
-        return [
+        $body = [
             'payment_id' => $this->paymentId,
             'reference_number' => $this->referenceNumber,
             'status' => $this->status,
@@ -175,6 +363,10 @@ final class LedgerPostingResult
             'allocation_applied' => $this->allocationApplied,
             'allocations' => $this->allocations,
         ];
+        if ($this->changeAmount !== null) {
+            $body['change_amount'] = $this->changeAmount;
+        }
+        return $body;
     }
 }
 
