@@ -11,6 +11,9 @@ declare(strict_types=1);
  *   5. preflight -> migration -> validation again from the repository files (validation: every check passes)
  *   6. AC-30.12: UPDATE and DELETE are refused on both tables; the CHECKs and foreign keys refuse bad rows
  *      (inside one transaction, rolled back)
+ *   6b. the test kit's safety net: the start-of-test check fails closed on a missing or a changed trigger, and a
+ *      trigger swap interrupted by a fatal error or exit() (helpers/ledger-selection-swap-crash-worker.php) is
+ *      restored by the kit's shutdown handler
  *   7. end state: both tables, the five triggers, no rows
  * Step 5 re-applies the migration from the file, so a migration file that lost a trigger fails this test (mutation M4).
  * The scripts run through the mysql/mariadb client (they use DELIMITER): ACADEMIC_TERM_TEST_MYSQL is its path.
@@ -206,6 +209,50 @@ try {
     $pdo->rollBack();
     mg(mgFootprint($pdo) === $footprint && (int) $pdo->query('SELECT (SELECT COUNT(*) FROM payment_allocation_selections) + (SELECT COUNT(*) FROM payment_selection_items)')->fetchColumn() === 0,
         'the rolled-back checks left no row');
+
+    // 6b. The test kit's safety net (S0-2b2a follow-up). The start-of-test check fails closed on a missing or a changed
+    //     trigger, and a swap interrupted by a fatal error or exit() is restored by the kit's shutdown handler.
+    ledgerSelectionAssertTriggers($pdo);
+    mg(true, 'the start-of-test check accepts the five migration triggers');
+    $kitRefuses = static function (PDO $pdo, string $expect): bool {
+        try {
+            ledgerSelectionAssertTriggers($pdo);
+        } catch (RuntimeException $e) {
+            return str_contains($e->getMessage(), $expect);
+        }
+        return false;
+    };
+    $original = $pdo->query('SHOW CREATE TRIGGER `trg_psi_before_insert`')->fetch(PDO::FETCH_ASSOC);
+    $pdo->exec('DROP TRIGGER `trg_psi_before_insert`');
+    $missingRefused = $kitRefuses($pdo, 'missing: trg_psi_before_insert');
+    $pdo->exec((string) $original['SQL Original Statement']);
+    mg($missingRefused, 'the start-of-test check fails closed when a trigger is missing (trg_psi_before_insert)');
+    $original = $pdo->query('SHOW CREATE TRIGGER `trg_psi_no_update`')->fetch(PDO::FETCH_ASSOC);
+    $pdo->exec('DROP TRIGGER `trg_psi_no_update`');
+    $pdo->exec("CREATE TRIGGER trg_psi_no_update BEFORE UPDATE ON payment_selection_items FOR EACH ROW
+        BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'S02B2A-MIG changed text'; END");
+    $changedRefused = $kitRefuses($pdo, 'changed: trg_psi_no_update');
+    $pdo->exec('DROP TRIGGER `trg_psi_no_update`');
+    $pdo->exec((string) $original['SQL Original Statement']);
+    mg($changedRefused, 'the start-of-test check fails closed when a trigger body differs from the migration (trg_psi_no_update)');
+    ledgerSelectionAssertTriggers($pdo);
+    mg(true, 'the triggers are exactly the migration ones again');
+    foreach (['fatal', 'exit'] as $mode) {
+        $proc = proc_open([PHP_BINARY, __DIR__ . '/helpers/ledger-selection-swap-crash-worker.php', $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, null, ['bypass_shell' => true]);
+        $out = (string) stream_get_contents($pipes[1]);
+        $err = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $code = proc_close($proc);
+        $restored = true;
+        try {
+            ledgerSelectionAssertTriggers($pdo);
+        } catch (RuntimeException) {
+            $restored = false;
+        }
+        mg($code !== 0 && str_contains($out, 'DROPPED 4') && str_contains($err, 'restored at shutdown') && $restored,
+            "a swap interrupted by $mode (exit $code, after 4 triggers were dropped) is restored by the shutdown handler, exactly as in the migration");
+    }
 } catch (Throwable $e) {
     echo 'ERROR: ' . get_class($e) . ': ' . $e->getMessage() . ' (line ' . $e->getLine() . ")\n";
     $failed = true;
