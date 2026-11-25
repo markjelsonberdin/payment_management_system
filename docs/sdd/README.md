@@ -40,7 +40,8 @@ Statuses: DRAFT (written, awaiting owner review) · APPROVED · PLANNED (not wri
 | SPEC-70 | Audit and Operations | PLANNED |
 | SPEC-80 | Identity and Access | PLANNED |
 | SPEC-90 | External Integration Contracts | PLANNED |
-| SPEC-A1 – SPEC-A6 | Architecture, data, security, deployment, migration, test strategy | PLANNED |
+| SPEC-A1 | Architecture and Service Boundaries | **APPROVED** (rev 3, 2026-11-24; rev 4 records the S0-2b / S0-2b2 split); A1-4a scheduler choice deferred to go-live |
+| SPEC-A2 – SPEC-A6 | Data, security, deployment, migration, test strategy | PLANNED |
 
 ## Diagrams
 
