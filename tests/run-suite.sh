@@ -19,8 +19,16 @@
 #   SUITE_ENV_<name>         extra KEY=VALUE settings (space-separated) for one test only, same <name> rule
 #                            (for example settings that would change other tests if set for the whole run)
 #   plus the test settings themselves (ACADEMIC_TERM_TEST_*, FEE_SETUP_TEST_*, MANAGED_BILLING_TEST_*, ...).
+# SUITE_ENV_FILE, when set, must be a readable file outside the repository; otherwise the runner refuses (exit 2).
 # Set-up scripts (setup-*.php, seed-*.php) are not tests and are never run here.
+# Deployment preflights (*-preflight.php) are GATES, not tests (review RR-1): they are never run by the suite, only on
+# purpose on the deployment host, where their failing exit codes block a deployment. The runner lists them as skipped.
+# Requires bash 4.4 or newer (empty arrays are expanded under `set -u`; Git Bash 5.x is fine).
 set -u
+if [ -n "${SUITE_ENV_FILE:-}" ] && { [ ! -f "$SUITE_ENV_FILE" ] || [ ! -r "$SUITE_ENV_FILE" ]; }; then
+  echo "REFUSED: SUITE_ENV_FILE is set but is not a readable file: $SUITE_ENV_FILE" >&2
+  exit 2
+fi
 OUT=${1:?usage: tests/run-suite.sh OUT_DIR [tests/name.php ...]}
 shift
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -41,9 +49,11 @@ if [ $# -gt 0 ]; then FILES=("$@"); else FILES=(tests/*.php); fi
 SUMMARY="$OUT/summary.tsv"
 : > "$SUMMARY"
 pass=0; fail=0; notrun=0
+gates=()
 for f in "${FILES[@]}"; do
   n=$(basename "$f" .php)
   case "$n" in setup-*|seed-*) continue ;; esac
+  case "$n" in *-preflight) gates+=("$n"); continue ;; esac
   bin=$PHP
   case "$ZIP_TESTS" in *" $n "*) bin=$PHP_ZIP ;; esac
   argsVar="SUITE_ARGS_${n//-/_}"
@@ -65,5 +75,10 @@ for f in "${FILES[@]}"; do
   printf '%s\t%s\t%s\t%ss\t%s\n' "$n" "$status" "$rc" "$secs" "$last" >> "$SUMMARY"
   printf '%-70s %-8s (exit %s, %ss)\n' "$n" "$status" "$rc" "$secs"
 done
+if [ ${#gates[@]} -gt 0 ]; then
+  echo "SKIPPED GATES (deployment preflights, never run by the suite; run them on the deployment host): ${gates[*]}"
+else
+  echo "SKIPPED GATES: none"
+fi
 echo "TOTAL: $((pass + fail + notrun)) tests: $pass PASS, $fail FAIL, $notrun NOT RUN. Logs: $OUT"
 [ "$fail" -eq 0 ]

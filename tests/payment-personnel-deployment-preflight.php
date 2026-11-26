@@ -4,8 +4,8 @@ if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
 require_once __DIR__ . '/../config/database.php';
 $pdo = db();
 if (!$pdo) {
-    echo "SKIP: Core database is unavailable (SMS2_DB_* settings); MIS personnel deployment cannot be certified.\n";
-    exit(77);
+    fwrite(STDERR, "BLOCKED: Core database is unavailable; MIS personnel deployment cannot be certified.\n");
+    exit(2);
 }
 $database = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
 $failures = [];
