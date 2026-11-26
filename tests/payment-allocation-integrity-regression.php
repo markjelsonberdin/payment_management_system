@@ -138,11 +138,16 @@ $concern = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/Payme
 // the Ledger turns it into the same (context, target) pair for allocatePayment(). Same rule, checked where it now lives.
 $contract = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/ledger/PaymentLedgerPosting.php');
 $ledgerSource = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/ledger/InProcessPaymentLedger.php');
+// S0-2b2a: one item still maps to the legacy pair (SPECIFIC_ITEM, id); several items go as SPECIFIC_ITEMS with the
+// list from allocationItemIds(), which the Ledger passes to allocatePayment() next to the pair.
 $check(str_contains($cashier, "'SPECIFIC_ITEM' => AllocationSelection::specificItems([(int) \$itemId])")
     && str_contains($cashier, "'CATEGORY_PRIORITY' => AllocationSelection::legacyCategory((int) \$categoryId)")
-    && str_contains($contract, "self::SPECIFIC_ITEMS => ['SPECIFIC_ITEM', \$this->billingItemIds[0]]")
+    && str_contains($cashier, 'return AllocationSelection::specificItems($itemIds);')
+    && str_contains($contract, "? ['SPECIFIC_ITEM', \$this->billingItemIds[0]]")
+    && str_contains($contract, ": ['SPECIFIC_ITEMS', null]")
     && str_contains($contract, "self::LEGACY_CATEGORY => ['CATEGORY_PRIORITY', \$this->targetId]")
-    && str_contains($ledgerSource, '[$allocationContext, $allocationTargetId] = $selection->toAllocationContext();'),
+    && str_contains($ledgerSource, '[$allocationContext, $allocationTargetId] = $selection->toAllocationContext();')
+    && str_contains($ledgerSource, '$selection->allocationItemIds()'),
     'Cashier passes the correct target identifier.');
 // S0-2a: the webhook posts through the Ledger (postPayment allocates); the Ledger never owns a transaction.
 $ledger = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/ledger/InProcessPaymentLedger.php');

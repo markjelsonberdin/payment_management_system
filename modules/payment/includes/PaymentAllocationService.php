@@ -41,10 +41,38 @@ final class PaymentAllocationService
     }
 
     /**
+     * S0-2b2a: the remaining enrollment balance of a billing, in integer centavos: the sum of remaining_amount over the
+     * same items an ENROLLMENT_PRIORITY allocation would fill (enrollment items of this billing, tuition excluded).
+     * Built from the same scope query as allocatePayment(), so the Ledger's enrollment minimum (B2-4) and the
+     * allocation can never disagree about the scope. Must run inside the posting transaction; the rows are read
+     * FOR UPDATE, exactly as the allocation reads them (the Cashier has already locked them, D-1b).
+     */
+    public function enrollmentPriorityScopeCentavos(int $billingId): int
+    {
+        if (!$this->pdo->inTransaction()) {
+            throw new LogicException('The enrollment scope can only be read inside a transaction.');
+        }
+        [$sql, $params] = $this->eligibleItemQuery('ENROLLMENT_PRIORITY', $billingId, null, 'Walk-in', $this->lockClause());
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        $total = 0;
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
+            $total += $this->toCentavos($item['remaining_amount'], 'Billing item remaining amount');
+        }
+        return $total;
+    }
+
+    /**
      * S0-2a: $amountPaid also accepts a DECIMAL string ("1500.50"). The Ledger passes a string so no float
      * reaches the allocation. The float form stays for the callers not moved yet (cashier, concerns); both are
      * converted to integer centavos by toCentavos() below, exactly as before.
      *
+     * S0-2b2a: context SPECIFIC_ITEMS with $billingItemIds pays several named items of this billing (Cashier walk-in
+     * only). Every listed item must belong to the billing, be unpaid and have remaining_amount > 0; one invalid item
+     * refuses the whole posting (an item is never dropped silently). The amount may be less than the items' total
+     * (the last item is then partly paid), never more. The single-item context SPECIFIC_ITEM is unchanged.
+     *
+     * @param list<int> $billingItemIds SPECIFIC_ITEMS only
      * @return array{payment_id:int,allocated_amount:string,idempotent_replay:bool}
      */
     public function allocatePayment(
@@ -53,7 +81,8 @@ final class PaymentAllocationService
         int $billingId,
         string|float $amountPaid,
         string $allocationContext = 'ENROLLMENT_PRIORITY',
-        ?int $billingItemId = null
+        ?int $billingItemId = null,
+        array $billingItemIds = []
     ): array {
         $ownsTransaction = false;
         try {
@@ -132,11 +161,16 @@ final class PaymentAllocationService
                 $billingId,
                 $billingItemId,
                 (string) $payment['transaction_type'],
-                $lock
+                $lock,
+                $billingItemIds
             );
             $itemStmt = $this->pdo->prepare($sql);
             $itemStmt->execute($params);
             $items = $itemStmt->fetchAll(PDO::FETCH_ASSOC);
+            if ($allocationContext === 'SPECIFIC_ITEMS' && count($items) !== count($billingItemIds)) {
+                // A listed item is of another billing, already paid, or has nothing left: refuse everything.
+                throw new RuntimeException('One or more selected billing items are not payable for this billing.');
+            }
             if ($items === []) throw new RuntimeException('No eligible billing items found for allocation.');
 
             $totalPayableCents = 0;
@@ -220,14 +254,49 @@ final class PaymentAllocationService
         throw new RuntimeException('Payment source is not eligible for allocation.');
     }
 
-    /** @return array{0:string,1:array<string,int>} */
+    /**
+     * @param list<int> $itemIds SPECIFIC_ITEMS only
+     * @return array{0:string,1:array<string,int>}
+     */
     private function eligibleItemQuery(
         string $context,
         int $billingId,
         ?int $targetId,
         string $transactionType,
-        string $lock
+        string $lock,
+        array $itemIds = []
     ): array {
+        if ($context !== 'SPECIFIC_ITEMS' && $itemIds !== []) {
+            throw new RuntimeException('Only a specific-items allocation takes a list of billing items.');
+        }
+        if ($context === 'SPECIFIC_ITEMS') {
+            // S0-2b2a: several named items, Cashier walk-in only (the portal and the webhook use SPECIFIC_ITEM).
+            if ($transactionType !== 'Walk-in') {
+                throw new RuntimeException('Several specific items are accepted only for a Cashier walk-in payment.');
+            }
+            if ($itemIds === [] || !array_is_list($itemIds) || count(array_unique($itemIds)) !== count($itemIds)) {
+                throw new RuntimeException('Specific-items allocation needs a list of different billing items.');
+            }
+            $params = [':billing_id' => $billingId];
+            $marks = [];
+            foreach ($itemIds as $i => $itemId) {
+                if (!is_int($itemId) || $itemId <= 0) throw new RuntimeException('A selected billing item id is not valid.');
+                $marks[] = ":item_$i";
+                $params[":item_$i"] = $itemId;
+            }
+            // Order inside the selection until FS-T14: the same order GENERAL_PRIORITY uses today (category priority,
+            // then billing_item_id). FS-T14 replaces it with the order of the billing's fee schedule snapshot.
+            return [
+                "SELECT bi.billing_item_id, bi.remaining_amount
+                 FROM billing_items bi
+                 JOIN fees f ON bi.fee_id = f.fee_id
+                 JOIN fee_categories fc ON f.category_id = fc.category_id
+                 WHERE bi.billing_id = :billing_id AND bi.billing_item_id IN (" . implode(', ', $marks) . ")
+                   AND bi.status != 'Paid' AND bi.remaining_amount > 0
+                 ORDER BY fc.priority_order, bi.billing_item_id{$lock}",
+                $params,
+            ];
+        }
         if ($context === 'GENERAL_PRIORITY') {
             return [
                 "SELECT bi.billing_item_id, bi.remaining_amount

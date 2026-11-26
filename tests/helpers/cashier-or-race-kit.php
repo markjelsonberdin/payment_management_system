@@ -12,6 +12,7 @@ require_once __DIR__ . '/academic-term-test-db.php';
 require_once ROOT_PATH . '/modules/payment/includes/CashierWalkInPaymentService.php';
 require_once ROOT_PATH . '/modules/payment/includes/CashSaleService.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentSafeError.php';
+require_once __DIR__ . '/ledger-selection-test-kit.php';   // S0-2b2a: append-only selection rows of test payments
 
 const ORKIT_CASHIERS = [990801, 990802];
 const ORKIT_STUDENT_USERS = [990901, 990902];
@@ -33,6 +34,7 @@ function orKitSequence(PDO $pdo): ?int
 /** @return array<string,mixed> ids of the fixture rows */
 function orKitCreateFixtures(PDO $pdo): array
 {
+    ledgerSelectionAssertTriggers($pdo);   // S0-2b2a: refuse to start if an earlier clean-up left a trigger missing
     $fx = [];
     $pdo->prepare("INSERT INTO fee_categories (category_name, priority_order, status) VALUES ('D1B-TEST category', 1, 'Active')")->execute();
     $fx['category_id'] = (int) $pdo->lastInsertId();
@@ -71,6 +73,8 @@ function orKitCleanup(PDO $pdo, array $fx, ?int $sequenceBefore): void
     $students = $fx['students'] ?? [];
     if ($students !== []) {
         $in = implode(',', array_map('intval', $students));
+        // S0-2b2a: the append-only selection rows of these test payments first (test-only trigger swap).
+        ledgerSelectionTestDelete($pdo, array_map('intval', $pdo->query("SELECT payment_id FROM payments WHERE student_id IN ($in)")->fetchAll(PDO::FETCH_COLUMN)));
         $pdo->exec("DELETE pa FROM payment_allocations pa JOIN payments p ON p.payment_id = pa.payment_id WHERE p.student_id IN ($in)");
         $pdo->exec('DELETE FROM cashier_payment_idempotency WHERE cashier_user_id IN (' . implode(',', ORKIT_CASHIERS) . ')');
         $pdo->exec("DELETE FROM payments WHERE student_id IN ($in)");

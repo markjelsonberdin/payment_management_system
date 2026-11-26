@@ -15,9 +15,10 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/cashier-or-race-kit.php';   // orKitSequence(), orKitSequenceKey(), the walk-in service
 require_once ROOT_PATH . '/modules/payment/includes/ledger/InProcessPaymentLedger.php';
+require_once __DIR__ . '/ledger-selection-test-kit.php';   // S0-2b2a: append-only selection rows of test payments
 
 const S02B_CASHIERS = [990811, 990812];
-const S02B_STUDENT_USERS = [990961, 990962, 990963, 990964, 990965, 990966];
+const S02B_STUDENT_USERS = [990961, 990962, 990963, 990964, 990965, 990966, 990967, 990968, 990969];   // S0-2b2a: 9 students
 
 /**
  * Students, each with one billing.
@@ -28,6 +29,7 @@ const S02B_STUDENT_USERS = [990961, 990962, 990963, 990964, 990965, 990966];
 function s02bKitCreateFixtures(PDO $pdo, array $layout): array
 {
     academicTestAssertTarget($pdo);
+    ledgerSelectionAssertTriggers($pdo);   // S0-2b2a: refuse to start if an earlier clean-up left a trigger missing
     $fx = ['tuition_created' => false, 'categories' => [], 'fees' => [], 'students' => [], 'billings' => [], 'items' => [], 'labels' => []];
     $hasTuition = (int) $pdo->query('SELECT COUNT(*) FROM fee_categories WHERE category_id = ' . PaymentAllocationService::TUITION_CATEGORY_ID)->fetchColumn() === 1;
     if (!$hasTuition) {
@@ -79,6 +81,7 @@ function s02bKitCleanup(PDO $pdo, array $fx, ?int $sequenceBefore, bool $restore
         $ids = array_map('intval', $pdo->query("SELECT payment_id FROM payments WHERE student_id IN ($in)")->fetchAll(PDO::FETCH_COLUMN));
         if ($ids !== []) {
             $pin = implode(',', $ids);
+            ledgerSelectionTestDelete($pdo, $ids);   // S0-2b2a: append-only selection rows first (test-only trigger swap)
             $pdo->exec("DELETE FROM payment_allocations WHERE payment_id IN ($pin)");
             $pdo->exec("DELETE FROM payment_notifications WHERE event_key IN ('" . implode("','", array_map(static fn(int $id): string => 'payment-success:' . $id, $ids)) . "')");
             $pdo->exec("DELETE FROM payments WHERE payment_id IN ($pin)");

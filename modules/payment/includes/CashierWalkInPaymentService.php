@@ -16,6 +16,9 @@
  * row, it hands the Ledger one postPayment(CASHIER) command inside this same transaction (lock order unchanged). The
  * Ledger key is the receipt number just used (S2B-2). The form key and its fingerprint stay here, in
  * cashier_payment_idempotency, owned by Collections & Cashier. Money is integer centavos on this path (no float).
+ *
+ * S0-2b2a: several items (`item_ids[]`, SPECIFIC_ITEM context) are accepted for the new Cashier screen; today's screen
+ * is unchanged and never sends them. The Ledger stores the selection and enforces the enrollment minimum (B2-4).
  */
 require_once __DIR__ . '/OfficialReceiptService.php';
 require_once __DIR__ . '/PaymentAllocationService.php';
@@ -78,9 +81,12 @@ final class CashierWalkInPaymentService
         if (!is_string($payment_context) || !in_array($payment_context, ['GENERAL_PRIORITY', 'ENROLLMENT_PRIORITY', 'CATEGORY_PRIORITY', 'SPECIFIC_ITEM'], true)) {
             throw new InvalidArgumentException('Select a valid payment context.');
         }
+        $item_ids = self::itemIds($post, $payment_context);   // S0-2b2a: null when the form sends no item_ids[]
         // The fingerprint text must stay byte-identical to the one stored before S0-2b ("1500.00"), so a form sent
         // just before a deploy still replays. fromCentavos() gives the same text number_format($float, 2, '.', '') gave.
-        $requestFingerprint = hash('sha256', json_encode([
+        // S0-2b2a: without item_ids the fields are exactly as before (byte-identical); with item_ids one canonical
+        // field is added at the end: the ids as integers, in the order sent.
+        $fingerprintFields = [
             'student_id' => (int) $student_id,
             'billing_id' => (int) $billing_id,
             'amount_paid' => $amount_paid,
@@ -89,7 +95,11 @@ final class CashierWalkInPaymentService
             'category_id' => $category_id,
             'item_id' => $item_id,
             'remarks' => $remarks,
-        ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        ];
+        if ($item_ids !== null) {
+            $fingerprintFields['item_ids'] = $item_ids;
+        }
+        $requestFingerprint = hash('sha256', json_encode($fingerprintFields, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
 
         $receipts = new OfficialReceiptService($this->pdo);
         $receipts->ensureSequence();   // the year's row exists before the transaction (uses no number)
@@ -129,14 +139,26 @@ final class CashierWalkInPaymentService
             }
 
             // Validation reads (plain reads are safe now: every row this posting will change is already locked).
-            (new PaymentSecurityService($this->pdo))->validatePaymentContext(
-                $payment_context,
-                $amountCentavos,
-                LedgerMoney::storedToCentavos($bill['remaining_balance']),
-                $bill,
-                $payment_context === 'SPECIFIC_ITEM' ? $item_id : null,
-                $category_id
-            );
+            if ($item_ids === null) {
+                (new PaymentSecurityService($this->pdo))->validatePaymentContext(
+                    $payment_context,
+                    $amountCentavos,
+                    LedgerMoney::storedToCentavos($bill['remaining_balance']),
+                    $bill,
+                    $payment_context === 'SPECIFIC_ITEM' ? $item_id : null,
+                    $category_id
+                );
+            } else {
+                // S0-2b2a, several items: the billing-level checks here (same messages). Each item (this billing,
+                // unpaid, remaining > 0) and the selected total are checked by the allocation, which refuses the
+                // whole posting when one item is not payable (rolled back: no OR number is used).
+                if ($amountCentavos <= 0) {
+                    throw new Exception('Invalid Payment Amount: Must be greater than zero.');
+                }
+                if ($amountCentavos > LedgerMoney::storedToCentavos($bill['remaining_balance'])) {
+                    throw new Exception('Invalid Payment Amount: Amount cannot exceed the outstanding balance.');
+                }
+            }
             if ($amountCentavos <= 0) {
                 throw new Exception('Please enter a valid payment amount.');
             }
@@ -156,7 +178,7 @@ final class CashierWalkInPaymentService
                 billingId: (int) $billing_id,
                 amount: $amount_paid,
                 actorUserId: $cashierId,
-                selection: self::selection($payment_context, $category_id, $item_id),
+                selection: self::selection($payment_context, $category_id, $item_id, $item_ids),
                 tender: new CashierTender($cash_received),
                 remarks: $remarks
             ));
@@ -174,8 +196,53 @@ final class CashierWalkInPaymentService
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            // S0-2b2a: the enrollment minimum is a business rule the Cashier must read, so its safe Ledger message
+            // is shown as a validation message (a LedgerPostingException is otherwise shown as a generic error).
+            if ($e instanceof LedgerPostingException && $e->errorCode === 'BELOW_ENROLLMENT_MINIMUM') {
+                throw new RuntimeException($e->getMessage(), 0, $e);
+            }
             throw $e;
         }
+    }
+
+    /**
+     * S0-2b2a: the optional `item_ids[]` list (several items, SPECIFIC_ITEM context). Null when the form does not send
+     * it, so today's screen and its fingerprint are unchanged. Refused before any database work: a mix with `item_id`,
+     * a list for another context, an empty list, a non-integer, a duplicate, or more than AllocationSelection::MAX_ITEMS.
+     *
+     * @param array<string,mixed> $post
+     * @return list<int>|null
+     */
+    private static function itemIds(array $post, string $context): ?array
+    {
+        if (!array_key_exists('item_ids', $post)) {
+            return null;
+        }
+        $raw = $post['item_ids'];
+        $single = $post['item_id'] ?? null;
+        if ($single !== null && $single !== '') {
+            throw new InvalidArgumentException('Invalid Context: Send either one item or a list of items, not both.');
+        }
+        if ($context !== 'SPECIFIC_ITEM') {
+            throw new InvalidArgumentException('Invalid Context: A list of items is only allowed for SPECIFIC_ITEM context.');
+        }
+        if (!is_array($raw) || !array_is_list($raw) || $raw === []) {
+            throw new InvalidArgumentException('Invalid Context: Select at least one item.');
+        }
+        if (count($raw) > AllocationSelection::MAX_ITEMS) {
+            throw new InvalidArgumentException('Invalid Context: Select at most ' . AllocationSelection::MAX_ITEMS . ' items.');
+        }
+        $ids = [];
+        foreach ($raw as $value) {
+            if ((!is_string($value) && !is_int($value)) || !preg_match('/^[1-9][0-9]{0,9}$/D', (string) $value) || (int) $value > 4294967295) {
+                throw new InvalidArgumentException('Invalid Context: Each selected item must be a valid item.');
+            }
+            $ids[] = (int) $value;
+        }
+        if (count(array_unique($ids)) !== count($ids)) {
+            throw new InvalidArgumentException('Invalid Context: An item is selected more than once.');
+        }
+        return $ids;
     }
 
     /**
@@ -199,8 +266,11 @@ final class CashierWalkInPaymentService
      * category or item, so the targets here are positive. GENERAL and ENROLLMENT take no target (the allocation
      * service ignored one before, too).
      */
-    private static function selection(string $context, ?int $categoryId, ?int $itemId): AllocationSelection
+    private static function selection(string $context, ?int $categoryId, ?int $itemId, ?array $itemIds = null): AllocationSelection
     {
+        if ($itemIds !== null) {
+            return AllocationSelection::specificItems($itemIds);   // S0-2b2a: several items (SPECIFIC_ITEM context only)
+        }
         return match ($context) {
             'ENROLLMENT_PRIORITY' => AllocationSelection::enrollmentPriority(),
             'CATEGORY_PRIORITY' => AllocationSelection::legacyCategory((int) $categoryId),

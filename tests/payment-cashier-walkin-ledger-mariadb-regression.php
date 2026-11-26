@@ -26,18 +26,33 @@ declare(strict_types=1);
  * and are stored as exact decimals; amounts with more than two decimals (1.005, 1/3, 2.675) are refused before any
  * claim or OR number. Not part of the --record/--compare parity record.
  *
+ * S0-2b2a:
+ *   - the record also holds the stored selection of every posting ('selections'); --compare maps every difference
+ *     to an allowed change: (1) the new selection rows, (2) an enrollment-priority scenario now refused by the
+ *     enrollment minimum. Any other difference fails. Review S2A-2: the state is never accepted in bulk; each type-(2)
+ *     scenario's own posting (payment, allocations, claim, OR number) is taken out of the old state, its allocations
+ *     are added back to the balances, and the rest must be equal (helpers/cashier-parity-compare.php, with a
+ *     self-test on synthetic records).
+ *   - Part 4 (not part of the record): item_ids[] input checks (refused before any claim or OR number, AC-31.13);
+ *     several items through the service, the fingerprint with item_ids, the same form twice (AC-31.03); the enrollment
+ *     minimum through the service with the exact message and no OR number used (AC-30.09, AC-31.07, AC-31.05); and the
+ *     same-form race with item_ids (--rounds rounds).
+ *   --legacy-parts-only  runs Parts 1-3 only (for recording the 6fe5506 code, which has no item_ids or minimum)
+ *
  * On MariaDB 11.6+ the test refuses to report PASS unless innodb_snapshot_isolation is ON.
  * Usage: ACADEMIC_TERM_TEST_PORT=... ACADEMIC_TERM_TEST_USER=... ACADEMIC_TERM_TEST_PASS=... \
- *        php tests/payment-cashier-walkin-ledger-mariadb-regression.php [--rounds=20] [--record=PATH] [--compare=PATH]
+ *        php tests/payment-cashier-walkin-ledger-mariadb-regression.php [--rounds=20] [--record=PATH] [--compare=PATH] [--legacy-parts-only]
  */
 if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
 require_once __DIR__ . '/helpers/cashier-ledger-test-kit.php';
+require_once __DIR__ . '/helpers/cashier-parity-compare.php';   // S0-2b2a review S2A-2: the strict --compare
 if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
     echo "SKIP: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
     exit(77);
 }
-$opts = getopt('', ['rounds:', 'record:', 'compare:']);
+$opts = getopt('', ['rounds:', 'record:', 'compare:', 'legacy-parts-only']);
 $rounds = max(1, (int) ($opts['rounds'] ?? 20));
+$legacyOnly = isset($opts['legacy-parts-only']);
 $checks = 0;
 function wl(bool $ok, string $message): void
 {
@@ -65,6 +80,10 @@ $fx = s02bKitCreateFixtures($pdo, [
     ['type' => 'Enrollment', 'items' => [['T', 'T', '5000.00', $E], ['M', 'A', '1000.00', $E], ['L', 'B', '500.00', $E]]],
     ['type' => 'Assessment', 'items' => [['A2', 'A', '2000.00', 'Assessment'], ['B2', 'B', '800.00', 'Assessment']]],
     ['type' => 'Assessment', 'items' => [['R', 'A', '10000.00', 'Assessment']]],
+    // S0-2b2a Part 4 only. The 46 scenarios never touch these billings, and their state is recorded before Part 4.
+    ['type' => 'Assessment', 'items' => [['X1', 'A', '300.00', 'Assessment'], ['X2', 'B', '200.00', 'Assessment'], ['X3', 'T', '1000.00', 'Assessment']]],
+    ['type' => 'Enrollment', 'items' => [['ET', 'T', '1000.00', $E], ['EM', 'A', '500.00', $E], ['EL', 'B', '250.00', $E]]],
+    ['type' => 'Assessment', 'items' => [['Y1', 'A', '5000.00', 'Assessment'], ['Y2', 'B', '5000.00', 'Assessment']]],
 ]);
 [$s1, $s2, $s3] = $fx['students'];
 [$b1, $b2, $b3] = $fx['billings'];
@@ -241,6 +260,22 @@ try {
     }
     $record['state'] = ['payments' => $payments, 'allocations' => $allocations, 'billing' => $billing, 'claims' => $claims,
         'or_sequence_used' => (orKitSequence($pdo) ?? 1) - $start];
+    // S0-2b2a: the stored selection of each posting, kept apart from 'state' (allowed difference (1) against 6fe5506).
+    $selections = [];
+    $categoryCode = array_flip($fx['categories']);
+    foreach ($pdo->query("SELECT payment_id FROM payments WHERE student_id IN ($in) ORDER BY payment_id")->fetchAll(PDO::FETCH_COLUMN) as $pid) {
+        $sel = ledgerSelectionRead($pdo, (int) $pid);
+        if ($sel === null) continue;
+        $selections[$paymentLabel((int) $pid)] = [$sel['source'], $sel['type'], $sel['category_id'] === null ? null : ($categoryCode[$sel['category_id']] ?? '?'),
+            array_map(static fn(int $i): string => $fx['labels'][$i] ?? '?', $sel['items'])];
+    }
+    $record['selections'] = $selections;
+    if (!$legacyOnly) {
+        wl($selections === ['P1' => ['CASHIER', 'ENROLLMENT_PRIORITY', null, []], 'P2' => ['CASHIER', 'ALL_OUTSTANDING', null, []],
+            'P3' => ['CASHIER', 'LEGACY_CATEGORY', 'A', []], 'P4' => ['CASHIER', 'SPECIFIC_ITEMS', null, ['B2']], 'P5' => ['CASHIER', 'ALL_OUTSTANDING', null, []],
+            'P6' => ['CASHIER', 'SPECIFIC_ITEMS', null, ['T']], 'P7' => ['CASHIER', 'ALL_OUTSTANDING', null, []]],
+            'AC-30.01 S0-2b2a: each of the 7 postings stored its selection (general -> ALL_OUTSTANDING, category -> LEGACY_CATEGORY, item -> SPECIFIC_ITEMS); got ' . json_encode($selections));
+    }
 
     // Expected state (standing checks; the comparison with the old code is the parity proof).
     wl(count($payments) === 7 && $record['state']['or_sequence_used'] === 7, 'seven postings used exactly seven OR numbers (failures used none)');
@@ -389,11 +424,163 @@ if (!$failed) {
     }
 }
 
+// ---------------------------------------------------------------- Part 4: several items and the enrollment minimum (S0-2b2a)
+// Through the real service, on billings B4-B6 that the 46 scenarios never touch. Not part of the parity record.
+$part4 = ['input_refused' => 0, 'race_rounds' => 0, 'race_ok' => 0, 'race_bad' => 0];
+if (!$failed && !$legacyOnly) {
+    try {
+        [, , , $s4, $s5, $s6] = $fx['students'];
+        [, , , $b4, $b5, $b6] = $fx['billings'];
+        $itemId = static fn(string $label): int => $fx['items'][$label];
+        $claimCount = $pdo->prepare('SELECT COUNT(*) FROM cashier_payment_idempotency WHERE cashier_user_id = ? AND idempotency_key = ?');
+        /** $claims = the claim rows the key must have afterwards (0 for a new key; 1 when the key's first form already posted). */
+        $refusedWith = static function (array $form, string $message, string $what, int $claims = 0) use ($pdo, $svc, $c1, $claimCount): string {
+            $seq0 = orKitSequence($pdo) ?? 1;
+            $got = null;
+            try {
+                $svc->post($form, $c1);
+            } catch (Throwable $e) {
+                $got = $e->getMessage();
+            }
+            $claimCount->execute([$c1, $form['idempotency_key']]);
+            wl($got === $message && (int) $claimCount->fetchColumn() === $claims && (orKitSequence($pdo) ?? 1) === $seq0,
+                "$what: refused with \"$message\", no new claim, no OR number (got " . json_encode($got, JSON_UNESCAPED_UNICODE) . ')');
+            return (string) $got;
+        };
+        /** The S0-2b2a fingerprint of a form with item_ids: the c8168cb fields unchanged, plus 'item_ids' (integers, in the order sent). */
+        $itemIdsFingerprint = static function (array $form): string {
+            $amount = (float) trim((string) $form['amount_paid']);
+            $cashText = trim((string) ($form['cash_received'] ?? ''));
+            $cash = $cashText === '' ? $amount : (float) $cashText;
+            return hash('sha256', json_encode([
+                'student_id' => (int) $form['student_id'], 'billing_id' => (int) $form['billing_id'],
+                'amount_paid' => number_format($amount, 2, '.', ''), 'cash_received' => number_format($cash, 2, '.', ''),
+                'payment_context' => $form['payment_context'], 'category_id' => null, 'item_id' => null,
+                'remarks' => trim((string) ($form['remarks'] ?? '')),
+                'item_ids' => array_map('intval', $form['item_ids']),
+            ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        };
+
+        // a. item_ids input checks (AC-31.13): refused before the transaction.
+        $list = static fn(array $ids): array => array_map('strval', $ids);
+        $badInput = [
+            'item_id and item_ids together' => ['SPECIFIC_ITEM', ['item_id' => (string) $itemId('X1'), 'item_ids' => $list([$itemId('X2')])], 'Invalid Context: Send either one item or a list of items, not both.'],
+            'item_ids with GENERAL_PRIORITY' => ['GENERAL_PRIORITY', ['item_ids' => $list([$itemId('X1')])], 'Invalid Context: A list of items is only allowed for SPECIFIC_ITEM context.'],
+            'an empty item_ids list' => ['SPECIFIC_ITEM', ['item_ids' => []], 'Invalid Context: Select at least one item.'],
+            'item_ids that is not a list' => ['SPECIFIC_ITEM', ['item_ids' => ['a' => (string) $itemId('X1')]], 'Invalid Context: Select at least one item.'],
+            'item_ids as one value' => ['SPECIFIC_ITEM', ['item_ids' => (string) $itemId('X1')], 'Invalid Context: Select at least one item.'],
+            'a decimal item id' => ['SPECIFIC_ITEM', ['item_ids' => ['1.5']], 'Invalid Context: Each selected item must be a valid item.'],
+            'item id 0' => ['SPECIFIC_ITEM', ['item_ids' => ['0']], 'Invalid Context: Each selected item must be a valid item.'],
+            'a negative item id' => ['SPECIFIC_ITEM', ['item_ids' => ['-3']], 'Invalid Context: Each selected item must be a valid item.'],
+            'an array inside item_ids' => ['SPECIFIC_ITEM', ['item_ids' => [[1]]], 'Invalid Context: Each selected item must be a valid item.'],
+            'the same item twice' => ['SPECIFIC_ITEM', ['item_ids' => $list([$itemId('X1'), $itemId('X1')])], 'Invalid Context: An item is selected more than once.'],
+            '51 items' => ['SPECIFIC_ITEM', ['item_ids' => $list(range(1, 51))], 'Invalid Context: Select at most 50 items.'],
+        ];
+        foreach ($badInput as $what => [$context, $extra, $message]) {
+            $refusedWith(s02bKitForm($s4, $b4, '100.00', '100.00', $context, $extra, $key('P4|' . $what)), $message, "part 4 AC-31.13 $what");
+            $part4['input_refused']++;
+        }
+
+        // b. several items through the service: priority order, last partly paid, the fingerprint, the same form twice.
+        $formX = s02bKitForm($s4, $b4, '400.00', '500.00', 'SPECIFIC_ITEM', ['item_ids' => $list([$itemId('X2'), $itemId('X1')])], $key('P4|several'));
+        $seq0 = orKitSequence($pdo) ?? 1;
+        $rx = $svc->post($formX, $c1);
+        $claimRow = $pdo->prepare('SELECT request_fingerprint, payment_id FROM cashier_payment_idempotency WHERE cashier_user_id = ? AND idempotency_key = ?');
+        $claimRow->execute([$c1, $formX['idempotency_key']]);
+        $claimX = $claimRow->fetch(PDO::FETCH_ASSOC) ?: [];
+        $allocX = $pdo->query('SELECT billing_item_id, allocated_amount FROM payment_allocations WHERE payment_id = ' . (int) $rx['payment_id'] . ' ORDER BY allocation_id')->fetchAll(PDO::FETCH_ASSOC);
+        wl(!$rx['replay'] && $rx['receipt_number'] === sprintf('%s-%06d', orKitSequenceKey(), $seq0) && (orKitSequence($pdo) ?? 1) === $seq0 + 1
+            && array_map(static fn(array $a): array => [$fx['labels'][(int) $a['billing_item_id']], (string) $a['allocated_amount']], $allocX) === [['X1', '300.00'], ['X2', '100.00']],
+            'part 4 AC-30.05 several items through the service: one OR number, priority order (until FS-T14), the last item partly paid');
+        wl(ledgerSelectionRead($pdo, (int) $rx['payment_id']) === ['source' => 'CASHIER', 'type' => 'SPECIFIC_ITEMS', 'category_id' => null, 'fee_catalog_group_id' => null,
+            'items' => [$itemId('X2'), $itemId('X1')]], 'part 4 the stored selection keeps the items in the order sent');
+        wl(hash_equals($itemIdsFingerprint($formX), (string) ($claimX['request_fingerprint'] ?? '')) && !hash_equals($c8168cbFingerprint($formX), (string) ($claimX['request_fingerprint'] ?? '')),
+            'part 4 the fingerprint with item_ids = the c8168cb fields plus one canonical item_ids field');
+        $seq1 = orKitSequence($pdo) ?? 1;
+        $rx2 = $svc->post($formX, $c1);
+        wl($rx2['replay'] && $rx2['receipt_number'] === $rx['receipt_number'] && $rx2['payment_id'] === $rx['payment_id'] && (orKitSequence($pdo) ?? 1) === $seq1,
+            'part 4 AC-31.03 the same form with item_ids twice: the first receipt, no new OR number');
+        $refusedWith(array_replace($formX, ['item_ids' => $list([$itemId('X1'), $itemId('X2')])]),
+            'This payment form was already used for different payment details. Refresh and review the student and amount.', 'part 4 same form key, the items in another order', 1);
+        $refusedWith(s02bKitForm($s4, $b4, '10.00', '10.00', 'SPECIFIC_ITEM', ['item_ids' => $list([$itemId('X3'), $itemId('M')])], $key('P4|other billing')),
+            'One or more selected billing items are not payable for this billing.', 'part 4 AC-30.05 an item of another billing (the whole posting is refused)');
+        $refusedWith(s02bKitForm($s4, $b4, '10.00', '10.00', 'SPECIFIC_ITEM', ['item_ids' => $list([$itemId('X3'), $itemId('X1')])], $key('P4|paid item')),
+            'One or more selected billing items are not payable for this billing.', 'part 4 AC-30.05 a paid item (the whole posting is refused)');
+        $refusedWith(s02bKitForm($s4, $b4, '1100.01', '1100.01', 'SPECIFIC_ITEM', ['item_ids' => $list([$itemId('X3'), $itemId('X2')])], $key('P4|above outstanding')),
+            'Invalid Payment Amount: Amount cannot exceed the outstanding balance.', 'part 4 several items above the billing outstanding');
+
+        // c. the enrollment minimum through the service (AC-30.09, AC-31.07, AC-31.05). Scope of B5: 500.00 + 250.00.
+        $minimumMessage = 'Enrollment payment must be exactly the remaining enrollment balance of ₱750.00.';
+        $formE = s02bKitForm($s5, $b5, '500.00', '500.00', 'ENROLLMENT_PRIORITY', [], $key('P4|enrollment 500'));
+        $seqE = orKitSequence($pdo) ?? 1;
+        $gotE = $refusedWith($formE, $minimumMessage, 'part 4 AC-31.07 enrollment 500.00 on a 750.00 enrollment scope');
+        try {
+            $svc->post(s02bKitForm($s5, $b5, '500.00', '500.00', 'ENROLLMENT_PRIORITY', [], $key('P4|enrollment 500 again')), $c1);
+        } catch (Throwable $e) {
+            $safeE = PaymentSafeError::forUser($e, 's02b2a-parity-test');
+        }
+        wl(isset($safeE) && $safeE['kind'] === 'validation' && $safeE['message'] === $minimumMessage, 'part 4 AC-31.07 the Cashier sees the minimum as a validation pop-up with the exact amount');
+        $re = $svc->post(s02bKitForm($s5, $b5, '750.00', '800.00', 'ENROLLMENT_PRIORITY', [], $key('P4|enrollment 750')), $c1);
+        wl($gotE === $minimumMessage && $re['receipt_number'] === sprintf('%s-%06d', orKitSequenceKey(), $seqE) && (orKitSequence($pdo) ?? 1) === $seqE + 1
+            && (string) $pdo->query('SELECT remaining_amount FROM billing_items WHERE billing_item_id = ' . $itemId('ET'))->fetchColumn() === '1000.00',
+            'part 4 AC-31.05 the refusal used no OR number; the 750.00 posting got the very next one; AC-30.10 tuition untouched');
+
+        // d. the same form with item_ids at the same moment, $rounds rounds (AC-30.03, AC-31.03).
+        $worker = __DIR__ . '/helpers/cashier-ledger-race-worker.php';
+        $seqRace4 = orKitSequence($pdo) ?? 1;
+        $raceReceipts = [];
+        for ($i = 1; $i <= $rounds; $i++) {
+            $formKey = bin2hex(random_bytes(32));
+            $at = microtime(true) + 0.6;
+            $procs = $pipes = $out = [];
+            foreach ([0, 1] as $w) {
+                $procs[$w] = proc_open([PHP_BINARY, $worker, (string) $at, (string) $c1, (string) $s6, (string) $b6, '10.00', $formKey, $itemId('Y2') . ',' . $itemId('Y1')],
+                    [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes[$w], null, null, ['bypass_shell' => true]);
+            }
+            foreach ([0, 1] as $w) {
+                $raw = trim((string) stream_get_contents($pipes[$w][1]));
+                $err = trim((string) stream_get_contents($pipes[$w][2]));
+                proc_close($procs[$w]);
+                $out[$w] = json_decode($raw, true) ?: ['status' => 0, 'raw' => $raw . ' ' . $err];
+            }
+            $part4['race_rounds']++;
+            $ok = ($out[0]['status'] ?? 0) === 200 && ($out[1]['status'] ?? 0) === 200;
+            $posted = $ok ? (int) !$out[0]['replay'] + (int) !$out[1]['replay'] : -1;
+            $same = $ok && $out[0]['receipt'] === $out[1]['receipt'] && $out[0]['payment_id'] === $out[1]['payment_id'];
+            $sel = $ok ? ledgerSelectionRead($pdo, (int) $out[0]['payment_id']) : null;
+            $allocated = $ok ? (string) $pdo->query('SELECT COALESCE(SUM(allocated_amount), 0) FROM payment_allocations WHERE payment_id = ' . (int) $out[0]['payment_id'])->fetchColumn() : '';
+            if ($posted === 1 && $same && $allocated === '10.00' && $sel !== null && $sel['items'] === [$itemId('Y2'), $itemId('Y1')]) {
+                $part4['race_ok']++;
+                $raceReceipts[] = (string) $out[0]['receipt'];
+            } else {
+                $part4['race_bad']++;
+                echo "  part 4 race round $i: " . json_encode($out) . " allocated=$allocated\n";
+            }
+        }
+        $expectedReceipts = array_map(static fn(int $k): string => sprintf('%s-%06d', orKitSequenceKey(), $seqRace4 + $k), range(0, $rounds - 1));
+        wl($part4['race_bad'] === 0 && $part4['race_ok'] === $rounds && $raceReceipts === $expectedReceipts,
+            "part 4 AC-30.03 / AC-31.03 the same item_ids form twice at the same moment: one payment, one receipt, one stored selection per round, gapless ($rounds rounds)");
+    } catch (Throwable $e) {
+        echo 'PART 4 ERROR: ' . get_class($e) . ': ' . $e->getMessage() . ' (line ' . $e->getLine() . ")\n";
+        $failed = true;
+    }
+}
+
 try {
     s02bKitCleanup(academicTestPdo(), $fx, $sequenceBefore);
 } catch (Throwable $e) {
     echo 'CLEAN-UP ERROR: ' . $e->getMessage() . "\n";
     $failed = true;
+}
+
+// S0-2b2a review S2A-2: the strict compare itself, on synthetic records (no database).
+if (!$legacyOnly) {
+    try {
+        foreach (s02bStrictParityCompareSelfTest() as [$ok, $message]) wl($ok, $message);
+    } catch (Throwable $e) {
+        echo 'COMPARE SELF-TEST ERROR: ' . $e->getMessage() . "\n";
+        $failed = true;
+    }
 }
 
 // ---------------------------------------------------------------- record / compare (the parity proof)
@@ -404,23 +591,16 @@ if (isset($opts['record'])) {
 if (isset($opts['compare'])) {
     $old = json_decode((string) file_get_contents((string) $opts['compare']), true);
     $diffs = 0;
-    foreach (['scenarios', 'state', 'race'] as $part) {
-        $a = json_encode($old[$part] ?? null, JSON_UNESCAPED_UNICODE);
-        $b = json_encode($record[$part] ?? null, JSON_UNESCAPED_UNICODE);
-        if ($part === 'scenarios') {
-            foreach (array_unique(array_merge(array_keys($old['scenarios'] ?? []), array_keys($record['scenarios']))) as $name) {
-                if (($old['scenarios'][$name] ?? null) !== ($record['scenarios'][$name] ?? null)) {
-                    $diffs++;
-                    echo "  DIFF $name:\n    old " . json_encode($old['scenarios'][$name] ?? null, JSON_UNESCAPED_UNICODE) . "\n    new " . json_encode($record['scenarios'][$name] ?? null, JSON_UNESCAPED_UNICODE) . "\n";
-                }
-            }
-        } elseif ($a !== $b) {
-            $diffs++;
-            echo "  DIFF $part:\n    old $a\n    new $b\n";
-        }
-    }
+    // S0-2b2a, review S2A-2: strict compare. Only (1) new selection rows and (2) enrollment-priority scenarios refused by
+    // the minimum are allowed; the state is never accepted in bulk: each type-(2) scenario's own posting is taken out of
+    // the old state and the rest must be equal (tests/helpers/cashier-parity-compare.php).
+    $result = s02bStrictParityCompare($old, $record);
+    foreach ($result['lines'] as $line) echo '  ' . $line . "\n";
+    $diffs = $result['unmapped'];
     $checks++;
-    echo 'PARITY: ' . count($record['scenarios']) . " scenarios, state and race compared with {$opts['compare']}: $diffs difference(s).\n";
+    echo 'PARITY: ' . count($record['scenarios']) . " scenarios, state and race compared with {$opts['compare']}: $diffs unmapped difference(s); allowed: "
+        . $result['type1'] . ' x (1) stored selection, ' . count($result['type2']) . ' x (2) enrollment minimum'
+        . ($result['type2'] !== [] ? ' (' . implode(', ', $result['type2']) . ')' : '') . ".\n";
     echo '  approved difference (not compared): returned amount type old=' . json_encode(array_unique(array_column($old['approved_differences'] ?? [], 'returned_amount_type')))
         . ' new=' . json_encode(array_unique(array_column($record['approved_differences'], 'returned_amount_type'))) . "\n";
     if ($diffs !== 0) $failed = true;
@@ -428,6 +608,8 @@ if (isset($opts['compare'])) {
 
 echo "race: {$race['one_post_one_replay']}/{$race['rounds']} rounds with exactly one posting and one replay, {$race['bad']} bad\n";
 echo "part 3: {$part3['fingerprint_same']}/{$part3['accepted']} float-sensitive postings keep the c8168cb fingerprint; {$part3['refused']}/5 forms with more than two decimals refused before any claim\n";
+echo $legacyOnly ? "part 4: not run (--legacy-parts-only)\n"
+    : "part 4: {$part4['input_refused']} item_ids input refusals; item_ids race {$part4['race_ok']}/{$part4['race_rounds']} rounds with one posting and one replay, {$part4['race_bad']} bad\n";
 if ($is116plus && !$snapOn) {
     echo "REFUSED: MariaDB {$identity['version']} with innodb_snapshot_isolation OFF. S0-2b must be proven with it ON.\n";
     $failed = true;
