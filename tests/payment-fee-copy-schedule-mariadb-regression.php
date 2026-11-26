@@ -14,8 +14,8 @@ if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
 require_once __DIR__ . '/helpers/fee-schedule-test-kit.php';
 
 if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
-    echo "NOT RUN: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
-    exit(0);
+    echo "SKIP: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
+    exit(77);
 }
 
 $checks = 0;

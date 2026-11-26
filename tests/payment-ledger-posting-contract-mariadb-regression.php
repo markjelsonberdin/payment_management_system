@@ -21,8 +21,8 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
 require_once __DIR__ . '/helpers/ledger-posting-test-kit.php';
 if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
-    echo "NOT RUN: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
-    exit(0);
+    echo "SKIP: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
+    exit(77);
 }
 $rounds = max(1, (int) (getopt('', ['rounds:'])['rounds'] ?? 20));
 $checks = 0;

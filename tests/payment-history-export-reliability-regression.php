@@ -5,8 +5,11 @@ declare(strict_types=1);
 set_time_limit(0);
 $dsn = (string) getenv('ACCOUNTING_REPORTING_TEST_DSN');
 if (!preg_match('/(?:^|;)dbname=([^;]+)/i', $dsn, $databaseMatch)
-    || strtolower(trim($databaseMatch[1])) !== 'payment_history_test'
-    || !preg_match('/(?:^|[;:])host=([^;]+)/i', $dsn, $hostMatch)
+    || strtolower(trim($databaseMatch[1])) !== 'payment_history_test') {
+    echo "SKIP: ACCOUNTING_REPORTING_TEST_DSN does not name the payment_history_test UAT database. No database access was attempted.\n";
+    exit(77);
+}
+if (!preg_match('/(?:^|[;:])host=([^;]+)/i', $dsn, $hostMatch)
     || !in_array(strtolower(trim($hostMatch[1])), ['127.0.0.1', 'localhost'], true)
     || !preg_match('/(?:^|;)port=([^;]+)/i', $dsn, $portMatch)
     || trim($portMatch[1]) !== '3307') {

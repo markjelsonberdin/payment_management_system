@@ -47,8 +47,8 @@ if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
 require_once __DIR__ . '/helpers/cashier-ledger-test-kit.php';
 require_once __DIR__ . '/helpers/cashier-parity-compare.php';   // S0-2b2a review S2A-2: the strict --compare
 if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
-    echo "NOT RUN: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
-    exit(0);
+    echo "SKIP: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
+    exit(77);
 }
 $opts = getopt('', ['rounds:', 'record:', 'compare:', 'legacy-parts-only']);
 $rounds = max(1, (int) ($opts['rounds'] ?? 20));

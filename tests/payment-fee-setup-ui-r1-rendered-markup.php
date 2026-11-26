@@ -9,13 +9,13 @@ declare(strict_types=1);
  * data-fs-uppercase, and appends the computed colours of the visible totals as "<!-- fs-audit totals: [...] -->".
  *
  * Usage: php tests/payment-fee-setup-ui-r1-rendered-markup.php --dir=PATH
- * Exit: 0 PASS, 1 FAIL, 2 NOT RUN (no snapshots). A run without snapshots is never reported as PASS.
+ * Exit: 0 PASS, 1 FAIL, 77 NOT RUN (no snapshots; prints "SKIP: <reason>"). A run without snapshots is never reported as PASS.
  */
 if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
 $opts = getopt('', ['dir:']);
 $dir = $opts['dir'] ?? '';
 $files = $dir !== '' && is_dir($dir) ? glob(rtrim($dir, '/\\') . '/*.html') : [];
-if (!$files) { echo "NOT RUN: no rendered snapshots in '" . $dir . "'. Capture them in a browser first (see the FS-UI-R1 part 3 report).\n"; exit(2); }
+if (!$files) { echo "SKIP: no rendered snapshots in '" . $dir . "'. Capture them in a browser first (see the FS-UI-R1 part 3 report).\n"; exit(77); }
 
 $rules = [
     'GRP-/BRK- system code' => '/\b(?:GRP|BRK)-[A-Z0-9]/',

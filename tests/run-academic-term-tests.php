@@ -23,8 +23,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/helpers/academic-term-test-db.php';
 
 if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
-    echo "NOT RUN: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
-    exit(0);
+    echo "SKIP: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
+    exit(77);
 }
 $iterations = max(1, (int) (getopt('', ['iterations:'])['iterations'] ?? 30));
 $server = academicTestServer();

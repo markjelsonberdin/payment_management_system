@@ -20,8 +20,8 @@ require_once __DIR__ . '/helpers/fee-schedule-test-kit.php';
 require_once ROOT_PATH . '/modules/payment/includes/FeeCatalogApiController.php';
 require_once ROOT_PATH . '/modules/payment/includes/AcademicTermApiController.php';
 if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
-    echo "NOT RUN: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
-    exit(0);
+    echo "SKIP: ACADEMIC_TERM_TEST_* settings are not set. No database access was attempted.\n";
+    exit(77);
 }
 $rounds = max(1, (int) (getopt('', ['rounds:'])['rounds'] ?? 10));
 $checks = 0;
