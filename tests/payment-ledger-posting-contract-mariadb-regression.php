@@ -198,9 +198,10 @@ try {
     lcRefused(fn() => $ledger->postPayment(new PostPaymentCommand(PostPaymentCommand::SOURCE_GATEWAY, 'S02A-TEST-unknown', $s2, $b2, '100.00', 10228)),
         'PAYMENT_NOT_FOUND', 'an unknown key is refused');
     // S0-2b moved the Cashier onto the Ledger (its checks: payment-ledger-cashier-contract-mariadb-regression.php).
-    // Payment concerns are still refused until S0-2c.
+    // S0-2c moved the payment concern too (its checks: payment-ledger-concern-contract-mariadb-regression.php). A gateway
+    // attempt's reference used as a CONCERN command, without the concern evidence, is refused before any database work.
     lcRefused(fn() => $ledger->postPayment(new PostPaymentCommand(PostPaymentCommand::SOURCE_CONCERN, $a2['reference'], $s2, $b2, '100.00')),
-        'SOURCE_NOT_MOVED', 'concern posts are not accepted until S0-2c');
+        'INVALID_COMMAND', 'a concern command without the concern evidence is refused (S0-2c)');
     $pdo->rollBack();
 
     // ---------------------------------------------------------------- 8. changePendingStatus: Pending rows only

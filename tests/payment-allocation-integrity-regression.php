@@ -160,6 +160,12 @@ $commit = $outbox === false ? false : strpos($webhook, 'commit()', $outbox);
 $check($post > 0 && $begin !== false && $outbox !== false && $commit !== false && $begin < $post && $post < $outbox && $outbox < $commit
     && str_contains($ledger, 'allocatePayment(') && !str_contains($ledger, 'beginTransaction(') && !str_contains($ledger, '->commit(') && !str_contains($ledger, '->rollBack('),
     'PayMongo allocation (inside the Ledger) and audit remain in one caller-owned transaction.');
-$check(str_contains($concern,'beginTransaction()') && str_contains($concern,'allocatePayment(') && str_contains($concern,'->commit()'), 'Payment Concern allocation remains in its approval transaction.');
+// S0-2c: the concern's allocation now runs inside the Ledger (postConcern), which never owns a transaction; the concern
+// service posts it inside its approval transaction. Same rule, checked where it now lives.
+$concernBranch = substr($ledger, (int) strpos($ledger, 'private function postConcern('), (int) strpos($ledger, 'private function sameConcernBody(') - (int) strpos($ledger, 'private function postConcern('));
+$verifyConcern = substr($concern, (int) strpos($concern, 'function verifyConcern('));
+$check(str_contains($verifyConcern,'beginTransaction()') && str_contains($verifyConcern,'->postPayment(') && str_contains($verifyConcern,'->commit()')
+    && strpos($verifyConcern, 'beginTransaction()') < strpos($verifyConcern, '->postPayment(') && strpos($verifyConcern, '->postPayment(') < strpos($verifyConcern, '->commit()')
+    && $concernBranch !== '' && str_contains($concernBranch, 'allocatePayment('), 'Payment Concern allocation remains in its approval transaction.');
 
 echo "Batch 4J centralized allocation integrity: {$count} assertions passed.\n";

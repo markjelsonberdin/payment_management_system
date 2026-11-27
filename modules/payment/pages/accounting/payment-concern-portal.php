@@ -328,7 +328,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                         </div>
                                         <div class="col-md-6">
                                             <label class="form-label small fw-bold text-muted">Payment Channel</label>
-                                            <select name="verified_channel" class="form-select form-select-sm"><option value="">Select channel</option><?php foreach(['GCash','Maya','PayMongo','Bank Transfer','Other'] as $channel): ?><option value="<?= $channel ?>" <?= $canConcernEvidence && strcasecmp((string)($row['bank_name'] ?? ''), $channel) === 0 ? 'selected' : '' ?>><?= $channel ?></option><?php endforeach; ?></select>
+                                            <select name="verified_channel" class="form-select form-select-sm"><option value="">Select channel</option><?php foreach(['Bank Transfer'] as $channel): ?><option value="<?= $channel ?>" <?= $canConcernEvidence && strcasecmp((string)($row['bank_name'] ?? ''), $channel) === 0 ? 'selected' : '' ?>><?= $channel ?></option><?php endforeach; ?></select>
                                         </div>
                                         <div class="col-md-6">
                                             <label class="form-label small fw-bold text-muted">Transaction Date</label>

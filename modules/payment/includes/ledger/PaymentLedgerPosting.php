@@ -21,8 +21,9 @@ declare(strict_types=1);
  *   3. A posted payment is never changed again (append-only financial history, ADR-001 rule 4).
  *   4. Allocation goes through PaymentAllocationService only. The Ledger does not copy its logic.
  *
- * S0-2a moved the PayMongo webhook (GATEWAY). S0-2b moves the Cashier walk-in (CASHIER). Payment concerns (S0-2c),
- * create-qr-payment (S0-2d) and the frozen Student Portal (S0-2e) still write directly for now.
+ * S0-2a moved the PayMongo webhook (GATEWAY). S0-2b moves the Cashier walk-in (CASHIER). S0-2c moves the Accounting
+ * Officer's payment concern Verify (CONCERN). create-qr-payment (S0-2d) and the frozen Student Portal (S0-2e) still
+ * write directly for now.
  */
 
 interface PaymentLedgerPosting
@@ -270,6 +271,42 @@ final class CashierTender
 }
 
 /**
+ * S0-2c: the evidence an Accounting Officer reviewed before verifying a payment concern. Checked before any database
+ * work. Only Bank Transfer (AUB HelloMoney Pay Bills or an AUB branch walk-in, SPEC-41 PC-7) can be posted as a
+ * concern; any other channel is refused with the AC-41.26 message (owner decision C-5).
+ */
+final class ConcernEvidence
+{
+    public const CHANNEL_BANK_TRANSFER = 'Bank Transfer';
+    public const UNSUPPORTED_CHANNEL_MESSAGE = 'Not a supported channel. Please pay online by QR Ph.';
+
+    /**
+     * @param string $bankReference   already trimmed and upper-cased by the caller; stored in payments.reference_number
+     * @param string $transactionDate YYYY-MM-DD, a real calendar date; stored in payments.payment_date
+     */
+    public function __construct(
+        public readonly int $concernId,
+        public readonly string $bankReference,
+        public readonly string $transactionDate,
+        public readonly string $channel
+    ) {
+        if ($concernId <= 0) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'The payment concern id is not valid.');
+        }
+        if ($bankReference === '' || $bankReference !== strtoupper(trim($bankReference)) || !mb_check_encoding($bankReference, 'UTF-8')
+            || preg_match('/[\x00-\x1F\x7F]/', $bankReference) || mb_strlen($bankReference, 'UTF-8') > 100) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'The bank reference is missing or malformed.');
+        }
+        if (!preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $transactionDate, $d) || !checkdate((int) $d[2], (int) $d[3], (int) $d[1])) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'The transaction date is not a valid date.');
+        }
+        if ($channel !== self::CHANNEL_BANK_TRANSFER) {
+            throw new LedgerPostingException('UNSUPPORTED_CHANNEL', self::UNSUPPORTED_CHANNEL_MESSAGE, 422);
+        }
+    }
+}
+
+/**
  * What a caller asks the Ledger to post. Built explicitly by the caller: never from $_POST or a raw page array.
  * The constructor refuses a bad command before any database work.
  */
@@ -277,7 +314,7 @@ final class PostPaymentCommand
 {
     public const SOURCE_GATEWAY = 'GATEWAY';   // PayMongo webhook (S0-2a)
     public const SOURCE_CASHIER = 'CASHIER';   // Cashier walk-in (S0-2b)
-    public const SOURCE_CONCERN = 'CONCERN';   // S0-2c: not accepted yet
+    public const SOURCE_CONCERN = 'CONCERN';   // Accounting Officer's payment concern Verify (S0-2c)
 
     /**
      * S0-2b / S0-2b2a (R-3): the official receipt number OfficialReceiptService::consume() produces:
@@ -303,12 +340,18 @@ final class PostPaymentCommand
      *                                            CASHIER (S2B-2): the official receipt number the caller has just
      *                                            used (OfficialReceiptService::consume(), "OR-YYYY-NNNNNN"), stored
      *                                            in payments.reference_number (UNIQUE). See the S0-2b report.
+     *                                            CONCERN (S0-2c, C-2): exactly "concern:{concern_id}", stored in the
+     *                                            Ledger-owned payment_posting_keys (PRIMARY KEY). The bank reference
+     *                                            stays in payments.reference_number. See the S0-2c report.
      * @param string      $amount                 Amount applied to the student balance, DECIMAL string
-     * @param int|null    $providerTotalCentavos  GATEWAY: what PayMongo charged, in centavos (required). CASHIER: null
-     * @param int|null    $actorUserId            Staff user id; null means the system (webhook). CASHIER: required
-     * @param AllocationSelection|null $selection CASHIER: required. GATEWAY: null (the attempt's stored context is used)
-     * @param CashierTender|null       $tender    CASHIER: required (cash received). GATEWAY: null
-     * @param string|null $remarks                CASHIER: plain text, already trimmed by the caller. GATEWAY: null
+     * @param int|null    $providerTotalCentavos  GATEWAY: what PayMongo charged, in centavos (required). CASHIER, CONCERN: null
+     * @param int|null    $actorUserId            Staff user id; null means the system (webhook). CASHIER: required.
+     *                                            CONCERN: required (the verifying Accounting Officer)
+     * @param AllocationSelection|null $selection CASHIER: required. CONCERN: required, ALL_OUTSTANDING (C-3).
+     *                                            GATEWAY: null (the attempt's stored context is used)
+     * @param CashierTender|null       $tender    CASHIER: required (cash received). GATEWAY, CONCERN: null
+     * @param string|null $remarks                CASHIER: plain text, already trimmed by the caller. GATEWAY, CONCERN: null
+     * @param ConcernEvidence|null     $concern   CONCERN: required (S0-2c). GATEWAY, CASHIER: null
      */
     public readonly string $idempotencyKey;
 
@@ -322,7 +365,8 @@ final class PostPaymentCommand
         public readonly ?int $actorUserId = null,
         public readonly ?AllocationSelection $selection = null,
         public readonly ?CashierTender $tender = null,
-        public readonly ?string $remarks = null
+        public readonly ?string $remarks = null,
+        public readonly ?ConcernEvidence $concern = null
     ) {
         if (!in_array($source, [self::SOURCE_GATEWAY, self::SOURCE_CASHIER, self::SOURCE_CONCERN], true)) {
             throw new LedgerPostingException('INVALID_COMMAND', 'Unknown posting source.');
@@ -344,11 +388,39 @@ final class PostPaymentCommand
             throw new LedgerPostingException('INVALID_AMOUNT', 'The provider total is required for a gateway posting.');
         }
         // S0-2b: the gateway posts with the context stored on the attempt; it never sends its own.
-        if ($source === self::SOURCE_GATEWAY && ($selection !== null || $tender !== null || $remarks !== null)) {
-            throw new LedgerPostingException('INVALID_COMMAND', 'A gateway posting takes no selection, tender or remarks.');
+        if ($source === self::SOURCE_GATEWAY && ($selection !== null || $tender !== null || $remarks !== null || $concern !== null)) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A gateway posting takes no selection, tender, remarks or concern.');
         }
         if ($source === self::SOURCE_CASHIER) {
             $this->assertCashierCommand();
+        }
+        if ($source === self::SOURCE_CONCERN) {
+            $this->assertConcernCommand();
+        }
+    }
+
+    /** S0-2c: the rules of a payment concern posting, checked before any database work. */
+    private function assertConcernCommand(): void
+    {
+        if ($this->concern === null) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A concern posting needs the reviewed concern evidence.');
+        }
+        if ($this->idempotencyKey !== 'concern:' . $this->concern->concernId) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A concern posting key must be concern:{concern_id}.');
+        }
+        if ($this->actorUserId === null || $this->actorUserId <= 0) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A concern posting needs the verifying Accounting Officer.');
+        }
+        if ($this->selection === null) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A concern posting needs an allocation selection.');
+        }
+        // C-3: a concern pays every unpaid item of the chosen billing (legacy priority order). The student's own fee
+        // selection on the concern form is S0-2c2 (SPEC-30 LD-3, SPEC-41 G-41.3).
+        if ($this->selection->type !== AllocationSelection::ALL_OUTSTANDING) {
+            throw new LedgerPostingException('SELECTION_NOT_SUPPORTED', 'A concern posting pays all outstanding items until S0-2c2.', 422);
+        }
+        if ($this->providerTotalCentavos !== null || $this->tender !== null || $this->remarks !== null) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A concern posting takes no provider total, tender or remarks.');
         }
     }
 
@@ -357,6 +429,9 @@ final class PostPaymentCommand
     {
         if ($this->selection === null || $this->tender === null) {
             throw new LedgerPostingException('INVALID_COMMAND', 'A cashier posting needs an allocation selection and the cash received.');
+        }
+        if ($this->concern !== null) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A cashier posting takes no concern evidence.');
         }
         if ($this->actorUserId === null || $this->actorUserId <= 0) {
             throw new LedgerPostingException('INVALID_COMMAND', 'A cashier posting needs the cashier account.');
@@ -393,8 +468,9 @@ final class LedgerPostingResult
         public readonly array $allocations,
         public readonly bool $replayed,
         public readonly ?string $changeAmount = null,   // S0-2b: CASHIER only (DECIMAL string); null for GATEWAY
-        // S0-2b2a: CASHIER replay only. true = the stored selection was compared; false = the payment was posted
-        // before S0-2b2a and has no selection row, so only the body was compared (B2-3). null = not a cashier replay.
+        // S0-2b2a: CASHIER replay: true = the stored selection was compared; false = the payment was posted before
+        // S0-2b2a and has no selection row, so only the body was compared (B2-3). S0-2c: a CONCERN replay always
+        // compares the stored selection (true). null = not a replay of a source that stores a selection.
         // Not part of toArray(), so the GATEWAY result and the first-result comparison are unchanged.
         public readonly ?bool $selectionCompared = null
     ) {
