@@ -93,7 +93,13 @@ try {
         && $p($sale, 'FROM students WHERE student_id=? FOR UPDATE') < $p($sale, 'FROM cashier_transactions ct') && $p($sale, 'FROM cashier_transactions ct') < $p($sale, '$receipts->consume()'),
         'school sale: OR lock -> catalogue -> applicability -> student lock -> plain reads -> OR used');
     orc(!str_contains($sale, '->reserve()') && !str_contains($walk, '->reserve()'), 'no posting path takes an OR number in one step (lock and use are separate)');
-    orc($p($concern, 'lockBillingForPosting($billingId)') < $p($concern, 'FROM payment_allocations WHERE payment_id = ? FOR UPDATE'), 'concern approval: billing+items locked before the allocation reads');
+    // S0-2c: the concern approval keeps the D-1b order (concern row -> reference scan -> billing+items), then the Ledger
+    // posts and allocates (postPayment CONCERN); the service itself writes no payment and allocates nothing directly.
+    orc($p($concern, 'FROM payment_concerns WHERE concern_id = :cid FOR UPDATE') < $p($concern, 'WHERE UPPER(TRIM(reference_number)) = ?')
+        && $p($concern, 'WHERE UPPER(TRIM(reference_number)) = ?') < $p($concern, 'lockBillingForPosting((int) $billingId)')
+        && $p($concern, '->postPayment(') !== PHP_INT_MAX && $p($concern, 'lockBillingForPosting((int) $billingId)') < $p($concern, '->postPayment(')
+        && !preg_match('/\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+`?(payments|payment_allocations)\b/i', $concern) && !str_contains($concern, '->allocatePayment('),
+        'concern approval: concern lock -> reference scan -> billing+items lock -> Ledger postPayment (no direct payments write)');
     foreach (['modules/payment/pages/cashier/payment-collection-portal.php', 'modules/payment/pages/accounting/payment-concern-portal.php'] as $page) {
         $src = $read($page);
         orc(!str_contains($src, "\$_GET['error']") && !preg_match('/urlencode\(\$e->getMessage\(\)\)/', $src) && str_contains($src, 'PaymentSafeError::'),

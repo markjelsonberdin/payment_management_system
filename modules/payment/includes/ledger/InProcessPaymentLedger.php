@@ -23,6 +23,10 @@ require_once __DIR__ . '/../PaymentAllocationService.php';
  * S0-2b2a: this class is the only writer of the Ledger-owned, append-only tables payment_allocation_selections and
  * payment_selection_items (B2-2). A CASHIER posting stores its selection in the posting transaction, and a replay
  * compares it. The enrollment minimum (B2-4) is checked here for CASHIER ENROLLMENT_PRIORITY postings.
+ *
+ * S0-2c: the Accounting Officer's payment concern Verify posts here too (source CONCERN). Its key "concern:{id}" lives
+ * in the Ledger-owned, append-only table payment_posting_keys (C-2); this class is its only writer as well. The bank
+ * reference stays in payments.reference_number. See postConcern().
  */
 final class InProcessPaymentLedger implements PaymentLedgerPosting
 {
@@ -36,8 +40,10 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
         if ($command->source === PostPaymentCommand::SOURCE_CASHIER) {
             return $this->postCashier($command);
         }
+        if ($command->source === PostPaymentCommand::SOURCE_CONCERN) {
+            return $this->postConcern($command);
+        }
         if ($command->source !== PostPaymentCommand::SOURCE_GATEWAY) {
-            // Payment concerns still post directly until S0-2c moves them.
             throw new LedgerPostingException('SOURCE_NOT_MOVED', 'This posting source does not use the Ledger yet.');
         }
 
@@ -295,6 +301,103 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
             && $payment['cash_received'] !== null
             && $command->tender !== null
             && LedgerMoney::storedToCentavos($payment['cash_received']) === $command->tender->cashReceivedCentavos;
+    }
+
+    /**
+     * S0-2c: an Accounting Officer's payment concern Verify (C-1). Runs inside the caller's transaction, at the point where
+     * PaymentConcernService::verifyConcern used to insert the row itself: after the concern row, the reference scan and
+     * the billing and all its items are locked (D-1b order). The key "concern:{id}" lives in payment_posting_keys (C-2);
+     * the concern row lock already serializes two Verifies of the same concern, the key makes a replay explicit.
+     */
+    private function postConcern(PostPaymentCommand $command): LedgerPostingResult
+    {
+        $selection = $command->selection;
+        $concern = $command->concern;
+        if ($selection === null || $concern === null || $command->actorUserId === null) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A concern posting needs an allocation selection, the concern evidence and the Officer.');
+        }
+
+        // 1. Lock the key. A missing key is gap-locked on the PRIMARY KEY until the caller commits.
+        $keyStmt = $this->pdo->prepare('SELECT posting_source, payment_id FROM payment_posting_keys WHERE posting_key = :key FOR UPDATE');
+        $keyStmt->execute([':key' => $command->idempotencyKey]);
+        $key = $keyStmt->fetch(PDO::FETCH_ASSOC);
+
+        // 2. Replay: same body and same stored selection -> the first result; anything else -> 409. Nothing is written.
+        //    Every read here is a locking read (review S2A-1), so it sees the latest committed rows.
+        if ($key !== false) {
+            if ((string) $key['posting_source'] !== PostPaymentCommand::SOURCE_CONCERN) {
+                throw new LedgerPostingException('IDEMPOTENCY_CONFLICT', 'This key was already posted by another source.', 409);
+            }
+            $paymentStmt = $this->pdo->prepare(
+                'SELECT payment_id, student_id, billing_id, verified_by, transaction_type, payment_method, payment_channel,
+                        payment_status, amount, reference_number, payment_date
+                 FROM payments WHERE payment_id = :pid FOR UPDATE'
+            );
+            $paymentStmt->execute([':pid' => (int) $key['payment_id']]);
+            $payment = $paymentStmt->fetch(PDO::FETCH_ASSOC);
+            $stored = $payment === false ? null : $this->storedSelection((int) $payment['payment_id']);
+            if ($payment === false || !$this->sameConcernBody($payment, $command, $concern) || $stored === null || !$this->sameSelection($stored, $selection)) {
+                throw new LedgerPostingException('IDEMPOTENCY_CONFLICT', 'This concern was already posted with different values.', 409);
+            }
+            return $this->resultFor($payment, true, null, true);
+        }
+
+        // 3. Insert the Verified row: the same columns as the INSERT PaymentConcernService ran before S0-2c, with the C-7
+        //    values the dashboard and the history page read. payments.reference_number is UNIQUE, so a second row with
+        //    the same bank reference still fails at the database, as before.
+        $insert = $this->pdo->prepare("
+            INSERT INTO payments (student_id, billing_id, amount, payment_date, payment_channel, reference_number, payment_status, verified_by, verified_at, transaction_type, payment_method)
+            VALUES (:student_id, :billing_id, :amount, :payment_date, 'Bank', :reference, 'Verified', :verified_by, CURRENT_TIMESTAMP, 'Payment Concern', 'Bank Transfer')
+        ");
+        $insert->execute([
+            ':student_id' => $command->studentId, ':billing_id' => $command->billingId, ':amount' => $command->amount,
+            ':payment_date' => $concern->transactionDate, ':reference' => $concern->bankReference, ':verified_by' => $command->actorUserId,
+        ]);
+        $paymentId = (int) $this->pdo->lastInsertId();
+
+        // 4. The selection (posting_source CONCERN) and the key, before the allocation, so a rollback removes all three.
+        $this->storeSelection($paymentId, PostPaymentCommand::SOURCE_CONCERN, $selection);
+        $this->pdo->prepare("INSERT INTO payment_posting_keys (posting_key, posting_source, payment_id) VALUES (:key, 'CONCERN', :payment_id)")
+            ->execute([':key' => $command->idempotencyKey, ':payment_id' => $paymentId]);
+
+        // 5. Allocate through the allocation service only (S0-2a rule 4): ALL_OUTSTANDING (C-3), amount as a DECIMAL string.
+        [$allocationContext, $allocationTargetId] = $selection->toAllocationContext();
+        (new PaymentAllocationService($this->pdo))->allocatePayment(
+            $paymentId,
+            $command->studentId,
+            $command->billingId,
+            $command->amount,                        // DECIMAL string, never float
+            $allocationContext,
+            $allocationTargetId,
+            $selection->allocationItemIds()
+        );
+
+        $result = $this->resultFor(['payment_id' => $paymentId, 'reference_number' => $concern->bankReference, 'amount' => $command->amount], false);
+
+        // 6. Defence in depth (AC-30.05): a concern payment is always allocated in full (no unapplied credit), never more.
+        $allocated = 0;
+        foreach ($result->allocations as $allocation) {
+            $allocated += LedgerMoney::storedToCentavos($allocation['amount']);
+        }
+        if ($allocated !== $command->amountCentavos) {
+            throw new LedgerPostingException('ALLOCATION_EXCEEDS_PAYMENT', 'The allocation does not match the payment amount.', 422);
+        }
+        return $result;
+    }
+
+    /** The "body" of a concern posting: a verified Bank Transfer concern payment by this Officer with this evidence. */
+    private function sameConcernBody(array $payment, PostPaymentCommand $command, ConcernEvidence $concern): bool
+    {
+        return (string) $payment['transaction_type'] === 'Payment Concern'
+            && (string) $payment['payment_method'] === 'Bank Transfer'
+            && (string) $payment['payment_channel'] === 'Bank'
+            && (string) $payment['payment_status'] === 'Verified'
+            && (int) $payment['student_id'] === $command->studentId
+            && (int) $payment['billing_id'] === $command->billingId
+            && (int) $payment['verified_by'] === $command->actorUserId
+            && LedgerMoney::storedToCentavos($payment['amount']) === $command->amountCentavos
+            && (string) $payment['reference_number'] === $concern->bankReference
+            && (string) $payment['payment_date'] === $concern->transactionDate;
     }
 
     public function changePendingStatus(PendingStatusChangeCommand $command): int

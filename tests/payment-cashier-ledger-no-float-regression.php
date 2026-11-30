@@ -11,8 +11,10 @@ declare(strict_types=1);
  *   - modules/payment/api/paymongo/webhook.php (the audit after_state amount and the notification amount)
  *   - the walk-in audit text in pages/cashier/payment-collection-portal.php
  *   - S0-2b2a: PaymentAllocationService::enrollmentPriorityScopeCentavos and the several-items (SPECIFIC_ITEMS) branch
- * Allowed on purpose: PaymentNotificationService::notifyVerifiedPayment keeps `string|float $amount` until S0-2c moves
- * the payment-concern caller (it still passes a float). The string form is formatted without float.
+ *   - S0-2c: PaymentConcernService::verifyConcern and InProcessPaymentLedger::postConcern, which must also have no
+ *     FILTER_VALIDATE_FLOAT and no float literal (AC-30.06, AC-41.16)
+ * Allowed on purpose: PaymentNotificationService::notifyVerifiedPayment keeps `string|float $amount` (a later clean-up);
+ * since S0-2c every caller passes a DECIMAL string, formatted without float.
  * Usage: php tests/payment-cashier-ledger-no-float-regression.php
  */
 if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
@@ -63,6 +65,26 @@ $itemsEnd = strpos($allocation, "if (\$context === 'GENERAL_PRIORITY') {");
 $check($itemsStart !== false && $itemsEnd !== false && $itemsStart < $itemsEnd, 'AC-30.06 the several-items allocation branch is found');
 $noFloat('AC-31.13 PaymentAllocationService several-items branch', $itemsStart !== false && $itemsEnd !== false ? substr($allocation, $itemsStart, $itemsEnd - $itemsStart) : '');
 $check(str_contains($allocation, 'public function enrollmentPriorityScopeCentavos(int $billingId): int'), 'AC-30.06 the enrollment scope total is integer centavos');
+
+// S0-2c: the payment concern Verify path and the Ledger's CONCERN branch (AC-30.06, AC-41.16).
+$concernPatterns = $floatPatterns + [
+    'FILTER_VALIDATE_FLOAT' => '/\bFILTER_VALIDATE_FLOAT\b/',
+    'float literal' => '/(?<![\w.$])[0-9]+\.[0-9]+(?![\w.])/',
+];
+$noConcernFloat = static function (string $label, string $src) use ($check, $concernPatterns): void {
+    foreach ($concernPatterns as $what => $pattern) {
+        $check(!preg_match($pattern, $src, $m), "$label has no $what" . (isset($m[0]) ? " (found '{$m[0]}')" : ''));
+    }
+};
+$concernSrc = $code($read('modules/payment/includes/PaymentConcernService.php'));
+$verifyStart = strpos($concernSrc, 'function verifyConcern(');
+$check($verifyStart !== false, 'AC-41.16 PaymentConcernService::verifyConcern is found');
+$noConcernFloat('AC-41.16 PaymentConcernService::verifyConcern', $verifyStart !== false ? substr($concernSrc, $verifyStart) : '');
+$ledgerSrc = $code($read('modules/payment/includes/ledger/InProcessPaymentLedger.php'));
+$postConcernStart = strpos($ledgerSrc, 'private function postConcern(');
+$postConcernEnd = strpos($ledgerSrc, 'private function sameConcernBody(');
+$check($postConcernStart !== false && $postConcernEnd !== false && $postConcernStart < $postConcernEnd, 'AC-30.06 InProcessPaymentLedger::postConcern is found');
+$noConcernFloat('AC-30.06 InProcessPaymentLedger::postConcern', $postConcernStart !== false && $postConcernEnd !== false ? substr($ledgerSrc, $postConcernStart, $postConcernEnd - $postConcernStart) : '');
 
 $security = $code($read('modules/payment/includes/PaymentSecurityService.php'));
 $start = strpos($security, 'function validatePaymentContext(');
