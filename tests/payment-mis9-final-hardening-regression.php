@@ -60,7 +60,7 @@ foreach ($deniedRoles as $role) foreach ($misPermissions as $permission) {
 }
 $financial = ['fee.manage', 'billing.individual.process', 'billing.bulk.approve', 'payment.verify',
     'payment.concern.review', 'ledger.view', 'ar.manage', 'report.view', 'payment.collection',
-    'payment.walkin_history', 'payment.school_sales', 'school_sales.catalog.manage'];
+    'payment.walkin_history', 'payment.school_sales', 'school_sales.catalog.manage', 'report.admin_dashboard.view'];
 foreach ($financial as $permission) {
     mis9check(!paymentRoleAllowsPermission('mis_admin', $permission), "MIS denied $permission");
 }

@@ -29,8 +29,16 @@ roleCheck(smsNormalizeRoleKey(' Accounting Admin ') === 'accounting_admin', 'Acc
 roleCheck(smsNormalizeRoleKey('ACCOUNTING_OFFICER') === 'accounting_officer', 'Accounting Officer role keys must normalize case-insensitively');
 allowRole('accounting_officer', ['billing.individual.process','billing.individual.review','billing.bulk.preview','billing.bulk.create','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','ar.view','ledger.view','payment.concern.view','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view']);
 denyRole('accounting_officer', ['payment.verify','payment.reconciliation.exception.approve','ar.manage']);
-denyRole('accounting_officer', ['fee.activate','billing.bulk.approve','report.export','payment_users.view','integration.paymongo.manage','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
-allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','billing.bulk.approve','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
+denyRole('accounting_officer', ['fee.activate','billing.bulk.approve','report.export','report.admin_dashboard.view','payment_users.view','integration.paymongo.manage','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
+allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','ledger.view','ar.view','report.view','report.admin_dashboard.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
+// SPEC-02 R-4 (RBAC-EV): the four approval-type permissions are retired from the Accounting Admin bundle.
+denyRole('accounting_admin', ['billing.bulk.approve','payment.verify','ar.manage','payment.reconciliation.exception.approve','payment.managed_bulk_approve']);
+foreach (['billing.bulk.approve','payment.verify','ar.manage','payment.reconciliation.exception.approve','payment.managed_bulk_approve'] as $retired) {
+    roleCheck(!paymentCapabilityImplemented($retired), "$retired must stay declared not implemented");
+    roleCheck(!paymentPermissionDecision('accounting_admin', $retired, true), "$retired must deny the Accounting Admin even with a grant row");
+}
+denyRole('cashier', ['report.admin_dashboard.view']);
+denyRole('mis_admin', ['report.admin_dashboard.view']);
 denyRole('accounting_admin', ['payment.reconciliation.view']);
 denyRole('accounting_admin', ['payment.concern.view']);
 denyRole('accounting_officer', ['payment.discount']);
@@ -168,7 +176,8 @@ $studentBalance = (string) file_get_contents(ROOT_PATH . '/modules/student-porta
 roleCheck(str_contains($cashierDashboard, "money=v=>'₱'") && str_contains($cashierHistory, 'class="payment-table-money">₱'), 'Cashier monetary displays must use the canonical peso symbol');
 roleCheck(str_contains($accountingReport, '₱<?= number_format') && str_contains($studentBalance, '₱<?= number_format'), 'Accounting and student Payment amounts must use the canonical peso symbol');
 $adminDashboard = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_admin/dashboard.php');
-roleCheck(str_contains($adminDashboard, "requirePaymentPermission('billing.bulk.approve')"), 'Accounting Admin dashboard must remain outside Officer report access');
+roleCheck(str_contains($adminDashboard, "requirePaymentPermission('report.admin_dashboard.view')") && !str_contains($adminDashboard, 'billing.bulk.approve'), 'Accounting Admin dashboard must remain outside Officer report access (RE-1: report.admin_dashboard.view)');
+roleCheck(str_contains($paymentConfig, "['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'report.admin_dashboard.view']"), 'Accounting Admin dashboard navigation entry must use report.admin_dashboard.view');
 roleCheck(str_contains($adminDashboard, "requirePaymentPermission('report.view')") && str_contains($adminDashboard, 'AccountingReportingPageService'), 'Accounting Admin dashboard must use its authorized canonical reporting service');
 roleCheck(str_contains($adminDashboard, 'window.ACCOUNTING_ADMIN_DASHBOARD_BOOTSTRAP') && str_contains($adminDashboard, 'accountingDashboardContent') && !str_contains($adminDashboard, 'No verified data yet'), 'Accounting Admin dashboard must render the authorized server report bootstrap');
 roleCheck(!str_contains($adminDashboard, 'Collection &amp; Analytics') && !str_contains($adminDashboard, 'collection-reporting-integrated.php'), 'Accounting Admin dashboard must not duplicate the Collection & Analytics sidebar destination as a shortcut');

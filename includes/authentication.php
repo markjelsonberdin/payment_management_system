@@ -482,7 +482,6 @@ function paymentPermissionDecision(string $role, string $permission, ?bool $expl
         'payment.reconciliation.view',
         'payment.reconciliation.process',
         'payment.reconciliation.import',
-        'payment.reconciliation.exception.approve',
         'payment.concern.evidence.review',
         'payment.concern.decision',
         'payment.concern.verify',
@@ -492,6 +491,11 @@ function paymentPermissionDecision(string $role, string $permission, ?bool $expl
         // role bundle alone is not enough; a role_permissions row granted = 1 is required.
         'academic_term.manage',
         'report.export',
+        // Retired by SPEC-02 R-4 (RBAC-EV): in no bundle; also listed here so a missing row can never allow them.
+        'billing.bulk.approve',
+        'ar.manage',
+        'payment.verify',
+        'payment.reconciliation.exception.approve',
     ], true);
     if ($explicitGrant === null && $requiresExplicitGrant) return false;
     return $explicitGrant ?? true;
@@ -1795,10 +1799,12 @@ function paymentCapabilityImplemented(string $permission): bool
 {
     return !in_array(paymentCanonicalPermission($permission), [
         'ar.view',
-        'ar.manage',
-        'payment.verify',
         'billing.bulk.resume',
         'payment.reconciliation.process',
+        // Retired by SPEC-02 R-4 (RBAC-EV): in no bundle; kept here so a stray grant row can never enable them.
+        'billing.bulk.approve',
+        'ar.manage',
+        'payment.verify',
         'payment.reconciliation.exception.approve',
     ], true);
 }
@@ -1817,7 +1823,7 @@ function paymentRolePermissionBundles(): array
 {
     return [
         'accounting_officer' => ['billing.individual.process','billing.bulk.create','billing.bulk.preview','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','billing.individual.review','ar.view','ledger.view','ledger.export','payment.concern.view','payment.concern.evidence.review','payment.concern.decision','payment.concern.verify','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view'],
-        'accounting_admin' => ['fee.view','fee.manage','fee.activate','academic_term.manage','billing.individual.review','billing.bulk.view','billing.bulk.approve','payment.verify','ledger.view','ledger.export','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate'],
+        'accounting_admin' => ['fee.view','fee.manage','fee.activate','academic_term.manage','billing.individual.review','billing.bulk.view','ledger.view','ledger.export','ar.view','report.view','report.admin_dashboard.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate'],
         'cashier' => ['payment.collection','payment.walkin_history','payment.school_sales','payment.cashier_dashboard','billing.individual.review'],
         'mis_admin' => ['payment.mis_overview','payment.permissions.manage','payment.security.view','payment_users.view','payment_users.create','payment_users.update','payment_users.role.assign','payment_users.activate','payment_users.deactivate','payment_users.unlock','payment_users.password.reset','integration.paymongo.manage','integration.ocr.manage'],
     ];

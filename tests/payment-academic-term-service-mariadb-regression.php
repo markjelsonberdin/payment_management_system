@@ -174,7 +174,7 @@ $admin = ['user_id' => 990101, 'user_name' => 'FS-T4 Test Admin', 'role_key' => 
 // Current permission bundles (PERMISSION_CATALOG.md). None has academic_term.manage.
 $denied = [
     'accounting_admin without explicit grant' => ['user_id' => 990102, 'role_key' => 'accounting_admin',
-        'permissions' => ['fee.view', 'fee.manage', 'fee.activate', 'billing.bulk.approve', 'payment.verify']],
+        'permissions' => ['fee.view', 'fee.manage', 'fee.activate', 'report.view', 'report.admin_dashboard.view']],
     'accounting_officer' => ['user_id' => 990103, 'role_key' => 'accounting_officer',
         'permissions' => ['billing.individual.process', 'billing.bulk.create', 'ar.view', 'payment.reconciliation.process']],
     'cashier' => ['user_id' => 990104, 'role_key' => 'cashier', 'permissions' => ['payment.collection', 'payment.school_sales']],

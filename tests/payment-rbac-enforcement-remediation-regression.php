@@ -13,6 +13,8 @@ foreach(['payment.concern.evidence.review','payment.concern.decision','payment.c
 rcheck(!paymentPermissionDecision('accounting_admin','fee.activate',null),'Fee activation must require explicit grant');
 rcheck(!paymentPermissionDecision('accounting_admin','report.export',null),'Report export must require explicit grant');
 rcheck(!paymentPermissionDecision('accounting_admin','payment.reconciliation.exception.approve',true),'Unavailable capability must fail closed despite an explicit grant');
+foreach(['billing.bulk.approve','payment.managed_bulk_approve','payment.verify','ar.manage'] as$key)rcheck(!paymentPermissionDecision('accounting_admin',$key,true),"Retired $key must fail closed despite an explicit grant (SPEC-02 R-4)");
+rcheck(paymentCanonicalPermission('payment.managed_bulk_approve')==='billing.bulk.approve','Retired alias still maps to its canonical key, which always denies');
 $p=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$p->exec('CREATE TABLE role_permissions(role_key TEXT,module_key TEXT,granted INTEGER)');$p->exec("INSERT INTO role_permissions VALUES('accounting_officer','payment.concern_review',1),('accounting_officer','payment.concern.view',0)");
 $data=(new PaymentPermissionMatrixService($p))->load();$view=rowFor($data['rows'],'accounting_officer','payment.concern.view');rcheck($view['effective_access']==='denied'&&$view['core_permission']==='revoked','Canonical revocation wins alias conflict');rcheck(count($data['duplicates'])===1,'Alias collision reported');
 $unused=rowFor($data['rows'],'accounting_officer','ar.view');rcheck($unused['available']===false&&$unused['editable']===false&&$unused['source']==='not_implemented','Unused capability unavailable');
