@@ -206,7 +206,6 @@ INSERT INTO `role_permissions` (`id`, `role_key`, `module_key`, `granted`, `upda
 (1187, 'accounting_admin', 'fee.activate', 1, '2026-10-08 07:36:28'),
 (1185, 'accounting_admin', 'ledger.export', 1, '2026-10-08 07:36:28'),
 (1173, 'accounting_admin', 'payment', 1, '2026-09-30 07:18:53'),
-(1197, 'accounting_admin', 'payment.reconciliation.exception.approve', 1, '2026-10-08 07:43:36'),
 (1196, 'accounting_admin', 'payment.reconciliation.view', 0, '2026-10-19 05:46:33'),
 (1188, 'accounting_admin', 'report.export', 1, '2026-10-08 07:36:28'),
 (1184, 'accounting_officer', 'ledger.export', 1, '2026-10-08 07:36:28'),
