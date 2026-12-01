@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/ManagedStandardAssessmentService.php';
+require_once __DIR__ . '/billing/PublishedBillingTermResolver.php';
 
 final class ManagedAssessmentCommitException extends RuntimeException {
     public function __construct(public readonly string $errorCode, string $message, public readonly int $httpStatus = 422, ?Throwable $previous = null) { parent::__construct($message, 0, $previous); }
@@ -12,6 +13,8 @@ final class ManagedStandardAssessmentWriter
     /** @param list<int|string> $selection @return array<string,mixed> */
     public function commitStudentAssessment(BillingStudentContext $context, array $selection, int $actorId, bool $manageTransaction = true): array
     {
+        try { PublishedBillingTermResolver::assertLegacyAllowed($this->pdo, null, $context->academicYear, $context->semester); }
+        catch (PublishedBillingException $e) { throw new ManagedAssessmentCommitException($e->errorCode,$e->getMessage(),$e->httpStatus,$e); }
         if ($actorId <= 0) throw new ManagedAssessmentCommitException('ACTOR_INVALID', 'A valid Accounting actor is required.');
         if ($manageTransaction) $this->pdo->beginTransaction();
         elseif (!$this->pdo->inTransaction()) throw new LogicException('Caller-owned managed assessment commit requires an active transaction.');

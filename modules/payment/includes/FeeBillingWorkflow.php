@@ -29,6 +29,7 @@ final class FeeBillingWorkflow
         if (!$this->available()) throw new RuntimeException('Category billing migration is not installed.');
         if (!preg_match('/^\d{4}-\d{4}$/', $year) || !in_array($semester, ['1st', '2nd', 'Summer'], true)) throw new InvalidArgumentException('Invalid academic year or semester.');
         if (!in_array($level, ['1', '2', '3', '4'], true)) throw new InvalidArgumentException('Choose one target year level.');
+        PublishedBillingTermResolver::assertLegacyAllowed($this->pdo, null, $year, $semester);
         $this->pdo->beginTransaction();
         try {
             $category = $this->pdo->prepare("SELECT category_id, category_name FROM fee_categories WHERE category_id = ? AND status = 'Active' FOR UPDATE");
@@ -119,6 +120,7 @@ final class FeeBillingWorkflow
     {
         if (!$this->generationEnabled()) throw new RuntimeException('Bulk generation is disabled until the migration and production setting are ready.');
         $campaign = $this->get($campaignId);
+        if ($campaign) PublishedBillingTermResolver::assertLegacyAllowed($this->pdo, null, (string)$campaign['academic_year'], (string)$campaign['semester']);
         if (!$campaign || !$this->campaignIsCurrent($campaign)) throw new RuntimeException('The category or one of its fee snapshots changed or is inactive. Refresh the category and create a new run.');
         $stmt = $this->pdo->prepare("UPDATE fee_billing_campaigns SET status = 'Running', approved_by = ?, approved_at = NOW() WHERE campaign_id = ? AND status = 'Submitted'");
         $stmt->execute([$actor, $campaignId]); return $stmt->rowCount() === 1;
@@ -127,6 +129,8 @@ final class FeeBillingWorkflow
     public function runChunk(int $campaignId, int $actor, int $chunkSize = 25): array
     {
         if (!$this->generationEnabled()) throw new RuntimeException('Bulk generation is disabled.');
+        $guardCampaign = $this->get($campaignId);
+        if ($guardCampaign) PublishedBillingTermResolver::assertLegacyAllowed($this->pdo, null, (string)$guardCampaign['academic_year'], (string)$guardCampaign['semester']);
         $token = bin2hex(random_bytes(16));
         $lease = $this->pdo->prepare("UPDATE fee_billing_campaigns SET runner_token = ?, lease_expires_at = DATE_ADD(NOW(), INTERVAL 5 MINUTE) WHERE campaign_id = ? AND status = 'Running' AND (runner_token IS NULL OR lease_expires_at < NOW())");
         $lease->execute([$token, $campaignId]); if ($lease->rowCount() !== 1) throw new RuntimeException('Run is complete or another worker is processing it.');
@@ -149,6 +153,8 @@ final class FeeBillingWorkflow
     public function retryFailures(int $campaignId): bool
     {
         if (!$this->generationEnabled()) throw new RuntimeException('Bulk generation is disabled.');
+        $guardCampaign = $this->get($campaignId);
+        if ($guardCampaign) PublishedBillingTermResolver::assertLegacyAllowed($this->pdo, null, (string)$guardCampaign['academic_year'], (string)$guardCampaign['semester']);
         $stmt = $this->pdo->prepare("UPDATE fee_billing_campaigns SET status = 'Running', cursor_student_id = 0, failed_count = 0, last_error = NULL WHERE campaign_id = ? AND status = 'Completed' AND failed_count > 0 AND runner_token IS NULL");
         $stmt->execute([$campaignId]); return $stmt->rowCount() === 1;
     }
