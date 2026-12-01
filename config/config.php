@@ -45,6 +45,9 @@ set_exception_handler(function($e) {
     
     if (php_sapi_name() === 'cli') {
         echo "An unexpected system error occurred.\n";
+        // A failed CLI run must not look successful: the test runner (exit 0 = PASS) and scheduled jobs read the
+        // exit code. T-SUITE-2 (review RV-1).
+        exit(1);
     } else {
         if (!headers_sent()) {
             http_response_code(500);
