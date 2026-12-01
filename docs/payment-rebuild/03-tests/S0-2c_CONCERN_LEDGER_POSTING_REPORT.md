@@ -197,7 +197,7 @@ The mutation script lives outside the repository. Each run compared a hash of th
 
 ## 8. Writer inventory (statements that write `payments`, vendor and tests excluded)
 
-FS-T13a checkpoint (2026-12-01): walang bagong `payments` writer o Ledger contract change. Ang bagong published-schedule billing writer at legacy billing guards ay nasa [FS-T13a report](FS-T13a_PUBLISHED_SCHEDULE_WRITER_REPORT.md). Historical S0-2c inventory pa rin ang table sa ibaba; BLOCKED ang FS-T13a compatibility sa missing migration C ng local 10.4.32 test DB.
+FS-T13a final (2026-12-01): walang bagong `payments` writer o Ledger contract change. Ang bagong published-schedule billing writer at legacy billing guards ay nasa [FS-T13a report](FS-T13a_PUBLISHED_SCHEDULE_WRITER_REPORT.md). Historical S0-2c inventory pa rin ang table sa ibaba. Required compatibility checks PASS sa 11.8.8 at 10.4.32 matapos ang hiwalay na approved local test-schema repair; local commits lamang, awaiting push approval.
 
 **10** left outside the Ledger, **none** in `PaymentConcernService.php`. That file writes only `payment_concerns`: the INSERT at line 52 and the UPDATEs at lines 135, 141 and 208.
 
