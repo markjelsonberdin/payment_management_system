@@ -53,6 +53,14 @@ foreach (['modules/payment/includes/CashierWalkInPaymentService.php', 'modules/p
     $noFloat($file, $code($read($file)));
 }
 
+// FS-T13a / AC-20.14: every new Billing file, its endpoint and the category validation path.
+foreach (array_merge(glob($root.'/modules/payment/includes/billing/*.php') ?: [], [
+    $root.'/modules/payment/api/accounting/published-schedule-billing.php',
+    $root.'/modules/payment/includes/OnlinePaymentValidationService.php',
+]) as $file) {
+    $noFloat('AC-20.14 '.basename($file), $code((string)file_get_contents($file)));
+}
+
 // S0-2b2a: the new allocation code (the enrollment scope total and the several-items branch). The rest of
 // PaymentAllocationService keeps its float-tolerant toCentavos() for the callers not moved yet (concerns, S0-2c).
 $allocation = $code($read('modules/payment/includes/PaymentAllocationService.php'));

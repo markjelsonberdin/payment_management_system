@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../includes/authentication.php';
 require_once __DIR__ . '/../database/db_connect.php';
 require_once __DIR__ . '/../includes/RegistrarStudentClient.php';
+require_once __DIR__ . '/../includes/billing/PublishedBillingCategoryMap.php';
 
 header('Content-Type: application/json');
 
@@ -60,18 +61,19 @@ try {
         $course_str = ($student['course_id'] ?? 'N/A') . ' - ' . ($student['year_level'] ?? 'N/A') . ' Year';
 
         // Fetch unpaid billing items for the breakdown
+        $categoryIdSql = PublishedBillingCategoryMap::sql();
         $stmtItems = $pdo->prepare("
             SELECT 
                 bi.billing_item_id, 
                 bi.fee_name,
-                fc.category_id,
-                fc.category_name, 
+                {$categoryIdSql} AS category_id,
+                COALESCE(bi.group_name_snapshot, fc.category_name) AS category_name,
                 bi.remaining_amount, 
                 bi.source_context, 
                 fc.priority_order
             FROM billing_items bi
             JOIN fees f ON bi.fee_id = f.fee_id
-            JOIN fee_categories fc ON f.category_id = fc.category_id
+            LEFT JOIN fee_categories fc ON f.category_id = fc.category_id
             WHERE bi.billing_id = :billing_id 
               AND bi.status != 'Paid'
               AND bi.remaining_amount > 0

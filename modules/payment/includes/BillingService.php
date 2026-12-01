@@ -3,6 +3,8 @@
  * Billing Service
  * Handles creation and retrieval of billing and invoices.
  */
+require_once __DIR__ . '/billing/PublishedBillingTermResolver.php';
+
 class BillingService {
     private $pdo;
 
@@ -58,6 +60,7 @@ class BillingService {
      * @throws Exception
      */
     public function generateBilling($studentId, $academicYear, $semester, $billingType, $feeIds, $discountAmount = 0.00, $generatedBy = null, ?string $itemContext = null) {
+        PublishedBillingTermResolver::assertLegacyAllowed($this->pdo, null, (string)$academicYear, (string)$semester);
         if (empty($feeIds)) {
             throw new Exception("Cannot generate a billing without fees.");
         }
@@ -157,6 +160,7 @@ class BillingService {
      * @throws Exception
      */
     public function appendFeesToBilling($billingId, $feeIds, $context, $addedBy = null) {
+        PublishedBillingTermResolver::assertLegacyBillingAllowed($this->pdo, (int)$billingId);
         if (empty($feeIds)) {
             return ['added' => [], 'skipped' => [], 'new_total' => 0, 'new_remaining' => 0];
         }
