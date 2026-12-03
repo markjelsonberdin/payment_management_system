@@ -47,7 +47,7 @@ try{
  $v1=pbActivate($k,$tid,$misc,[$line($standard,'18.25'),$line($one,'3.10','One-Time'),$line($narrow,'99.99','Standard',['PBB'],['2'])],$scope);
  pbActivate($k,$tid,$tuition,[$line($tuitionFee,'7.25')]);
  pbActivate($k,$tid,$mismatch,[$line($other,'45.67')],['all_programs'=>false,'programs'=>['PBC'],'all_year_levels'=>false,'year_levels'=>['3']]);
- $pdo->exec("INSERT INTO fee_categories(category_id,category_name,priority_order,status) VALUES(1,'Academic',1,'Active'),(2,'Non-Academic',2,'Active')");
+ $pdo->exec("INSERT INTO fee_categories(category_id,category_name,priority_order,status) VALUES(1,'Tuition',1,'Active'),(2,'Non-Academic',2,'Active')");
  $resolver=PublishedBillingTermResolver::fromPdo($pdo);$writer=new PublishedScheduleBillingWriter($pdo,$resolver);
  $a=pbStudent($pdo,1);$b=pbStudent($pdo,2);$c=pbStudent($pdo,3);
  pbCheck($resolver->resolve(null,'2609-2610','1st Semester')['term']['academic_term_id']===$tid,'term text maps through AcademicTermService');
@@ -99,13 +99,13 @@ try{
  pbCheck(pbCode('PUBLISHED_SCHEDULE_UNAVAILABLE',fn()=>$unavailable->resolve($tid)),'schedule database failure becomes a safe unavailable error');
  $unavailablePdo=new class('sqlite::memory:') extends PDO {public function query(string $query,?int $fetchMode=null,mixed ...$args):PDOStatement|false{throw new PDOException('SQLSTATE synthetic sensitive SELECT');}};
  foreach([static fn()=>PublishedBillingTermResolver::assertLegacyAllowed($unavailablePdo,null,'2609-2610','1st'),static fn()=>PublishedBillingTermResolver::assertLegacyBillingAllowed($unavailablePdo,1)] as $guard){$safe=false;try{$guard();}catch(PublishedBillingException $e){$safe=$e->httpStatus===500 && $e->errorCode==='PUBLISHED_SCHEDULE_UNAVAILABLE' && !str_contains($e->getMessage(),'SQLSTATE');}pbCheck($safe,'legacy guard dependency failure never exposes SQL text');}
- $memory=new PDO('sqlite::memory:');$memory->sqliteCreateFunction('DATABASE',static fn():string=>'payment_db');
- pbCheck(pbCode('BILLING_WRITER_NOT_ENABLED_HERE',fn()=>(new PublishedScheduleBillingWriter($memory,$resolver))->generate($tid,$a,990801)),'T13-1 guard refuses forbidden database before any financial query');
+ $memory=new PDO('sqlite::memory:');
+ pbCheck(pbCode('TERM_NOT_OPEN',fn()=>(new PublishedScheduleBillingWriter($memory,$resolver))->preview((int)$upcoming['academic_term_id'],$a)),'FS-T14 removes database-name gate; term policy still refuses before financial queries');
  foreach([1062,1020,1213] as $driverCode){
   $s=academicTestServer();
   $fault=new class("mysql:host={$s['host']};port={$s['port']};dbname=pms_payment_db_test;charset=utf8mb4",$s['user'],$s['pass'],academicTestPdoOptions(),$driverCode) extends PDO {
    public function __construct(string $dsn,string $user,string $pass,array $options,private int $driver){parent::__construct($dsn,$user,$pass,$options);}
-   public function prepare(string $query,array $options=[]):PDOStatement|false{if(str_starts_with($query,'SELECT billing_id,academic_term_id,discount_amount FROM billing')){$e=new PDOException('Synthetic database conflict');$e->errorInfo=['40001',$this->driver,'Synthetic conflict'];throw $e;}return parent::prepare($query,$options);}
+   public function prepare(string $query,array $options=[]):PDOStatement|false{if(str_starts_with($query,'SELECT billing_id,academic_term_id,discount_amount,')){$e=new PDOException('Synthetic database conflict');$e->errorInfo=['40001',$this->driver,'Synthetic conflict'];throw $e;}return parent::prepare($query,$options);}
   };
   $refused=false;try{(new PublishedScheduleBillingWriter($fault,$resolver))->generate($tid,$a,990801);}catch(PublishedBillingException $e){$refused=$e->errorCode==='BILLING_CONFLICT_RETRY' && $e->httpStatus===409 && !$fault->inTransaction();}
   pbCheck($refused,'MariaDB '.$driverCode.' maps to 409 and rolls back its transaction');
@@ -161,6 +161,26 @@ try{
   pbCheck($r['billing_summary']['total_amount']==='29.35','legacy and new items total together without repricing');
   pbCheck($pdo->query('SELECT source_context FROM billing_items WHERE billing_id='.$id.' ORDER BY billing_item_id DESC LIMIT 1')->fetchColumn()==='Mid-term','legacy append uses Mid-term');
  });
+ pbCheck(PublishedBillingSemester::canonical(' 1ST Semester ')==='1st' && PublishedBillingSemester::aliases('1st')===['1st','1st semester'],'FT-2 one shared canonical/alias rule');
+ pbCase($pdo,function()use($pdo,$writer,$tid,$legacyFee):void{
+  $context=pbStudent($pdo,81);
+  $pdo->prepare("INSERT INTO billing(student_id,academic_year,semester,billing_type,total_amount,discount_amount,remaining_balance) VALUES(?,'2609-2610','1st Semester','Enrollment','8.00','1.00','5.00')")->execute([$context['student_id']]);$id=(int)$pdo->lastInsertId();
+  $pdo->prepare("INSERT INTO billing_items(billing_id,fee_id,fee_name,source_context,amount,paid_amount,remaining_amount) VALUES(?,?,'PB13 alias legacy','Enrollment','8.00','2.00','6.00')")->execute([$id,$legacyFee]);
+  $r=$writer->generate($tid,$context,990801);
+  pbCheck($r['billing_id']===$id && $r['has_legacy_items'],'FT-2 same-term semester alias reuses legacy billing');
+  pbCheck((int)$pdo->query('SELECT COUNT(*) FROM billing WHERE student_id='.$context['student_id'])->fetchColumn()===1,'FT-2 alias never creates a second billing');
+  pbCheck($r['billing_summary']['total_amount']==='29.35' && $r['billing_summary']['remaining_balance']==='26.35','FT-3 matching legacy gross, paid and discount append exactly');
+ });
+ foreach(['total_amount'=>'9.00','remaining_balance'=>'7.00'] as $column=>$bad)pbCase($pdo,function()use($pdo,$writer,$tid,$legacyFee,$column,$bad):void{
+  $context=pbStudent($pdo,82);
+  $pdo->prepare("INSERT INTO billing(student_id,academic_year,semester,billing_type,total_amount,remaining_balance) VALUES(?,'2609-2610','1st','Enrollment','8.00','8.00')")->execute([$context['student_id']]);$id=(int)$pdo->lastInsertId();
+  $pdo->prepare("INSERT INTO billing_items(billing_id,fee_id,fee_name,source_context,amount,remaining_amount) VALUES(?,?,'PB13 inconsistent legacy','Enrollment','8.00','8.00')")->execute([$id,$legacyFee]);
+  $pdo->prepare("UPDATE billing SET $column=? WHERE billing_id=?")->execute([$bad,$id]);
+  $before=[$pdo->query('SELECT * FROM billing WHERE billing_id='.$id)->fetchAll(),$pdo->query('SELECT * FROM billing_items WHERE billing_id='.$id)->fetchAll(),$pdo->query('SELECT * FROM one_time_fee_ledger')->fetchAll()];
+  $refused=false;try{$writer->generate($tid,$context,990801);}catch(PublishedBillingException $e){$refused=$e->errorCode==='REVIEW_REQUIRED_LEGACY_TOTALS' && $e->httpStatus===422 && $e->getMessage()==='This billing needs Accounting review before new fees can be added.';}
+  pbCheck($refused,'FT-3 mismatched '.$column.' refuses safely with 422');
+  pbCheck([$pdo->query('SELECT * FROM billing WHERE billing_id='.$id)->fetchAll(),$pdo->query('SELECT * FROM billing_items WHERE billing_id='.$id)->fetchAll(),$pdo->query('SELECT * FROM one_time_fee_ledger')->fetchAll()]===$before,'FT-3 mismatch preserves byte-equal header, items and ledger');
+ });
  $legacy=new BillingService($pdo);
  pbCheck(pbCode('TERM_USES_PUBLISHED_SCHEDULE',fn()=>$legacy->generateBilling($a['student_id'],'2609-2610','1st','Assessment',[$legacyFee],0,990801)),'AC-20.22 legacy generate refuses published term');
  pbCheck(pbCode('TERM_USES_PUBLISHED_SCHEDULE',fn()=>$legacy->appendFeesToBilling($bid,[$legacyFee],'Mid-term',990801)),'AC-20.22 legacy append refuses published term');
@@ -178,12 +198,18 @@ try{
  $src=(string)file_get_contents(ROOT_PATH.'/modules/payment/api/fetch_collection_billing.php');
  preg_match('/\$stmtItems = \$pdo->prepare\("(.*?)"\);/s',$src,$sqlMatch);
  if(!isset($sqlMatch[1]))throw new RuntimeException('Cashier item query not found');
- $sql=str_replace('{$categoryIdSql}',PublishedBillingCategoryMap::sql(),$sqlMatch[1]);$q=$pdo->prepare($sql);$q->execute([':billing_id'=>$bid]);$visible=$q->fetchAll();
- pbCheck(count($visible)===2 && $visible[0]['category_name']===$misc['group_name'] && (int)$visible[0]['category_id']===2,'L4 actual Cashier item query retains NULL-category schedule items and snapshot group');
+ $sql=str_replace(['{$categoryIdSql}','{$itemOrderSql}'],[PublishedBillingCategoryMap::sql(),PaymentAllocationService::billingItemOrderSql()],$sqlMatch[1]);$q=$pdo->prepare($sql);$q->execute([':billing_id'=>$bid]);$visible=$q->fetchAll();
+ pbCheck(count($visible)===2 && $visible[0]['category_name']===$misc['group_name'] && $visible[0]['category_id']===null,'FT-1 actual Cashier query retains schedule groups without legacy category');
+ pbCheck(array_filter($visible,static fn(array $item):bool=>$item['category_id']!==null)===[],'FT-1 no schedule item is reported as legacy Tuition category 1');
  $online=new OnlinePaymentValidationService($pdo);$validation=$online->validatePaymentRequest($a['student_id'],$bid,2,'21.35');
- pbCheck($validation['is_valid'] && $validation['eligible_balance']==='21.35','L4 category validation includes snapshot items with exact money');
+ pbCheck(!$validation['is_valid'] && $validation['message']==='There is no outstanding balance for the selected category in this billing.','FT-1 unused category validator never aliases schedule groups to legacy categories');
  pbCheck(!$online->validatePaymentRequest($a['student_id'],$bid,2,'21.34')['is_valid'],'legacy exact-balance message/policy remains enforced');
  pbCheck(!$online->validatePaymentRequest($a['student_id'],$bid,2,21.35)['is_valid'],'AC-20.14 category validation rejects floating-point money');
+ pbCase($pdo,function()use($legacy,$a,$legacyFee,$online):void{
+  $id=(int)$legacy->generateBilling($a['student_id'],'2098-2099','1st','Assessment',[$legacyFee],0,990801);
+  pbCheck($online->validatePaymentRequest($a['student_id'],$id,2,'8.00')['is_valid'],'legacy online category exact balance stays valid');
+  pbCheck(!$online->validatePaymentRequest($a['student_id'],$id,2,'7.99')['is_valid'],'legacy online category amount rule stays unchanged');
+ });
  $audits=[];$controller=new PublishedScheduleBillingApiController($writer,static function(...$data)use(&$audits):void{$audits[]=$data;});
  $request=['authenticated'=>true,'csrf_valid'=>true,'permissions'=>['billing.individual.process','billing.bulk.process'],'actor_id'=>990801,'correlation_id'=>PublishedBillingCorrelationId::generate()];
  $input=['action'=>'preview','scope'=>'student','academic_term_id'=>$tid,'context'=>$a];

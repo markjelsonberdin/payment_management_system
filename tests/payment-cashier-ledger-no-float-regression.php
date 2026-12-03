@@ -74,6 +74,13 @@ $check($itemsStart !== false && $itemsEnd !== false && $itemsStart < $itemsEnd, 
 $noFloat('AC-31.13 PaymentAllocationService several-items branch', $itemsStart !== false && $itemsEnd !== false ? substr($allocation, $itemsStart, $itemsEnd - $itemsStart) : '');
 $check(str_contains($allocation, 'public function enrollmentPriorityScopeCentavos(int $billingId): int'), 'AC-30.06 the enrollment scope total is integer centavos');
 
+// FS-T14: shared ordering fragments and the Cashier fetch now use exact server-side amounts.
+$orderedStart = strpos($allocation, 'function orderedScopeSql(');
+$orderedEnd = strpos($allocation, 'function updateBillingSummary(');
+$check($orderedStart !== false && $orderedEnd !== false && $orderedStart < $orderedEnd, 'FS-T14 shared order builder is found');
+$noFloat('FS-T14 allocation ordering', $orderedStart !== false && $orderedEnd !== false ? substr($allocation, $orderedStart, $orderedEnd - $orderedStart) : '');
+$noFloat('FS-T14 Cashier fetch', $code($read('modules/payment/api/fetch_collection_billing.php')));
+
 // S0-2c: the payment concern Verify path and the Ledger's CONCERN branch (AC-30.06, AC-41.16).
 $concernPatterns = $floatPatterns + [
     'FILTER_VALIDATE_FLOAT' => '/\bFILTER_VALIDATE_FLOAT\b/',

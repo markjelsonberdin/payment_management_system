@@ -60,7 +60,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             const categorySelect = document.getElementById('inputCategoryId');
                             if (categorySelect) {
                                 categorySelect.replaceChildren(new Option('Select unpaid category', ''));
-                                data.breakdown.categories.forEach(cat => {
+                                data.breakdown.categories.filter(cat => Number.isInteger(cat.category_id) && cat.category_id > 0).forEach(cat => {
                                     const option = document.createElement('option');
                                     option.value = cat.category_id;
                                     option.textContent = `${String(cat.category_name ?? '')} — ₱ ${Number(cat.category_total || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

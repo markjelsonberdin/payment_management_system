@@ -30,7 +30,9 @@ $database = static function (): PDO {
     $pdo->exec("CREATE TABLE billing_items (
         billing_item_id INTEGER PRIMARY KEY, billing_id INTEGER NOT NULL, fee_id INTEGER NOT NULL,
         amount TEXT NOT NULL, paid_amount TEXT NOT NULL, remaining_amount TEXT NOT NULL,
-        status TEXT NOT NULL, source_context TEXT
+        status TEXT NOT NULL, source_context TEXT,
+        fee_group_version_id INTEGER, allocation_priority_snapshot INTEGER,
+        fee_catalog_group_id_snapshot INTEGER, line_order_snapshot INTEGER
     )");
     $pdo->exec("CREATE TABLE payment_allocations (
         allocation_id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL,
@@ -46,7 +48,7 @@ $database = static function (): PDO {
     $pdo->exec("INSERT INTO billing VALUES (10,1,'150.00','0.00','150.00','Unpaid',NULL),(20,2,'100.00','0.00','100.00','Unpaid',NULL)");
     $pdo->exec("INSERT INTO fee_categories VALUES (1,1),(2,2),(3,3)");
     $pdo->exec("INSERT INTO fees VALUES (1,2),(2,3),(3,1)");
-    $pdo->exec("INSERT INTO billing_items VALUES
+    $pdo->exec("INSERT INTO billing_items (billing_item_id,billing_id,fee_id,amount,paid_amount,remaining_amount,status,source_context) VALUES
         (101,10,1,'100.00','0.00','100.00','Unpaid','Enrollment'),
         (102,10,2,'50.00','0.00','50.00','Unpaid','Enrollment'),
         (201,20,1,'100.00','0.00','100.00','Unpaid','Enrollment')");

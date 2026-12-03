@@ -6,14 +6,17 @@ require_once __DIR__ . '/../BillingStudentContextProvider.php';
 require_once __DIR__ . '/../PublishedFeeScheduleReader.php';
 require_once __DIR__ . '/../ledger/PaymentLedgerPosting.php';
 
-/** FS-T13a, SPEC-20. Owns Billing rows only; prices arrive exclusively through the published contract. */
+/**
+ * FS-T13a / FS-T14, SPEC-20. Prices arrive exclusively through the published contract.
+ * FT-3: before an append, locked legacy items must reconcile with the stored gross total and discounted balance.
+ * Production stays closed by the authoritative production context provider and G0; no database-name gate.
+ */
 final class PublishedScheduleBillingWriter
 {
     public function __construct(private readonly PDO $pdo, private readonly PublishedBillingTermReader $terms) {}
 
     public function preview(int $termId, array $context): array
     {
-        $this->databaseGuard();
         $mapped = $this->openTerm($termId);
         $student = $this->context($mapped['term'], $context);
         $billing = $this->billing($student, $termId, false);
@@ -23,7 +26,6 @@ final class PublishedScheduleBillingWriter
 
     public function generate(int $termId, array $context, int $actorId, ?string $correlationId = null): array
     {
-        $this->databaseGuard();
         if ($actorId < 1) throw new PublishedBillingException('ACTOR_INVALID', 'A valid Accounting actor is required.');
         $correlationId ??= PublishedBillingCorrelationId::generate();
         if(!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/D',$correlationId)) throw new PublishedBillingException('CORRELATION_ID_INVALID','The request reference is invalid.');
@@ -43,6 +45,7 @@ final class PublishedScheduleBillingWriter
                 return $this->result($plan, $billing, $items, 'NO_CHANGE');
             }
             $created = $billing === null;
+            if (!$created) $this->assertLegacyTotals($billing, $items);
             if ($created) {
                 $q = $this->pdo->prepare("INSERT INTO billing(student_id,academic_year,semester,academic_term_id,billing_type,total_amount,discount_amount,remaining_balance,billing_status,generated_by) VALUES(?,?,?,?,'Enrollment','0.00','0.00','0.00','Unpaid',?)");
                 $q->execute([$student->studentId,$mapped['term']['ay_code'],$mapped['term']['semester_type'],$termId,$actorId]);
@@ -97,7 +100,6 @@ final class PublishedScheduleBillingWriter
     /** A cohort/group or term run isolates each student's transaction and error. */
     public function run(int $termId, array $contexts, int $actorId, bool $preview = false, ?string $correlationId = null): array
     {
-        $this->databaseGuard();
         $this->openTerm($termId);
         if ($contexts === [] || count($contexts)>500) throw new PublishedBillingException('BILLING_SCOPE_INVALID','Choose between one and 500 students.');
         $seen=[];
@@ -112,13 +114,6 @@ final class PublishedScheduleBillingWriter
             catch(Throwable $e){$counts['FAILED']++;$results[]=['student_id'=>(int)$context['student_id'],'outcome'=>'FAILED','error'=>'BILLING_UNAVAILABLE','message'=>'Billing is temporarily unavailable. Nothing was saved.','http_status'=>500];}
         }
         return ['counts'=>$counts,'results'=>$results];
-    }
-
-    private function databaseGuard(): void
-    {
-        $database=(string)$this->pdo->query('SELECT DATABASE()')->fetchColumn();
-        // Removed by FS-T14.
-        if($database!=='pms_payment_db' && !str_ends_with($database,'_test')) throw new PublishedBillingException('BILLING_WRITER_NOT_ENABLED_HERE','Published-schedule billing is not enabled in this database.');
     }
 
     private function openTerm(int $termId): array
@@ -144,11 +139,13 @@ final class PublishedScheduleBillingWriter
     private function billing(BillingStudentContext $student,int $termId,bool $lock): ?array
     {
         $suffix=$lock?' FOR UPDATE':'';
-        $q=$this->pdo->prepare('SELECT billing_id,academic_term_id,discount_amount FROM billing WHERE student_id=? AND assessment_term_key=?'.$suffix);
+        $q=$this->pdo->prepare('SELECT billing_id,academic_term_id,discount_amount,total_amount,remaining_balance FROM billing WHERE student_id=? AND assessment_term_key=?'.$suffix);
         $q->execute([$student->studentId,$termId]);$row=$q->fetch(PDO::FETCH_ASSOC);
         if($row) return $row;
-        $q=$this->pdo->prepare("SELECT billing_id,academic_term_id,discount_amount FROM billing WHERE student_id=? AND academic_year=? AND semester=? AND academic_term_id IS NULL AND billing_type IN ('Enrollment','Assessment')".$suffix);
-        $q->execute([$student->studentId,$student->academicYear,$student->semester]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+        $aliases=PublishedBillingSemester::aliases($student->semester);
+        $marks=implode(',',array_fill(0,count($aliases),'?'));
+        $q=$this->pdo->prepare("SELECT billing_id,academic_term_id,discount_amount,total_amount,remaining_balance FROM billing WHERE student_id=? AND academic_year=? AND LOWER(TRIM(semester)) IN ($marks) AND academic_term_id IS NULL AND billing_type IN ('Enrollment','Assessment')".$suffix);
+        $q->execute([$student->studentId,$student->academicYear,...$aliases]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
         if(count($rows)>1) throw new PublishedBillingException('AMBIGUOUS_LEGACY_BILLING','More than one legacy billing needs Accounting review for this term.');
         return $rows[0]??null;
     }
@@ -157,6 +154,21 @@ final class PublishedScheduleBillingWriter
     {
         $q=$this->pdo->prepare('SELECT billing_item_id,fee_id,fee_group_version_id,fee_breakdown_line_id,amount,paid_amount FROM billing_items WHERE billing_id=? ORDER BY billing_item_id'.($lock?' FOR UPDATE':''));
         $q->execute([$billingId]);return $q->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function assertLegacyTotals(array $billing, array $items): void
+    {
+        $legacy=false; $gross=0; $paid=0;
+        foreach($items as $item){
+            $legacy=$legacy || $item['fee_group_version_id']===null;
+            $gross+=LedgerMoney::storedToCentavos($item['amount']);
+            $paid+=LedgerMoney::storedToCentavos($item['paid_amount']);
+        }
+        if(!$legacy)return;
+        $remaining=max(0,$gross-LedgerMoney::storedToCentavos($billing['discount_amount'])-$paid);
+        if(LedgerMoney::storedToCentavos($billing['total_amount'])!==$gross || LedgerMoney::storedToCentavos($billing['remaining_balance'])!==$remaining){
+            throw new PublishedBillingException('REVIEW_REQUIRED_LEGACY_TOTALS','This billing needs Accounting review before new fees can be added.',422);
+        }
     }
 
     private function plan(array $schedule,BillingStudentContext $student,array $items): array
