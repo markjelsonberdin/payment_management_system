@@ -1,119 +1,183 @@
-# FS-T14 — Snapshot allocation checkpoint (BLOCKED)
+# FS-T14 — Snapshot allocation final report
 
 | Field | Resulta |
 |---|---|
 | Petsa | 2026-12-03, Asia/Singapore |
-| Status | **BLOCKED — FT-2 alias fixture requires a value absent from the actual semester ENUM. Partial implementation only; hindi ready for review approval/push/merge** |
-| Handoff | Owner file `C:\Users\Jay\Documents\SDD\CLAUDE_CODE_HANDOFF_FS-T14_snapshot_allocation.md`, rev 2 |
-| Branch / base | `ledger/fs-t14-snapshot-allocation` / `ee62c68629407310bdfef333eed0d74994adb0eb` |
-| Original branch | `demo/thursday-readiness` @ `78bd362b2ac38a63a3f321dbdb33a16ecee81e0e` |
-| Governance | G0 NO-GO, P1 UNAUTHORIZED. Walang production, HostForge, live provider o real student data |
+| Status | **ACTUAL: implementation complete; required checks PASS sa 11.8.8 at 10.4.32. Awaiting review; local commits only** |
+| Handoff | Owner FS-T14 handoff rev 2, plus explicit owner-approved FT-2 SQLite test amendment |
+| Branch / base | ledger/fs-t14-snapshot-allocation / ee62c68629407310bdfef333eed0d74994adb0eb |
+| Original branch | demo/thursday-readiness @ 78bd362b2ac38a63a3f321dbdb33a16ecee81e0e |
+| Governance | G0 NO-GO, P1 UNAUTHORIZED. Walang push, merge, production, HostForge, live provider o real student data |
 
-## 1. STOP condition at parity status
+## 1. Parity evidence first — ACTUAL PASS
 
-**BLOCKED, ACTUAL:** required FT-2 fixture insert ng `semester='1st Semester'` failed with MariaDB 1265 (Data truncated for column semester). Read-only information_schema inspection confirmed sa parehong dev `pms_payment_db` at local `pms_payment_db_test`:
+Sa parehong MariaDB versions, zero legacy-only parity differences:
 
-`billing.semester = ENUM('1st','2nd','Summer') NOT NULL`, maximum length 6.
+- Seven scope/query cases compare the copied ee62c68 SQL oracle with the actual new private scope query: GENERAL_PRIORITY, ENROLLMENT_PRIORITY, SPECIFIC_ITEMS, SPECIFIC_ITEM walk-in/online, online legacy-tuition refusal, CATEGORY_PRIORITY. Fixtures include several categories, equal priorities, paid/partly-paid items, Enrollment/Enrollment Assessment/Mid-term, at legacy tuition.
+- CASHIER, GATEWAY at CONCERN each post through both actual Ledger versions in separate PHP processes against the same committed synthetic legacy fixture. Every parity process rolls back.
+- Item/amount/order, resulting header/item balances at stored selection records are identical. Existing cashier/concern parity helpers report zero differences; an additional exact record comparison prevents any historical allowed-difference category from hiding a change.
+- The baseline code root is the retained local FS-T13a-M review tree, verified byte-equal to ee62c68 before final runs. Hindi ang abandoned unfinished FS-T14 worktree ang oracle.
+- Thirteen of the new 50 checks are direct query/Ledger parity checks. Walang waived parity difference, edited oracle to accommodate a difference, o parity retry.
 
-Hindi puwedeng i-store ang required alias sa actual MariaDB fixture schema. Ang §2.4 / §3 ng handoff ay humihingi ng actual alias billing na ma-reuse; ang §6 ay nagsasabing stop kapag ang change ay tatama sa schema. Walang ALTER, SQL-mode relaxation, invalid ENUM coercion, alternate-schema fixture o SQLite substitute na ginawa para lampasan ito. Huminto sa conflict na ito bago new parity/compatibility runs.
+Primary evidence under D:\Payment-Rebuild-Lab\evidence\fs-t14-rev2-20261203\: final-allocation-11.8.8/payment-snapshot-allocation-mariadb-regression.log and final-10.4.32/payment-snapshot-allocation-mariadb-regression/payment-snapshot-allocation-mariadb-regression.log.
 
-**Parity evidence: NOT TESTED sa modified code.** Walang parity difference na na-observe o itinuring na acceptable; hindi pa umabot sa required new oracle/Ledger parity checks. Hindi pinalitan ng baseline PASS ang missing new parity evidence.
+## 2. Inspected at authority
 
-Evidence: `D:\Payment-Rebuild-Lab\evidence\fs-t14-rev2-20261203\FT-2_SCHEMA_STOP.log` at `development-writer-1/billing-published-schedule-writer-mariadb-regression.log`.
+ACTUAL: handoff rev 2, TU record, SPEC-30 rev 4, SPEC-20 rev 5, FS-05/FS-09, allocation queries/locks, Ledger selection/minimum paths, Cashier fetch/JS, billing classes, FS-T13a report, D-1b section 1, existing parity helpers, at CLAUDE.md. Both legacy writers store gross total_amount; discounts are separate. Walang gross/net disagreement.
 
-## 2. Ininspeksyon at pre-flight
+Owner confirmed tapos na ang Thursday demo at walang ibang session. Clean ang prescribed worktree; no leftover DB/PHP/demo server before the initial run. Recorded original demo branch; created the instructed ledger branch from exact approved base. The older unfinished codex/fs-t14-snapshot-allocation worktree remains untouched and unmerged; its earlier policy is superseded.
 
-ACTUAL: nabasa ang handoff rev 2, TU decision record (flat owner file `SDD\TU_Tuition_Enrollment_Priority_2026-12-03.md`), SPEC-30 rev 4, FS-05 / FS-09, allocation scopes/locks, Ledger selection/enrollment-minimum paths, Cashier fetch/JS, billing classes, FS-T13a report, D-1b §1, cashier/concern parity helpers at CLAUDE.md. Confirmed bago coding: parehong legacy BillingService at ManagedStandardAssessmentWriter ang nag-i-store ng **gross** sa total_amount; discount is separate. Walang gross/net disagreement.
+The referenced standalone FS-T14_Scope.md / FS-T13a_code_review.md were unavailable in the supplied local folder/current SDD tree. Explicit FT-1/2/3 requirements in the supplied handoff governed the implementation; hindi claim na nabasa ang unavailable files.
 
-Ang referenced standalone `plans/FS-T14_Scope.md` / `reviews/FS-T13a_code_review.md` ay hindi nahanap sa supplied local folder o current SDD branch tree; FT-1 to FT-3 details sa supplied handoff ang ginamit. Hindi claim na nabasa ang unavailable review file.
+Historical STOP: checkpoint 375d7c2 retained the failed MariaDB alias fixture. Actual billing.semester is ENUM('1st','2nd','Summer'), so '1st Semester' cannot be inserted. Owner explicitly approved the test-only amendment: alias reuse on isolated SQLite; real posting, parity and concurrency remain on MariaDB. Walang MariaDB schema alteration, SQL-mode relaxation o invalid ENUM coercion.
 
-Owner explicitly confirmed tapos na ang Thursday demo at walang ibang session. Walang leftover PHP/MariaDB/demo web-server process bago magsimula. Clean ang prescribed worktree; remote base matched matapos explicit fetch. Bagong instructed branch ang ginawa; hindi nireuse ang lumang unfinished `codex/fs-t14-snapshot-allocation` worktree. Untouched at unmerged ang lumang work na iyon, na may superseded mixed-hold/tuition-exclusion behavior.
+## 3. Ordering at scope changes
 
-Portable 11.8.8 lamang ang sinimulan ng session: 127.0.0.1:3307, data directory `D:\Payment-Rebuild-Lab\data\mariadb-11.8.8`, innodb_snapshot_isolation ON, production sql_mode, time zone +08:00. Settings nasa external `SUITE_ENV_FILE` (`fs-t13a-11.8.8.env`), walang credential sa repository.
+One private orderedScopeSql builder owns the joins and ordering. Cashier obtains the same order through a read-only accessor.
 
-## 3. ACTUAL baseline counts bago edits
+Order: legacy rows first -> legacy category priority -> snapshot priority NULL-last -> snapshot priority -> snapshot group id -> line order -> item id. Legacy snapshot fields are NULL, so a pure legacy scope retains category priority/item-id order.
 
-**17 PHP suites PASS, 0 FAIL, 0 NOT RUN**, through tests/run-suite.sh. Hiwalay na FS-T12 SQL: **65/65 PASS**. Lahat ng counts tugma sa handoff; walang TF-1 retry na kailangan.
+Example: legacy category priorities 2 and 5 are paid before a schedule group with priority 1; that schedule group precedes a NULL-priority group. Within a schedule group, its immutable breakdown order controls the fill. Real Accounting priorities are data; no financial group ranking was hardcoded.
 
-| Suite | Baseline 11.8.8 | Modified checkpoint 11.8.8 | 10.4.32 sa task na ito |
-|---|---:|---|---|
-| FS-T12 SQL | 65 PASS | NOT RERUN | NOT TESTED |
-| Published schedule | 45 PASS | NOT TESTED | NOT TESTED |
-| Fee schedule | 50 PASS | NOT TESTED | NOT TESTED |
-| Managed service | 32 PASS | NOT TESTED | NOT TESTED |
-| Managed writer | 24 PASS | NOT TESTED | NOT TESTED |
-| Managed run | 15 PASS | NOT TESTED | NOT TESTED |
-| Managed outbox | 17 PASS | NOT TESTED | NOT TESTED |
-| Snapshot conflict | 16 PASS | NOT TESTED | NOT TESTED |
-| Cashier Ledger | 113 PASS | NOT TESTED | NOT TESTED |
-| Walk-in Ledger | 102 PASS | NOT TESTED | NOT TESTED |
-| Selection migration | 35 PASS | NOT TESTED | NOT TESTED |
-| D-1b race | 18 PASS | NOT TESTED | NOT TESTED |
-| No-float | 91 PASS | **102 PASS** | NOT TESTED |
-| GATEWAY contract | 71 PASS | NOT TESTED | NOT TESTED |
-| Webhook | 37 PASS | NOT TESTED | NOT TESTED |
-| Allocation integrity | 24 PASS | **24 PASS** | NOT TESTED |
-| Concern contract | 67 PASS | NOT TESTED | NOT TESTED |
-| Published writer | 156 PASS | **FAIL, exit 255 — FT-2 alias fixture insert; incomplete run** | NOT TESTED |
+- SPECIFIC_ITEMS: listed items only; new order; existing whole-selection validation unchanged.
+- GENERAL_PRIORITY: new order and LEFT JOIN, preserving category-less schedule items.
+- ENROLLMENT_PRIORITY: same Enrollment/Enrollment Assessment source filter. Schedule tuition is included (TU-1); legacy category-1 tuition remains excluded (TU-2). Allocation never reads the marker flag (TU-3). The existing minimum calculation uses this same scope query.
+- Online SPECIFIC_ITEM: schedule items accepted, including synthetic tuition; old legacy filter retained. Non-online single-item behavior unchanged.
+- CATEGORY_PRIORITY: legacy items only; no schedule group matches a legacy category.
+- Billing -> items lock order / FOR UPDATE clauses, amount/excess checks and updateBillingSummary are unchanged. Ledger contract and implementation sources are unchanged.
 
-No-float +11: shared ordering builder source coverage (5), builder-location check (1), Cashier fetch money source coverage (5). Walang existing check na tinanggal. Allocation integrity's SQLite fixture now models the four snapshot ordering columns; assertions remain 24. Walang application schema change.
+## 4. FT fixes at Cashier behavior
 
-Baseline evidence: `baseline-11.8.8/summary.tsv` and `fs-t12-validation.log`. Development evidence: `development-writer-1/summary.tsv`. Earlier FS-T13a compatibility results are historical, hindi results ng modified FS-T14 code.
+FT-1: schedule items map to NULL legacy category, never category 1. Legacy items retain f.category_id. Cashier returns the snapshot group id, snapshot display name and display-only tuition marker per item. Numeric legacy categories alone are offered in the category dropdown; specific items/all outstanding remain available.
 
-## 4. ACTUAL read-only counts (§1.7)
+The Cashier query and visible fee sequence use allocation order. Contiguous display sections prevent equal-priority legacy categories from regrouping A1/B1/A2 into A1/A2/B1. Category dropdown totals remain aggregated by category. Server sums/formatting use integer centavos and DECIMAL text. Existing JS display converts text for presentation; no posting amount policy moved into the browser.
 
-| Count | Dev pms_payment_db | pms_payment_db_test |
+Cashier validation is actual SQL + the trusted endpoint's pure grouping block + DOM-free execution of the actual JS predicate/render-data selection. Walang Registrar call, live browser/UI end-to-end claim, bagong screen, o banner.
+
+OnlinePaymentValidationService itself is unchanged; only the shared map changes its schedule-category behavior. Real online pre-validation remains a known limitation.
+
+FT-2: one semester canonical/alias helper is used by the term resolver and writer lookup. Four SQLite checks run the actual writer against a TEXT alias fixture: reuses the header, no duplicate, original semester text retained, exact totals. The SQLite-only PDO fixture strips unsupported FOR UPDATE; it proves alias behavior, not MariaDB locking. Canonical MariaDB append and native locking are tested separately.
+
+FT-3: after header/items locks and before append writes, legacy items must reconcile: stored gross = sum amounts; balance = max(0, gross - discount - paid). Matching gross/paid/discount appends pass. Gross or remaining-balance mismatch returns exact REVIEW_REQUIRED_LEGACY_TOTALS message, HTTP 422; header/items/One-Time rows remain byte-equal.
+
+Temporary database-name gate removed. An exact allowlisted non-_test scratch DB proves writer operation; production context provider still refuses. Tuition assessment is still skipped by the billing writer until DEF-11/FS-T16; synthetic allocation tuition fixtures do not enable real tuition assessment.
+
+## 5. Files
+
+| Files | Purpose |
+|---|---|
+| modules/payment/includes/PaymentAllocationService.php | Shared ordering/joins, scopes, Cashier order accessor and TU comments |
+| modules/payment/api/fetch_collection_billing.php | Correct category/group identity, exact server money, ordered display sections |
+| modules/payment/assets/js/payment-collection.js | Numeric legacy category options, ordered fee display |
+| modules/payment/includes/billing/BillingContracts.php | Shared semester helper |
+| modules/payment/includes/billing/PublishedBillingTermResolver.php | Reuses shared semester mapping |
+| modules/payment/includes/billing/PublishedBillingCategoryMap.php | NULL for schedule legacy-category mapping |
+| modules/payment/includes/billing/PublishedScheduleBillingWriter.php | Alias lookup, legacy reconciliation, guard removal |
+| tests/payment-snapshot-allocation-mariadb-regression.php | New 50-check parity/snapshot/mixed/minimum/Cashier/concurrency suite |
+| tests/helpers/snapshot-allocation-{test-kit,worker,races}.php | Synthetic fixtures, real old/new Ledger workers, actual overlapping postings |
+| tests/helpers/published-billing-semester-alias-sqlite.php | Explicitly approved isolated alias proof |
+| tests/helpers/published-billing-test-db.php | Adds only the exact non-_test scratch name to clone/drop allowlists |
+| tests/helpers/cashier-category-options-check.js | DOM-free check of actual Cashier JS |
+| tests/billing-published-schedule-writer-mariadb-regression.php | FT-1/2/3 tests, guard replacement, canonical native fixture |
+| tests/payment-allocation-integrity-regression.php | Nullable snapshot fields in existing SQLite fixture, original 24 assertions retained |
+| tests/payment-cashier-ledger-no-float-regression.php | Shared order/Cashier source coverage |
+| docs/payment-rebuild/01-decisions/FS_Fee_Setup_Decisions_FS-01_to_FS-09.md | TU-1 supersession note; lecture + lab closed by TU-4 |
+| docs/payment-rebuild/01-decisions/TU_Tuition_Enrollment_Priority_2026-12-03.md | Exact copy of owner record |
+| docs/sdd/specs/SPEC-20-billing-and-assessment.md; SPEC-30-payment-history-and-ledger.md | Approved SDD copies with only requested TU annotations |
+| This report; docs/payment-rebuild/PROGRESS.md | Final evidence and task status |
+
+The rebuild tree had no repo copies of SPEC-20/30. Copies came from sdd/specs-wave-1-2 @ 9ebf986; source worktree unchanged. Only B-10/5.3 and L-9/AC-30.10 annotations differ from those approved copies; no other business rule rewritten. Owner TU record SHA-256 matches exactly: 279d855daf786fc51ba7a3f7a25c10e989e8b605230c06da68ebcb17869a6682.
+
+## 6. Baseline and final tests — real counts
+
+Initial 11.8.8 baseline before edits: 17 PHP suites PASS, zero FAIL/NOT RUN; every expected handoff count matched. FS-T12 SQL 65/65 PASS. No TF-1 rerun needed.
+
+Final required/targeted run: **20 PHP suites PASS / 0 FAIL / 0 NOT RUN on each server**, plus FS-T12 SQL 65/65 on each.
+
+11.8.8 full required run preceded the last Cashier display refinement. The three affected suites were rerun after it (snapshot allocation 50, writer 171, no-float 102), all PASS; the final strengthened display/consistency fixture reran snapshot allocation 50 PASS once more. 10.4.32 ran all 20 against final application code. Documentation only changed afterward.
+
+| Suite | Baseline 11.8.8 | Final 11.8.8 | Final 10.4.32 |
+|---|---:|---:|---:|
+| FS-T12 SQL | 65 | 65 PASS | 65 PASS |
+| New snapshot allocation | — | 50 PASS | 50 PASS |
+| Published schedule | 45 | 45 PASS | 45 PASS |
+| Fee schedule | 50 | 50 PASS | 50 PASS |
+| Managed service | 32 | 32 PASS | 32 PASS |
+| Managed writer | 24 | 24 PASS | 24 PASS |
+| Managed run | 15 | 15 PASS | 15 PASS |
+| Managed outbox | 17 | 17 PASS | 17 PASS |
+| Snapshot conflict | 16 | 16 PASS | 16 PASS |
+| Cashier Ledger | 113 | 113 PASS | 113 PASS |
+| Walk-in Ledger | 102 | 102 PASS | 102 PASS |
+| Selection migration | 35 | 35 PASS; internal 37/37 | 35 PASS; internal 37/37 |
+| D-1b race | 18 | 18 PASS | 18 PASS |
+| No-float | 91 | 102 PASS | 102 PASS |
+| GATEWAY contract | 71 | 71 PASS | 71 PASS |
+| Webhook | 37 | 37 PASS | 37 PASS |
+| Allocation integrity | 24 | 24 PASS | 24 PASS |
+| Concern contract | 67 | 67 PASS | 67 PASS |
+| Published writer | 156 | 171 PASS | 171 PASS |
+| Concern Verify service | — | 90 PASS | 90 PASS |
+| Legacy assessment | — | PASS (suite has no numeric total) | PASS (suite has no numeric total) |
+
+No-float 91 -> 102: 5 order-builder source checks + 1 builder-location check + 5 full Cashier fetch source checks. Billing-file money coverage already existed. No new floating-point money arithmetic. The pre-existing allocation float-tolerant adapter/signature remains unchanged for legacy callers; this is not a claim that every line of that old file is float-free.
+
+Writer 156 -> 171, exact changes:
+- Replaced the old forbidden-database assertion with term refusal on a PDO without DATABASE(); temporary gate is retired. Same check count; real non-_test scratch proof lives in the new suite.
+- Corrected category-1 fixture to Tuition; changed Cashier schedule category expectation from 2 to NULL; changed unused category-validator expectation to refusal. Existing float rejection remains. Same check count.
+- Updated synthetic conflict query prefix for the additional locked header fields; original conflict assertions retained.
+- Added shared alias helper (1), isolated SQLite alias reuse/no duplicate/history/totals (4), native canonical reuse/no duplicate/gross-paid-discount append (3), two legacy mismatch refusals plus byte-equality (4), no schedule category alias (1), unchanged legacy online category acceptance/refusal (2): +15.
+
+The new 50 also prove: schedule/mixed ordering, NULL-last stable ties, tuition included after higher-priority groups, equivalent immutable flag variants produce identical allocations, legacy tuition excluded, online tuition accepted by Ledger, both minimum rules for mixed/schedule-only, legacy category-only and FEE_GROUP refusal, Cashier SQL/display/dropdown, scratch gate retirement, provider refusal, and real mixed concurrency.
+
+Race: two independent Ledger postings truly overlap on one mixed billing. Exactly one 1000.00 posts against 1600.33; loser rolls back rather than over-allocating. A separate real lock timeout exercises existing PaymentSafeError and returns the safe 409 worker outcome, without SQL/driver text or extra posting. Direct Ledger/process tests, not a live HTTP/payment-provider claim.
+
+Historical development failures retained: original MariaDB alias ENUM stop; canonical paid fixture corrected after observing the existing billing INSERT trigger initializes gross-discount; missing test-only class imports and parity-record tuple shape corrected. Final logs have no PHP warnings/fatals. No failed baseline or parity difference was waived.
+
+PHP lint: 15 changed/new PHP files PASS. Both changed/new JS files syntax PASS. Diff whitespace PASS. Full repository-wide suite: NOT TESTED in FS-T14; no claim that all unrelated modules were rerun.
+
+## 7. Read-only counts, database state and backups
+
+Preflight counts (no row data/student identifiers):
+
+| Count | Dev pms_payment_db | pms_payment_db_test on 11.8.8 |
 |---|---:|---:|
-| Billings with both legacy and snapshot items | 0 | 0 |
-| Snapshot items with fees.category_id NULL | 0 | 0 |
-| Distinct billed snapshot groups with NULL priority | 0 | 0 |
+| Mixed legacy/snapshot billings | 0 | 0 |
+| Snapshot items with NULL fees.category_id | 0 | 0 |
+| Distinct billed groups with NULL snapshot priority | 0 | 0 |
 
-Counts only; walang row data o student identifiers. Evidence: `preflight-counts.log`.
+Dev DB remained read-only. No application migration, ALTER, permission or Ledger-contract change. Test-only transient fixtures/allowlisted scratch schema clones retain actual FKs/CHECKs/triggers and are removed; no constraints disabled. Existing suite cleanup behavior is retained.
 
-## 5. Partial changes at files
+Servers ran one at a time on 127.0.0.1:3307. 11.8.8 snapshot isolation ON; production strict sql_mode and +08:00. 10.4.32 snapshot isolation n/a; same strict mode/time zone verified. External SUITE_ENV_FILE and baseline-root/Node settings only; no credentials committed.
 
-**IMPLEMENTED BUT NOT FULLY VERIFIED:**
-
-- `modules/payment/includes/PaymentAllocationService.php`: shared joins/order builder for SPECIFIC_ITEMS, GENERAL_PRIORITY, ENROLLMENT_PRIORITY; LEFT JOIN; legacy-first, snapshot NULL-priority last; shared order accessor for Cashier. TU-1 schedule enrollment inclusion / TU-2 legacy tuition exclusion; online SPECIFIC_ITEM accepts schedule items without reading the flag. CATEGORY_PRIORITY restricted to legacy rows. Amount checks, summary function, lock clauses at Ledger contract unchanged.
-- `modules/payment/api/fetch_collection_billing.php`: shared ordering, legacy category or NULL, snapshot group id and display-only tuition marker; separate legacy/snapshot group keys; exact centavo server sums / decimal-string balances. Original display arithmetic was float; rewritten only here for the required no-float coverage.
-- `modules/payment/assets/js/payment-collection.js`: category options accept positive integer legacy ids only. Existing screen retained. DOM-free behavioral check NOT TESTED; JS syntax PASS.
-- `modules/payment/includes/billing/PublishedBillingCategoryMap.php`: snapshot items always NULL; legacy f.category_id retained. `OnlinePaymentValidationService` itself untouched.
-- `modules/payment/includes/billing/BillingContracts.php` and `PublishedBillingTermResolver.php`: shared semester canonical/alias helper.
-- `modules/payment/includes/billing/PublishedScheduleBillingWriter.php`: alias-aware legacy lookup, locked gross/discount/paid consistency check before append, safe REVIEW_REQUIRED_LEGACY_TOTALS 422; temporary database-name guard removed. Production context provider remains fail closed. Alias append / mismatch checks NOT TESTED because the fixture failed first.
-- `tests/billing-published-schedule-writer-mariadb-regression.php`: category 1 corrected to Tuition; planned FT-1/2/3 checks; guard replacement; new header-select prefix in synthetic conflict PDO; new Cashier ordering interpolation; legacy online policy checks. Run is FAIL/incomplete, hindi 156 PASS sa checkpoint.
-- `tests/payment-allocation-integrity-regression.php`: SQLite fixture snapshot columns, explicit INSERT column list; all 24 original assertions PASS.
-- `tests/payment-cashier-ledger-no-float-regression.php`: new builder/Cashier coverage, 102 PASS.
-- Report na ito.
-
-The shared alias helper check executed and passed; FT-2 actual legacy insert failed immediately afterward. The alias-reuse assertions, FT-3 mismatch byte-equality assertions, and later FT-1/online assertions were not reached. Existing production-provider refusal checks remain in the suite; no non-_test scratch proof completed.
-
-Ordering TARGET implemented in SQL: legacy category priority/item id first; then snapshot priority NULL-last, group id, line order, item id. Halimbawa: legacy priority 2 -> legacy priority 5 -> schedule group priority 1 -> schedule group priority NULL. Schedule tuition belongs at its group priority, never excluded by the marker. **Behavior/parity of this new order remains NOT TESTED.**
-
-## 6. Database changes, backups at cleanup
-
-Walang migration, ALTER, permission change, dev write o schema bypass. Tests used synthetic local _test fixtures only. Fresh full backups bago baseline, sa `D:\Payment-Rebuild-Lab\backups\fs-t14\rev2-20261203\`:
+Backups in D:\Payment-Rebuild-Lab\backups\fs-t14\rev2-20261203\:
 
 | Backup | SHA-256 |
 |---|---|
 | pms_payment_db_test-11.8.8-before-baseline.sql | 9b421fc9900a5d1c98a13f4c6ebf834e9a65def4b8a0dbec037136ad76430716 |
 | pms_core_db_test-11.8.8-before-baseline.sql | 5b6f08df90d590890ba4e0a60c7b90c1c88acb0128a79784c8164cd823ca398e |
+| pms_payment_db_test-10.4.32-before-final.sql | 7394dabd20a4c63f7156341d75921e88c726ee45147e0877e5348cbcc66be8b3 |
+| pms_core_db_test-10.4.32-before-final.sql | ad672d020b696594285c593aec0e08e45eeddcaa79ddabe327e1f72ba2e2e372 |
 
-After the failed development test's rollback: billing/items/One-Time ledger/allocations/terms/groups = **0/0/0/0/0/0**. Session-owned MariaDB stopped normally with its admin client; zero remaining database/PHP processes. Walang force kill. Retained ang instructed ledger branch; hindi nag-switch back sa demo.
+Final 10.4 inventory: billing/items/payments/One-Time/allocations/terms/groups = 0/0/0/0/0/0/0; scratch DBs = 0. Core roles/grants/accounts = 5/10/0. Semester ENUM unchanged. All source fixtures roll back/clean up; scratch clones removed on both versions.
 
-## 7. NOT TESTED, risks at outstanding work
+Session-owned 11.8.8 was shut down normally for the switch; session-owned 10.4 was shut down normally after testing. Zero remaining DB/PHP workers; no force kill. The instructed ledger branch stays checked out, as required.
 
-- New required snapshot-allocation suite, copied ee62c68 query oracle and CASHIER/GATEWAY/CONCERN allocation parity: NOT TESTED / not yet implemented in this branch.
-- Mixed/NULL ordering, schedule tuition flag-invariance and online SPECIFIC_ITEM, minimum scope, new mixed-billing concurrency and safe 409: NOT TESTED.
-- Non-_test scratch writer proof, full modified-code money regressions, 10.4.32 compatibility: NOT TESTED.
-- TU record copy and superseded notes in FS-09 / SPEC-20 / SPEC-30: NOT DONE at stop. Existing records are not silently treated as updated.
-- FEE_GROUP remains refused (S0-2b2b). Online PaymentValidationService / create-qr-payment unchanged (S0-2d); multi-term LD-1, FT-4 One-Time recharge, tuition assessment/DEF-11, UI and student portal remain out of scope.
-- Financial risk: partial allocation/category/append changes lack the required parity and compatibility evidence. Checkpoint must not be pushed, merged or enabled. G0 NO-GO / P1 UNAUTHORIZED unchanged.
-- No change to the schema/migration sources, permissions, Ledger contract or student portal. PHP lint (9 changed PHP files), JS syntax, and diff whitespace checks PASS; syntax is not financial validation.
+Evidence root: D:\Payment-Rebuild-Lab\evidence\fs-t14-rev2-20261203\. Main records: baseline-11.8.8/summary.tsv; final-11.8.8/summary.tsv; final-display-11.8.8/summary.tsv; final-allocation-11.8.8/summary.tsv; final-10.4.32/summary.tsv; both final fs-t12-validation.log; preflight-counts.log; FT-2_SCHEMA_STOP.log; post-test-inventory-10.log. Historical stopped checkpoint is 375d7c2.
 
-## 8. Owner decision needed
+## 8. Known limitations / financial and security risks
 
-BLOCKED pending an amended FT-2 test instruction consistent with the actual ENUM and no-schema rule, or a separately authorized schema task. No substitute test, migration or weakened check was invented. After the owner resolves this conflict: resume under the amended handoff, finish parity/TU docs/tests on both versions, then review -> explicit push approval -> separate FS-T14-M. **Walang push o merge sa run na ito.**
+- FEE_GROUP remains refused; S0-2b2b. Multi-term SELECTED_ITEMS remains LD-1 and needs its own migration.
+- PaymentValidationService and create-qr-payment.php are unchanged. Real online pre-validation can still block schedule items/tuition; resolve in S0-2d / SPEC-90. Ledger acceptance is not full online-payment readiness.
+- Tuition/per-unit assessment, Registrar units, EJA line, and marker replacement remain FS-T16 / DEF-11. Lecture + lab approved; contract shape still open.
+- One-Time re-charge after reversal remains FT-4 / SPEC-21; untouched.
+- Alias stored-text behavior is SQLite-only by explicit amendment; current MariaDB ENUM cannot hold aliases. Native canonical append/transactions/parity/concurrency pass on both versions.
+- Cashier read/JS checks are synthetic and DOM-free; no live Registrar/browser flow. Student portal frozen and unchanged. Production context stays closed.
+- No observed duplicate/over-allocation/partial commit in covered paths. Existing legacy records are never repriced or rewritten. Historical allocations/replay behavior retained.
+- G0 NO-GO / P1 UNAUTHORIZED unchanged. This task does not approve production, complete the entire P0, or authorize release.
 
-Ang required closing line sa ibaba ay report format lamang; BLOCKED at incomplete ang implementation validation sa checkpoint na ito.
+## 9. Next approval
+
+Ready for owner/code review of this final report and local diff. **Do not push and do not merge.** After review, explicit push approval is separate; integration requires the FS-T14-M handoff. No branch switch-back unless owner asks.
 
 **TASK COMPLETED — WAITING FOR USER APPROVAL TO CONTINUE.**

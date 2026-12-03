@@ -68,7 +68,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                 });
                             }
                             let grandTotal = 0;
-                            data.breakdown.categories.forEach(cat => {
+                            (data.breakdown.ordered_categories ?? data.breakdown.categories).forEach(cat => {
                                 const categoryTotal = Number(cat.category_total || 0);
                                 grandTotal += categoryTotal;
                                 const details = document.createElement('details');

@@ -162,13 +162,17 @@ try{
   pbCheck($pdo->query('SELECT source_context FROM billing_items WHERE billing_id='.$id.' ORDER BY billing_item_id DESC LIMIT 1')->fetchColumn()==='Mid-term','legacy append uses Mid-term');
  });
  pbCheck(PublishedBillingSemester::canonical(' 1ST Semester ')==='1st' && PublishedBillingSemester::aliases('1st')===['1st','1st semester'],'FT-2 one shared canonical/alias rule');
+ require_once __DIR__.'/helpers/published-billing-semester-alias-sqlite.php';
+ foreach(pbSemesterAliasSqliteChecks() as [$ok,$label])pbCheck($ok,$label);
  pbCase($pdo,function()use($pdo,$writer,$tid,$legacyFee):void{
   $context=pbStudent($pdo,81);
-  $pdo->prepare("INSERT INTO billing(student_id,academic_year,semester,billing_type,total_amount,discount_amount,remaining_balance) VALUES(?,'2609-2610','1st Semester','Enrollment','8.00','1.00','5.00')")->execute([$context['student_id']]);$id=(int)$pdo->lastInsertId();
+  $pdo->prepare("INSERT INTO billing(student_id,academic_year,semester,billing_type,total_amount,discount_amount,remaining_balance) VALUES(?,'2609-2610','1st','Enrollment','8.00','1.00','5.00')")->execute([$context['student_id']]);$id=(int)$pdo->lastInsertId();
   $pdo->prepare("INSERT INTO billing_items(billing_id,fee_id,fee_name,source_context,amount,paid_amount,remaining_amount) VALUES(?,?,'PB13 alias legacy','Enrollment','8.00','2.00','6.00')")->execute([$id,$legacyFee]);
+  // The billing INSERT trigger initializes gross-discount before any historical item payments exist.
+  $pdo->prepare("UPDATE billing SET remaining_balance='5.00',billing_status='Partial' WHERE billing_id=?")->execute([$id]);
   $r=$writer->generate($tid,$context,990801);
-  pbCheck($r['billing_id']===$id && $r['has_legacy_items'],'FT-2 same-term semester alias reuses legacy billing');
-  pbCheck((int)$pdo->query('SELECT COUNT(*) FROM billing WHERE student_id='.$context['student_id'])->fetchColumn()===1,'FT-2 alias never creates a second billing');
+  pbCheck($r['billing_id']===$id && $r['has_legacy_items'],'FT-3 canonical MariaDB legacy billing is reused');
+  pbCheck((int)$pdo->query('SELECT COUNT(*) FROM billing WHERE student_id='.$context['student_id'])->fetchColumn()===1,'FT-3 canonical MariaDB append never creates a second billing');
   pbCheck($r['billing_summary']['total_amount']==='29.35' && $r['billing_summary']['remaining_balance']==='26.35','FT-3 matching legacy gross, paid and discount append exactly');
  });
  foreach(['total_amount'=>'9.00','remaining_balance'=>'7.00'] as $column=>$bad)pbCase($pdo,function()use($pdo,$writer,$tid,$legacyFee,$column,$bad):void{

@@ -42,7 +42,8 @@ final class PaymentAllocationService
 
     /**
      * S0-2b2a: the remaining enrollment balance of a billing, in integer centavos: the sum of remaining_amount over the
-     * same items an ENROLLMENT_PRIORITY allocation would fill (enrollment items of this billing, tuition excluded).
+     * same items an ENROLLMENT_PRIORITY allocation would fill (enrollment items of this billing; TU-1 includes
+     * schedule tuition, TU-2 retains the legacy category-1 exclusion).
      * Built from the same scope query as allocatePayment(), so the Ledger's enrollment minimum (B2-4) and the
      * allocation can never disagree about the scope. Must run inside the posting transaction; the rows are read
      * FOR UPDATE, exactly as the allocation reads them (the Cashier has already locked them, D-1b).

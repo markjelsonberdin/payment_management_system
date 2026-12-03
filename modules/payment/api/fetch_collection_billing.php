@@ -89,6 +89,8 @@ try {
 
         $breakdownCentavos = 0;
         $groupedBreakdown = [];
+        $orderedBreakdown = [];
+        $lastGroupKey = null;
 
         foreach ($items as $item) {
             $remainingCentavos = LedgerMoney::storedToCentavos($item['remaining_amount']);
@@ -107,7 +109,7 @@ try {
                     'fees' => []
                 ];
             }
-            $groupedBreakdown[$groupKey]['fees'][] = [
+            $fee = [
                 'billing_item_id' => $item['billing_item_id'],
                 'category_id' => $categoryId,
                 'fee_catalog_group_id' => $groupId,
@@ -117,13 +119,27 @@ try {
                 'source_context' => $item['source_context'],
                 'priority_order' => $item['priority_order']
             ];
+            $groupedBreakdown[$groupKey]['fees'][] = $fee;
             $groupedBreakdown[$groupKey]['category_total_centavos'] += $remainingCentavos;
+            // Contiguous display sections preserve allocation order even when equal legacy priorities interleave.
+            if ($lastGroupKey !== $groupKey) {
+                $section = $groupedBreakdown[$groupKey];
+                $section['fees'] = [];
+                $section['category_total_centavos'] = 0;
+                $orderedBreakdown[] = $section;
+                $lastGroupKey = $groupKey;
+            }
+            $sectionIndex = count($orderedBreakdown) - 1;
+            $orderedBreakdown[$sectionIndex]['fees'][] = $fee;
+            $orderedBreakdown[$sectionIndex]['category_total_centavos'] += $remainingCentavos;
         }
-        foreach ($groupedBreakdown as &$group) {
+        $finishGroup = static function(array $group): array {
             $group['category_total'] = LedgerMoney::fromCentavos($group['category_total_centavos']);
             unset($group['category_total_centavos']);
-        }
-        unset($group);
+            return $group;
+        };
+        $groupedBreakdown = array_map($finishGroup, $groupedBreakdown);
+        $orderedBreakdown = array_map($finishGroup, $orderedBreakdown);
 
         // Consistency Check
         if ($breakdownCentavos !== LedgerMoney::storedToCentavos($billing['remaining_balance']) && count($items) > 0) {
@@ -138,7 +154,8 @@ try {
             $breakdownResponse = [
                 'has_error' => false,
                 'error_message' => null,
-                'categories' => array_values($groupedBreakdown)
+                'categories' => array_values($groupedBreakdown),
+                'ordered_categories' => $orderedBreakdown
             ];
         }
 

@@ -172,6 +172,7 @@ Fee configuration and student-specific financial treatment stay separate.
 
 **Allocation and payment channels:**
 10. **Enrollment priority excludes tuition.** A Fee Group flag, `excluded_from_enrollment_priority`, is set on the Tuition group and snapshotted on each billing item. It replaces the legacy `category_id = 1` checks. Enrollment-priority allocation never reaches tuition.
+    **Superseded by TU-1 (2026-12-03).** Schedule tuition participates in enrollment priority and its minimum-payment scope, in Fee Group order. TU-2 keeps the exclusion for legacy category-1 items only. TU-3 leaves the flag as a billing-writer marker until FS-T16; allocation never reads it. See [TU decision record](TU_Tuition_Enrollment_Priority_2026-12-03.md).
 11. **Enrollment payments are face to face at the Cashier only.** At enrollment, the amount the student pays is allocated by enrollment priority (FS-05 order, tuition excluded).
 12. **Cashier overpayment.** This rule covers only **cash handed to the cashier beyond what the student wants to pay**. The cashier accepts only the amount the student wants to pay. Only when the cash handed over is more than that does the cashier ask the student: **credit or change**. The student always decides.
     - **Credit** means the excess is applied **immediately, in the same transaction**, to other outstanding items the student chooses (usually Miscellaneous; tuition excess is also allowed). Nothing is held for a later transaction; there is **no stored credit balance from cashier overpayment**.
@@ -182,6 +183,8 @@ Fee configuration and student-specific financial treatment stay separate.
 15. **Online amount is exact.** An online payment must equal the outstanding balance of the selected items: never more, never less, and never enrollment-priority allocation. A student who can pay only part selects fewer items. The Payment backend enforces this; the Student Portal's UI is not trusted.
 
 **Credit from price corrections (not cashier overpayment):** the 2026-11-04 rule, under which a student who overpaid because a fee price was later lowered gets a credit toward the next billing, **remains approved but is deferred to the adjustment workflow (ISS-15)**. It is not built with Fee Setup. When built, it is the only source of a stored student credit.
+
+**CLOSED by TU-4 (2026-12-03): lecture + lab units both count.** Use the student's actual enrolled units from the Registrar; no assumed curriculum total. The earlier rule-3 wording about which units count is superseded on this point only. The total-versus-subject-list contract shape remains with DEF-11 / SPEC-90.
 
 **Open:**
 - Whether the EJA cap also applies to a Summer term, and at what amount (client).
