@@ -80,6 +80,16 @@ $orderedEnd = strpos($allocation, 'function updateBillingSummary(');
 $check($orderedStart !== false && $orderedEnd !== false && $orderedStart < $orderedEnd, 'FS-T14 shared order builder is found');
 $noFloat('FS-T14 allocation ordering', $orderedStart !== false && $orderedEnd !== false ? substr($allocation, $orderedStart, $orderedEnd - $orderedStart) : '');
 $noFloat('FS-T14 Cashier fetch', $code($read('modules/payment/api/fetch_collection_billing.php')));
+// FS-T14-R: the new eligibility accessor and both Cashier string-format consumers.
+$eligibleStart = strpos($allocation, 'function billingItemEligibilitySql(');
+$check($eligibleStart !== false, 'FS-T14-R shared eligibility accessor is found');
+$noFloat('FS-T14-R shared eligibility', $eligibleStart !== false && $orderedStart !== false ? substr($allocation, $eligibleStart, $orderedStart - $eligibleStart) : '');
+foreach (['modules/payment/assets/js/money-format.js','modules/payment/assets/js/payment-collection.js'] as $file) {
+    $check(!preg_match('/\b(?:parseFloat|Number)\s*\(|\.toFixed\s*\(/', $read($file)), 'FS-T14-R '.$file.' has no money float conversion or rounding');
+}
+$dashboard = $read('modules/payment/pages/cashier/dashboard.php');
+preg_match('/const billingMoney=([^;]+);/', $dashboard, $billingFormatter);
+$check(isset($billingFormatter[1]) && str_contains($billingFormatter[1], 'SMS2MoneyFormat.formatDecimal') && !preg_match('/\b(?:parseFloat|Number)\s*\(|\.toFixed\s*\(/', $billingFormatter[1]), 'FS-T14-R dashboard billing lookup uses the string formatter');
 
 // S0-2c: the payment concern Verify path and the Ledger's CONCERN branch (AC-30.06, AC-41.16).
 $concernPatterns = $floatPatterns + [

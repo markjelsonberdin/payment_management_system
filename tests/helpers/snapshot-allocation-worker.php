@@ -19,7 +19,7 @@ if(isset($args['ready'])){
 $source=(string)($args['source']??'CASHIER');$amount=$fx['amount'];
 try{
  $pdo->beginTransaction();(new PaymentAllocationService($pdo))->lockBillingForPosting((int)$fx['billing']);
- if($source==='CASHIER')$command=new PostPaymentCommand($source,$fx['key'],(int)$fx['student'],(int)$fx['billing'],$amount,null,990814,new AllocationSelection(AllocationSelection::ALL_OUTSTANDING),new CashierTender($amount));
+ if($source==='CASHIER')$command=new PostPaymentCommand($source,$fx['key'],(int)$fx['student'],(int)$fx['billing'],$amount,null,990814,new AllocationSelection($fx['selection']??AllocationSelection::ALL_OUTSTANDING,null,$fx['items']??[]),new CashierTender($amount));
  elseif($source==='GATEWAY')$command=new PostPaymentCommand($source,$fx['key'],(int)$fx['student'],(int)$fx['billing'],$amount,LedgerMoney::toCentavos($amount));
  elseif($source==='CONCERN')$command=new PostPaymentCommand($source,'concern:'.$fx['concern'],(int)$fx['student'],(int)$fx['billing'],$amount,null,990814,new AllocationSelection(AllocationSelection::ALL_OUTSTANDING),null,null,new ConcernEvidence((int)$fx['concern'],$fx['key'],'2026-12-03',ConcernEvidence::CHANNEL_BANK_TRANSFER));
  else throw new RuntimeException('REFUSED: unsupported test source');
@@ -34,5 +34,11 @@ try{
 }catch(Throwable $e){
  if($pdo->inTransaction())$pdo->rollBack();$safe=PaymentSafeError::forUser($e,'fs-t14-synthetic-test');
  $out=['ok'=>false,'status'=>PaymentSafeError::isConcurrencyConflict($e)?409:422,'message'=>$safe['message']];
+ if($fx['inspect_refusal']??false){
+  $q=$pdo->prepare('SELECT COUNT(*) FROM payments WHERE billing_id=? AND payment_status=\'Verified\'');$q->execute([$fx['billing']]);
+  $out['exception_class']=get_class($e);$out['exception_message']=$e->getMessage();$out['verified_payments']=(int)$q->fetchColumn();
+  $q=$pdo->prepare('SELECT COUNT(*) FROM payment_allocations pa JOIN billing_items bi ON bi.billing_item_id=pa.billing_item_id WHERE bi.billing_id=?');$q->execute([$fx['billing']]);$out['allocations']=(int)$q->fetchColumn();
+  $q=$pdo->prepare('SELECT COUNT(*) FROM payment_allocation_selections s JOIN payments p ON p.payment_id=s.payment_id WHERE p.billing_id=?');$q->execute([$fx['billing']]);$out['selections']=(int)$q->fetchColumn();
+ }
 }
 echo json_encode($out,JSON_THROW_ON_ERROR).PHP_EOL;

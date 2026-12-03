@@ -65,6 +65,7 @@ try {
         // Fetch unpaid billing items for the breakdown
         $categoryIdSql = PublishedBillingCategoryMap::sql();
         $itemOrderSql = PaymentAllocationService::billingItemOrderSql();
+        $itemEligibilitySql = PaymentAllocationService::billingItemEligibilitySql();
         $stmtItems = $pdo->prepare("
             SELECT 
                 bi.billing_item_id, 
@@ -82,6 +83,7 @@ try {
             WHERE bi.billing_id = :billing_id 
               AND bi.status != 'Paid'
               AND bi.remaining_amount > 0
+              AND {$itemEligibilitySql}
             {$itemOrderSql}
         ");
         $stmtItems->execute([':billing_id' => $billing['billing_id']]);

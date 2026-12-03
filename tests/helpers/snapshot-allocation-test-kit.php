@@ -43,7 +43,7 @@ function saFixture(PDO $db):array {
  }
  $all=[];foreach((new FeeSchedulePublishedReader($db))->publishedSchedule($tid)['groups'] as $g)foreach($g['lines'] as $line)$all[$line['breakdown_name']]=$line+array_intersect_key($g,array_flip(['fee_group_version_id','category_code','fee_catalog_group_id','group_name','allocation_priority','excluded_from_enrollment_priority']));
  $db->exec("INSERT INTO fee_categories(category_id,category_name,priority_order,status) VALUES(1,'Tuition',1,'Active'),(2,'SA14 legacy A',5,'Active'),(3,'SA14 legacy B',5,'Active'),(4,'SA14 legacy C',2,'Active')");
- $fees=[];foreach([1,2,3,4] as $category){$db->prepare("INSERT INTO fees(fee_name,category_id,default_amount,is_required,status) VALUES(?,?,'1000.00',0,'Active')")->execute(['SA14 legacy '.$category,$category]);$fees[$category]=(int)$db->lastInsertId();}
+ $fees=[];foreach([null,1,2,3,4] as $category){$db->prepare("INSERT INTO fees(fee_name,category_id,default_amount,is_required,status) VALUES(?,?,'1000.00',0,'Active')")->execute(['SA14 legacy '.($category??'NULL'),$category]);$fees[$category??0]=(int)$db->lastInsertId();}
  return ['term'=>$tid,'lines'=>$all,'fees'=>$fees];
 }
 

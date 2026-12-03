@@ -181,3 +181,124 @@ Evidence root: D:\Payment-Rebuild-Lab\evidence\fs-t14-rev2-20261203\. Main recor
 Ready for owner/code review of this final report and local diff. **Do not push and do not merge.** After review, explicit push approval is separate; integration requires the FS-T14-M handoff. No branch switch-back unless owner asks.
 
 **TASK COMPLETED — WAITING FOR USER APPROVAL TO CONTINUE.**
+
+---
+
+## FS-T14-R review fixes
+
+2026-12-03 (Asia/Singapore). **ACTUAL:** local review fixes sa `ledger/fs-t14-snapshot-allocation`; starting HEAD `1145aba5c2f8a8484e4edb3a118c1b464fa88acf`. Oracle: `ee62c68629407310bdfef333eed0d74994adb0eb`. Walang push o merge. G0 **NO-GO**, P1 **UNAUTHORIZED** pa rin.
+
+### Inspeksiyon at approved scope
+
+**APPROVED:** FTR14-A = A. Ang legacy item na walang fee category ay excluded pa rin sa priority allocation at sa online SPECIFIC_ITEM, ayon sa oracle; eligible pa rin ang schedule item na walang legacy category. Walang migration o bagong inclusion policy.
+
+Binasa ang FS-T14-R handoff, FTR14-R1/R2 review at reproduction, allocation/query builder, Cashier fetch/JS at dashboard lookup, native allocation suite at actual Ledger worker, cashier/concern parity helpers, dating FS-T14 report, at CLAUDE.md sections 7/12/13/15. Na-retrieve ang oracle gamit ang git show at explicit fetch refspec. Ang referenced `plans/FS-T14_Scope.md` rev 3 ay wala sa local rebuild/specs worktrees; ang supplied FS-T14-R handoff at existing approved FS-T14 report ang ginamit na scope, walang ininfer na dagdag na financial policy.
+
+**ACTUAL preflight:** tamang branch/HEAD, clean worktree at walang leftover PHP/DB process bago nagsimula. Confirmed nang tapos ang demo at walang ibang session. Baseline sa 11.8.8 bago ang edits: 20/20 required suites PASS, eksaktong dating counts sa table sa ibaba; SQL validation 65/65. Walang baseline failure o count deviation.
+
+### FTR14-R1: eligibility at parity evidence
+
+**ACTUAL:** isang private constant lang ang predicate, may FTR14-A/T14-1 comment:
+
+```sql
+(bi.fee_group_version_id IS NOT NULL OR fc.category_id IS NOT NULL)
+```
+
+Ginagamit ito ng shared ordered builder sa GENERAL_PRIORITY, SPECIFIC_ITEMS at ENROLLMENT_PRIORITY; pati online SPECIFIC_ITEM at Cashier fetch ay parehong constant ang gamit. Retained ang LEFT JOIN. Pareho pa rin ang query na ginagamit ng enrollmentPriorityScopeCentavos, kaya hindi hiwalay ang minimum scope. Walang binago sa CATEGORY_PRIORITY, ordering, server amount checks, billing-summary method, lock order o Ledger contract.
+
+Native evidence sa **parehong MariaDB versions**:
+
+- NULL legacy item 1 + classified item 2: old/new GENERAL_PRIORITY at SPECIFIC_ITEMS query sequences parehong `[2]`. Enrollment scope at online SPECIFIC_ITEM exclude item 1; scope total eksaktong 100000 centavos.
+- Actual old/new CASHIER, GATEWAY at CONCERN Ledger posts: parehong allocations, order, item/header balances at stored selections; existing parity comparators report **0 unmapped differences**. Partial 100.00 sa item 2 lang; paid_amount ng item 1 ay 0.00.
+- Mixed SPECIFIC_ITEMS `[1,2]`: parehong `RuntimeException` at eksaktong message: `One or more selected billing items are not payable for this billing.` Walang verified payment, allocation o selection na naiwan pagkatapos ng rollback.
+- Mixed legacy NULL + classified legacy + schedule NULL-category items: classified legacy muna, kasunod ang snapshot priority; walang allocation sa legacy NULL. Schedule tuition at ibang schedule NULL-category rows ay eligible pa rin.
+- Actual Cashier SQL: hidden ang legacy NULL item; visible pa rin lahat ng walong schedule NULL-category items. Dating display-order at category-dropdown checks retained.
+
+**ACTUAL mutation:** pinalitan pansamantala ang shared constant ng `1=1`. Native suite sa 11.8.8 ay FAIL / runner exit 1, mismong `R1 PARITY NULL legacy excluded: GENERAL_PRIORITY` ang nahuli. Restored gamit ang external byte copy; `cmp` identical, parehong SHA-256 `787a148430eb3ece4d4356ed6d9ac0d44b6c1b3997d4cacff47169e0eb49c680`. Walang mutation marker na naiwan. Hindi binago ang saOracle query text o baseline code tree.
+
+Test-authoring correction: ang unang extra expectation na dapat refused ang one-item Cashier selection ay mali. Existing Ledger maps that selection to legacy walk-in SPECIFIC_ITEM; pareho itong pinapayagan ng old/new versions. Inalis ang maling expectation at ginamit ang required mixed selected list; hindi binago ang Ledger contract o non-online SPECIFIC_ITEM. Walang actual old/new parity difference na ni-waive.
+
+### FTR14-R2: exact Cashier display
+
+**ACTUAL:** retained ang API DECIMAL strings. Shared `money-format.js` ang gamit ng collection page at DOM-free Node test. Regex validation, integer/fraction split, comma grouping at two-digit decimal padding lang ang formatter; unmatched text unchanged. Parehong formatter ang gamit ng header, review balance, fee/category labels at dashboard billing lookup. Integer BigInt centavos ang ginagamit ng existing collection-preview sums/change para walang parseFloat, Number() o toFixed sa collection money paths. Walang server posting rule na binago.
+
+| Input | Eksaktong output |
+|---|---|
+| `12345.60` | `12,345.60` |
+| `1234.50` | `1,234.50` |
+| `0.00` | `0.00` |
+| `999.99` | `999.99` |
+| `1000` | `1,000.00` |
+| `1000000.05` | `1,000,000.05` |
+| `-1234.5` | `-1,234.50` |
+| `abc` | `abc` |
+| empty string | empty string |
+
+Node test: **19 PASS** = 9 required examples + 3 exact-centavo/invalid-input checks + 3 actual collection label expressions + 1 script load-order check + 1 no-float guard + 2 dashboard consumer checks. PHP wrapper is auto-discovered sa tests/*.php; normal runner unchanged. Simulated missing Node: **NOT RUN / 77**, stdout `SKIP: node not found`; hindi PASS.
+
+### Required regression results
+
+Lahat sa pamamagitan ng `tests/run-suite.sh`, external `SUITE_ENV_FILE`. **ACTUAL:** 21/21 suites PASS sa bawat server, 0 FAIL, 0 NOT RUN; SQL validation 65/65 sa bawat server. Walang TF-1 rerun na kinailangan. Snapshot isolation ON sa 11.8.8; n/a sa 10.4.32. Parehong strict production sql_mode at +08:00; isang server lang sa 127.0.0.1:3307 bawat run.
+
+| Suite | Baseline 11.8.8 | Final 11.8.8 | Final 10.4.32 |
+|---|---:|---:|---:|
+| snapshot allocation | 50 | 69 | 69 |
+| published fee schedule | 45 | 45 | 45 |
+| fee schedule | 50 | 50 | 50 |
+| managed assessment service | 32 | 32 | 32 |
+| managed billing writer | 24 | 24 | 24 |
+| managed billing run | 15 | 15 | 15 |
+| notification outbox | 17 | 17 | 17 |
+| snapshot isolation conflicts | 16 | 16 | 16 |
+| Ledger CASHIER contract | 113 | 113 | 113 |
+| Cashier walk-in Ledger | 102 | 102 | 102 |
+| allocation selection migration regression | 35 | 35 | 35 |
+| Cashier OR race | 18 | 18 | 18 |
+| no-float | 102 | 111 | 111 |
+| Ledger GATEWAY contract | 71 | 71 | 71 |
+| webhook Ledger | 37 | 37 | 37 |
+| allocation integrity | 24 | 24 | 24 |
+| Ledger CONCERN contract | 67 | 67 | 67 |
+| published-schedule billing writer | 171 | 171 | 171 |
+| concern Verify Ledger | 90 | 90 | 90 |
+| assessment | PASS (non-numeric) | PASS (non-numeric) | PASS (non-numeric) |
+| Cashier DECIMAL display (new) | n/a | 19 | 19 |
+
+Allocation +19 = 5 NULL-category query parity checks, 1 scope total, 9 actual posting checks across three sources, 2 exact-refusal/rollback checks, 1 mixed-allocation check, 1 actual Cashier visibility check. Existing 50 retained, kasama ang real overlapping mixed-billing postings, exactly one winner, exact totals at safe conflict response. No-float +9 = accessor presence (1), PHP eligibility-path patterns (5), collection/helper JS guards (2), dashboard billing formatter guard (1). Writer SQL-extraction test updated lang para sa shared predicate placeholder; count 171 unchanged.
+
+PHP lint, JS syntax at diff whitespace checks PASS. Full repository-wide suite at live browser/Registrar/provider flow: **NOT TESTED**; DOM-free consumer checks at native transactions lang ang claim.
+
+### Database state, backups at files
+
+**ACTUAL read-only counts**, 11.8.8 bago ang edits, walang row data o student identifiers:
+
+| Count | Dev pms_payment_db | pms_payment_db_test |
+|---|---:|---:|
+| All legacy NULL-category items | 0 | 0 |
+| Unpaid legacy NULL-category items | 0 | 0 |
+| Billings containing those items | 0 | 0 |
+
+Walang application schema, migration, permissions o persistent dev-data changes. Read-only ang dev DB. Synthetic fixtures sa local test/scratch schemas lang; retained ang actual constraints/triggers. Parehong server pagkatapos ng tests: billing/items/payments/One-Time/allocations/terms/groups = 0/0/0/0/0/0/0; scratch databases = 0; Core roles/grants/accounts = 5/10/0. Session-owned servers normally shut down; walang force kill o natirang PHP/DB workers.
+
+Fresh backups bago ang unang run ng bawat server, sa `D:\Payment-Rebuild-Lab\backups\fs-t14-r\`:
+
+| Backup | SHA-256 |
+|---|---|
+| pms_payment_db_test-11.8.8-before-fs-t14-r.sql | 3d1b84c3a9111d62b0da8596d9e656ef7690075548496b286894222785ea1861 |
+| pms_core_db_test-11.8.8-before-fs-t14-r.sql | 485c0039b8157e27e6bff6aa0c862f8c222dd382bf35b716f4f729f4c8e3a82b |
+| pms_payment_db_test-10.4.32-before-fs-t14-r.sql | 94350f3c4aebe3745cc395d5e4748c4b1a65683633ead93e32789b97961b0da4 |
+| pms_core_db_test-10.4.32-before-fs-t14-r.sql | f45ba2b730be0ebc19d7660e45b92770d4c9c5ebe11f6fbe4d57ec82c30bd350 |
+
+Files: PaymentAllocationService.php; fetch_collection_billing.php; payment-collection.js; new money-format.js; collection portal script include; dashboard billing lookup; allocation suite; snapshot test kit/worker/new review-fixes helper; writer query-extraction test; no-float suite; new formatter Node helper/PHP wrapper; appended report section at one PROGRESS line. Walang Ledger implementation, PaymentValidationService, student portal o provider edits. Dating report lines preserved.
+
+Evidence root: `D:\Payment-Rebuild-Lab\evidence\fs-t14-r\`. Baseline/final per-version summary.tsv at individual logs; preflight-counts.log; mutation-11.8.8; node-unavailable; post-test-inventory-11.log at post-test-inventory-10.log. Walang credentials sa repo.
+
+### Limitations, risks at next approval
+
+**ACTUAL:** fixed ang dalawang reviewed regressions sa covered scopes. Walang observed duplicate allocation, over-allocation o partial commit sa tests. Existing legacy walk-in SPECIFIC_ITEM behavior retained. Hindi nito inaayos ang unrelated reporting/chart arithmetic o ang deferred online pre-validator; production/HostForge/live PayMongo at real student data untouched. Cashier consistency guard remains unchanged kung may future legacy NULL-category rows na kasama sa header ngunit excluded sa payable priority scope.
+
+**PROPOSED open item:** "legacy fees: migrate or wipe in the dev DB" — kailangan ng sariling decision record at task; hindi ginawa rito. G0 NO-GO / P1 UNAUTHORIZED pa rin; hindi pa ito buong P0 completion o production readiness.
+
+**TARGET / approval needed next:** re-review ng local diff at report, saka hiwalay na explicit push approval, saka FS-T14-M merge handoff. Walang push o merge sa task na ito.
+
+**TASK COMPLETED — WAITING FOR USER APPROVAL TO CONTINUE.**

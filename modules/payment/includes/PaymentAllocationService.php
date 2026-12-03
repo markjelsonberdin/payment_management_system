@@ -8,6 +8,8 @@ declare(strict_types=1);
 final class PaymentAllocationService
 {
     public const TUITION_CATEGORY_ID = 1;
+    // FTR14-A / T14-1: preserve legacy eligibility; a schedule item needs no legacy category.
+    private const ITEM_ELIGIBILITY_SQL = '(bi.fee_group_version_id IS NOT NULL OR fc.category_id IS NOT NULL)';
 
     public function __construct(private readonly PDO $pdo)
     {
@@ -290,7 +292,7 @@ final class PaymentAllocationService
                 "SELECT bi.billing_item_id, bi.remaining_amount
                  {$parts['joins']}
                  WHERE bi.billing_id = :billing_id AND bi.billing_item_id IN (" . implode(', ', $marks) . ")
-                   AND bi.status != 'Paid' AND bi.remaining_amount > 0
+                   AND bi.status != 'Paid' AND bi.remaining_amount > 0 AND {$parts['eligible']}
                  {$parts['order']}{$lock}",
                 $params,
             ];
@@ -300,7 +302,7 @@ final class PaymentAllocationService
             return [
                 "SELECT bi.billing_item_id, bi.remaining_amount
                  {$parts['joins']}
-                 WHERE bi.billing_id = :billing_id AND bi.status != 'Paid' AND bi.remaining_amount > 0
+                 WHERE bi.billing_id = :billing_id AND bi.status != 'Paid' AND bi.remaining_amount > 0 AND {$parts['eligible']}
                  {$parts['order']}{$lock}",
                 [':billing_id' => $billingId],
             ];
@@ -312,7 +314,7 @@ final class PaymentAllocationService
                  {$parts['joins']}
                  WHERE bi.billing_id = :billing_id
                    AND bi.source_context IN ('Enrollment Assessment', 'Enrollment')
-                   AND bi.status != 'Paid' AND bi.remaining_amount > 0
+                   AND bi.status != 'Paid' AND bi.remaining_amount > 0 AND {$parts['eligible']}
                    AND (bi.fee_group_version_id IS NOT NULL OR
                        (f.category_id IS NOT NULL AND f.category_id != :tuition_category_id))
                  {$parts['order']}{$lock}",
@@ -321,14 +323,16 @@ final class PaymentAllocationService
         }
         if ($context === 'SPECIFIC_ITEM') {
             if (!$targetId) throw new RuntimeException('Billing item ID is required for specific-item allocation.');
+            $joins = 'FROM billing_items bi JOIN fees f ON bi.fee_id = f.fee_id';
+            if ($transactionType === 'Online') $joins = self::orderedScopeSql()['joins'];
             $onlineFilter = $transactionType === 'Online'
-                ? ' AND (bi.fee_group_version_id IS NOT NULL OR (f.category_id IS NOT NULL AND f.category_id != :tuition_category_id))'
+                ? ' AND '.self::ITEM_ELIGIBILITY_SQL.' AND (bi.fee_group_version_id IS NOT NULL OR (f.category_id IS NOT NULL AND f.category_id != :tuition_category_id))'
                 : '';
             $params = [':billing_id' => $billingId, ':target_id' => $targetId];
             if ($transactionType === 'Online') $params[':tuition_category_id'] = self::TUITION_CATEGORY_ID;
             return [
                 "SELECT bi.billing_item_id, bi.remaining_amount
-                 FROM billing_items bi JOIN fees f ON bi.fee_id = f.fee_id
+                 {$joins}
                  WHERE bi.billing_id = :billing_id AND bi.billing_item_id = :target_id
                    AND bi.status != 'Paid' AND bi.remaining_amount > 0{$onlineFilter}{$lock}",
                 $params,
@@ -354,6 +358,12 @@ final class PaymentAllocationService
         return self::orderedScopeSql()['order'];
     }
 
+    /** Cashier payable rows follow the same FTR14-A eligibility as ordered allocation. */
+    public static function billingItemEligibilitySql(): string
+    {
+        return self::ITEM_ELIGIBILITY_SQL;
+    }
+
     /**
      * SPEC-30 L-8, T14-1/T14-2: legacy category priority/item id first; then immutable group priority
      * (NULL last), group id, breakdown order and item id. Legacy snapshots are all NULL, preserving ties.
@@ -363,6 +373,7 @@ final class PaymentAllocationService
     private static function orderedScopeSql(): array
     {
         return [
+            'eligible' => self::ITEM_ELIGIBILITY_SQL,
             'joins' => 'FROM billing_items bi LEFT JOIN fees f ON bi.fee_id = f.fee_id
                         LEFT JOIN fee_categories fc ON f.category_id = fc.category_id',
             'order' => 'ORDER BY (bi.fee_group_version_id IS NOT NULL),

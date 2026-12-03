@@ -202,7 +202,7 @@ try{
  $src=(string)file_get_contents(ROOT_PATH.'/modules/payment/api/fetch_collection_billing.php');
  preg_match('/\$stmtItems = \$pdo->prepare\("(.*?)"\);/s',$src,$sqlMatch);
  if(!isset($sqlMatch[1]))throw new RuntimeException('Cashier item query not found');
- $sql=str_replace(['{$categoryIdSql}','{$itemOrderSql}'],[PublishedBillingCategoryMap::sql(),PaymentAllocationService::billingItemOrderSql()],$sqlMatch[1]);$q=$pdo->prepare($sql);$q->execute([':billing_id'=>$bid]);$visible=$q->fetchAll();
+ $sql=str_replace(['{$categoryIdSql}','{$itemOrderSql}','{$itemEligibilitySql}'],[PublishedBillingCategoryMap::sql(),PaymentAllocationService::billingItemOrderSql(),PaymentAllocationService::billingItemEligibilitySql()],$sqlMatch[1]);$q=$pdo->prepare($sql);$q->execute([':billing_id'=>$bid]);$visible=$q->fetchAll();
  pbCheck(count($visible)===2 && $visible[0]['category_name']===$misc['group_name'] && $visible[0]['category_id']===null,'FT-1 actual Cashier query retains schedule groups without legacy category');
  pbCheck(array_filter($visible,static fn(array $item):bool=>$item['category_id']!==null)===[],'FT-1 no schedule item is reported as legacy Tuition category 1');
  $online=new OnlinePaymentValidationService($pdo);$validation=$online->validatePaymentRequest($a['student_id'],$bid,2,'21.35');

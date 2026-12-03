@@ -7,6 +7,7 @@ $saChecks=0;$base=(string)realpath((string)getenv('FS_T14_BASELINE_ROOT'));
 $db=pbCloneTestDatabase('pms_payment_db_test','fs_t14_allocation_scratch');$dir=sys_get_temp_dir().'/sa14-'.bin2hex(random_bytes(8));mkdir($dir,0700);$files=[];
 try{
  $fx=saFixture($db);$tid=$fx['term'];$lines=$fx['lines'];$fees=$fx['fees'];
+ require_once __DIR__.'/helpers/snapshot-allocation-review-fixes.php';saReviewFixChecks($db,$fx,$base,$dir,$files);
  // PARITY FIRST: several categories, equal priorities, fully/partly paid rows, enrollment/Mid-term, tuition.
  saCase($db,static function()use($db,$tid,$fees):void{
   $sid=saStudent($db);$bid=saBilling($db,$sid,$tid);$ids=[];
@@ -77,7 +78,7 @@ try{
  saCase($db,static function()use($db,$make,$reverse,$fees):void{
   [$sid,$bid]=$make($reverse);saLegacy($db,$bid,$fees[2],'SA14 display A1');saLegacy($db,$bid,$fees[3],'SA14 display B1');saLegacy($db,$bid,$fees[2],'SA14 display A2');saHeader($db,$bid);
   $src=(string)file_get_contents(ROOT_PATH.'/modules/payment/api/fetch_collection_billing.php');preg_match('/\$stmtItems = \$pdo->prepare\("(.*?)"\);/s',$src,$match);
-  $sql=str_replace(['{$categoryIdSql}','{$itemOrderSql}'],[PublishedBillingCategoryMap::sql(),PaymentAllocationService::billingItemOrderSql()],$match[1]);$q=$db->prepare($sql);$q->execute([':billing_id'=>$bid]);$visible=$q->fetchAll();
+  $sql=str_replace(['{$categoryIdSql}','{$itemOrderSql}','{$itemEligibilitySql}'],[PublishedBillingCategoryMap::sql(),PaymentAllocationService::billingItemOrderSql(),PaymentAllocationService::billingItemEligibilitySql()],$match[1]);$q=$db->prepare($sql);$q->execute([':billing_id'=>$bid]);$visible=$q->fetchAll();
   $method=new ReflectionMethod(PaymentAllocationService::class,'eligibleItemQuery');$expected=saRows($db,$method->invoke(new PaymentAllocationService($db),'GENERAL_PRIORITY',$bid,null,'Walk-in','',[]));
   // Execute only the trusted endpoint's pure grouping block, avoiding Registrar/auth/network entry points.
   $items=$visible;$start=strpos($src,'$breakdownCentavos = 0;');$end=strpos($src,'// Consistency Check',$start);eval(substr($src,$start,$end-$start));$display=[];foreach($orderedBreakdown as $section)foreach($section['fees'] as $fee)$display[]=$fee['billing_item_id'];
@@ -85,6 +86,8 @@ try{
   $schedule=array_values(array_filter($visible,static fn(array $r):bool=>$r['category_id']===null));
   saCheck(count($visible)===11 && count($schedule)===8,'FT-1 every schedule item is visible with NULL category, never category 1');
   saCheck(array_filter($schedule,static fn(array $r):bool=>$r['fee_catalog_group_id']===null)===[] && count(array_filter($visible,static fn(array $r):bool=>(int)$r['is_tuition_group']===1))===2,'Cashier returns snapshot group identity and display-only tuition marker');
+  $null=saLegacy($db,$bid,$fees[0],'R1 hidden Cashier legacy NULL');saHeader($db,$bid);$q->execute([':billing_id'=>$bid]);$filtered=$q->fetchAll();
+  saCheck(count($filtered)===11 && !in_array($null,array_map('intval',array_column($filtered,'billing_item_id')),true) && count(array_filter($filtered,static fn(array $r):bool=>$r['category_id']===null))===8,'R1 actual Cashier fetch hides legacy NULL, keeps every schedule NULL-category item');
  });
  $p=proc_open([(getenv('FS_T14_NODE')?:'node'),__DIR__.'/helpers/cashier-category-options-check.js',ROOT_PATH.'/modules/payment/assets/js/payment-collection.js'],[1=>['pipe','w'],2=>['pipe','w']],$pipes,null,null,['bypass_shell'=>true]);$out=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);$rc=proc_close($p);saCheck($rc===0 && str_contains($out,'PASS:'),'DOM-free check: actual dropdown has no NULL/schedule category option');
  // Non-_test synthetic name proves the temporary writer database gate is gone, without production access.

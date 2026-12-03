@@ -1,4 +1,5 @@
 document.addEventListener("DOMContentLoaded", function () {
+    const moneyFormat = window.SMS2MoneyFormat;
     const btnSearch = document.getElementById('btnSearchStudent');
     const searchInput = document.getElementById('searchStudentNumber');
     const billingInfoBox = document.getElementById('studentBillingInfo');
@@ -7,7 +8,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const lblChangeAmount = document.getElementById('lblChangeAmount');
     const btnProcess = document.getElementById('btnProcessPayment');
 
-    let activeBalance = 0;
+    let activeBalance = '0.00';
     const prefillStudent = new URLSearchParams(window.location.search).get('student_number');
 
     btnSearch.addEventListener('click', function () {
@@ -28,8 +29,8 @@ document.addEventListener("DOMContentLoaded", function () {
                     document.getElementById('lblBillingId').textContent = '#' + data.billing_id.toString().padStart(5, '0');
                     document.getElementById('lblBillingTerm').textContent = data.billing_type || 'Assessment';
                     document.getElementById('lblAcademicTerm').textContent = [data.academic_year, data.semester].filter(Boolean).join(' • ') || 'Not available';
-                    document.getElementById('lblTotalAmount').textContent = '₱ ' + data.total_amount.toLocaleString('en-US', { minimumFractionDigits: 2 });
-                    document.getElementById('lblRemainingBalance').textContent = '₱ ' + data.balance.toLocaleString('en-US', { minimumFractionDigits: 2 });
+                    document.getElementById('lblTotalAmount').textContent = '₱ ' + moneyFormat.formatDecimal(data.total_amount);
+                    document.getElementById('lblRemainingBalance').textContent = '₱ ' + moneyFormat.formatDecimal(data.balance);
 
                     // Set hidden inputs
                     document.getElementById('inputBillingId').value = data.billing_id;
@@ -63,13 +64,13 @@ document.addEventListener("DOMContentLoaded", function () {
                                 data.breakdown.categories.filter(cat => Number.isInteger(cat.category_id) && cat.category_id > 0).forEach(cat => {
                                     const option = document.createElement('option');
                                     option.value = cat.category_id;
-                                    option.textContent = `${String(cat.category_name ?? '')} — ₱ ${Number(cat.category_total || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                                    option.textContent = `${String(cat.category_name ?? '')} — ₱ ${moneyFormat.formatDecimal(cat.category_total)}`;
                                     categorySelect.appendChild(option);
                                 });
                             }
-                            let grandTotal = 0;
+                            let grandTotal = 0n;
                             (data.breakdown.ordered_categories ?? data.breakdown.categories).forEach(cat => {
-                                const categoryTotal = Number(cat.category_total || 0);
+                                const categoryTotal = moneyFormat.toCentavos(cat.category_total) ?? 0n;
                                 grandTotal += categoryTotal;
                                 const details = document.createElement('details');
                                 details.className = 'border rounded mb-2 bg-white';
@@ -80,7 +81,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                 categoryName.textContent = String(cat.category_name ?? 'Uncategorized');
                                 const categoryAmount = document.createElement('span');
                                 categoryAmount.className = 'text-danger';
-                                categoryAmount.textContent = `₱ ${categoryTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                                categoryAmount.textContent = `₱ ${moneyFormat.formatCentavos(categoryTotal)}`;
                                 summary.append(categoryName, categoryAmount);
                                 details.appendChild(summary);
                                 const feeList = document.createElement('div');
@@ -97,7 +98,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                         description.appendChild(source);
                                     }
                                     const remaining = document.createElement('strong');
-                                    remaining.textContent = `₱ ${Number(fee.remaining_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                                    remaining.textContent = `₱ ${moneyFormat.formatDecimal(fee.remaining_amount)}`;
                                     row.append(description, remaining);
                                     feeList.appendChild(row);
                                 });
@@ -111,7 +112,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             totalLabel.textContent = 'TOTAL OUTSTANDING';
                             const totalAmount = document.createElement('span');
                             totalAmount.className = 'fw-bolder text-danger';
-                            totalAmount.textContent = `₱ ${grandTotal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                            totalAmount.textContent = `₱ ${moneyFormat.formatCentavos(grandTotal)}`;
                             totalRow.append(totalLabel, totalAmount);
                             breakdownList.appendChild(totalRow);
                             breakdownContainer.classList.remove('d-none');
@@ -143,20 +144,20 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // Validation & Change Computation
     function validateAndCompute() {
-        let applied = parseFloat(inputAmountPaid.value) || 0;
-        let cash = parseFloat(inputCashReceived.value) || 0;
+        const applied = moneyFormat.toCentavos(inputAmountPaid.value) ?? 0n;
+        const cash = moneyFormat.toCentavos(inputCashReceived.value) ?? 0n;
 
         // Reset state
         btnProcess.disabled = true;
         
-        if (applied <= 0) {
+        if (applied <= 0n) {
             lblChangeAmount.textContent = '₱ 0.00';
             lblChangeAmount.className = 'fw-bolder fs-5 text-dark';
             return;
         }
 
         // 1. Validate Amount Applied against Balance
-        if (applied > activeBalance) {
+        if (applied > (moneyFormat.toCentavos(activeBalance) ?? 0n)) {
             lblChangeAmount.textContent = 'Error: Applied amount exceeds balance!';
             lblChangeAmount.className = 'fw-bold small text-danger';
             return;
@@ -170,7 +171,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 return;
             }
             let change = cash - applied;
-            lblChangeAmount.textContent = '₱ ' + change.toLocaleString('en-US', { minimumFractionDigits: 2 });
+            lblChangeAmount.textContent = '₱ ' + moneyFormat.formatCentavos(change);
             lblChangeAmount.className = 'fw-bolder fs-5 text-success';
         } else {
             lblChangeAmount.textContent = '₱ 0.00';
@@ -196,17 +197,17 @@ document.addEventListener("DOMContentLoaded", function () {
     const confirmPaymentButton = document.getElementById('btnConfirmPayment');
     if (paymentForm && reviewModalElement && confirmPaymentButton && window.bootstrap) {
         const reviewModal = new bootstrap.Modal(reviewModalElement);
-        const money = value => '₱ ' + (Number(value) || 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
+        const money = cents => '₱ ' + moneyFormat.formatCentavos(cents);
         paymentForm.addEventListener('submit', function (event) {
             if (paymentForm.dataset.confirmed === '1') return;
             event.preventDefault();
-            const applied = Number(inputAmountPaid.value) || 0;
-            const cash = Number(inputCashReceived.value) || applied;
+            const applied = moneyFormat.toCentavos(inputAmountPaid.value) ?? 0n;
+            const cash = moneyFormat.toCentavos(inputCashReceived.value) ?? applied;
             const selectedCategory = document.getElementById('inputCategoryId');
             const context = selectedCategory && selectedCategory.value ? selectedCategory.options[selectedCategory.selectedIndex].text : 'General allocation';
             document.getElementById('reviewStudent').textContent = document.getElementById('lblStudentName').textContent + ' (' + document.getElementById('lblStudentNo').textContent + ')';
             document.getElementById('reviewContext').textContent = context;
-            document.getElementById('reviewBalance').textContent = money(activeBalance);
+            document.getElementById('reviewBalance').textContent = '₱ ' + moneyFormat.formatDecimal(activeBalance);
             document.getElementById('reviewAmount').textContent = money(applied);
             document.getElementById('reviewCash').textContent = money(cash);
             document.getElementById('reviewChange').textContent = money(cash - applied);
