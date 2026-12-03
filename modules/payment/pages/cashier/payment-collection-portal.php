@@ -341,6 +341,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
   </div></div>
 </div>
 <!-- Dinagdagan ng ?v=time() para laging fresh ang basahin ng browser na JavaScript file -->
+<script src="../../assets/js/money-format.js?v=<?= time() ?>"></script>
 <script src="../../assets/js/payment-collection.js?v=<?= time() ?>"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-search.js"></script>
     <?php endif; ?>

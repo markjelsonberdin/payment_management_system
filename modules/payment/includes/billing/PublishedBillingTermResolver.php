@@ -44,8 +44,7 @@ final class PublishedBillingTermResolver implements PublishedBillingTermReader
             try { $term = $this->terms->term($academicTermId); }
             catch (AcademicTermNotFoundException $e) { throw new PublishedBillingException('TERM_NOT_FOUND', 'The academic term was not found.'); }
         } else {
-            $key = strtolower(trim((string) $semester));
-            $sem = ['1st'=>'1st', '1st semester'=>'1st', '2nd'=>'2nd', '2nd semester'=>'2nd', 'summer'=>'Summer'][$key] ?? null;
+            $sem = PublishedBillingSemester::canonical($semester);
             if ($sem === null || $academicYear === null) return null;
             $term = null;
             foreach ($this->terms->terms() as $candidate) {

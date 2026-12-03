@@ -1,0 +1,10 @@
+'use strict';
+const fs = require('fs');
+const vm = require('vm');
+const source = fs.readFileSync(process.argv[2], 'utf8');
+const match = source.match(/data\.breakdown\.categories\.filter\((cat =>[^\n]+?)\)\.forEach/);
+if (!match) throw new Error('Cashier category dropdown predicate not found');
+const actual = vm.runInNewContext('[{category_id:1},{category_id:2},{category_id:null},{},{category_id:"2"},{category_id:0}].filter(' + match[1] + ').map(cat => cat.category_id)');
+if (JSON.stringify(actual) !== '[1,2]') throw new Error('Schedule/NULL category option leaked');
+if (!source.includes('(data.breakdown.ordered_categories ?? data.breakdown.categories).forEach')) throw new Error('Cashier display does not consume allocation-order sections');
+console.log('PASS: actual Cashier dropdown predicate accepts numeric legacy categories only');

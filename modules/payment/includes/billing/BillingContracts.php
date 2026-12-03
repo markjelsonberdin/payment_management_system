@@ -16,6 +16,23 @@ interface PublishedBillingTermReader
     public function resolve(?int $academicTermId, ?string $academicYear = null, ?string $semester = null): ?array;
 }
 
+/** FT-2: one alias rule for term mapping and legacy billing reuse. */
+final class PublishedBillingSemester
+{
+    private const ALIASES = ['1st'=>'1st', '1st semester'=>'1st', '2nd'=>'2nd', '2nd semester'=>'2nd', 'summer'=>'Summer'];
+
+    public static function canonical(?string $value): ?string
+    {
+        return self::ALIASES[strtolower(trim((string)$value))] ?? null;
+    }
+
+    public static function aliases(string $semester): array
+    {
+        $canonical = self::canonical($semester);
+        return array_keys(array_filter(self::ALIASES, static fn(string $value): bool => $value === $canonical));
+    }
+}
+
 final class PublishedBillingCorrelationId
 {
     public static function generate(): string
