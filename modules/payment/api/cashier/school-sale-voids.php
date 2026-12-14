@@ -6,6 +6,7 @@ require_once ROOT_PATH . '/includes/authentication.php';
 requireAuth();
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../database/db_connect.php';
+require_once ROOT_PATH . '/modules/payment/includes/SchoolSalesCatalogMutationInfrastructure.php';
 require_once __DIR__ . '/../../includes/CashierSaleVoidService.php';
 
 function cashierVoidRespond(array $body, int $status = 200): never
@@ -39,7 +40,17 @@ try {
 
     $actor = (int) (getCurrentUserId() ?? 0);
     $action = (string) ($input['action'] ?? '');
-    $service = new CashierSaleVoidService($pdo);
+    $corePdo = db();
+    $coreWriter = $corePdo instanceof PDO ? new StructuredActivityAuditWriter($corePdo) : null;
+    $outbox = new PaymentAuditOutboxService($pdo, $coreWriter);
+    $service = new CashierSaleVoidService($pdo, $outbox);
+    $actorContext = [
+        'user_id' => $actor,
+        'user_name' => getCurrentUserName(),
+        'role_key' => getCurrentUserRoleKey(),
+        'ip_address' => function_exists('smsClientIp') ? smsClientIp() : ($_SERVER['REMOTE_ADDR'] ?? null),
+        'user_agent' => substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255) ?: null,
+    ];
 
     $permission = match ($action) {
         'available_lines', 'my_requests', 'request' => 'cashier.void.request',
@@ -56,21 +67,11 @@ try {
         'available_lines' => ['lines' => $service->availableLines($actor)],
         'my_requests' => ['requests' => $service->requests($actor, false, (string) ($input['status'] ?? ''))],
         'manager_queue' => ['requests' => $service->requests($actor, true, (string) ($input['status'] ?? 'Pending'))],
-        'request' => $service->request((int) ($input['cash_sale_line_id'] ?? 0), $actor, (string) ($input['reason'] ?? '')),
-        'approve' => $service->decide((int) ($input['request_id'] ?? 0), $actor, true, (string) ($input['decision_note'] ?? '')),
-        'reject' => $service->decide((int) ($input['request_id'] ?? 0), $actor, false, (string) ($input['decision_note'] ?? '')),
-        'execute' => $service->execute((int) ($input['request_id'] ?? 0), $actor),
+        'request' => $service->request((int) ($input['cash_sale_line_id'] ?? 0), $actor, (string) ($input['reason'] ?? ''), $actorContext),
+        'approve' => $service->decide((int) ($input['request_id'] ?? 0), $actor, true, (string) ($input['decision_note'] ?? ''), $actorContext),
+        'reject' => $service->decide((int) ($input['request_id'] ?? 0), $actor, false, (string) ($input['decision_note'] ?? ''), $actorContext),
+        'execute' => $service->execute((int) ($input['request_id'] ?? 0), $actor, $actorContext),
     };
-
-    if ($action === 'request' && empty($data['duplicate_request'])) {
-        logActivity('cashier_sale_void_requested', 'Cashier submitted full-line School Sale refund request #' . (string) ($data['request_id'] ?? ''), 'payment');
-    } elseif ($action === 'approve') {
-        logActivity('cashier_sale_void_approved', 'Accounting Manager approved School Sale refund request #' . (string) ($input['request_id'] ?? ''), 'payment');
-    } elseif ($action === 'reject') {
-        logActivity('cashier_sale_void_rejected', 'Accounting Manager rejected School Sale refund request #' . (string) ($input['request_id'] ?? ''), 'payment');
-    } elseif ($action === 'execute' && empty($data['duplicate_execution'])) {
-        logActivity('cashier_sale_void_executed', 'Cashier executed approved School Sale refund request #' . (string) ($input['request_id'] ?? ''), 'payment');
-    }
 
     cashierVoidRespond(['ok' => true, 'data' => $data]);
 } catch (CashierSaleVoidException $e) {
