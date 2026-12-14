@@ -147,6 +147,8 @@ $retryRequest = $service->request(33, 101, 'Corrected request with receipt evide
 cashierVoidCheck((int) $retryRequest['request_id'] !== (int) $rejectRequest['request_id'] && $retryRequest['status'] === 'Pending', 'Cashier may submit a new request after a prior rejection');
 
 cashierVoidCheck(paymentRoleAllowsPermission('accounting_manager', 'cashier.void.approve'), 'Manager has void approval role ceiling');
+cashierVoidCheck(paymentPermissionDecision('accounting_manager', 'cashier.void.approve', true), 'Explicit Manager void approval grant is accepted');
+cashierVoidCheck(!paymentPermissionDecision('cashier', 'cashier.void.approve', true), 'A stale database grant cannot elevate Cashier to Manager approval');
 cashierVoidCheck(paymentRoleAllowsPermission('cashier', 'cashier.void.request'), 'Cashier can request a void');
 cashierVoidCheck(paymentRoleAllowsPermission('cashier', 'cashier.void.execute'), 'Cashier can execute own approved void');
 cashierVoidCheck(!paymentRoleAllowsPermission('accounting_manager', 'cashier.void.execute'), 'Manager cannot execute Cashier refunds');
