@@ -434,7 +434,7 @@ function userCanAccessModule(string $moduleKey): bool
         return true;
     }
     if (str_starts_with($moduleKey, 'payment.')
-        || preg_match('/^(billing|fee|ledger|ar|report|payment_users|integration|school_sales)\./', $moduleKey)) {
+        || preg_match('/^(billing|fee|ledger|ar|report|payment_users|integration|school_sales|cashier)\./', $moduleKey)) {
         return paymentEffectivePermission(getCurrentUserRoleKey(), $moduleKey);
     }
     // Student portal alias
