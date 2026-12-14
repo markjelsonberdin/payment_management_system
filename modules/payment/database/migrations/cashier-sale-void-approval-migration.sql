@@ -12,9 +12,9 @@ BEGIN
      WHERE table_schema = DATABASE()
        AND table_name IN (
            'cash_sales','cash_sale_items','cashier_transactions',
-           'cashier_sale_voids','cash_sale_line_reversals'
+           'cashier_sale_voids','cash_sale_line_reversals','payment_audit_outbox'
        );
-    IF missing_count <> 5 THEN
+    IF missing_count <> 6 THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'C4 prerequisite missing: complete cashier transaction schema before void approvals';
     END IF;
@@ -71,7 +71,9 @@ CREATE TABLE IF NOT EXISTS cashier_sale_void_requests (
     rejected_by INT UNSIGNED NULL,
     rejected_at DATETIME NULL,
     decision_note VARCHAR(500) NULL,
+    decision_correlation_id CHAR(36) NULL,
     executed_by INT UNSIGNED NULL,
+    execution_correlation_id CHAR(36) NULL,
     cashier_sale_void_id BIGINT UNSIGNED NULL,
     executed_at DATETIME NULL,
     correlation_id CHAR(36) NOT NULL,
