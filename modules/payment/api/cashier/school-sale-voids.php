@@ -63,13 +63,13 @@ try {
     };
 
     if ($action === 'request') {
-        logActivity('cashier_sale_void_requested', 'Cashier submitted a full-line School Sale refund request.', null, ['request_id' => $data['request_id'] ?? null]);
+        logActivity('cashier_sale_void_requested', 'Cashier submitted full-line School Sale refund request #' . (string) ($data['request_id'] ?? ''), 'payment');
     } elseif ($action === 'approve') {
-        logActivity('cashier_sale_void_approved', 'Accounting Manager approved a full-line School Sale refund request.', null, ['request_id' => $input['request_id'] ?? null]);
+        logActivity('cashier_sale_void_approved', 'Accounting Manager approved School Sale refund request #' . (string) ($input['request_id'] ?? ''), 'payment');
     } elseif ($action === 'reject') {
-        logActivity('cashier_sale_void_rejected', 'Accounting Manager rejected a full-line School Sale refund request.', null, ['request_id' => $input['request_id'] ?? null]);
+        logActivity('cashier_sale_void_rejected', 'Accounting Manager rejected School Sale refund request #' . (string) ($input['request_id'] ?? ''), 'payment');
     } elseif ($action === 'execute') {
-        logActivity('cashier_sale_void_executed', 'Cashier executed a Manager-approved full-line School Sale cash refund.', null, ['request_id' => $input['request_id'] ?? null]);
+        logActivity('cashier_sale_void_executed', 'Cashier executed approved School Sale refund request #' . (string) ($input['request_id'] ?? ''), 'payment');
     }
 
     cashierVoidRespond(['ok' => true, 'data' => $data]);
