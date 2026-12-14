@@ -82,5 +82,7 @@ managerApprovalCheck(str_contains($api, "paymentEffectivePermission(getCurrentUs
 managerApprovalCheck(str_contains($api, "'approve' => $service->approve"), 'Approval API calls the service transition');
 managerApprovalCheck(str_contains($page, "requirePaymentPermission('billing.bulk.approve')"), 'Manager page checks approval authority server-side');
 managerApprovalCheck(str_contains($auth, "'billing.bulk.approve',"), 'Bulk approval requires an explicit database grant');
+$security = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/PaymentSecurityMonitoringService.php');
+managerApprovalCheck(str_contains($security, "'managed_bulk_approve' =>") && str_contains($security, "'accounting_manager'"), 'Manager approval is visible in security monitoring');
 
 echo "PASS: {$checks} Accounting Manager Bulk Billing approval checks.\n";
