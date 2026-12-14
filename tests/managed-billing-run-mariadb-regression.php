@@ -31,6 +31,7 @@ try {
     $service=new ManagedBillingRunService($pdo); $input=['academic_year'=>'2097-2098','semester'=>'1st','cohort'=>cohort5($ids['students']),'selected_reviewable_fee_version_ids'=>[]];
     $preview=$service->preview($input); ok5($preview['cohort_count']===2 && $preview['projected_amount']===250.0,'controlled cohort preview uses fee snapshots, not student academic columns');
     $draft=$service->createDraft($input,700101,'Phase 5 Officer'); $runId=(int)$draft['run']['run_id']; $ids['runs'][]=$runId;
+    try { $service->processChunk($runId,700101,25); throw new RuntimeException('Draft must not process before Manager approval'); } catch (ManagedBillingRunException $e) { ok5($e->errorCode==='RUN_APPROVAL_REQUIRED','Draft run cannot be processed before Manager approval'); }
     ok5($draft['run']['status']==='Draft' && count($draft['assignments'])===2,'Draft snapshots controlled cohort into unique assignments');
     ok5($draft['assignments'][0]['student_full_name']!=='' && $draft['assignments'][0]['program_code']==='BSIT','assignment stores audit/display context snapshot');
     try { $service->approve($runId,700101); throw new RuntimeException('maker must not approve own run'); } catch (ManagedBillingRunException $e) { ok5($e->errorCode==='MAKER_CANNOT_APPROVE','maker cannot approve own bulk run'); }
