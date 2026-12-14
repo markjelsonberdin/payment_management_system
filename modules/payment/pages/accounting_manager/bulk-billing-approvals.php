@@ -90,8 +90,11 @@ renderBreadcrumbs($breadcrumbs);
             const data = await request({ action: 'list_runs', status: 'Draft', page: 1, page_size: 50 });
             const runs = Array.isArray(data.runs) ? data.runs : [];
             if (!runs.length) {
-                rows.append(cell('No pending Bulk Billing runs.', 'text-center text-muted py-4'));
-                rows.firstChild.colSpan = 7;
+                const emptyRow = document.createElement('tr');
+                const emptyCell = cell('No pending Bulk Billing runs.', 'text-center text-muted py-4');
+                emptyCell.colSpan = 7;
+                emptyRow.append(emptyCell);
+                rows.append(emptyRow);
                 status.textContent = 'No runs are waiting for approval.';
                 return;
             }
