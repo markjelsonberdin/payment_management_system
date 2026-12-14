@@ -174,15 +174,26 @@ That migration fails closed unless the C4 Cashier transaction, `cashier_sale_voi
 
 The runtime is constrained to completed `SCHOOL_SALE` transactions owned by the requesting Cashier, full-line-only immediate cash refunds, Manager decision before execution, immutable refund/reversal records, and idempotent execution. Mixed transactions, academic fee payments, partial quantities, stock mutations, replacement/netting, and mutation of original sale records are excluded. Do not enable the feature flag until C4 preflight, both migrations, and the regression suite have passed in an isolated environment.
 
-### 9.4 OR-03 catalogue documented; runtime implementation deferred
+### 9.4 OR-03 runtime implementation status
 
-Added `docs/accounting-officer-correction-catalogue.md` with the split authority rules, field/operation catalogue, source-of-truth boundaries, required draft-revision and posted-correction workflows, and acceptance tests.
+Added `docs/accounting-officer-correction-catalogue.md` and `docs/or03-runtime-and-draft-revision-implementation.md`.
 
-The repository inspection found that production student identity/enrollment values are sourced from Registrar and stored as audit snapshots; fee names/amounts are also historical snapshots. The legacy billing schema does not expose a safe generic posted-state marker, and Managed Billing currently has no Draft revision operation. Therefore the direct correction allowlist for existing production tables is intentionally empty rather than guessing that `Unpaid` means unposted or editing source snapshots. The catalogue defines a controlled Draft revision path for optional One-Time fee selection and Registrar cohort refresh, but it is not yet implemented.
+The review branch now contains:
 
-No OR-03 permission, correction endpoint, draft-revision migration, or posted-financial adjustment engine is implemented in this branch. These require a separate implementation change with immutable revision/request records, reason/evidence capture, server-side authorization, Manager maker-checker approval, compensating adjustments, and regression coverage. Do not add a broad edit permission or reuse the School Sales void workflow for academic payments.
+- Managed Billing Draft revision through `ManagedBillingRunService::reviseDraft()` and API action `revise_draft`. It is Accounting Officer-only through `billing.bulk.revise`, requires an unapproved Draft, no runner token/lease, all assignments Pending, an expected revision number, a mandatory reason, unchanged term, fresh Registrar cohort, locked Standard fee selections, and active One-Time-only selection changes. Immutable before/after snapshots are written to `billing_run_revision_history`.
+- Posted-financial correction request and Manager decision workflow through `BillingCorrectionRequestService` and `modules/payment/api/accounting/billing-corrections.php`. Officer submits a non-mutating amount correction request from the SOA; a different Accounting Manager reviews it from the Manager dashboard. Request/decision events, original-value snapshots, stale-target checks, duplicate-open-request protection, and maker/checker separation are implemented.
+- Narrow permission boundaries: `billing.correction.request` for Accounting Officer; `billing.correction.view` and `billing.correction.approve` for Accounting Manager. Accounting Admin, Cashier, MIS Admin, and Student do not receive these grants.
 
-The OR-04 implementation covers **School Sales full-line cash refunds only**. Academic fee refunds/reversals and payment allocation corrections remain separate workflows.
+**Important limitation:** Manager approval currently creates an `ApprovedPendingPosting` request and a `billing_adjustment_intents` row with `AwaitingLedgerIntegration`. It does not mutate the original billing item, billing header, payment, or allocation. The actual compensating adjustment writer is not yet implemented. Full OR-03 completion still requires ledger-aware integration across billing item amounts/status, billing header totals, payment allocations, Student Account Balance/SOA, cashier payable validation, reports, ledger exports, receipts, and audit history. Do not interpret an approved adjustment intent as a posted financial adjustment.
+
+The legacy billing schema still has no safe generic posted-state marker. Do not infer that `Unpaid` means unposted. Registrar identity/enrollment values and fee data remain source/historical snapshots and cannot be edited by the Officer correction workflow.
+
+Added regression source:
+- `tests/payment-billing-correction-workflow-regression.php`
+- Extended `tests/managed-billing-run-mariadb-regression.php`
+- Updated `tests/payment-accounting-role-matrix-regression.php`
+
+These tests have **not yet been executed** in an isolated environment. Four new Payment/Core migrations are present on the branch and have not been executed. No production financial data or live payment settings were changed.
 
 ### 9.5 Deployment and review gates
 
