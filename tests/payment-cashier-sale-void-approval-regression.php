@@ -1,0 +1,152 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
+require_once __DIR__ . '/../config/config.php';
+require_once ROOT_PATH . '/includes/authentication.php';
+require_once ROOT_PATH . '/modules/payment/includes/CashierSaleVoidService.php';
+
+$checks = 0;
+function cashierVoidCheck(bool $ok, string $message): void
+{
+    global $checks;
+    $checks++;
+    if (!$ok) throw new RuntimeException($message);
+}
+function cashierVoidExpect(CashierSaleVoidService $service, string $code, callable $work, string $message): void
+{
+    try {
+        $work();
+        cashierVoidCheck(false, $message . ' (no exception)');
+    } catch (CashierSaleVoidException $e) {
+        cashierVoidCheck($e->errorCode === $code, $message);
+    }
+}
+
+$pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$pdo->exec("CREATE TABLE students (student_id INTEGER PRIMARY KEY, student_number TEXT, full_name TEXT)");
+$pdo->exec("CREATE TABLE cashier_transactions (cashier_transaction_id INTEGER PRIMARY KEY, transaction_type TEXT, status TEXT)");
+$pdo->exec("CREATE TABLE cash_sales (
+    cash_sale_id INTEGER PRIMARY KEY,
+    student_id INTEGER NOT NULL,
+    cashier_id INTEGER NOT NULL,
+    cashier_transaction_id INTEGER NOT NULL,
+    receipt_number TEXT NOT NULL,
+    total_amount NUMERIC NOT NULL,
+    sale_status TEXT NOT NULL,
+    sold_at TEXT NOT NULL
+)");
+$pdo->exec("CREATE TABLE cash_sale_items (
+    cash_sale_line_id INTEGER PRIMARY KEY,
+    cash_sale_id INTEGER NOT NULL,
+    item_name_snapshot TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    unit_price_snapshot NUMERIC NOT NULL,
+    line_total NUMERIC NOT NULL
+)");
+$pdo->exec("CREATE TABLE cashier_sale_void_requests (
+    request_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    original_cash_sale_id INTEGER NOT NULL,
+    original_cash_sale_line_id INTEGER NOT NULL,
+    original_cashier_transaction_id INTEGER NOT NULL,
+    requesting_cashier_user_id INTEGER NOT NULL,
+    quantity_snapshot INTEGER NOT NULL,
+    unit_price_snapshot NUMERIC NOT NULL,
+    refund_total NUMERIC NOT NULL,
+    item_name_snapshot TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL,
+    approved_by INTEGER,
+    approved_at TEXT,
+    rejected_by INTEGER,
+    rejected_at TEXT,
+    decision_note TEXT,
+    executed_by INTEGER,
+    cashier_sale_void_id INTEGER,
+    executed_at TEXT,
+    correlation_id TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)");
+$pdo->exec("CREATE TABLE cashier_sale_voids (
+    cashier_sale_void_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    original_cashier_transaction_id INTEGER NOT NULL,
+    original_cash_sale_id INTEGER NOT NULL,
+    cashier_user_id INTEGER NOT NULL,
+    refund_slip_number TEXT NOT NULL,
+    refund_total NUMERIC NOT NULL,
+    cash_refunded NUMERIC NOT NULL,
+    reason TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    correlation_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    completed_at TEXT DEFAULT CURRENT_TIMESTAMP
+)");
+$pdo->exec("CREATE TABLE cash_sale_line_reversals (
+    cash_sale_line_reversal_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    cashier_sale_void_id INTEGER NOT NULL,
+    original_cash_sale_line_id INTEGER NOT NULL UNIQUE,
+    original_cash_sale_id INTEGER NOT NULL,
+    quantity_snapshot INTEGER NOT NULL,
+    unit_price_snapshot NUMERIC NOT NULL,
+    refunded_line_total NUMERIC NOT NULL,
+    item_name_snapshot TEXT NOT NULL,
+    variant_name_snapshot TEXT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)");
+$pdo->exec("INSERT INTO students VALUES (1,'2026-0001','Test Student')");
+$pdo->exec("INSERT INTO cashier_transactions VALUES (10,'SCHOOL_SALE','Completed'),(11,'MIXED','Completed')");
+$pdo->exec("INSERT INTO cash_sales VALUES (20,1,101,10,'OR-1001',300,'Completed','2026-12-14 10:00:00'),(21,1,101,11,'OR-1002',100,'Completed','2026-12-14 10:05:00')");
+$pdo->exec("INSERT INTO cash_sale_items VALUES (30,20,'School Uniform',2,150,300),(31,21,'Mixed transaction item',1,100,100)");
+$service = new CashierSaleVoidService($pdo);
+
+$request = $service->request(30, 101, 'Student returned the uniform.');
+cashierVoidCheck($request['status'] === 'Pending', 'Cashier request starts Pending');
+cashierVoidCheck((int) $request['requesting_cashier_user_id'] === 101, 'Request records the requesting Cashier');
+cashierVoidCheck((float) $request['refund_total'] === 300.0, 'Request snapshots the full line refund amount');
+$duplicate = $service->request(30, 101, 'Duplicate click');
+cashierVoidCheck((int) $duplicate['request_id'] === (int) $request['request_id'] && !empty($duplicate['duplicate_request']), 'Duplicate request reuses the active request without creating another');
+
+cashierVoidExpect($service, 'MAKER_CANNOT_APPROVE', fn() => $service->decide((int) $request['request_id'], 101, true), 'Cashier cannot approve own void request');
+cashierVoidExpect($service, 'VOID_APPROVAL_REQUIRED', fn() => $service->execute((int) $request['request_id'], 101), 'Cashier cannot execute before Manager approval');
+cashierVoidExpect($service, 'REJECTION_NOTE_REQUIRED', fn() => $service->decide((int) $request['request_id'], 202, false), 'Manager rejection requires a reason');
+
+$approved = $service->decide((int) $request['request_id'], 202, true, 'Verified original sale and returned item.');
+cashierVoidCheck($approved['status'] === 'Approved' && (int) $approved['approved_by'] === 202, 'Manager approval records decision and approver');
+cashierVoidExpect($service, 'VOID_REQUEST_ALREADY_DECIDED', fn() => $service->decide((int) $request['request_id'], 203, true), 'Duplicate Manager decision is rejected');
+cashierVoidExpect($service, 'VOID_EXECUTOR_MISMATCH', fn() => $service->execute((int) $request['request_id'], 102), 'Only the requesting Cashier may execute the approved refund');
+
+$executed = $service->execute((int) $request['request_id'], 101);
+cashierVoidCheck($executed['status'] === 'Executed' && (int) $executed['executed_by'] === 101, 'Requesting Cashier executes after approval');
+cashierVoidCheck((int) $executed['cashier_sale_void_id'] === 1, 'Execution links the immutable refund header');
+cashierVoidCheck((int) $pdo->query('SELECT COUNT(*) FROM cashier_sale_voids')->fetchColumn() === 1, 'Exactly one refund header is recorded');
+cashierVoidCheck((int) $pdo->query('SELECT COUNT(*) FROM cash_sale_line_reversals')->fetchColumn() === 1, 'Exactly one immutable full-line reversal is recorded');
+cashierVoidCheck((float) $pdo->query('SELECT cash_refunded FROM cashier_sale_voids')->fetchColumn() === 300.0, 'Cash refund equals the full original line total');
+$retry = $service->execute((int) $request['request_id'], 101);
+cashierVoidCheck((int) $retry['cashier_sale_void_id'] === (int) $executed['cashier_sale_void_id'], 'Repeated execution is idempotent and does not create a second refund');
+cashierVoidCheck(count($service->availableLines(101)) === 0, 'Executed line is no longer eligible for another request');
+
+cashierVoidExpect($service, 'SALE_NOT_VOIDABLE', fn() => $service->request(31, 101, 'Mixed transactions are excluded.'), 'Mixed academic/payment transaction cannot be voided');
+cashierVoidCheck(count($service->requests(101, false)) === 1, 'Cashier can list only their own void request');
+cashierVoidCheck(count($service->requests(202, true)) === 1, 'Manager queue can list the request');
+
+cashierVoidCheck(paymentRoleAllowsPermission('accounting_manager', 'cashier.void.approve'), 'Manager has void approval role ceiling');
+cashierVoidCheck(paymentRoleAllowsPermission('cashier', 'cashier.void.request'), 'Cashier can request a void');
+cashierVoidCheck(paymentRoleAllowsPermission('cashier', 'cashier.void.execute'), 'Cashier can execute own approved void');
+cashierVoidCheck(!paymentRoleAllowsPermission('accounting_manager', 'cashier.void.execute'), 'Manager cannot execute Cashier refunds');
+cashierVoidCheck(!paymentRoleAllowsPermission('cashier', 'cashier.void.approve'), 'Cashier cannot approve void requests');
+cashierVoidCheck(!paymentRoleAllowsPermission('accounting_admin', 'cashier.void.approve'), 'Accounting Admin cannot approve void requests');
+cashierVoidCheck(!paymentRoleAllowsPermission('mis_admin', 'cashier.void.approve'), 'MIS Admin cannot approve void requests');
+cashierVoidCheck(!paymentPermissionDecision('cashier', 'cashier.void.request', null), 'Cashier void request requires explicit Core grant');
+cashierVoidCheck(paymentPermissionDecision('cashier', 'cashier.void.request', true), 'Explicit Cashier request grant is accepted');
+
+$api = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/cashier/school-sale-voids.php');
+$managerPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_manager/dashboard.php');
+$cashierPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/cashier/school-sale-void-requests.php');
+$security = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/PaymentSecurityMonitoringService.php');
+cashierVoidCheck(str_contains($api, "paymentEffectivePermission(getCurrentUserRoleKey(), \$permission)"), 'Void API checks server-side permission for every action');
+cashierVoidCheck(str_contains($api, "CashierSaleVoidService::enabled()"), 'Void API is feature-flagged off by default');
+cashierVoidCheck(str_contains($managerPage, "requirePaymentPermission('cashier.void.approve')"), 'Manager dashboard checks void approval permission');
+cashierVoidCheck(str_contains($cashierPage, "requirePaymentPermission('cashier.void.execute')"), 'Cashier page checks execution permission');
+cashierVoidCheck(str_contains($security, "'cashier_sale_void_executed' =>"), 'Void execution is classified in security monitoring');
+
+echo "PASS: {$checks} Cashier School Sale void approval checks.\n";
