@@ -2,7 +2,7 @@
 
 **Decision:** Owner-approved split correction authority  
 **Date:** 2026-12-14  
-**Status:** Policy catalogue drafted; runtime implementation is gated  
+**Status:** Draft revision and correction request/Manager decision runtime are implemented on the review branch; ledger posting remains gated  
 **Scope:** Payment-owned accounting records only. This document does not authorize Registrar master-data edits, posted-ledger mutation, refunds, or production migrations.
 
 ## 1. Governing rules
@@ -34,8 +34,8 @@ If any value is wrong, correct it in the Registrar system and re-fetch/revalidat
 |---|---|---|---|---|
 | OR03-A01 | Registrar-owned student identity/enrollment fields listed in Section 2 | **Prohibited** | Correct at Registrar source, then re-fetch cohort | Not applicable |
 | OR03-A02 | Fee master name, category, default amount, Fee Version amount/behavior/required/status/applicability | **Prohibited** | Accounting Admin uses Fee Setup and creates/activates the appropriate version; historical snapshots remain intact | Not under OR-03 |
-| OR03-U01 | Optional One-Time fee-version selection in a Managed Billing run | May request a draft revision; direct mutation endpoint is not yet implemented | Run status is Draft; not approved; no assignment has left Pending; fee version is active for the run AY/semester; fee is reviewable and not required; fresh preview and projected amount are recomputed; reason is mandatory | No, while still Draft; Manager approves the final revised run |
-| OR03-U02 | Managed Billing cohort membership/scope | May request a draft revision; direct mutation endpoint is not yet implemented | Run status is Draft; not approved; no assignment has been processed; cohort is re-fetched from Registrar; every assignment is rebuilt from the authoritative cohort; reason and before/after cohort counts are retained | No, while still Draft; Manager approves the final revised run |
+| OR03-U01 | Optional One-Time fee-version selection in a Managed Billing run | Available through the controlled Draft revision endpoint on the review branch | Run status is Draft; not approved; no assignment has left Pending; fee version is active for the run AY/semester; fee is reviewable and not required; fresh preview and projected amount are recomputed; reason is mandatory | No, while still Draft; Manager approves the final revised run |
+| OR03-U02 | Managed Billing cohort membership/scope | Available through the controlled Draft revision endpoint on the review branch | Run status is Draft; not approved; no assignment has been processed; cohort is re-fetched from Registrar; every assignment is rebuilt from the authoritative cohort; reason and before/after cohort counts are retained | No, while still Draft; Manager approves the final revised run |
 | OR03-U03 | Managed Billing academic year / semester | **Not directly editable** | Term comes from authoritative academic context and determines fee-version eligibility; create a new draft for a different term and retain the old draft through a separately specified abandoned/cancelled lifecycle | Manager approval applies to the new draft |
 | OR03-P01 | Posted billing header or billing item amount, discount, total, remaining balance, paid amount, status, term, fee-version link, or allocation | May submit a non-mutating correction request only | Request contains target ID, field, original value snapshot, proposed value, reason, supporting evidence, and correlation ID. No posted row changes at submission. | **Required**; approval creates a compensating adjustment, never an in-place edit |
 | OR03-P02 | Posted fee description/name snapshot | May submit a non-mutating correction request only if materially wrong and evidence is supplied | Preserve original snapshot; proposed display correction must be separately represented and linked to the original item | **Required** |
@@ -44,15 +44,15 @@ If any value is wrong, correct it in the Registrar system and re-fetch/revalidat
 
 ### Important current-schema finding
 
-The existing code does not provide a safe, generic posted flag for every legacy billing row, nor a draft-revision operation for Managed Billing runs. The managed bulk workflow does have a clear billing_runs.status = Draft state and snapshots its cohort and fee versions, but currently exposes creation, approval, processing, retry, and detail operations—not draft revision.
+The legacy billing schema still does not provide a safe, generic posted flag for every legacy billing row. The review branch now adds a controlled Draft revision operation for Managed Billing, guarded by billing_runs.status = Draft, revision_no, approval/lease checks, and Pending-only assignments.
 
 Accordingly:
 - Do not infer that a legacy billing_status = Unpaid means “unposted.” An unpaid assessment may already be a posted obligation.
 - Do not implement direct edits to billing, billing_items, student identity snapshots, or fee snapshots using only the Unpaid/Pending labels.
-- OR03-U01 and OR03-U02 are approved workflow requirements, but remain unavailable until draft revision history, revalidation, audit persistence, and server-side authorization are implemented.
+- OR03-U01 and OR03-U02 are implemented on the review branch; the Payment DB and Core RBAC migrations must be applied to an isolated _test environment before the feature can be validated.
 - The current direct-correction allowlist for existing production tables is intentionally empty. This is safer than guessing which historical fields are mutable.
 
-## 4. Required workflow for unposted Managed Billing draft revisions
+## 4. Managed Billing Draft revision workflow
 
 1. Officer opens a Draft run and submits a revision with a mandatory reason.
 2. Server locks the run and verifies status = Draft, approved_by IS NULL, no runner lease, and all existing assignments remain Pending.
@@ -62,7 +62,7 @@ Accordingly:
 6. The run remains Draft; any prior preview is stale. Accounting Manager approval is still required before processing.
 7. If any validation or audit write fails, the transaction rolls back and the original draft remains unchanged.
 
-## 5. Required workflow for posted-financial correction requests
+## 5. Posted-financial correction request and Manager decision workflow
 
 1. Officer submits a request; no posted financial row is updated.
 2. Server validates the target, snapshots the original values, validates the proposed adjustment shape, stores the reason and supporting evidence reference, and writes an immutable audit event.
@@ -102,3 +102,70 @@ Every endpoint and service method must enforce authorization server-side. Hiding
 ## 8. Implementation status
 
 This catalogue is a policy/specification artifact. No OR-03 mutation endpoint, correction permission, draft-revision migration, or posted-financial adjustment engine is implemented by this document. Implement those in a separate reviewed change after the schema and audit design is complete. Do not execute migrations or change production financial data as part of this policy update.
+
+
+## 9. Runtime implementation update — 2026-12-14
+
+This section supersedes earlier statements in this catalogue that Draft revision and correction-request runtime are not implemented.
+
+### 9.1 Managed Billing Draft revision — implemented on review branch
+
+- Service: `ManagedBillingRunService::reviseDraft()`.
+- API action: `revise_draft` in `modules/payment/api/accounting/managed-billing-runs.php`.
+- Permission: `billing.bulk.revise`, Accounting Officer only.
+- Payment migration: `modules/payment/database/migrations/managed-billing-draft-revision-migration.sql`.
+- Core permission migration: `database/migrations/payment_managed_billing_draft_revision_permission.sql`.
+- UI: Officer sees the Draft fee selection controls and Revise Draft action in the Managed Bulk run detail.
+
+Server-side guards:
+1. Run must exist and remain `Draft`, with no Manager approval.
+2. No runner token or lease may exist.
+3. Every existing assignment must still be `Pending`.
+4. Client must provide the expected revision number; stale revision submissions are rejected.
+5. Academic year and semester cannot be changed.
+6. Registrar cohort is re-fetched in production; client-supplied student identity fields are not used as production authority.
+7. Existing Standard selections are preserved and locked. Only active One-Time fee-version selections can change.
+8. A reason is mandatory.
+9. Before/after cohort and fee snapshots, actor, revision number, timestamp, and UUID v4 correlation ID are written in the same transaction as the revision.
+10. The run stays Draft and still requires Accounting Manager approval before processing.
+
+### 9.2 Posted correction request and Manager decision — implemented, posting gated
+
+- Service: `BillingCorrectionRequestService`.
+- API: `modules/payment/api/accounting/billing-corrections.php`.
+- Officer permission: `billing.correction.request`.
+- Manager permissions: `billing.correction.view` and `billing.correction.approve`.
+- Payment migration: `modules/payment/database/migrations/or03-billing-correction-workflow-migration.sql`.
+- Core permission migration: `database/migrations/payment_or03_billing_correction_permissions.sql`.
+- Officer UI: request form in the Statement of Account (SOA), scoped to a selected billing item.
+- Manager UI: Billing Correction Requests queue on the Accounting Manager dashboard.
+
+Current status flow:
+- `PendingManagerReview` → `ApprovedPendingPosting`
+- `PendingManagerReview` → `Rejected`
+- `PendingManagerReview` → `Stale` if the original billing item changed after submission.
+
+The service snapshots the original billing item and proposed amount, requires a reason, prevents duplicate open requests, rejects maker self-approval, checks that the target snapshot has not changed, and records request/decision events. A proposed amount below the already-paid amount is rejected.
+
+**Critical limitation:** Manager approval creates a `billing_adjustment_intents` row with `posting_status = AwaitingLedgerIntegration`. It does not update `billing_items`, `billing`, `payments`, or `payment_allocations`. The Manager UI explicitly states that no balance is changed. This is an approval intent, not a posted compensating adjustment.
+
+### 9.3 Remaining OR-03 work before full completion
+
+The ledger-aware compensating adjustment writer is still required. It must reconcile at least:
+- `billing_items` amount/paid/remaining/status semantics;
+- `billing` total and remaining balance;
+- `payment_allocations` and already-collected amounts;
+- Student Account Balance and Statement of Account views;
+- cashier collection/payable selection and payment validation;
+- accounting reports, ledger exports, receipts, and audit history.
+
+Do not enable actual adjustment posting until these consumers use the same adjustment contract and regression tests prove that credits/debits cannot create inconsistent balances. Preserve the original billing item and its payment allocations.
+
+### 9.4 Validation status and deployment
+
+- Added `tests/payment-billing-correction-workflow-regression.php`.
+- Extended `tests/managed-billing-run-mariadb-regression.php` for Draft revision guards and history.
+- Updated the accounting role-matrix regression for the new narrow permissions.
+- **Tests have not yet been executed** in an isolated MariaDB/Core _test environment.
+- None of the four new migrations has been executed.
+- No production billing, payment, allocation, ledger, or live gateway setting has been changed.
