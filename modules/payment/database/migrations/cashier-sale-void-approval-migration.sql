@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS cashier_sale_void_requests (
     unit_price_snapshot DECIMAL(10,2) NOT NULL,
     refund_total DECIMAL(10,2) NOT NULL,
     item_name_snapshot VARCHAR(150) NOT NULL,
+    variant_name_snapshot VARCHAR(120) NULL,
     reason VARCHAR(500) NOT NULL,
     status ENUM('Pending','Approved','Rejected','Executed') NOT NULL DEFAULT 'Pending',
     approved_by INT UNSIGNED NULL,
