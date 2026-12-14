@@ -16,6 +16,11 @@
     const body = await response.json();
     if (!response.ok || !body.ok) throw new Error(body.message || body.error || 'Cashier void approval failed.');
     if (body.csrf_token) csrf = body.csrf_token;
+    const notice = document.getElementById('cashierVoidApprovalNotice');
+    if (notice && body.data?.audit_status) {
+      notice.textContent = body.data.audit_status === 'delivered' ? 'Decision saved and audit event delivered.' : 'Decision saved; audit event delivery status: ' + body.data.audit_status + '. The durable outbox will retry if needed.';
+      notice.className = 'small mb-2 ' + (body.data.audit_status === 'delivered' ? 'text-success' : 'text-warning');
+    }
     return body.data;
   };
   const render = requests => {
