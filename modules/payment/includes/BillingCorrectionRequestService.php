@@ -117,11 +117,9 @@ final class BillingCorrectionRequestService
                 $status = 'Rejected';
                 $event = 'REJECTED';
             }
-            $this->pdo->prepare('UPDATE billing_correction_requests SET status=?,approved_by=?,approved_by_name=?,decision_reason=?,decided_at=CURRENT_TIMESTAMP WHERE correction_request_id=? AND status=\'PendingManagerReview\'')
-                ->execute([$status, $managerId, mb_substr(trim($managerName) ?: 'User #'.$managerId,0,255), $decisionReason, $requestId]);
-            if ($this->pdo->query('SELECT changes()')->fetchColumn() === '0' && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-                throw new BillingCorrectionWorkflowException('CORRECTION_DECISION_CONFLICT', 'The request changed before the decision was saved.', 409);
-            }
+            $update = $this->pdo->prepare("UPDATE billing_correction_requests SET status=?,approved_by=?,approved_by_name=?,decision_reason=?,decided_at=CURRENT_TIMESTAMP WHERE correction_request_id=? AND status='PendingManagerReview'");
+            $update->execute([$status, $managerId, mb_substr(trim($managerName) ?: 'User #'.$managerId,0,255), $decisionReason, $requestId]);
+            if ($update->rowCount() !== 1) throw new BillingCorrectionWorkflowException('CORRECTION_DECISION_CONFLICT', 'The request changed before the decision was saved.', 409);
             $this->appendEvent($requestId, $event, ['status'=>'PendingManagerReview'], ['status'=>$status], $decisionReason, $managerId, $managerName, $this->uuidV4());
             $this->pdo->commit();
             return $this->detail($requestId);
