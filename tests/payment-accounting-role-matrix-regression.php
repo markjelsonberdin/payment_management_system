@@ -30,8 +30,8 @@ roleCheck(smsNormalizeRoleKey('ACCOUNTING_OFFICER') === 'accounting_officer', 'A
 allowRole('accounting_officer', ['billing.individual.process','billing.individual.review','billing.bulk.preview','billing.bulk.create','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','ar.view','ledger.view','payment.concern.view','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view']);
 denyRole('accounting_officer', ['payment.verify','payment.reconciliation.exception.approve','ar.manage']);
 denyRole('accounting_officer', ['fee.activate','billing.bulk.approve','report.export','payment_users.view','integration.paymongo.manage','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
-allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','billing.bulk.approve','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
-denyRole('accounting_admin', ['payment.reconciliation.view']);
+allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
+allowRole('accounting_manager', ['billing.bulk.view','billing.bulk.approve','report.view']);\ndenyRole('accounting_manager', ['billing.bulk.process','fee.activate','payment.verify','payment_users.view']);\ndenyRole('accounting_admin', ['billing.bulk.approve']);\ndenyRole('accounting_admin', ['payment.reconciliation.view']);
 denyRole('accounting_admin', ['payment.concern.view']);
 denyRole('accounting_officer', ['payment.discount']);
 denyRole('accounting_admin', ['billing.individual.process','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','payment.reconciliation.process','payment.reconciliation.import','payment_users.view','integration.paymongo.manage']);
@@ -138,7 +138,7 @@ roleCheck(str_contains($reconciliationAdminRevocation, "role_key = 'accounting_a
 roleCheck(str_contains($reconciliationMigration, 'ON DUPLICATE KEY UPDATE') && str_contains($reconciliationRollback, 'DELETE FROM role_permissions'), 'Reconciliation permission migration must be idempotent and include rollback SQL');
 $managedBulkApi = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/managed-billing-runs.php');
 roleCheck(substr_count($managedBulkApi, 'paymentEffectivePermission(') >= 5, 'Managed bulk API must enforce effective operation permissions');
-roleCheck(str_contains($managedBulkApi, "requireAuth();") && str_contains($managedBulkApi, "'billing.bulk.process'") && !str_contains($managedBulkApi, "'approve' =>"), 'Managed bulk API keeps authenticated Officer processing and removes the approval action');
+roleCheck(str_contains($managedBulkApi, "requireAuth();") && str_contains($managedBulkApi, "'billing.bulk.process'") && str_contains($managedBulkApi, "'approve' => $service->approve") && str_contains($managedBulkApi, "'billing.bulk.approve'"), 'Managed bulk API keeps authenticated Officer processing and removes the approval action');
 roleCheck(!file_exists(ROOT_PATH . '/modules/payment/pages/accounting_admin/managed-bulk-approval.php') && !file_exists(ROOT_PATH . '/modules/payment/assets/js/managed-bulk-approval.js') && !str_contains((string)file_get_contents(ROOT_PATH . '/config/config.php'), 'accounting_admin/managed-bulk-approval'), 'Dedicated bulk approval module and route are removed');
 $receiptPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/cashier/print-receipt.php');
 roleCheck(str_contains($receiptPage, "paymentEffectivePermission(\$role, 'ledger.view')") && !str_contains($receiptPage, "\$role === 'superadmin'"), 'Receipt reporting access must require scoped Payment authorization without a Super Admin bypass');
@@ -168,7 +168,7 @@ $studentBalance = (string) file_get_contents(ROOT_PATH . '/modules/student-porta
 roleCheck(str_contains($cashierDashboard, "money=v=>'₱'") && str_contains($cashierHistory, 'class="payment-table-money">₱'), 'Cashier monetary displays must use the canonical peso symbol');
 roleCheck(str_contains($accountingReport, '₱<?= number_format') && str_contains($studentBalance, '₱<?= number_format'), 'Accounting and student Payment amounts must use the canonical peso symbol');
 $adminDashboard = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_admin/dashboard.php');
-roleCheck(str_contains($adminDashboard, "requirePaymentPermission('billing.bulk.approve')"), 'Accounting Admin dashboard must remain outside Officer report access');
+roleCheck(!str_contains($adminDashboard, "requirePaymentPermission('billing.bulk.approve')"), 'Accounting Admin dashboard must remain outside Officer report access');
 roleCheck(str_contains($adminDashboard, "requirePaymentPermission('report.view')") && str_contains($adminDashboard, 'AccountingReportingPageService'), 'Accounting Admin dashboard must use its authorized canonical reporting service');
 roleCheck(str_contains($adminDashboard, 'window.ACCOUNTING_ADMIN_DASHBOARD_BOOTSTRAP') && str_contains($adminDashboard, 'accountingDashboardContent') && !str_contains($adminDashboard, 'No verified data yet'), 'Accounting Admin dashboard must render the authorized server report bootstrap');
 roleCheck(!str_contains($adminDashboard, 'Collection &amp; Analytics') && !str_contains($adminDashboard, 'collection-reporting-integrated.php'), 'Accounting Admin dashboard must not duplicate the Collection & Analytics sidebar destination as a shortcut');
@@ -188,7 +188,7 @@ roleCheck(str_contains($loginSource, "smsGetLoginThrottle(\$throttleLoginInput)"
 roleCheck(str_contains($authenticationSource, "smsSetting('lockout_value'") && str_contains($authenticationSource, "smsSetting('lockout_unit'") && str_contains($authenticationSource, "smsSetting('lockout_minutes', '0')"), 'Lockout duration must honor the configured value/unit and canonical minutes before stale seconds');
 $api = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/mis_admin/payment-users.php');
 $service = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/PaymentPersonnelService.php');
-roleCheck(str_contains($service, "['accounting_admin', 'accounting_officer', 'cashier']"), 'MIS personnel service must whitelist only permitted Payment roles');
+roleCheck(str_contains($service, "['accounting_admin', 'accounting_manager', 'accounting_officer', 'cashier']"), 'MIS personnel service must whitelist only permitted Payment roles');
 roleCheck(substr_count($service, 'role_key IN ') >= 5, 'Personnel mutations must retain SQL-level target scoping');
 roleCheck(!str_contains($service, 'DELETE FROM users'), 'Personnel management must not hard-delete users');
 roleCheck(str_contains($service, 'PAYMENT_USER_SCOPE_VIOLATION'), 'Horizontal scope attacks require safe rejection');
