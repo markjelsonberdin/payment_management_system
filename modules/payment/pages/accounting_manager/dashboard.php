@@ -3,9 +3,12 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
+require_once __DIR__ . '/../../includes/CashierSaleVoidService.php';
 requireAuth();
 requirePaymentPermission('billing.bulk.view');
 requirePaymentPermission('billing.bulk.approve');
+requirePaymentPermission('cashier.void.approve');
+$cashierVoidEnabled = CashierSaleVoidService::enabled();
 
 $pageTitle = 'Accounting Manager — Bulk Billing Approvals';
 $activeModule = 'payment';
@@ -53,6 +56,19 @@ renderBreadcrumbs($breadcrumbs);
         </div>
         <div class="card-body" id="managedBulkRunsList" aria-live="polite">Loading managed runs…</div>
     </section>
+    <section class="card border-0 shadow-sm mt-4">
+        <div class="card-header bg-white"><h2 class="h5 mb-1">Cashier School Sale Void Requests</h2><p class="small text-muted mb-0">Approve or reject full-line School Sale cash-refund requests. The requesting Cashier executes only after approval.</p></div>
+        <div class="card-body">
+            <?php if ($cashierVoidEnabled): ?>
+                <div id="cashierVoidApprovalApp" data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sale-voids.php', ENT_QUOTES, 'UTF-8') ?>" data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+                    <div id="cashierVoidApprovalList" aria-live="polite">Loading Cashier void requests…</div>
+                </div>
+            <?php else: ?>
+                <div class="alert alert-secondary mb-0">Cashier item voids are disabled until the C4 schema preflight passes and the owner enables <code>PAYMENT_SCHOOL_SALES_VOID_ENABLED=true</code>.</div>
+            <?php endif; ?>
+        </div>
+    </section>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=3"></script>
+<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=1"></script><?php endif; ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>
