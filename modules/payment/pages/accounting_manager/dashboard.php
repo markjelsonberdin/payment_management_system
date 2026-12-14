@@ -1,0 +1,58 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../../../config/config.php';
+require_once ROOT_PATH . '/includes/authentication.php';
+requireAuth();
+requirePaymentPermission('billing.bulk.view');
+requirePaymentPermission('billing.bulk.approve');
+
+$pageTitle = 'Accounting Manager — Bulk Billing Approvals';
+$activeModule = 'payment';
+$activePage = 'accounting_manager/dashboard';
+$breadcrumbs = [
+    ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
+    ['label' => 'Accounting Manager', 'url' => null],
+];
+require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once ROOT_PATH . '/includes/layout-start.php';
+renderBreadcrumbs($breadcrumbs);
+?>
+<main class="container-fluid payment-page pms-ui py-4">
+    <header class="mb-4">
+        <span class="badge text-bg-primary">Accounting Manager</span>
+        <h1 class="h3 mt-2 mb-1">Bulk Billing Approval Queue</h1>
+        <p class="text-muted mb-0">Review Accounting Officer-prepared runs. Approval is required before any bulk assessment can be processed.</p>
+    </header>
+    <section class="card border-0 shadow-sm" id="managedBulkApp"
+        data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/managed-billing-runs.php', ENT_QUOTES, 'UTF-8') ?>"
+        data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>"
+        data-enabled="0" data-approver="1" data-operator="0">
+        <div class="card-body">
+            <form id="managedBulkLoadForm" class="row g-2 align-items-end mb-3">
+                <div class="col-md-3">
+                    <label class="form-label small" for="managedBulkRunId">Run ID</label>
+                    <input class="form-control" id="managedBulkRunId" name="run_id" type="number" min="1" required>
+                </div>
+                <div class="col-md-auto"><button class="btn btn-outline-primary">Load Run</button></div>
+            </form>
+            <form id="managedBulkForm" hidden></form>
+            <div id="managedBulkResult" class="mt-3"></div>
+        </div>
+    </section>
+    <section class="card border-0 shadow-sm mt-4">
+        <div class="card-header bg-white"><h2 class="h5 mb-2">Managed Bulk Runs</h2>
+            <form id="managedBulkRunsFilter" class="row g-2">
+                <div class="col-md-2"><input class="form-control" name="run_id" type="number" min="1" placeholder="Run ID"></div>
+                <div class="col-md-3"><input class="form-control" name="academic_year" placeholder="AY 2026-2027"></div>
+                <div class="col-md-2"><select class="form-select" name="semester"><option value="">All semesters</option><option>1st</option><option>2nd</option><option>Summer</option></select></div>
+                <div class="col-md-2"><select class="form-select" name="status"><option value="">All statuses</option><option>Draft</option><option>Approved</option><option>Running</option><option>Completed</option><option>CompletedWithExceptions</option><option>Failed</option></select></div>
+                <div class="col-md-2"><select class="form-select" name="page_size"><option>10</option><option>25</option><option>50</option><option>100</option></select></div>
+                <div class="col-md-1"><button class="btn btn-outline-primary w-100">Filter</button></div>
+            </form>
+        </div>
+        <div class="card-body" id="managedBulkRunsList" aria-live="polite">Loading managed runs…</div>
+    </section>
+</main>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=3"></script>
+<?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>
