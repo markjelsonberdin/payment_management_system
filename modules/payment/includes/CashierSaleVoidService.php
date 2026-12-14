@@ -1,0 +1,323 @@
+<?php
+declare(strict_types=1);
+
+final class CashierSaleVoidException extends RuntimeException
+{
+    public function __construct(
+        public readonly string $errorCode,
+        string $message,
+        public readonly int $httpStatus = 422,
+        ?Throwable $previous = null
+    ) {
+        parent::__construct($message, 0, $previous);
+    }
+}
+
+/**
+ * Approval-controlled, School-Sales-only full-line cash refund workflow.
+ * This service depends on the C4 cashier transaction schema and its immutable
+ * cashier_sale_voids / cash_sale_line_reversals records.
+ */
+final class CashierSaleVoidService
+{
+    public function __construct(private readonly PDO $pdo)
+    {
+    }
+
+    public static function enabled(): bool
+    {
+        return strtolower(trim((string) (getenv('PAYMENT_SCHOOL_SALES_VOID_ENABLED') ?: 'false'))) === 'true';
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function availableLines(int $cashierId): array
+    {
+        if ($cashierId <= 0) throw new CashierSaleVoidException('CASHIER_INVALID', 'A valid cashier account is required.', 403);
+        $sql = "SELECT csi.cash_sale_line_id, cs.cash_sale_id, cs.receipt_number,
+                       cs.sold_at, cs.total_amount AS sale_total,
+                       s.student_number, s.full_name,
+                       csi.item_name_snapshot, csi.quantity,
+                       csi.unit_price_snapshot, csi.line_total
+                FROM cash_sale_items csi
+                JOIN cash_sales cs ON cs.cash_sale_id = csi.cash_sale_id
+                JOIN students s ON s.student_id = cs.student_id
+                JOIN cashier_transactions ct ON ct.cashier_transaction_id = cs.cashier_transaction_id
+                LEFT JOIN cash_sale_line_reversals r ON r.original_cash_sale_line_id = csi.cash_sale_line_id
+                LEFT JOIN cashier_sale_void_requests q
+                  ON q.original_cash_sale_line_id = csi.cash_sale_line_id
+                 AND q.status IN ('Pending','Approved','Executed')
+                WHERE cs.cashier_id = ?
+                  AND cs.sale_status = 'Completed'
+                  AND ct.status = 'Completed'
+                  AND ct.transaction_type = 'SCHOOL_SALE'
+                  AND r.cash_sale_line_reversal_id IS NULL
+                  AND q.request_id IS NULL
+                ORDER BY cs.sold_at DESC, csi.cash_sale_line_id DESC
+                LIMIT 200";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$cashierId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    /** @return array<string,mixed> */
+    public function request(int $lineId, int $cashierId, string $reason): array
+    {
+        $reason = trim($reason);
+        if ($lineId <= 0 || $cashierId <= 0) throw new CashierSaleVoidException('VOID_REQUEST_INVALID', 'Select a valid school-sale line.', 422);
+        if ($reason === '' || mb_strlen($reason) > 500) throw new CashierSaleVoidException('VOID_REASON_INVALID', 'Enter a reason of 1 to 500 characters.', 422);
+
+        $this->pdo->beginTransaction();
+        try {
+            $line = $this->lockedSaleLine($lineId, $cashierId);
+            if (!$line) throw new CashierSaleVoidException('SALE_LINE_NOT_FOUND', 'This completed School Sale line was not found under your cashier account.', 404);
+            $this->assertLineCanBeVoided($line);
+
+            $active = $this->pdo->prepare("SELECT request_id, status FROM cashier_sale_void_requests WHERE original_cash_sale_line_id = ? AND status IN ('Pending','Approved','Executed') ORDER BY request_id DESC LIMIT 1");
+            $active->execute([$lineId]);
+            $existing = $active->fetch(PDO::FETCH_ASSOC);
+            if ($existing) {
+                if ($existing['status'] === 'Pending' || $existing['status'] === 'Approved') {
+                    $this->pdo->commit();
+                    return $this->detail((int) $existing['request_id']) + ['duplicate_request' => true];
+                }
+                throw new CashierSaleVoidException('SALE_LINE_ALREADY_VOIDED', 'This sale line already has a completed refund reversal.', 409);
+            }
+
+            $correlation = self::uuid();
+            $stmt = $this->pdo->prepare("INSERT INTO cashier_sale_void_requests
+                (original_cash_sale_id, original_cash_sale_line_id, original_cashier_transaction_id,
+                 requesting_cashier_user_id, quantity_snapshot, unit_price_snapshot, refund_total,
+                 item_name_snapshot, reason, status, correlation_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)");
+            $stmt->execute([
+                (int) $line['cash_sale_id'],
+                $lineId,
+                (int) $line['cashier_transaction_id'],
+                $cashierId,
+                (int) $line['quantity'],
+                number_format((float) $line['unit_price_snapshot'], 2, '.', ''),
+                number_format((float) $line['line_total'], 2, '.', ''),
+                (string) $line['item_name_snapshot'],
+                $reason,
+                $correlation,
+            ]);
+            $requestId = (int) $this->pdo->lastInsertId();
+            $this->pdo->commit();
+            return $this->detail($requestId);
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            if ($e instanceof CashierSaleVoidException) throw $e;
+            throw new CashierSaleVoidException('VOID_REQUEST_FAILED', 'The void request could not be saved.', 500, $e);
+        }
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function requests(int $actorId, bool $manager, string $status = ''): array
+    {
+        if ($actorId <= 0) throw new CashierSaleVoidException('ACTOR_INVALID', 'A valid staff account is required.', 403);
+        $where = [];
+        $params = [];
+        if (!$manager) {
+            $where[] = 'q.requesting_cashier_user_id = ?';
+            $params[] = $actorId;
+        }
+        $allowedStatuses = ['Pending','Approved','Rejected','Executed'];
+        if ($status !== '' && in_array($status, $allowedStatuses, true)) {
+            $where[] = 'q.status = ?';
+            $params[] = $status;
+        }
+        $sql = "SELECT q.request_id, q.original_cash_sale_id, q.original_cash_sale_line_id,
+                       q.requesting_cashier_user_id, q.quantity_snapshot, q.unit_price_snapshot,
+                       q.refund_total, q.item_name_snapshot, q.reason, q.status,
+                       q.approved_by, q.approved_at, q.rejected_by, q.rejected_at,
+                       q.decision_note, q.executed_by, q.cashier_sale_void_id, q.executed_at,
+                       q.created_at, cs.receipt_number, cs.sold_at,
+                       s.student_number, s.full_name
+                FROM cashier_sale_void_requests q
+                JOIN cash_sales cs ON cs.cash_sale_id = q.original_cash_sale_id
+                JOIN students s ON s.student_id = cs.student_id";
+        if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
+        $sql .= ' ORDER BY CASE q.status WHEN \'Pending\' THEN 0 WHEN \'Approved\' THEN 1 ELSE 2 END, q.created_at DESC LIMIT 200';
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    /** @return array<string,mixed> */
+    public function decide(int $requestId, int $managerId, bool $approve, string $note = ''): array
+    {
+        if ($requestId <= 0 || $managerId <= 0) throw new CashierSaleVoidException('VOID_DECISION_INVALID', 'A valid request and Manager account are required.', 422);
+        $note = trim($note);
+        if (!$approve && ($note === '' || mb_strlen($note) > 500)) {
+            throw new CashierSaleVoidException('REJECTION_NOTE_REQUIRED', 'A rejection reason of 1 to 500 characters is required.', 422);
+        }
+        if ($approve && mb_strlen($note) > 500) throw new CashierSaleVoidException('DECISION_NOTE_INVALID', 'The Manager note must not exceed 500 characters.', 422);
+
+        $this->pdo->beginTransaction();
+        try {
+            $lock = $this->lockSuffix();
+            $stmt = $this->pdo->prepare('SELECT request_id, requesting_cashier_user_id, status FROM cashier_sale_void_requests WHERE request_id = ?' . $lock);
+            $stmt->execute([$requestId]);
+            $request = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$request) throw new CashierSaleVoidException('VOID_REQUEST_NOT_FOUND', 'The void request was not found.', 404);
+            if ((int) $request['requesting_cashier_user_id'] === $managerId) throw new CashierSaleVoidException('MAKER_CANNOT_APPROVE', 'The requester cannot approve or reject their own void request.', 403);
+            if ($request['status'] !== 'Pending') throw new CashierSaleVoidException('VOID_REQUEST_ALREADY_DECIDED', 'Only a Pending void request can be decided.', 409);
+
+            if ($approve) {
+                $update = $this->pdo->prepare("UPDATE cashier_sale_void_requests SET status='Approved', approved_by=?, approved_at=CURRENT_TIMESTAMP, decision_note=? WHERE request_id=? AND status='Pending'");
+            } else {
+                $update = $this->pdo->prepare("UPDATE cashier_sale_void_requests SET status='Rejected', rejected_by=?, rejected_at=CURRENT_TIMESTAMP, decision_note=? WHERE request_id=? AND status='Pending'");
+            }
+            $update->execute([$managerId, $note !== '' ? $note : null, $requestId]);
+            if ($update->rowCount() !== 1) throw new CashierSaleVoidException('VOID_DECISION_CONFLICT', 'The request changed while the decision was being saved.', 409);
+            $this->pdo->commit();
+            return $this->detail($requestId);
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            if ($e instanceof CashierSaleVoidException) throw $e;
+            throw new CashierSaleVoidException('VOID_DECISION_FAILED', 'The Manager decision could not be saved.', 500, $e);
+        }
+    }
+
+    /** @return array<string,mixed> */
+    public function execute(int $requestId, int $cashierId): array
+    {
+        if ($requestId <= 0 || $cashierId <= 0) throw new CashierSaleVoidException('VOID_EXECUTION_INVALID', 'A valid approved request and cashier account are required.', 422);
+        $this->pdo->beginTransaction();
+        try {
+            $lock = $this->lockSuffix();
+            $stmt = $this->pdo->prepare('SELECT * FROM cashier_sale_void_requests WHERE request_id = ?' . $lock);
+            $stmt->execute([$requestId]);
+            $request = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$request) throw new CashierSaleVoidException('VOID_REQUEST_NOT_FOUND', 'The void request was not found.', 404);
+            if ($request['status'] === 'Executed') {
+                $this->pdo->commit();
+                return $this->detail($requestId);
+            }
+            if ($request['status'] !== 'Approved') throw new CashierSaleVoidException('VOID_APPROVAL_REQUIRED', 'A Manager-approved request is required before the Cashier can issue the refund.', 409);
+            if ((int) $request['requesting_cashier_user_id'] !== $cashierId) throw new CashierSaleVoidException('VOID_EXECUTOR_MISMATCH', 'Only the requesting Cashier may execute this approved refund.', 403);
+
+            $line = $this->lockedSaleLine((int) $request['original_cash_sale_line_id'], $cashierId);
+            if (!$line) throw new CashierSaleVoidException('SALE_LINE_NOT_FOUND', 'The original School Sale line is no longer available.', 404);
+            $this->assertLineCanBeVoided($line);
+            if ((int) $line['cash_sale_id'] !== (int) $request['original_cash_sale_id']
+                || (int) $line['cashier_transaction_id'] !== (int) $request['original_cashier_transaction_id']
+                || (int) $line['quantity'] !== (int) $request['quantity_snapshot']
+                || number_format((float) $line['unit_price_snapshot'], 2, '.', '') !== number_format((float) $request['unit_price_snapshot'], 2, '.', '')
+                || number_format((float) $line['line_total'], 2, '.', '') !== number_format((float) $request['refund_total'], 2, '.', '')) {
+                throw new CashierSaleVoidException('SALE_LINE_SNAPSHOT_MISMATCH', 'The original sale line changed after the request; refund execution is blocked.', 409);
+            }
+
+            $refundSlip = 'VOID-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
+            $correlation = (string) $request['correlation_id'];
+            $idempotency = 'VOID-REQUEST-' . $requestId;
+            $header = $this->pdo->prepare("INSERT INTO cashier_sale_voids
+                (original_cashier_transaction_id, original_cash_sale_id, cashier_user_id,
+                 refund_slip_number, refund_total, cash_refunded, reason, idempotency_key,
+                 correlation_id, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Completed')");
+            $header->execute([
+                (int) $request['original_cashier_transaction_id'],
+                (int) $request['original_cash_sale_id'],
+                $cashierId,
+                $refundSlip,
+                number_format((float) $request['refund_total'], 2, '.', ''),
+                number_format((float) $request['refund_total'], 2, '.', ''),
+                (string) $request['reason'],
+                $idempotency,
+                $correlation,
+            ]);
+            $voidId = (int) $this->pdo->lastInsertId();
+
+            $reversal = $this->pdo->prepare("INSERT INTO cash_sale_line_reversals
+                (cashier_sale_void_id, original_cash_sale_line_id, original_cash_sale_id,
+                 quantity_snapshot, unit_price_snapshot, refunded_line_total,
+                 item_name_snapshot, variant_name_snapshot)
+                VALUES (?, ?, ?, ?, ?, ?, ?, NULL)");
+            $reversal->execute([
+                $voidId,
+                (int) $request['original_cash_sale_line_id'],
+                (int) $request['original_cash_sale_id'],
+                (int) $request['quantity_snapshot'],
+                number_format((float) $request['unit_price_snapshot'], 2, '.', ''),
+                number_format((float) $request['refund_total'], 2, '.', ''),
+                (string) $request['item_name_snapshot'],
+            ]);
+
+            $update = $this->pdo->prepare("UPDATE cashier_sale_void_requests SET status='Executed', executed_by=?, cashier_sale_void_id=?, executed_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='Approved'");
+            $update->execute([$cashierId, $voidId, $requestId]);
+            if ($update->rowCount() !== 1) throw new CashierSaleVoidException('VOID_EXECUTION_CONFLICT', 'The request changed while the refund was being recorded.', 409);
+            $this->pdo->commit();
+            return $this->detail($requestId);
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            if ($e instanceof CashierSaleVoidException) throw $e;
+            throw new CashierSaleVoidException('VOID_EXECUTION_FAILED', 'The approved School Sale refund could not be recorded.', 500, $e);
+        }
+    }
+
+    /** @return array<string,mixed> */
+    public function detail(int $requestId): array
+    {
+        $stmt = $this->pdo->prepare("SELECT q.*, cs.receipt_number, cs.sold_at,
+                    s.student_number, s.full_name
+                FROM cashier_sale_void_requests q
+                JOIN cash_sales cs ON cs.cash_sale_id=q.original_cash_sale_id
+                JOIN students s ON s.student_id=cs.student_id
+                WHERE q.request_id=? LIMIT 1");
+        $stmt->execute([$requestId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) throw new CashierSaleVoidException('VOID_REQUEST_NOT_FOUND', 'The void request was not found.', 404);
+        return $row;
+    }
+
+    /** @return array<string,mixed>|false */
+    private function lockedSaleLine(int $lineId, int $cashierId): array|false
+    {
+        $sql = "SELECT csi.cash_sale_line_id, csi.cash_sale_id, csi.item_name_snapshot,
+                       csi.quantity, csi.unit_price_snapshot, csi.line_total,
+                       cs.cashier_id, cs.cashier_transaction_id, cs.sale_status,
+                       ct.transaction_type, ct.status AS transaction_status
+                FROM cash_sale_items csi
+                JOIN cash_sales cs ON cs.cash_sale_id=csi.cash_sale_id
+                JOIN cashier_transactions ct ON ct.cashier_transaction_id=cs.cashier_transaction_id
+                WHERE csi.cash_sale_line_id=? AND cs.cashier_id=?
+                LIMIT 1" . $this->lockSuffix();
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([$lineId, $cashierId]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /** @param array<string,mixed> $line */
+    private function assertLineCanBeVoided(array $line): void
+    {
+        if (($line['sale_status'] ?? '') !== 'Completed'
+            || ($line['transaction_status'] ?? '') !== 'Completed'
+            || ($line['transaction_type'] ?? '') !== 'SCHOOL_SALE') {
+            throw new CashierSaleVoidException('SALE_NOT_VOIDABLE', 'Only a completed School-Sales-only cash transaction can be refunded.', 409);
+        }
+        $quantity = (int) ($line['quantity'] ?? 0);
+        $unit = (float) ($line['unit_price_snapshot'] ?? 0);
+        $total = (float) ($line['line_total'] ?? 0);
+        if ($quantity <= 0 || $unit <= 0 || $total <= 0 || round($quantity * $unit, 2) !== round($total, 2)) {
+            throw new CashierSaleVoidException('SALE_LINE_AMOUNT_INVALID', 'The original line amount is invalid; refund execution is blocked.', 409);
+        }
+        $reversed = $this->pdo->prepare('SELECT 1 FROM cash_sale_line_reversals WHERE original_cash_sale_line_id=? LIMIT 1');
+        $reversed->execute([(int) $line['cash_sale_line_id']]);
+        if ($reversed->fetchColumn()) throw new CashierSaleVoidException('SALE_LINE_ALREADY_VOIDED', 'This sale line has already been refunded.', 409);
+    }
+
+    private function lockSuffix(): string
+    {
+        return $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+    }
+
+    private static function uuid(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        $hex = bin2hex($bytes);
+        return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-' . substr($hex, 12, 4) . '-' . substr($hex, 16, 4) . '-' . substr($hex, 20);
+    }
+}
