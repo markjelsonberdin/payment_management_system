@@ -838,7 +838,7 @@ function smsRolesForModule(string $moduleKey): array
     }
 
     $map = [
-        'payment'            => ['mis_admin', 'accounting_admin', 'accounting_officer', 'cashier'],
+        'payment'            => ['mis_admin', 'accounting_admin', 'accounting_manager', 'accounting_officer', 'cashier'],
         'student_portal'     => ['student'],
     ];
     return $map[$moduleKey] ?? [];
