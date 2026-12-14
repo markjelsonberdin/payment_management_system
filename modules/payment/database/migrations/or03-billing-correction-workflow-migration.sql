@@ -7,6 +7,7 @@ CREATE PROCEDURE pms_preflight_billing_correction_workflow()
 BEGIN
     DECLARE existing_tables INT DEFAULT 0;
     DECLARE base_tables INT DEFAULT 0;
+    DECLARE compatible_columns INT DEFAULT 0;
 
     SELECT COUNT(*) INTO existing_tables
     FROM information_schema.tables
@@ -19,6 +20,25 @@ BEGIN
       AND table_name IN ('billing','billing_items','students')
       AND engine = 'InnoDB';
 
+    SELECT COUNT(*) INTO compatible_columns
+    FROM information_schema.columns
+    WHERE table_schema = DATABASE()
+      AND (
+        (table_name='billing_items' AND column_name='billing_item_id' AND column_type='int(10) unsigned') OR
+        (table_name='billing_items' AND column_name='billing_id' AND column_type='int(10) unsigned') OR
+        (table_name='billing_items' AND column_name='fee_name' AND column_type='varchar(100)') OR
+        (table_name='billing_items' AND column_name='amount' AND column_type='decimal(10,2)') OR
+        (table_name='billing_items' AND column_name='paid_amount' AND column_type='decimal(10,2)') OR
+        (table_name='billing_items' AND column_name='remaining_amount' AND column_type='decimal(10,2)') OR
+        (table_name='billing' AND column_name='billing_id' AND column_type='int(10) unsigned') OR
+        (table_name='billing' AND column_name='student_id' AND column_type='int(10) unsigned') OR
+        (table_name='billing' AND column_name='academic_year') OR
+        (table_name='billing' AND column_name='semester') OR
+        (table_name='students' AND column_name='student_id' AND column_type='int(10) unsigned') OR
+        (table_name='students' AND column_name='student_number') OR
+        (table_name='students' AND column_name='full_name')
+      );
+
     IF existing_tables <> 0 THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'One or more OR-03 correction tables already exist; inspect before proceeding.';
@@ -26,6 +46,10 @@ BEGIN
     IF base_tables <> 3 THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'billing, billing_items, and students must exist as InnoDB tables.';
+    END IF;
+    IF compatible_columns <> 13 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Legacy billing item, billing header, or student identity columns do not match the required correction workflow contract.';
     END IF;
 END//
 DELIMITER ;
