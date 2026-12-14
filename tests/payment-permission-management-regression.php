@@ -47,6 +47,9 @@ try{$service->update('accounting_officer',$decisions,$data['versions']['accounti
 
 $fresh=$matrix->load();$cashier=pmDecisions($fresh,'cashier');$cashier['fee.manage']=true;
 try{$service->update('cashier',$cashier,$fresh['versions']['cashier'],'33333333-3333-4333-8333-333333333333',$actor);pmCheck(false,'Role ceiling bypassed');}catch(DomainException $e){pmCheck($e->getMessage()==='ROLE_CEILING_EXCEEDED','Role ceiling rejection');}
+$manager=pmDecisions($fresh,'accounting_manager');$manager['billing.bulk.approve']=false;
+try{$service->update('accounting_manager',$manager,$fresh['versions']['accounting_manager'],'88888888-8888-4888-8888-888888888888',$actor);pmCheck(false,'Manager approval authority could be revoked');}
+catch(DomainException $e){pmCheck($e->getMessage()==='APPROVAL_AUTHORITY_PROTECTED','Manager approval authority is protected from permission editing');}
 $mis=pmDecisions($fresh,'mis_admin');$mis['payment.permissions.manage']=false;
 try{$service->update('mis_admin',$mis,$fresh['versions']['mis_admin'],'44444444-4444-4444-8444-444444444444',$actor);pmCheck(false,'MIS lockout accepted');}catch(DomainException $e){pmCheck($e->getMessage()==='PERMISSION_ADMIN_LOCKOUT','MIS lockout rejection');}
 try{$service->update('cashier',pmDecisions($fresh,'cashier'),$fresh['versions']['cashier'],'55555555-5555-4555-8555-555555555555',['id'=>8,'name'=>'Cashier','role'=>'cashier']);pmCheck(false,'Non-MIS actor accepted');}catch(DomainException $e){pmCheck($e->getMessage()==='MIS_ADMIN_REQUIRED','Actor authority enforced');}
