@@ -42,7 +42,8 @@ $roleTitles = [
 ];
 $pageDescriptions = [
     'accounting/dashboard' => 'Billing workload and operational exceptions.',
-    'accounting_admin/dashboard' => 'Verified collections and financial oversight.',\n    'accounting_manager/bulk-billing-approvals' => 'Review and approve managed billing runs prepared by Accounting Officers.',
+    'accounting_admin/dashboard' => 'Verified collections and financial oversight.',
+    'accounting_manager/bulk-billing-approvals' => 'Review and approve managed billing runs prepared by Accounting Officers.',
     'accounting_admin/payment-fee-policy' => 'Set processing fee responsibility for online payments.',
     'accounting/fee-setup-configuration' => 'Manage fee definitions and effective versions.',
     'accounting/student-billing-invoicing' => 'Create individual and managed billing runs.',
