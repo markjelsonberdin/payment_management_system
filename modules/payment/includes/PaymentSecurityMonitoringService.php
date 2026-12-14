@@ -50,6 +50,10 @@ final class PaymentSecurityMonitoringService
         'accounting_user_password_reset' => ['type' => 'PAYMENT_USER_PASSWORD_RESET', 'label' => 'Password reset', 'severity' => 'info', 'result' => 'SUCCESS'],
         'accounting_user_status' => ['type' => 'PAYMENT_USER_STATUS_CHANGED', 'label' => 'Account status changed', 'severity' => 'info', 'result' => 'SUCCESS'],
         'managed_bulk_approve' => ['type' => 'MANAGED_BULK_RUN_APPROVED', 'label' => 'Managed Bulk Billing run approved', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'cashier_sale_void_requested' => ['type' => 'CASHIER_SALE_VOID_REQUESTED', 'label' => 'Cashier requested School Sale refund', 'severity' => 'warning', 'result' => 'SUCCESS'],
+        'cashier_sale_void_approved' => ['type' => 'CASHIER_SALE_VOID_APPROVED', 'label' => 'Manager approved School Sale refund', 'severity' => 'warning', 'result' => 'SUCCESS'],
+        'cashier_sale_void_rejected' => ['type' => 'CASHIER_SALE_VOID_REJECTED', 'label' => 'Manager rejected School Sale refund', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'cashier_sale_void_executed' => ['type' => 'CASHIER_SALE_VOID_EXECUTED', 'label' => 'Cashier executed approved School Sale refund', 'severity' => 'warning', 'result' => 'SUCCESS'],
     ];
     /** What staff did themselves. These always belong to the person who acted. */
     private const ACTIVITY_ALIASES = [
