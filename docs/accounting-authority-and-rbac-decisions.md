@@ -60,15 +60,15 @@ OR-05 is the controlling decision for Bulk Billing approval. It supersedes the e
 - This access does not grant fee configuration, payment verification, concern approval, reconciliation processing, or unrestricted data administration.
 - Export fields, row/date limits, and personal-data exposure still need review against the existing export contract; do not add a broader export endpoint under this role change.
 
-### 4.4 OR-03 split correction authority and Cashier item voids
+### 4.4 OR-03 correction authority and Cashier item voids
 
-- **Administrative corrections:** Accounting Officer may directly correct only explicitly allowlisted non-financial administrative fields (for example, student-identification metadata or billing descriptions). Require a correction reason, field-level validation, server-side authorization, and an attributable audit event.
-- **Unposted billing corrections:** Accounting Officer may directly correct allowlisted billing details only while the billing/assessment record is still unposted and has not created a posted ledger or payment effect. Require a reason, validation, and audit logging.
-- **Posted financial corrections:** Accounting Officer may create a correction request with the target record, proposed change, reason, and supporting evidence. The request must not mutate the posted record. Accounting Manager must independently approve or reject it. Approval must create a controlled adjustment/reversal entry or other explicitly defined compensating record; it must never rewrite or delete the original posted financial record.
-- Enforce maker-checker separation: the requesting Officer cannot approve their own request. The Manager decision and resulting adjustment must be auditable and protected against duplicate/replayed actions.
-- Exact field-level allowlists, validation rules, and correction permission identifiers must be reconciled against the existing permission catalogue before implementation. Do not create a broad edit permission or guess new permission keys.
-- Refunds and reversals remain separate workflows; this OR-03 decision does not grant general refund execution authority.
-- Cashier item-void requests and Accounting Manager approval must be separate actions and permissions. The Cashier execution endpoint must verify the approved request and its current state; it must reject self-approval and replay.
+- **Non-financial administrative corrections:** Accounting Officer may directly correct only explicitly allowlisted fields that Payment owns. Registrar-owned identity and enrollment fields are prohibited; correct them at Registrar and revalidate the Payment snapshot. Require field-level validation, reason, server-side authorization, and audit evidence.
+- **Managed Billing Draft revisions:** Officer may prepare an eligible revision with a reason and immutable before/after history. Manager approval is required before processing and must bind to the exact revision number and snapshot hash. Any later edit invalidates approval. A legacy Unpaid status is not proof of an unposted draft.
+- **Posted financial corrections:** Officer submits a request with an uploaded document, reference number, explanation, target, proposed change, and original-value snapshot. Submission must not mutate the posted record. A different Accounting Manager must approve or reject the exact request version regardless of amount. Approval is a decision, not a posting; only a controlled compensating adjustment may change financial outputs after successful posting. Never rewrite or delete the original record.
+- **Student overpayment:** Preserve excess verified payment as a separate student credit. A refund requires its own request and approval/execution workflow. Correction approval does not issue a refund.
+- **Maker-checker:** The requesting Officer cannot approve their own request. No Accounting Admin override, approval bypass, or automatic threshold-based approval is authorized. If an authorized Manager is unavailable, the request waits.
+- **Audit and replay protection:** Record request and decision actors, exact version, evidence references, timestamp, result, and correlation/idempotency identifiers. Protect decisions and posting against replay and duplicate financial effects.
+- **Cashier item voids:** Governed separately by OR-04. The Cashier execution endpoint must verify the approved request and current state; it must reject self-approval and replay.
 
 ### 4.5 Permission naming
 
@@ -203,3 +203,8 @@ These tests have **not yet been executed** in an isolated environment. Four new 
 4. Complete the C4 dependency preflight, apply the C4 and follow-on migrations in an isolated environment, run `cashier-sale-void-approval-validation.sql`, and pass the void regression suite before enabling Cashier item voids; keep the feature flag false until then.
 5. Implement and validate the approved OR-03 catalogue in a separate reviewed change: draft revision history, narrowly scoped permissions, posted-correction request/approval, compensating adjustment records, and regression coverage.
 6. Merge and deploy only after owner review. No production migration, financial-data mutation, or live payment setting change is authorized by this branch.
+
+
+## 10. OR-03 financial-adjustment specification
+
+The owner-approved OR-03 target behavior and canonical calculation/output contract are documented in [OR-03 Financial Adjustment Technical Specification](or03-financial-adjustment-technical-specification.md). That specification governs compensating adjustments, student credit, evidence, exact-version Manager approval, atomic posting, and consistent balance/SOA/cashier/payment/report/export outputs. The current branch correction workflow creates an approval intent only; it does not change posted financial balances until the adjustment engine and all consumers are integrated.
