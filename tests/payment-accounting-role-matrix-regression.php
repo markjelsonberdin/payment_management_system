@@ -30,7 +30,10 @@ roleCheck(smsNormalizeRoleKey('ACCOUNTING_OFFICER') === 'accounting_officer', 'A
 allowRole('accounting_officer', ['billing.individual.process','billing.individual.review','billing.bulk.preview','billing.bulk.create','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','ar.view','ledger.view','payment.concern.view','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view']);
 denyRole('accounting_officer', ['payment.verify','payment.reconciliation.exception.approve','ar.manage']);
 denyRole('accounting_officer', ['fee.activate','billing.bulk.approve','report.export','payment_users.view','integration.paymongo.manage','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
-allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','billing.bulk.approve','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
+allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
+denyRole('accounting_admin', ['billing.bulk.approve']);
+allowRole('accounting_manager', ['billing.bulk.view','billing.bulk.approve']);
+denyRole('accounting_manager', ['fee.activate','billing.bulk.create','billing.bulk.process','payment.verify','payment.collection','payment_users.view','payment.mis_overview']);
 denyRole('accounting_admin', ['payment.reconciliation.view']);
 denyRole('accounting_admin', ['payment.concern.view']);
 denyRole('accounting_officer', ['payment.discount']);
@@ -53,7 +56,7 @@ roleCheck(!paymentPermissionDecision('cashier', 'payment.reconciliation.import',
 roleCheck(!paymentPermissionDecision('accounting_admin', 'payment.reconciliation.exception.approve', true), 'Unavailable exception approval capability must fail closed even within the Accounting Admin ceiling');
 roleCheck(!paymentPermissionDecision('accounting_officer', 'payment.reconciliation.exception.approve', true), 'Accounting Officer must not receive exception approval authority');
 allowRole('mis_admin', ['payment.mis_overview']);
-foreach (['accounting_admin', 'accounting_officer', 'cashier', 'student', 'superadmin', 'finance', 'payment_admin', 'unknown'] as $role) {
+foreach (['accounting_manager', 'accounting_admin', 'accounting_officer', 'cashier', 'student', 'superadmin', 'finance', 'payment_admin', 'unknown'] as $role) {
     denyRole($role, ['payment.mis_overview', 'payment.security.view']);
 }
 denyRole('mis_admin', ['report.view', 'report.export', 'payment.unknown_permission']);
@@ -64,6 +67,7 @@ roleCheck(str_contains($compat, "'/mis_admin/overview.php'") && !str_contains($c
 $landing = (string) file_get_contents(ROOT_PATH . '/dashboard/index.php');
 roleCheck(str_contains($landing, "'mis_admin' => '/modules/payment/pages/mis_admin/dashboard.php'"), 'MIS must land on technical Overview');
 roleCheck(str_contains($landing, "'accounting_admin' => '/modules/payment/pages/accounting_admin/dashboard.php'"), 'Accounting Admin must land on its canonical dashboard');
+roleCheck(str_contains($landing, "'accounting_manager' => '/modules/payment/pages/accounting_manager/dashboard.php'"), 'Accounting Manager must land on its approval dashboard');
 roleCheck(str_contains($landing, "'accounting_officer' => '/modules/payment/pages/accounting/dashboard-integrated.php'"), 'Accounting Officer must land on its operational dashboard');
 roleCheck(str_contains($landing, 'smsNormalizeRoleKey(getCurrentUserRoleKey())'), 'Dashboard routing must normalize the authenticated role key');
 $paymentConfig = (string) file_get_contents(ROOT_PATH . '/config/config.php');
