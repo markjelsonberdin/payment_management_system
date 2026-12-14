@@ -59,7 +59,7 @@ try {
     $service->approve(2, 303);
     managerApprovalCheck(false, 'Already approved run accepted a second approval');
 } catch (ManagedBillingRunException $e) {
-    managerApprovalCheck($e->errorCode === 'RUN_NOT_APPROVABLE', 'Non-Draft run cannot be approved again');
+    managerApprovalCheck($e->errorCode === 'RUN_ALREADY_APPROVED', 'Approved run cannot be approved again');
 }
 try {
     $service->approve(99, 202);
