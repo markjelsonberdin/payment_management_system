@@ -117,7 +117,7 @@ final class CashierSaleVoidService
             ], ['cash_sale_line_id' => $lineId, 'cashier_user_id' => $cashierId, 'reason' => $reason], $result, $actorContext);
             $this->pdo->commit();
             $auditStatus = $this->outbox->deliver($correlation);
-            return $result + ['correlation_id' => $correlation, 'audit_status' => strtolower($auditStatus)];
+            return $result + ['audit_correlation_id' => $correlation, 'audit_status' => strtolower($auditStatus)];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             if ($e instanceof CashierSaleVoidException) throw $e;
@@ -198,7 +198,7 @@ final class CashierSaleVoidService
             ], ['request_id' => $requestId, 'manager_user_id' => $managerId, 'decision' => $decision, 'note' => $note], $result, $actorContext);
             $this->pdo->commit();
             $auditStatus = $this->outbox->deliver($correlation);
-            return $result + ['correlation_id' => $correlation, 'audit_status' => strtolower($auditStatus)];
+            return $result + ['audit_correlation_id' => $correlation, 'audit_status' => strtolower($auditStatus)];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             if ($e instanceof CashierSaleVoidException) throw $e;
@@ -287,7 +287,7 @@ final class CashierSaleVoidService
             ], ['request_id' => $requestId, 'cashier_user_id' => $cashierId, 'refund_total' => (float) $request['refund_total']], $result, $actorContext);
             $this->pdo->commit();
             $auditStatus = $this->outbox->deliver($correlation);
-            return $result + ['correlation_id' => $correlation, 'audit_status' => strtolower($auditStatus)];
+            return $result + ['audit_correlation_id' => $correlation, 'audit_status' => strtolower($auditStatus)];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             if ($e instanceof CashierSaleVoidException) throw $e;
