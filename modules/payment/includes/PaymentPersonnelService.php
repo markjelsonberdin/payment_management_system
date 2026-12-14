@@ -5,8 +5,8 @@ require_once ROOT_PATH . '/includes/StructuredActivityAuditWriter.php';
 
 final class PaymentPersonnelService
 {
-    public const MANAGED_ROLES = ['accounting_admin', 'accounting_officer', 'cashier'];
-    private const ROLE_SQL = "('accounting_admin','accounting_officer','cashier')";
+    public const MANAGED_ROLES = ['accounting_admin', 'accounting_manager', 'accounting_officer', 'cashier'];
+    private const ROLE_SQL = "('accounting_admin','accounting_manager','accounting_officer','cashier')";
     private const MIS_ROLE = 'mis_admin';
 
     /** @param callable(int):int $revokeSessions */
