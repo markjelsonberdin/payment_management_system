@@ -198,7 +198,8 @@ INSERT INTO `roles` (`id`, `role_key`, `label`, `description`, `is_system`, `cre
 (9, 'student', 'Student', 'Student financial pages only', 1, '2026-07-22 22:24:44'),
 (888, 'cashier', 'Cashier', 'Walk-in collection, receipts, and limited payment lookup only', 1, '2026-08-19 09:25:26'),
 (1020, 'accounting_officer', 'Accounting Officer', 'Financial operations: individual billing, managed bulk creation and processing, payment verification, concerns, ledger, and AR monitoring', 1, '2026-09-18 15:46:24'),
-(1107, 'accounting_admin', 'Accounting Admin', 'Financial authority: fee management, bulk approval, financial review, AR oversight, reports, and payment-verification oversight', 1, '2026-09-30 07:18:53'),
+(1107, 'accounting_admin', 'Accounting Admin', 'Fee catalogue and Fee Version configuration, activation, financial review, AR oversight, and reports', 1, '2026-09-30 07:18:53'),
+(1110, 'accounting_manager', 'Accounting Manager', 'Managerial approval authority for managed Bulk Billing runs and Cashier item-void requests', 1, '2026-12-14 00:00:00'),
 (1109, 'mis_admin', 'Payment MIS Admin', 'Payment-scoped technical administration and personnel provisioning', 1, '2026-09-30 09:35:37');
 
 -- Permission grants for those roles.
@@ -209,6 +210,9 @@ INSERT INTO `role_permissions` (`id`, `role_key`, `module_key`, `granted`, `upda
 (1197, 'accounting_admin', 'payment.reconciliation.exception.approve', 1, '2026-10-08 07:43:36'),
 (1196, 'accounting_admin', 'payment.reconciliation.view', 0, '2026-10-19 05:46:33'),
 (1188, 'accounting_admin', 'report.export', 1, '2026-10-08 07:36:28'),
+(1200, 'accounting_manager', 'payment', 1, '2026-12-14 00:00:00'),
+(1201, 'accounting_manager', 'billing.bulk.view', 1, '2026-12-14 00:00:00'),
+(1202, 'accounting_manager', 'billing.bulk.approve', 1, '2026-12-14 00:00:00'),
 (1184, 'accounting_officer', 'ledger.export', 1, '2026-10-08 07:36:28'),
 (1029, 'accounting_officer', 'payment', 1, '2026-09-18 16:15:59'),
 (1033, 'accounting_officer', 'payment.analytics', 1, '2026-09-18 16:15:59'),
