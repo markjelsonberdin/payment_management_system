@@ -67,8 +67,9 @@ final class BillingCorrectionRequestService
             ]);
             $requestId = (int)$this->pdo->lastInsertId();
             $this->appendEvent($requestId, 'SUBMITTED', null, ['status'=>'PendingManagerReview','requested_amount'=>(float)$requestedAmount], $reason, $actorId, $actorName, $correlationId);
+            $result = $this->detail($requestId);
             $this->pdo->commit();
-            return $this->detail($requestId);
+            return $result;
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             if ($e instanceof BillingCorrectionWorkflowException) throw $e;
@@ -102,8 +103,9 @@ final class BillingCorrectionRequestService
                 $this->pdo->prepare("UPDATE billing_correction_requests SET status='Stale',approved_by=?,approved_by_name=?,decision_reason=?,decided_at=CURRENT_TIMESTAMP WHERE correction_request_id=? AND status='PendingManagerReview'")
                     ->execute([$managerId, mb_substr(trim($managerName) ?: 'User #'.$managerId,0,255), $decisionReason, $requestId]);
                 $this->appendEvent($requestId, 'STALE', $before, $after, $decisionReason, $managerId, $managerName, $this->uuidV4());
+                $result = $this->detail($requestId);
                 $this->pdo->commit();
-                return $this->detail($requestId);
+                return $result;
             }
 
             if ((float)$request['requested_amount'] < (float)$current['paid_amount']) {
@@ -129,8 +131,9 @@ final class BillingCorrectionRequestService
             $update->execute([$status, $managerId, mb_substr(trim($managerName) ?: 'User #'.$managerId,0,255), $decisionReason, $requestId]);
             if ($update->rowCount() !== 1) throw new BillingCorrectionWorkflowException('CORRECTION_DECISION_CONFLICT', 'The request changed before the decision was saved.', 409);
             $this->appendEvent($requestId, $event, ['status'=>'PendingManagerReview'], ['status'=>$status], $decisionReason, $managerId, $managerName, $this->uuidV4());
+            $result = $this->detail($requestId);
             $this->pdo->commit();
-            return $this->detail($requestId);
+            return $result;
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             if ($e instanceof BillingCorrectionWorkflowException) throw $e;
