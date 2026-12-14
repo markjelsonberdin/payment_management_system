@@ -47,6 +47,164 @@ final class ManagedBillingRunService
         } catch(Throwable $e) { if($this->pdo->inTransaction()) $this->pdo->rollBack(); throw $e instanceof ManagedBillingRunException ? $e : new ManagedBillingRunException('DRAFT_CREATE_FAILED','Managed bulk draft could not be created.',500,$e); }
     }
 
+    /**
+     * Revises only an unapproved Draft run. Registrar cohort data is re-fetched by
+     * resolveCohort(); Standard selections remain fixed; only One-Time selections
+     * may change. Every revision stores immutable before/after snapshots.
+     *
+     * @param array<string,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function reviseDraft(int $runId, array $input, int $actorId, string $actorName, string $reason, int $expectedRevision): array
+    {
+        $reason = trim($reason);
+        if ($runId <= 0 || $actorId <= 0) throw new ManagedBillingRunException('REVISION_ACTOR_INVALID', 'A valid run and actor are required.');
+        if ($reason === '' || mb_strlen($reason) > 500) throw new ManagedBillingRunException('REVISION_REASON_REQUIRED', 'A revision reason of 1 to 500 characters is required.');
+        if ($expectedRevision < 0) throw new ManagedBillingRunException('REVISION_VERSION_INVALID', 'A valid expected revision number is required.');
+
+        // Resolve all external/authoritative context before opening the Payment DB transaction.
+        $resolved = $this->resolveCohort($input);
+        if (!$resolved['students']) throw new ManagedBillingRunException('COHORT_EMPTY', 'A non-empty authoritative cohort is required.');
+
+        $requestedOneTime = $input['selected_one_time_fee_version_ids'] ?? null;
+        if ($requestedOneTime !== null && !is_array($requestedOneTime)) {
+            throw new ManagedBillingRunException('SELECTION_INVALID', 'One-Time fee selection must be a list.');
+        }
+        $requestedOneTime = $requestedOneTime ?? [];
+
+        $this->pdo->beginTransaction();
+        try {
+            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+            $runQuery = $this->pdo->prepare('SELECT * FROM billing_runs WHERE run_id = ?' . $lock);
+            $runQuery->execute([$runId]);
+            $run = $runQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$run) throw new ManagedBillingRunException('RUN_NOT_FOUND', 'Managed billing run was not found.', 404);
+            if ((string)$run['status'] !== 'Draft' || !empty($run['approved_by']) || !empty($run['approved_at'])) {
+                throw new ManagedBillingRunException('DRAFT_REVISION_CLOSED', 'Only an unapproved Draft run can be revised.', 409);
+            }
+            if ((string)($run['runner_token'] ?? '') !== '' || !empty($run['lease_expires_at'])) {
+                throw new ManagedBillingRunException('RUN_LEASED', 'A run with a runner token or lease cannot be revised.', 409);
+            }
+            if ((int)($run['revision_no'] ?? -1) !== $expectedRevision) {
+                throw new ManagedBillingRunException('REVISION_STALE', 'The Draft changed. Reload it before submitting another revision.', 409);
+            }
+            if ($resolved['academic_year'] !== (string)$run['academic_year'] || $resolved['semester'] !== (string)$run['semester']) {
+                throw new ManagedBillingRunException('TERM_CHANGE_NOT_ALLOWED', 'A Draft revision cannot change its academic year or semester. Create a new Draft instead.', 422);
+            }
+
+            $assignmentQuery = $this->pdo->prepare('SELECT student_id, student_number, student_full_name, program_code, year_level, enrollment_status, status FROM billing_run_assignments WHERE run_id = ? ORDER BY assignment_id' . $lock);
+            $assignmentQuery->execute([$runId]);
+            $oldAssignments = $assignmentQuery->fetchAll(PDO::FETCH_ASSOC);
+            if (!$oldAssignments) throw new ManagedBillingRunException('DRAFT_ASSIGNMENTS_MISSING', 'The Draft has no assignment snapshot to revise.', 409);
+            foreach ($oldAssignments as $assignment) {
+                if ((string)$assignment['status'] !== 'Pending') {
+                    throw new ManagedBillingRunException('DRAFT_ASSIGNMENTS_NOT_PENDING', 'Every assignment must still be Pending before the Draft can be revised.', 409);
+                }
+            }
+
+            $feeQuery = $this->pdo->prepare('SELECT fee_version_id, behavior, is_required, selection_state, preview_name_snapshot, preview_amount_snapshot FROM billing_run_fee_versions WHERE run_id = ? ORDER BY fee_version_id' . $lock);
+            $feeQuery->execute([$runId]);
+            $oldFees = $feeQuery->fetchAll(PDO::FETCH_ASSOC);
+
+            $standardSelected = [];
+            $currentOneTimeSelected = [];
+            foreach ($oldFees as $fee) {
+                if ((string)$fee['selection_state'] !== 'Selected') continue;
+                if ((string)$fee['behavior'] === 'Standard') $standardSelected[] = (int)$fee['fee_version_id'];
+                if ((string)$fee['behavior'] === 'One-Time') $currentOneTimeSelected[] = (int)$fee['fee_version_id'];
+            }
+            $oneTimeSelected = $requestedOneTime === [] && !array_key_exists('selected_one_time_fee_version_ids', $input)
+                ? $currentOneTimeSelected : [];
+            $seen = [];
+            foreach ($requestedOneTime as $id) {
+                if (!is_scalar($id) || !ctype_digit((string)$id) || (int)$id < 1) {
+                    throw new ManagedBillingRunException('SELECTION_INVALID', 'Invalid One-Time fee-version selection.');
+                }
+                $id = (int)$id;
+                if (isset($seen[$id])) throw new ManagedBillingRunException('SELECTION_INVALID', 'Duplicate One-Time fee-version selection.');
+                $seen[$id] = true;
+                $oneTimeSelected[] = $id;
+            }
+            $selectedIds = array_values(array_unique(array_merge($standardSelected, $oneTimeSelected)));
+            $freshFees = $this->runFeeSnapshot($resolved['academic_year'], $resolved['semester'], $selectedIds);
+            $freshById = [];
+            foreach ($freshFees as $fee) $freshById[(int)$fee['fee_version_id']] = $fee;
+            foreach ($standardSelected as $id) {
+                if (!isset($freshById[$id]) || $freshById[$id]['behavior'] !== 'Standard') {
+                    throw new ManagedBillingRunException('STANDARD_FEE_SNAPSHOT_STALE', 'A previously selected Standard fee is no longer active. Create a new Draft after Fee Setup is reconciled.', 409);
+                }
+            }
+            foreach ($oneTimeSelected as $id) {
+                if (!isset($freshById[$id]) || $freshById[$id]['behavior'] !== 'One-Time') {
+                    throw new ManagedBillingRunException('ONE_TIME_SELECTION_INVALID', 'Only active One-Time fee versions may be selected during Draft revision.');
+                }
+            }
+
+            $projectedAmount = round(array_sum(array_column(array_filter($freshFees, static fn(array $fee): bool => $fee['selection_state'] === 'Selected'), 'preview_amount_snapshot')) * count($resolved['students']), 2);
+            $beforeSnapshot = [
+                'revision_no' => $expectedRevision,
+                'academic_year' => (string)$run['academic_year'],
+                'semester' => (string)$run['semester'],
+                'projected_student_count' => (int)$run['projected_student_count'],
+                'projected_amount' => (float)$run['projected_amount'],
+                'fee_versions' => $oldFees,
+                'assignments' => $oldAssignments,
+            ];
+            $newAssignments = array_map(static fn(array $row): array => [
+                'student_id' => (int)$row['student_id'],
+                'student_number' => (string)$row['student_number'],
+                'student_full_name' => (string)$row['full_name'],
+                'program_code' => (string)$row['program_code'],
+                'year_level' => (string)$row['year_level'],
+                'enrollment_status' => (string)$row['enrollment_status'],
+                'status' => 'Pending',
+            ], $resolved['students']);
+            $afterSnapshot = [
+                'revision_no' => $expectedRevision + 1,
+                'academic_year' => (string)$run['academic_year'],
+                'semester' => (string)$run['semester'],
+                'projected_student_count' => count($newAssignments),
+                'projected_amount' => $projectedAmount,
+                'fee_versions' => $freshFees,
+                'assignments' => $newAssignments,
+            ];
+            $bytes = random_bytes(16);
+            $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+            $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+            $hex = bin2hex($bytes);
+            $correlationId = substr($hex,0,8).'-'.substr($hex,8,4).'-'.substr($hex,12,4).'-'.substr($hex,16,4).'-'.substr($hex,20,12);
+
+            $history = $this->pdo->prepare('INSERT INTO billing_run_revision_history (run_id, revision_no, action_type, reason, before_snapshot, after_snapshot, correlation_id, actor_user_id, actor_user_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+            $history->execute([$runId, $expectedRevision + 1, 'COHORT_AND_ONE_TIME_FEE_SELECTION', $reason,
+                json_encode($beforeSnapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                json_encode($afterSnapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                $correlationId, $actorId, $this->actorName($actorName, $actorId)]);
+
+            $this->pdo->prepare('DELETE FROM billing_run_assignments WHERE run_id = ?')->execute([$runId]);
+            $this->pdo->prepare('DELETE FROM billing_run_fee_versions WHERE run_id = ?')->execute([$runId]);
+            $feeInsert = $this->pdo->prepare('INSERT INTO billing_run_fee_versions (run_id, fee_version_id, behavior, is_required, selection_state, preview_name_snapshot, preview_amount_snapshot) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            foreach ($freshFees as $fee) {
+                $feeInsert->execute([$runId, $fee['fee_version_id'], $fee['behavior'], $fee['is_required'] ? 1 : 0, $fee['selection_state'], $fee['preview_name_snapshot'], $fee['preview_amount_snapshot']]);
+            }
+            $assignmentInsert = $this->pdo->prepare("INSERT INTO billing_run_assignments (run_id, student_id, student_number, student_full_name, program_code, year_level, enrollment_status, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'Pending')");
+            foreach ($resolved['students'] as $student) {
+                $assignmentInsert->execute([$runId, $student['student_id'], $student['student_number'], $student['full_name'], $student['program_code'], $student['year_level'], $student['enrollment_status']]);
+            }
+            $update = $this->pdo->prepare("UPDATE billing_runs SET projected_student_count = ?, projected_amount = ?, revision_no = revision_no + 1 WHERE run_id = ? AND status = 'Draft' AND revision_no = ?");
+            $update->execute([count($newAssignments), $projectedAmount, $runId, $expectedRevision]);
+            if ($update->rowCount() !== 1) throw new ManagedBillingRunException('REVISION_CONFLICT', 'The Draft changed during revision. Reload it and try again.', 409);
+
+            $this->pdo->commit();
+            $result = $this->detail($runId);
+            $result['revision'] = ['revision_no' => $expectedRevision + 1, 'correlation_id' => $correlationId, 'reason' => $reason];
+            return $result;
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            if ($e instanceof ManagedBillingRunException) throw $e;
+            throw new ManagedBillingRunException('DRAFT_REVISION_FAILED', 'The Draft could not be revised. No revision was committed.', 500, $e);
+        }
+    }
+
     /** Manager-only checker step. The maker may never approve their own run. @return array<string,mixed> */
     public function approve(int $runId, int $approverId): array
     {
