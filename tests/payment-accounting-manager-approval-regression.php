@@ -69,6 +69,9 @@ try {
 }
 
 managerApprovalCheck(paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.approve'), 'Accounting Manager has approval role ceiling');
+managerApprovalCheck(!paymentPermissionDecision('accounting_manager', 'billing.bulk.approve', null), 'Manager approval fails closed without an explicit Core grant');
+managerApprovalCheck(paymentPermissionDecision('accounting_manager', 'billing.bulk.approve', true), 'Explicit Manager approval grant is accepted');
+managerApprovalCheck(!paymentPermissionDecision('accounting_admin', 'billing.bulk.approve', true), 'A database grant cannot elevate Accounting Admin beyond its role ceiling');
 managerApprovalCheck(!paymentRoleAllowsPermission('accounting_admin', 'billing.bulk.approve'), 'Accounting Admin cannot approve bulk runs');
 managerApprovalCheck(!paymentRoleAllowsPermission('accounting_officer', 'billing.bulk.approve'), 'Accounting Officer cannot approve bulk runs');
 managerApprovalCheck(!paymentRoleAllowsPermission('mis_admin', 'billing.bulk.approve'), 'MIS Admin cannot approve bulk runs');
