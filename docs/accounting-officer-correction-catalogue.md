@@ -5,6 +5,8 @@
 **Status:** Draft revision and correction request/Manager decision runtime are implemented on the review branch; ledger posting remains gated  
 **Scope:** Payment-owned accounting records only. This document does not authorize Registrar master-data edits, posted-ledger mutation, refunds, or production migrations.
 
+**Canonical technical specification:** [OR-03 Financial Adjustment Technical Specification](or03-financial-adjustment-technical-specification.md). It governs target calculations, approval, posting, evidence, credit, and consumer outputs; implementation sections below describe branch status only.
+
 ## 1. Governing rules
 
 1. Accounting Officer may make only allowlisted, non-financial administrative corrections and eligible unposted billing-draft corrections.
@@ -34,8 +36,8 @@ If any value is wrong, correct it in the Registrar system and re-fetch/revalidat
 |---|---|---|---|---|
 | OR03-A01 | Registrar-owned student identity/enrollment fields listed in Section 2 | **Prohibited** | Correct at Registrar source, then re-fetch cohort | Not applicable |
 | OR03-A02 | Fee master name, category, default amount, Fee Version amount/behavior/required/status/applicability | **Prohibited** | Accounting Admin uses Fee Setup and creates/activates the appropriate version; historical snapshots remain intact | Not under OR-03 |
-| OR03-U01 | Optional One-Time fee-version selection in a Managed Billing run | Available through the controlled Draft revision endpoint on the review branch | Run status is Draft; not approved; no assignment has left Pending; fee version is active for the run AY/semester; fee is reviewable and not required; fresh preview and projected amount are recomputed; reason is mandatory | No, while still Draft; Manager approves the final revised run |
-| OR03-U02 | Managed Billing cohort membership/scope | Available through the controlled Draft revision endpoint on the review branch | Run status is Draft; not approved; no assignment has been processed; cohort is re-fetched from Registrar; every assignment is rebuilt from the authoritative cohort; reason and before/after cohort counts are retained | No, while still Draft; Manager approves the final revised run |
+| OR03-U01 | Optional One-Time fee-version selection in a Managed Billing run | Available through the controlled Draft revision endpoint on the review branch | Run status is Draft; not approved; no assignment has left Pending; fee version is active for the run AY/semester; fee is reviewable and not required; fresh preview and projected amount are recomputed; reason is mandatory | Required; Manager approval must bind to the exact revision number and snapshot hash. Any later edit invalidates approval. |
+| OR03-U02 | Managed Billing cohort membership/scope | Available through the controlled Draft revision endpoint on the review branch | Run status is Draft; not approved; no assignment has been processed; cohort is re-fetched from Registrar; every assignment is rebuilt from the authoritative cohort; reason and before/after cohort counts are retained | Required; Manager approval must bind to the exact revision number and snapshot hash. Any later edit invalidates approval. |
 | OR03-U03 | Managed Billing academic year / semester | **Not directly editable** | Term comes from authoritative academic context and determines fee-version eligibility; create a new draft for a different term and retain the old draft through a separately specified abandoned/cancelled lifecycle | Manager approval applies to the new draft |
 | OR03-P01 | Posted billing header or billing item amount, discount, total, remaining balance, paid amount, status, term, fee-version link, or allocation | May submit a non-mutating correction request only | Request contains target ID, field, original value snapshot, proposed value, reason, supporting evidence, and correlation ID. No posted row changes at submission. | **Required**; approval creates a compensating adjustment, never an in-place edit |
 | OR03-P02 | Posted fee description/name snapshot | May submit a non-mutating correction request only if materially wrong and evidence is supplied | Preserve original snapshot; proposed display correction must be separately represented and linked to the original item | **Required** |
@@ -59,13 +61,13 @@ Accordingly:
 3. Server re-fetches the authoritative Registrar cohort and active fee versions. Client-supplied student identity fields are never trusted.
 4. Server validates the allowed One-Time fee selection, rebuilds the assignment and fee-version snapshots, and recalculates cohort count and projected amount.
 5. Server writes an immutable revision record containing actor, reason, old/new cohort and fee snapshots, old/new projected amount, timestamp, and correlation ID in the same Payment DB transaction.
-6. The run remains Draft; any prior preview is stale. Accounting Manager approval is still required before processing.
+6. The run remains Draft; any prior preview is stale. The Manager's final run approval must bind to the latest revision number and snapshot hash. A later revision invalidates approval; processing is denied unless the current revision exactly matches the approved revision.
 7. If any validation or audit write fails, the transaction rolls back and the original draft remains unchanged.
 
 ## 5. Posted-financial correction request and Manager decision workflow
 
 1. Officer submits a request; no posted financial row is updated.
-2. Server validates the target, snapshots the original values, validates the proposed adjustment shape, stores the reason and supporting evidence reference, and writes an immutable audit event.
+2. Server validates the target, snapshots the original values, validates the proposed adjustment shape, requires the uploaded document, reference number, and explanation, and writes an immutable audit event bound to that request version.
 3. A different Accounting Manager reviews the request and evidence and approves or rejects it.
 4. Approval creates a uniquely referenced compensating adjustment/reversal record linked to the original record and request. The original posted record remains unchanged.
 5. The adjustment is idempotent; duplicate approval/execution cannot create duplicate financial effects.
@@ -99,7 +101,7 @@ Every endpoint and service method must enforce authorization server-side. Hiding
 14. Posted financial records and audit records cannot be deleted.
 15. Every allowed, denied, submitted, approved, rejected, and executed action is attributable and auditable.
 
-## 8. Implementation status
+## 8. Original policy-only implementation status (superseded by Section 9)
 
 This catalogue is a policy/specification artifact. No OR-03 mutation endpoint, correction permission, draft-revision migration, or posted-financial adjustment engine is implemented by this document. Implement those in a separate reviewed change after the schema and audit design is complete. Do not execute migrations or change production financial data as part of this policy update.
 
@@ -108,7 +110,7 @@ This catalogue is a policy/specification artifact. No OR-03 mutation endpoint, c
 
 This section supersedes earlier statements in this catalogue that Draft revision and correction-request runtime are not implemented.
 
-### 9.1 Managed Billing Draft revision — implemented on review branch
+### 9.1 Managed Billing Draft revision — implemented on review branch, exact-revision approval still to verify
 
 - Service: `ManagedBillingRunService::reviseDraft()`.
 - API action: `revise_draft` in `modules/payment/api/accounting/managed-billing-runs.php`.
@@ -128,6 +130,7 @@ Server-side guards:
 8. A reason is mandatory.
 9. Before/after cohort and fee snapshots, actor, revision number, timestamp, and UUID v4 correlation ID are written in the same transaction as the revision.
 10. The run stays Draft and still requires Accounting Manager approval before processing.
+11. Target-policy gate: Manager approval must persist the exact approved revision number and snapshot hash. Do not treat current run approval as meeting this requirement until implementation and regression evidence confirm the binding.
 
 ### 9.2 Posted correction request and Manager decision — implemented, posting gated
 
