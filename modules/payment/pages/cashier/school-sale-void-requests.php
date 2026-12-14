@@ -35,6 +35,7 @@ renderBreadcrumbs($breadcrumbs);
             <div class="card-body">
                 <h2 class="h5">Eligible School Sale Lines</h2>
                 <p class="small text-muted">Only completed School-Sales-only transactions created by your cashier account are shown. Partial quantities, academic fee payments, mixed transactions, and stock changes are not supported.</p>
+                <div id="cashierVoidNotice" class="small mb-2" aria-live="polite"></div>
                 <div id="cashierVoidAvailableLines" aria-live="polite">Loading eligible sale lines…</div>
                 <hr class="my-4">
                 <h2 class="h5">My Void Requests</h2>
