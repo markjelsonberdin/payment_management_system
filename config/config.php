@@ -144,6 +144,9 @@ $MODULES = [
         'label' => 'Payment Management',
         'icon'  => 'fa-credit-card',
         'groups' => [
+            'ACCOUNTING MANAGER PORTAL' => [
+                'accounting_manager/dashboard',
+            ],
             'ACCOUNTING PORTAL' => [
                 'accounting/student-billing-invoicing',
                 'accounting/payment-history-ledger-system',
@@ -171,6 +174,7 @@ $MODULES = [
         'pages' => [
             // Accounting / Cashier Pages
             ['slug' => 'accounting/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.individual.process'],
+            ['slug' => 'accounting_manager/dashboard', 'title' => 'Approval Queue', 'permission' => 'billing.bulk.view'],
             ['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.bulk.approve'],
             ['slug' => 'accounting_admin/payment-fee-policy', 'title' => 'Fee Policies', 'permission' => 'fee.manage'],
             ['slug' => 'accounting/fee-setup-configuration', 'title' => 'Fee Setup Configuration', 'permission' => 'fee.view'],
