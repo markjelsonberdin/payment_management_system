@@ -52,7 +52,7 @@ mis9check(str_contains($overview, "actorRow['status'] !== 'active'"), 'Overview 
 mis9check(str_contains($overview, "actorRow['role_key'] !== getCurrentUserRoleKey()"), 'Overview rejects stale role');
 mis9check(str_contains($overview, "!== 'GET'") && str_contains($overview, '405'), 'Overview method allowlist');
 
-$deniedRoles = ['accounting_admin', 'accounting_officer', 'cashier', 'student', 'finance', 'payment_admin', 'superadmin', 'unknown_role'];
+$deniedRoles = ['accounting_manager', 'accounting_admin', 'accounting_officer', 'cashier', 'student', 'finance', 'payment_admin', 'superadmin', 'unknown_role'];
 $misPermissions = ['payment.mis_overview', 'payment_users.view', 'integration.paymongo.manage',
     'integration.ocr.manage', 'payment.security.view'];
 foreach ($deniedRoles as $role) foreach ($misPermissions as $permission) {
