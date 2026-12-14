@@ -189,6 +189,7 @@ $MODULES = [
             ['slug' => 'accounting/payment-concern-portal', 'title' => 'Payment Concern Review', 'permission' => 'payment.concern.view'],
             ['slug' => 'accounting/bank-reconciliation', 'title' => 'AUB Bank Reconciliation', 'permission' => 'payment.reconciliation.view'],
             ['slug' => 'cashier/walk-in-transaction-history', 'title' => 'Transactions', 'permission' => 'payment.walkin_history'],
+            ['slug' => 'cashier/school-sale-void-requests', 'title' => 'School Sale Void Requests', 'permission' => 'cashier.void.request'],
             
             ['slug' => 'mis_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'payment.mis_overview'],
             ['slug' => 'mis_admin/security-monitoring', 'title' => 'Security Monitoring', 'permission' => 'payment.security.view'],
