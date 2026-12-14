@@ -10,7 +10,7 @@ $breadcrumbs = [['label' => 'Payment Management', 'url' => null]];
 $role = smsNormalizeRoleKey(getCurrentUserRoleKey());
 $groupByRole = [
     'accounting_officer' => 'ACCOUNTING PORTAL',
-    'accounting_admin' => ['ACCOUNTING PORTAL', 'ACCOUNTING ADMIN PORTAL'],
+    'accounting_admin' => ['ACCOUNTING PORTAL', 'ACCOUNTING ADMIN PORTAL'],\n    'accounting_manager' => ['ACCOUNTING MANAGER PORTAL'],
     'cashier' => 'CASHIER PORTAL',
     'mis_admin' => ['Users', 'Integrations', 'Security'],
 ];
@@ -41,7 +41,7 @@ $roleTitles = [
 ];
 $pageDescriptions = [
     'accounting/dashboard' => 'Billing workload and operational exceptions.',
-    'accounting_admin/dashboard' => 'Verified collections and financial oversight.',
+    'accounting_admin/dashboard' => 'Verified collections and financial oversight.',\n    'accounting_manager/bulk-billing-approvals' => 'Review and approve managed billing runs prepared by Accounting Officers.',
     'accounting_admin/payment-fee-policy' => 'Set processing fee responsibility for online payments.',
     'accounting/fee-setup-configuration' => 'Manage fee definitions and effective versions.',
     'accounting/student-billing-invoicing' => 'Create individual and managed billing runs.',
@@ -79,7 +79,7 @@ renderBreadcrumbs($breadcrumbs);
     <div class="page-header">
         <div>
         <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>Module overview</span>
-        <h1><?= htmlspecialchars($role === 'accounting_admin' ? 'Accounting Admin' : 'Payment Management', ENT_QUOTES, 'UTF-8') ?></h1>
+        <h1><?= htmlspecialchars($role === 'accounting_admin' ? 'Accounting Admin' : ($role === 'accounting_manager' ? 'Accounting Manager' : 'Payment Management'), ENT_QUOTES, 'UTF-8') ?></h1>
         <p>Select a payment module to get started.</p>
         </div>
     </div>
