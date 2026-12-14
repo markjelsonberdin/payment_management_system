@@ -157,9 +157,11 @@ That migration fails closed unless the C4 Cashier transaction, `cashier_sale_voi
 
 The runtime is constrained to completed `SCHOOL_SALE` transactions owned by the requesting Cashier, full-line-only immediate cash refunds, Manager decision before execution, immutable refund/reversal records, and idempotent execution. Mixed transactions, academic fee payments, partial quantities, stock mutations, replacement/netting, and mutation of original sale records are excluded. Do not enable the feature flag until C4 preflight, both migrations, and the regression suite have passed in an isolated environment.
 
-### 9.4 Explicitly deferred — Accounting Officer correction catalogue
+### 9.4 Explicitly deferred — Accounting Officer corrections and academic-payment reversals
 
 No correction permission or mutation endpoint has been added for OR-03. The correction types, limits, validation rules, and audit event catalogue are still undefined. Adding broad edit permissions would violate the approved decision.
+
+The OR-04 implementation covers **School Sales full-line cash refunds only**. Academic fee refunds, payment reversals, allocation corrections, monetary thresholds/delegation, and any other financial correction authority remain undefined and are not enabled by this branch.
 
 ### 9.5 Deployment and review gates
 
