@@ -25,7 +25,7 @@ $pdo->exec('CREATE TABLE activity_logs (
 $insertUser = $pdo->prepare('INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
 $now = new DateTimeImmutable('2026-10-05 12:00:00', new DateTimeZone('Asia/Manila'));
 $users = [
-    [1, 'Admin Active', 'admin.active', 'a@example.test', 'accounting_admin', 'active', 0, null],
+    [1, 'Admin Active', 'admin.active', 'a@example.test', 'accounting_admin', 'active', 0, null],\n    [8, 'Manager Active', 'manager.active', 'm@example.test', 'accounting_manager', 'active', 0, null],
     [2, 'Officer Locked', 'officer.locked', 'b@example.test', 'accounting_officer', 'active', 3, '2026-10-05 13:00:00'],
     [3, 'Cashier Disabled', 'cashier.disabled', 'c@example.test', 'cashier', 'inactive', 1, null],
     [4, 'Admin Disabled Locked', 'admin.disabled.locked', 'd@example.test', 'accounting_admin', 'inactive', 5, '2026-10-05 13:30:00'],
@@ -58,7 +58,7 @@ mis6Check($data['summary']['recent_failed_sign_ins_24h'] === 2, 'Recent failed s
 mis6Check($data['global_anonymous_attempts']['scope'] === 'Unknown accounts' && $data['global_anonymous_attempts']['total_24h'] === 1, 'Unknown account attempts are returned in their own section');
 mis6Check($data['summary']['recent_lockouts_24h'] === 1, 'Recent Payment personnel lockouts counted');
 mis6Check($data['meta']['active_session_count_available'] === false, 'No active-session count invented');
-mis6Check($data['personnel']['total'] === 5, 'Only managed Payment roles listed');
+mis6Check($data['personnel']['total'] === 6, 'Only managed Payment roles listed');
 mis6Check(!in_array('MIS Hidden', array_column($data['personnel']['items'], 'full_name'), true), 'MIS Admin excluded from targets');
 mis6Check(!in_array('Student Hidden', array_column($data['personnel']['items'], 'full_name'), true), 'Student excluded from targets');
 $byName = array_column($data['personnel']['items'], null, 'full_name');
