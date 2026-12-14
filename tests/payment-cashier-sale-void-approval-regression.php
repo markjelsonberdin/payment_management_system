@@ -96,9 +96,9 @@ $pdo->exec("CREATE TABLE cash_sale_line_reversals (
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 )");
 $pdo->exec("INSERT INTO students VALUES (1,'2026-0001','Test Student')");
-$pdo->exec("INSERT INTO cashier_transactions VALUES (10,101,'SCHOOL_SALE','Completed'),(11,101,'MIXED','Completed'),(12,101,'FEE_PAYMENT','Completed'),(13,101,'SCHOOL_SALE','Completed')");
-$pdo->exec("INSERT INTO cash_sales VALUES (20,1,101,10,'OR-1001',300,'Completed','2026-12-14 10:00:00'),(21,1,101,11,'OR-1002',100,'Completed','2026-12-14 10:05:00'),(22,1,101,12,'OR-1003',100,'Completed','2026-12-14 10:10:00'),(23,1,101,13,'OR-1004',100,'Completed','2026-12-14 10:15:00')");
-$pdo->exec("INSERT INTO cash_sale_items VALUES (30,20,'School Uniform','PE Shirt',2,150,300),(31,21,'Mixed transaction item',NULL,1,100,100),(32,22,'Academic Fee Item',NULL,1,100,100),(33,23,'Reference Book','Hardcover',1,100,100)");
+$pdo->exec("INSERT INTO cashier_transactions VALUES (10,101,'SCHOOL_SALE','Completed'),(11,101,'MIXED','Completed'),(12,101,'FEE_PAYMENT','Completed'),(13,101,'SCHOOL_SALE','Completed'),(14,101,'SCHOOL_SALE','Completed')");
+$pdo->exec("INSERT INTO cash_sales VALUES (20,1,101,10,'OR-1001',300,'Completed','2026-12-14 10:00:00'),(21,1,101,11,'OR-1002',100,'Completed','2026-12-14 10:05:00'),(22,1,101,12,'OR-1003',100,'Completed','2026-12-14 10:10:00'),(23,1,101,13,'OR-1004',100,'Completed','2026-12-14 10:15:00'),(24,1,101,14,'OR-1005',200,'Completed','2026-12-14 10:20:00')");
+$pdo->exec("INSERT INTO cash_sale_items VALUES (30,20,'School Uniform','PE Shirt',2,150,300),(31,21,'Mixed transaction item',NULL,1,100,100),(32,22,'Academic Fee Item',NULL,1,100,100),(33,23,'Reference Book','Hardcover',1,100,100),(34,24,'Damaged Snapshot Item',NULL,2,150,200)");
 $service = new CashierSaleVoidService($pdo);
 
 $request = $service->request(30, 101, 'Student returned the uniform.');
@@ -133,6 +133,7 @@ cashierVoidCheck(count(array_filter($remainingLines, static fn(array $line): boo
 
 cashierVoidExpect($service, 'SALE_NOT_VOIDABLE', fn() => $service->request(31, 101, 'Mixed transactions are excluded.'), 'Mixed academic/payment transaction cannot be voided');
 cashierVoidExpect($service, 'SALE_NOT_VOIDABLE', fn() => $service->request(32, 101, 'Academic fee transactions are excluded.'), 'Pure academic fee transaction cannot be voided');
+cashierVoidExpect($service, 'SALE_LINE_AMOUNT_INVALID', fn() => $service->request(34, 101, 'Amount snapshot is inconsistent.'), 'Inconsistent full-line amount snapshots block the refund');
 cashierVoidCheck(count($service->requests(101, false)) === 1, 'Cashier can list only their own void request');
 cashierVoidCheck(count($service->requests(202, true)) === 1, 'Manager queue can list the request');
 $rejectRequest = $service->request(33, 101, 'Wrong item selected at checkout.');
