@@ -53,7 +53,8 @@ final class ManagedBillingRunService
         if ($runId <= 0 || $approverId <= 0) throw new ManagedBillingRunException('APPROVAL_ACTOR_INVALID', 'A valid run and approver are required.', 422);
         $this->pdo->beginTransaction();
         try {
-            $q = $this->pdo->prepare('SELECT run_id, status, initiated_by, approved_by FROM billing_runs WHERE run_id = ? FOR UPDATE');
+            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+            $q = $this->pdo->prepare('SELECT run_id, status, initiated_by, approved_by FROM billing_runs WHERE run_id = ?' . $lock);
             $q->execute([$runId]);
             $run = $q->fetch(PDO::FETCH_ASSOC);
             if (!$run) throw new ManagedBillingRunException('RUN_NOT_FOUND', 'Managed billing run was not found.', 404);
