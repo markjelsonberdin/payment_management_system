@@ -122,3 +122,46 @@ Resolve these as explicit owner decisions before implementing their permissions 
 - Do not modify production data, execute migrations, or change live payment behaviour as part of a documentation-only reconciliation.
 - Preserve existing financial records, posted ledger entries, and historical audit evidence.
 - Keep changes on a review branch and require owner review before merging or deployment.
+
+
+## 9. Implementation progress — feature branch
+
+**Implementation branch:** `feat/accounting-manager-approval-workflows-2026-12-14`  
+**Production status:** Not deployed. No database migration has been executed.
+
+### 9.1 Implemented in the review branch
+
+- Added `accounting_manager` to the canonical Payment staff-role allowlist, role permission matrix, MIS personnel provisioning/listing, security monitoring, technical overview, sidebar, role filter, and dashboard routing.
+- Added an Accounting Manager approval queue page.
+- Moved `billing.bulk.approve` from the Accounting Admin role bundle to the Accounting Manager role bundle. The permission requires an explicit Core `role_permissions` grant.
+- Kept Accounting Admin Fee Version activation and financial reporting authority unchanged. The Accounting Admin dashboard now requires `report.view`, not Bulk Billing approval.
+- Added a server-side Managed Billing approval action. It locks the run, requires a pending `Draft`, rejects maker self-approval, records `approved_by` and `approved_at`, and rejects repeat or invalid approvals.
+- Changed Managed Billing processing so `Draft` cannot be processed. Only `Approved` or an already-running run can enter/resume processing.
+- Separated the Manager UI approval action from the Officer UI processing action.
+- Added an idempotent Core-auth migration at `modules/payment/database/migrations/accounting-manager-bulk-approval.sql`. The base `database/pms_core_schema.sql` seed also includes the Manager role and initial grants.
+
+### 9.2 Regression coverage added or reconciled
+
+- Added `tests/payment-accounting-manager-approval-regression.php` for role ceilings, maker/checker separation, approval state transitions, duplicate approval rejection, and API/page permission guards.
+- Updated the accounting role matrix, permission-management, personnel security, MIS security-monitoring, and Managed Billing MariaDB regression tests to include the Manager role and approval gate.
+
+The repository connector was used to update source files, but the regression suites have **not yet been executed** in a local or HostForge test environment. A green test result must not be inferred from the source changes alone.
+
+### 9.3 Explicitly deferred — Cashier item-void workflow
+
+The current C4 Cashier transaction schema defines immutable School Sales void/refund and full-line reversal records, but its own schema-impact document explicitly lists runtime/UI Quick Void implementation as out of scope. That document also records that the connected development database lacks the Accounting Admin catalog foundation and that the C4 preflight must fail closed until that foundation exists.
+
+Accordingly, this branch does not invent a live refund path or execute the C4 migration. The OR-04 request → Manager approve/reject → Cashier execute workflow remains a separate implementation dependency on the C4 schema/runtime foundation. It must remain School-Sales-only, full-line-only, immediate-cash-refund-only, immutable, and must never reverse academic fee allocations.
+
+### 9.4 Explicitly deferred — Accounting Officer correction catalogue
+
+No correction permission or mutation endpoint has been added for OR-03. The correction types, limits, validation rules, and audit event catalogue are still undefined. Adding broad edit permissions would violate the approved decision.
+
+### 9.5 Deployment and review gates
+
+1. Run the new and updated regression suites in an isolated development/test database.
+2. Review the branch diff and the Core-auth migration.
+3. Verify the deployed Core role rows and Manager explicit grants using the migration's final SELECT.
+4. Complete the C4 dependency preflight before implementing or enabling Cashier item voids.
+5. Obtain the explicit OR-03 correction catalogue before implementing correction actions.
+6. Merge and deploy only after owner review. No production migration, financial-data mutation, or live payment setting change is authorized by this branch.
