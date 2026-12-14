@@ -51,7 +51,7 @@ Request states:
 - `Rejected`
 - `Stale`
 
-Guards include maker/checker separation, one open request per item, no proposed amount below paid amount, and a fresh original-value comparison before a Manager decision.
+Guards include maker/checker separation, one open request per item, no proposed amount below paid amount, and a fresh original-value comparison before a Manager decision. The current request captures a mandatory reason and before/after amount snapshots, but does not yet attach supporting evidence files; evidence upload/reference capture remains a pre-production requirement.
 
 ## 3. Critical posting boundary
 
