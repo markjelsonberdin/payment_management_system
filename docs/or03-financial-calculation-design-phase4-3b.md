@@ -6,7 +6,7 @@
 - **Source branch reviewed:** `feat/accounting-manager-approval-workflows-2026-12-14`
 - **Source commit reviewed:** `8bf140008981f0d3e6309c7fe8528f6585a22f5d`
 - **Policy inputs:** OR-03 approved decisions and `docs/or03-financial-calculation-foundation.md`
-- **Database boundary:** Prior Phase 3 local recovered-snapshot report reviewed; no database connection was made for this design
+- **Database boundary:** Current local Payment and SMS2 Core schemas inspected using SELECT-only metadata queries; production was not accessed
 
 ## 1. Purpose and status
 
@@ -14,7 +14,7 @@ This document turns the approved Phase 4.2 calculation contract into a proposed 
 
 The Phase 4.3A source audit found separate calculations across billing, allocation, cashier, SOA, online validation, and accounting reports. The current project directory has no Git metadata, so the source was checked against the pinned feature-branch commit through its archived source snapshot and GitHub branch metadata. The separate `review-pr29` checkout remains dirty and was not used or modified.
 
-The Phase 3 report says the recovered local MariaDB instance previously ran on port 3307 and was inspected with SELECT statements. In the current session, no MySQL/MariaDB process or listener was found on ports 3306 or 3307. The current local database schema and migration state therefore remain unverified. No production database was contacted.
+The current local XAMPP instance was confirmed as MariaDB 10.4.32 on port 3307, with `payment_db` and `sms2_db` reachable. The schema-only recheck below reconciles with the earlier Phase 3 recovered-snapshot report. The server reports `@@read_only = 0`; the audit used only `SELECT` statements against server metadata and `information_schema`, and did not retrieve student or financial row values. This was query-only by execution, not enforced by a read-only database account. No production database was contacted.
 
 ## 2. Scope and guardrails
 
@@ -195,7 +195,24 @@ For a verified payment with an eligible obligation, allocate the due amount to t
 
 ### Existing local snapshot and transition limits
 
-The Phase 3 report describes a recovered local snapshot with `DECIMAL(10,2)` money columns, nullable payment status, one unique payment/item allocation pair, four triggers, and no OR-03 adjustment or Student Credit tables. It reported no discounted billing headers in its inspected sample. It also reports no application migration-tracking table in the recovered local Payment/Core schemas. These findings describe that snapshot only.
+The Phase 3 report describes a recovered local snapshot with `DECIMAL(10,2)` money columns, nullable payment status, one unique payment/item allocation pair, four Payment triggers, and no OR-03 adjustment or Student Credit tables. The Phase 4.3B schema-only recheck confirmed those Payment-schema facts and also confirmed the current local Core schema and migration-artifact boundary. These are local findings only; they do not establish production schema or applied migrations.
+
+### Phase 4.3B current local schema recheck
+
+The audit connected to the local databases identified by the project configuration: Payment on `payment_db` and SMS2 Core on `sms2_db`, both on MariaDB 10.4.32 at port 3307. Only server metadata and `information_schema` metadata were selected. No business-table records, row counts, student details, payment amounts, or other financial values were queried.
+
+| Area | Current local observation | Design impact |
+|---|---|---|
+| Database/server boundary | Both databases are on MariaDB 10.4.32, port 3307. Each reports `@@read_only = 0`. | The audit executed SELECT-only metadata queries, but the server did not enforce a read-only account. Use a dedicated read-only account for future inventories. |
+| Payment table inventory | 15 InnoDB application tables, including `billing`, `billing_items`, `payments`, `payment_allocations`, `fees`, `students`, Payment Concern/OCR, PayMongo, bank-statement, and `scholarships` tables. | `scholarships` and discount columns remain legacy schema objects even though active discount/scholarship calculation is out of scope. Preserve them until a reviewed transition plan exists. |
+| Academic financial precision | All inspected Payment money columns use `DECIMAL(10,2)`. `ocr_results.confidence_score` and `scholarships.discount_percentage` use `DECIMAL(5,2)`. | The current local Payment schema ceiling is confirmed for this snapshot only; production precision remains unknown. Keep `DECIMAL(5,2)` percentages separate from monetary amounts. |
+| Recognition state | `payments.payment_status` is nullable and `payments.verified_at` is nullable. | Unknown or incomplete receipts remain reconciliation exceptions; do not use NULL as a successful payment state. |
+| Allocation constraints | `payment_allocations` has a unique `(payment_id, billing_item_id)` index. Its FKs restrict deletion of linked payments/items. `billing_items.billing_id` uses `ON DELETE CASCADE`; `payments.billing_item_id` uses `ON DELETE SET NULL`. | Preserve allocation idempotency; the billing-header cascade remains a history-preservation risk and must be addressed in a future schema plan. |
+| Payment triggers | Four triggers are installed: three derive header/item summary values and one increments `billing_items.paid_amount` after allocation insert. No allocation UPDATE/DELETE trigger was found. | Existing triggers are projection behavior, not a complete immutable event model. A new writer must not mutate allocations directly or double-apply the insert trigger. |
+| Payment migration state | No table matching migration/schema-version tracking candidates exists. No managed billing or OR-03 correction, adjustment, or Student Credit tables are present in `payment_db`. | The local DB cannot reconstruct executed migration filenames. The branch's Managed Billing/OR-03 migrations are not installed in this local snapshot; this does not prove production state. |
+| Core tables and triggers | 11 InnoDB tables are present, including `users`, `roles`, `role_permissions`, and `activity_logs`. No triggers are installed in `sms2_db`, and no migration-tracking table was found. | The checked-in `database/pms_core_schema.sql` defines append-only UPDATE/DELETE triggers for `activity_logs`, but the current local DB lacks them. This source-versus-local difference needs a separate Core migration/reconciliation review. |
+
+The local Payment database therefore confirms the earlier Phase 3 financial schema baseline. One newly explicit discrepancy is that the checked-in Core DDL contains two `activity_logs` append-only triggers that are absent from the current local Core database. Do not assume these controls are installed from the DDL alone. The Core `roles` table contents were not queried in this schema-only pass; use the Phase 3 role-state findings only as prior local evidence and recheck role rows separately if role migration planning requires it.
 
 The checked-in trigger source derives item remainders as gross `amount - paid_amount`; the header insert trigger deducts `discount_amount`; allocation inserts increment item `paid_amount`; there is no allocation update/delete trigger. Existing allocations and projection fields therefore cannot be reinterpreted without reconciliation. The legacy schema has no universal posted indicator, so `Unpaid` is not proof that a billing record is a Draft.
 
@@ -203,7 +220,7 @@ Do not backfill events or rebuild projections until the target schema is inspect
 
 ## 9. Implementation order after design review
 
-1. **Restore read-only verification access:** confirm the intended local database target, start/restore it only through the user's normal XAMPP workflow, and use a dedicated read-only database account if available. Record table/column precision, engines, triggers, FKs, indexes, and migration artifacts; do not export student-level or monetary values.
+1. **Preserve the local schema baseline:** the current Payment/Core inventory is complete for this local snapshot. For any follow-up inventory, use a dedicated read-only account. Treat production verification as separate work requiring an explicitly authorized read-only target; do not export student-level or monetary values.
 2. **Resolve/defer policy gates:** obtain Accounting Manager/business-owner decisions for legacy discounts, Standard eligibility, Registrar timing/corrections, One-Time identity, old unallocated payments, credit lifecycle/refunds, allocation reversal/reassignment, historical reporting, and evidence handling. A defer decision must name the safe hold/exception behavior.
 3. **Approve physical event model:** choose authoritative tables, event constraints, source/reversal links, precision, indexes, lock order, and migration/backfill plan from actual schema evidence.
 4. **Implement the Money boundary alone:** exact decimal-string parser, checked centavo arithmetic, storage/overflow limits, and deterministic formatting. No financial writer changes until this boundary is reviewed.
@@ -218,7 +235,7 @@ Do not backfill events or rebuild projections until the target schema is inspect
 |---|---|---|
 | Phase 4.2 calculation contract reviewed | **Ready as design input** | Preserve its unresolved decision list; do not reinterpret it as production approval. |
 | Phase 4.3A source architecture audit | **Complete** | Source audit at pinned commit; the report remains a local artifact due that task's no-push instruction. |
-| Current local Payment/Core DB inventory | **Blocked** | In this session no DB listener was present on 3306/3307; obtain current SELECT-only schema inspection after the intended local DB is available. |
+| Current local Payment/Core DB inventory | **Complete, local only** | MariaDB 10.4.32 on port 3307; Payment/Core table, money-column, trigger, FK, unique-index, and migration-tracking metadata inspected with SELECT-only queries. `@@read_only=0`, so read-only was procedural rather than server-enforced. |
 | Production schema/migration state | **Not verified** | No production access was attempted. Requires a separately authorized read-only inventory. |
 | Business decisions affecting posting | **Open** | Decisions or explicit safe deferrals from Accounting Manager/business owner. |
 | Physical event schema and migration plan | **Pending** | Target schema, engine/precision, trigger and FK inventory, concurrency/idempotency review. |
