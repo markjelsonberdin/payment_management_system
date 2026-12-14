@@ -36,7 +36,7 @@ final class CashierSaleVoidService
         $sql = "SELECT csi.cash_sale_line_id, cs.cash_sale_id, cs.receipt_number,
                        cs.sold_at, cs.total_amount AS sale_total,
                        s.student_number, s.full_name,
-                       csi.item_name_snapshot, csi.quantity,
+                       csi.item_name_snapshot, csi.variant_name_snapshot, csi.quantity,
                        csi.unit_price_snapshot, csi.line_total
                 FROM cash_sale_items csi
                 JOIN cash_sales cs ON cs.cash_sale_id = csi.cash_sale_id
@@ -88,8 +88,8 @@ final class CashierSaleVoidService
             $stmt = $this->pdo->prepare("INSERT INTO cashier_sale_void_requests
                 (original_cash_sale_id, original_cash_sale_line_id, original_cashier_transaction_id,
                  requesting_cashier_user_id, quantity_snapshot, unit_price_snapshot, refund_total,
-                 item_name_snapshot, reason, status, correlation_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)");
+                 item_name_snapshot, variant_name_snapshot, reason, status, correlation_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)");
             $stmt->execute([
                 (int) $line['cash_sale_id'],
                 $lineId,
@@ -99,6 +99,7 @@ final class CashierSaleVoidService
                 number_format((float) $line['unit_price_snapshot'], 2, '.', ''),
                 number_format((float) $line['line_total'], 2, '.', ''),
                 (string) $line['item_name_snapshot'],
+                $line['variant_name_snapshot'] !== null ? (string) $line['variant_name_snapshot'] : null,
                 $reason,
                 $correlation,
             ]);
@@ -205,7 +206,8 @@ final class CashierSaleVoidService
                 || (int) $line['cashier_transaction_id'] !== (int) $request['original_cashier_transaction_id']
                 || (int) $line['quantity'] !== (int) $request['quantity_snapshot']
                 || number_format((float) $line['unit_price_snapshot'], 2, '.', '') !== number_format((float) $request['unit_price_snapshot'], 2, '.', '')
-                || number_format((float) $line['line_total'], 2, '.', '') !== number_format((float) $request['refund_total'], 2, '.', '')) {
+                || number_format((float) $line['line_total'], 2, '.', '') !== number_format((float) $request['refund_total'], 2, '.', '')
+                || (string) ($line['variant_name_snapshot'] ?? '') !== (string) ($request['variant_name_snapshot'] ?? '')) {
                 throw new CashierSaleVoidException('SALE_LINE_SNAPSHOT_MISMATCH', 'The original sale line changed after the request; refund execution is blocked.', 409);
             }
 
@@ -234,7 +236,7 @@ final class CashierSaleVoidService
                 (cashier_sale_void_id, original_cash_sale_line_id, original_cash_sale_id,
                  quantity_snapshot, unit_price_snapshot, refunded_line_total,
                  item_name_snapshot, variant_name_snapshot)
-                VALUES (?, ?, ?, ?, ?, ?, ?, NULL)");
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
             $reversal->execute([
                 $voidId,
                 (int) $request['original_cash_sale_line_id'],
@@ -243,6 +245,7 @@ final class CashierSaleVoidService
                 number_format((float) $request['unit_price_snapshot'], 2, '.', ''),
                 number_format((float) $request['refund_total'], 2, '.', ''),
                 (string) $request['item_name_snapshot'],
+                $request['variant_name_snapshot'] !== null ? (string) $request['variant_name_snapshot'] : null,
             ]);
 
             $update = $this->pdo->prepare("UPDATE cashier_sale_void_requests SET status='Executed', executed_by=?, cashier_sale_void_id=?, executed_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='Approved'");
@@ -276,7 +279,7 @@ final class CashierSaleVoidService
     private function lockedSaleLine(int $lineId, int $cashierId): array|false
     {
         $sql = "SELECT csi.cash_sale_line_id, csi.cash_sale_id, csi.item_name_snapshot,
-                       csi.quantity, csi.unit_price_snapshot, csi.line_total,
+                       csi.quantity, csi.unit_price_snapshot, csi.line_total, csi.variant_name_snapshot,
                        cs.cashier_id, cs.cashier_transaction_id, cs.sale_status,
                        ct.transaction_type, ct.status AS transaction_status, ct.cashier_user_id
                 FROM cash_sale_items csi
