@@ -8,6 +8,8 @@ requireAuth();
 requirePaymentPermission('billing.bulk.view');
 requirePaymentPermission('billing.bulk.approve');
 requirePaymentPermission('cashier.void.approve');
+requirePaymentPermission('billing.correction.view');
+requirePaymentPermission('billing.correction.approve');
 $cashierVoidEnabled = CashierSaleVoidService::enabled();
 
 $pageTitle = 'Accounting Manager — Financial Oversight';
@@ -73,7 +75,20 @@ renderBreadcrumbs($breadcrumbs);
             <?php endif; ?>
         </div>
     </section>
+    <section class="card border-0 shadow-sm mt-4" id="billingCorrectionApprovalApp"
+        data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/billing-corrections.php', ENT_QUOTES, 'UTF-8') ?>"
+        data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+        <div class="card-header bg-white">
+            <h2 class="h5 mb-1">Billing Correction Requests</h2>
+            <p class="small text-muted mb-0">Review Officer-submitted amount corrections. Approval records an adjustment intent; it does not change balances until ledger posting is implemented.</p>
+        </div>
+        <div class="card-body">
+            <div id="billingCorrectionApprovalNotice" class="small mb-2" aria-live="polite"></div>
+            <div id="billingCorrectionApprovalList" aria-live="polite">Loading correction requests…</div>
+        </div>
+    </section>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=3"></script>
 <?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=1"></script><?php endif; ?>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=1"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>
