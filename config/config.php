@@ -175,7 +175,7 @@ $MODULES = [
             // Accounting / Cashier Pages
             ['slug' => 'accounting/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.individual.process'],
             ['slug' => 'accounting_manager/dashboard', 'title' => 'Approval Queue', 'permission' => 'billing.bulk.view'],
-            ['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.bulk.approve'],
+            ['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'report.view'],
             ['slug' => 'accounting_admin/payment-fee-policy', 'title' => 'Fee Policies', 'permission' => 'fee.manage'],
             ['slug' => 'accounting/fee-setup-configuration', 'title' => 'Fee Setup Configuration', 'permission' => 'fee.view'],
             ['slug' => 'accounting/student-billing-invoicing', 'title' => 'Student Billing & Invoicing', 'permission' => 'billing.individual.process'],
