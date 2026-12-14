@@ -25,7 +25,8 @@ $pdo->exec('CREATE TABLE activity_logs (
 $insertUser = $pdo->prepare('INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
 $now = new DateTimeImmutable('2026-10-05 12:00:00', new DateTimeZone('Asia/Manila'));
 $users = [
-    [1, 'Admin Active', 'admin.active', 'a@example.test', 'accounting_admin', 'active', 0, null],\n    [8, 'Manager Active', 'manager.active', 'm@example.test', 'accounting_manager', 'active', 0, null],
+    [1, 'Admin Active', 'admin.active', 'a@example.test', 'accounting_admin', 'active', 0, null],
+    [8, 'Manager Active', 'manager.active', 'm@example.test', 'accounting_manager', 'active', 0, null],
     [2, 'Officer Locked', 'officer.locked', 'b@example.test', 'accounting_officer', 'active', 3, '2026-10-05 13:00:00'],
     [3, 'Cashier Disabled', 'cashier.disabled', 'c@example.test', 'cashier', 'inactive', 1, null],
     [4, 'Admin Disabled Locked', 'admin.disabled.locked', 'd@example.test', 'accounting_admin', 'inactive', 5, '2026-10-05 13:30:00'],
