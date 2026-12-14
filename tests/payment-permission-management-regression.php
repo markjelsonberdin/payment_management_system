@@ -13,7 +13,7 @@ $actor=['id'=>7,'name'=>'MIS Operator','role'=>'mis_admin'];
 $pdo=pmDb();
 $matrix=new PaymentPermissionMatrixService($pdo);
 $data=$matrix->load();
-pmCheck(count($data['roles'])===4,'Only four staff roles belong in management');
+pmCheck(count($data['roles'])===5,'Five staff roles belong in management');
 pmCheck(!in_array('student',array_column($data['roles'],'key'),true),'Student must remain excluded');
 $decisions=pmDecisions($data,'accounting_officer');
 $decisions['payment.reconciliation.view']=true;
