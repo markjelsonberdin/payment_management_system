@@ -4,7 +4,7 @@ declare(strict_types=1);
 /** Read-only technical overview. Never queries financial or student records. */
 final class MisOverviewService
 {
-    private const ROLES = ['accounting_admin', 'accounting_officer', 'cashier'];
+    private const ROLES = ['accounting_manager', 'accounting_admin', 'accounting_officer', 'cashier'];
     public function __construct(private PDO $core, private ?PDO $technical = null, private array $credentials = []) {}
 
     private function section(array &$result, string $key, callable $load): void
