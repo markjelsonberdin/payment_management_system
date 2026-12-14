@@ -1818,7 +1818,7 @@ function paymentEquivalentPermissionKeys(string $permission): array
 function paymentRolePermissionBundles(): array
 {
     return [
-        'accounting_officer' => ['billing.individual.process','billing.bulk.create','billing.bulk.preview','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','billing.individual.review','ar.view','ledger.view','ledger.export','payment.concern.view','payment.concern.evidence.review','payment.concern.decision','payment.concern.verify','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view'],
+        'accounting_officer' => ['billing.individual.process','billing.bulk.create','billing.bulk.revise','billing.bulk.preview','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','billing.individual.review','ar.view','ledger.view','ledger.export','payment.concern.view','payment.concern.evidence.review','payment.concern.decision','payment.concern.verify','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view'],
         'accounting_manager' => ['billing.bulk.view','billing.bulk.approve','cashier.void.approve'],
         'accounting_admin' => ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','payment.verify','ledger.view','ledger.export','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate'],
         'cashier' => ['payment.collection','payment.walkin_history','payment.school_sales','payment.cashier_dashboard','billing.individual.review','cashier.void.request','cashier.void.execute'],
