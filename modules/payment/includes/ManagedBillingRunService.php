@@ -48,6 +48,54 @@ final class ManagedBillingRunService
     }
 
     /** @return array<string,mixed> */
+    public function approve(int $runId, int $approverId, string $approverName = ''): array
+    {
+        if ($runId < 1 || $approverId < 1) {
+            throw new ManagedBillingRunException('APPROVAL_INPUT_INVALID', 'A valid run and approver are required.', 422);
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $query = $this->pdo->prepare('SELECT run_id, status, initiated_by FROM billing_runs WHERE run_id = ? FOR UPDATE');
+            $query->execute([$runId]);
+            $run = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$run) {
+                throw new ManagedBillingRunException('RUN_NOT_FOUND', 'Managed billing run was not found.', 404);
+            }
+            if ((int) $run['initiated_by'] === $approverId) {
+                throw new ManagedBillingRunException('MAKER_CANNOT_APPROVE', 'The user who prepared this run cannot approve it.', 403);
+            }
+            if ((string) $run['status'] !== 'Draft') {
+                throw new ManagedBillingRunException('RUN_NOT_PENDING_APPROVAL', 'Only a pending Draft run can be approved.', 409);
+            }
+
+            $name = $this->actorName($approverName, $approverId);
+            $update = $this->pdo->prepare(
+                "UPDATE billing_runs
+                 SET status = 'Approved', approved_by = ?, approved_by_name_snapshot = ?, approved_at = CURRENT_TIMESTAMP
+                 WHERE run_id = ? AND status = 'Draft' AND initiated_by <> ?"
+            );
+            $update->execute([$approverId, $name, $runId, $approverId]);
+            if ($update->rowCount() !== 1) {
+                throw new ManagedBillingRunException('APPROVAL_CONFLICT', 'The run changed before approval could be recorded.', 409);
+            }
+            $this->pdo->commit();
+
+            $result = $this->detail($runId);
+            $result['approval'] = [
+                'approved_by' => $approverId,
+                'approved_by_name_snapshot' => $name,
+                'approved_at' => date('Y-m-d H:i:s'),
+            ];
+            return $result;
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            if ($e instanceof ManagedBillingRunException) throw $e;
+            throw new ManagedBillingRunException('APPROVAL_FAILED', 'Managed billing run approval could not be recorded.', 500, $e);
+        }
+    }
+
+    /** @return array<string,mixed> */
     public function processChunk(int $runId, int $actorId, int $batchSize=50): array
     {
         $this->requireDevelopmentContext(); if(!in_array($batchSize,self::CHUNK_SIZES,true)) throw new ManagedBillingRunException('CHUNK_SIZE_INVALID','Chunk size must be 25, 50, or 100.');
@@ -127,7 +175,7 @@ final class ManagedBillingRunService
       $q=$this->pdo->prepare("SELECT fv.fee_version_id,fv.behavior,fv.is_required,fv.amount,f.fee_name FROM fee_versions fv JOIN fees f ON f.fee_id=fv.fee_id WHERE fv.academic_year=? AND fv.semester=? AND fv.effective_status='Active' AND f.identity_status='Active' ORDER BY fv.fee_version_id");$q->execute([$year,$semester]);$rows=$q->fetchAll();$known=[];$out=[];foreach($rows as $r){$id=(int)$r['fee_version_id'];$known[$id]=true;$allowed=$r['behavior']==='Standard'||$r['behavior']==='One-Time';$state=($r['behavior']==='Standard'&&(int)$r['is_required']===1)||($allowed&&isset($selected[$id]))?'Selected':'Excluded';$out[]=['fee_version_id'=>$id,'behavior'=>$r['behavior'],'is_required'=>(bool)$r['is_required'],'selection_state'=>$state,'preview_name_snapshot'=>$r['fee_name'],'preview_amount_snapshot'=>(float)$r['amount']];}
       foreach($selected as $id=>$_){if(!isset($known[$id]))throw new ManagedBillingRunException('SELECTION_INVALID','Selected fee version is not active for this term.');$snapshot=array_values(array_filter($out,static fn(array $row): bool => (int)$row['fee_version_id']===$id))[0]??null;if(!$snapshot||!in_array($snapshot['behavior'],['Standard','One-Time'],true)||($snapshot['behavior']==='Standard'&&$snapshot['is_required']))throw new ManagedBillingRunException('SELECTION_INVALID','Selected fee version is not reviewable.');} return $out; }
     /** @return array<string,mixed> */
-    private function claimRun(int $runId,string $token): array { $this->pdo->beginTransaction();try{$q=$this->pdo->prepare('SELECT * FROM billing_runs WHERE run_id=? FOR UPDATE');$q->execute([$runId]);$run=$q->fetch();if(!$run)throw new ManagedBillingRunException('RUN_NOT_FOUND','Managed billing run was not found.',404);if(!in_array($run['status'],['Draft','Approved','Running'],true))throw new ManagedBillingRunException('RUN_NOT_PROCESSABLE','Run is not available for processing.');if($run['lease_expires_at']&&strtotime($run['lease_expires_at'])>time())throw new ManagedBillingRunException('RUN_LEASED','Run is currently being processed.',409);if($run['status']==='Running')$this->pdo->prepare("UPDATE billing_run_assignments SET status='Pending',last_error=COALESCE(last_error,'Processing lease expired; resumed.') WHERE run_id=? AND status='Processing'")->execute([$runId]);$this->pdo->prepare("UPDATE billing_runs SET status='Running',runner_token=?,lease_expires_at=DATE_ADD(CURRENT_TIMESTAMP,INTERVAL 15 MINUTE),started_at=COALESCE(started_at,CURRENT_TIMESTAMP) WHERE run_id=?")->execute([$token,$runId]);$this->pdo->commit();return $run;}catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;} }
+    private function claimRun(int $runId,string $token): array { $this->pdo->beginTransaction();try{$q=$this->pdo->prepare('SELECT * FROM billing_runs WHERE run_id=? FOR UPDATE');$q->execute([$runId]);$run=$q->fetch();if(!$run)throw new ManagedBillingRunException('RUN_NOT_FOUND','Managed billing run was not found.',404);if(!in_array($run['status'],['Approved','Running'],true))throw new ManagedBillingRunException('RUN_NOT_PROCESSABLE','Run is not available for processing.');if($run['lease_expires_at']&&strtotime($run['lease_expires_at'])>time())throw new ManagedBillingRunException('RUN_LEASED','Run is currently being processed.',409);if($run['status']==='Running')$this->pdo->prepare("UPDATE billing_run_assignments SET status='Pending',last_error=COALESCE(last_error,'Processing lease expired; resumed.') WHERE run_id=? AND status='Processing'")->execute([$runId]);$this->pdo->prepare("UPDATE billing_runs SET status='Running',runner_token=?,lease_expires_at=DATE_ADD(CURRENT_TIMESTAMP,INTERVAL 15 MINUTE),started_at=COALESCE(started_at,CURRENT_TIMESTAMP) WHERE run_id=?")->execute([$token,$runId]);$this->pdo->commit();return $run;}catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;} }
     private function refreshLease(int $runId,string $token): void { $q=$this->pdo->prepare("UPDATE billing_runs SET lease_expires_at=DATE_ADD(CURRENT_TIMESTAMP,INTERVAL 15 MINUTE) WHERE run_id=? AND runner_token=? AND status='Running'"); $q->execute([$runId,$token]); $owned=$this->pdo->prepare("SELECT 1 FROM billing_runs WHERE run_id=? AND runner_token=? AND status='Running'"); $owned->execute([$runId,$token]); if(!$owned->fetchColumn()) throw new ManagedBillingRunException('RUN_LEASE_LOST','Managed bulk processing lease was lost.',409); }
     /** @return list<array<string,mixed>> */
     private function claimAssignments(int $runId,int $limit): array { $this->pdo->beginTransaction();try{$q=$this->pdo->prepare("SELECT * FROM billing_run_assignments WHERE run_id=? AND status='Pending' ORDER BY assignment_id LIMIT $limit FOR UPDATE");$q->execute([$runId]);$rows=$q->fetchAll();if($rows){$ids=array_column($rows,'assignment_id');$marks=implode(',',array_fill(0,count($ids),'?'));$this->pdo->prepare("UPDATE billing_run_assignments SET status='Processing',attempt_count=attempt_count+1,started_at=COALESCE(started_at,CURRENT_TIMESTAMP) WHERE assignment_id IN ($marks)")->execute($ids);}$this->pdo->commit();return $rows;}catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();throw $e;} }
