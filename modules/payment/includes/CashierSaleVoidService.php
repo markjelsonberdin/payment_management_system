@@ -135,11 +135,12 @@ final class CashierSaleVoidService
                        q.refund_total, q.item_name_snapshot, q.reason, q.status,
                        q.approved_by, q.approved_at, q.rejected_by, q.rejected_at,
                        q.decision_note, q.executed_by, q.cashier_sale_void_id, q.executed_at,
-                       q.created_at, cs.receipt_number, cs.sold_at,
+                       q.created_at, cs.receipt_number, cs.sold_at, v.refund_slip_number,
                        s.student_number, s.full_name
                 FROM cashier_sale_void_requests q
                 JOIN cash_sales cs ON cs.cash_sale_id = q.original_cash_sale_id
-                JOIN students s ON s.student_id = cs.student_id";
+                JOIN students s ON s.student_id = cs.student_id
+                LEFT JOIN cashier_sale_voids v ON v.cashier_sale_void_id = q.cashier_sale_void_id";
         if ($where) $sql .= ' WHERE ' . implode(' AND ', $where);
         $sql .= ' ORDER BY CASE q.status WHEN \'Pending\' THEN 0 WHEN \'Approved\' THEN 1 ELSE 2 END, q.created_at DESC LIMIT 200';
         $stmt = $this->pdo->prepare($sql);
@@ -265,11 +266,12 @@ final class CashierSaleVoidService
     /** @return array<string,mixed> */
     public function detail(int $requestId): array
     {
-        $stmt = $this->pdo->prepare("SELECT q.*, cs.receipt_number, cs.sold_at,
+        $stmt = $this->pdo->prepare("SELECT q.*, cs.receipt_number, cs.sold_at, v.refund_slip_number,
                     s.student_number, s.full_name
                 FROM cashier_sale_void_requests q
                 JOIN cash_sales cs ON cs.cash_sale_id=q.original_cash_sale_id
                 JOIN students s ON s.student_id=cs.student_id
+                LEFT JOIN cashier_sale_voids v ON v.cashier_sale_void_id=q.cashier_sale_void_id
                 WHERE q.request_id=? LIMIT 1");
         $stmt->execute([$requestId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
