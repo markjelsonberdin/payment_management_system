@@ -83,6 +83,9 @@ $studentNavGroups = [
                 <?php
                 $paymentRoleKey = smsNormalizeRoleKey($roleKey);
                 $paymentGroupLabelsByRole = [
+                    'accounting_manager' => [
+                        'ACCOUNTING MANAGER PORTAL' => 'APPROVALS',
+                    ],
                     'accounting_admin' => [
                         'ACCOUNTING PORTAL' => 'TRANSACTIONS',
                         'ACCOUNTING ADMIN PORTAL' => 'CONFIGURATIONS',
@@ -97,15 +100,17 @@ $studentNavGroups = [
                 </li>
                 <li class="nav-item">
                     <?php
-                    $isPaymentDashboardPage = $activeModule === 'payment' && in_array((string) $activePage, ['accounting/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true);
+                    $isPaymentDashboardPage = $activeModule === 'payment' && in_array((string) $activePage, ['accounting/dashboard', 'accounting_manager/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true);
                     $dashboardOverviewUrl = BASE_URL . '/dashboard/index.php';
                     if ($paymentRoleKey === 'accounting_officer') {
                         $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting/dashboard.php';
+                    } elseif ($paymentRoleKey === 'accounting_manager') {
+                        $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting_manager/dashboard.php';
                     } elseif ($paymentRoleKey === 'accounting_admin') {
                         $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php';
                     }
                     ?>
-                    <?php $dashboardLabel = in_array($paymentRoleKey, ['accounting_officer', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview'; ?>
+                    <?php $dashboardLabel = in_array($paymentRoleKey, ['accounting_officer', 'accounting_manager', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview'; ?>
                     <a class="nav-link sidebar-sub <?= ($activeModule === 'dashboard' || $isPaymentDashboardPage) ? 'active' : '' ?>"
                        href="<?= htmlspecialchars($dashboardOverviewUrl) ?>"
                        data-title="<?= htmlspecialchars($dashboardLabel) ?>"
