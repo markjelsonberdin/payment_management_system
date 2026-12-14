@@ -139,7 +139,7 @@ Resolve these as explicit owner decisions before implementing their permissions 
 - Changed Managed Billing processing so `Draft` cannot be processed. Only `Approved` or an already-running run can enter/resume processing.
 - Separated the Manager UI approval action from the Officer UI processing action.
 - Added an idempotent Core-auth migration at `modules/payment/database/migrations/accounting-manager-bulk-approval.sql`. It grants Manager Bulk Billing/void approval and Cashier void request/execution, with explicit cross-role denials. The base `database/pms_core_schema.sql` seed also includes the Manager role and initial grants.
-- Added the OR-04 Cashier School Sale void workflow: Cashier request, Manager approve/reject, and requesting Cashier execution. The service permits only completed `SCHOOL_SALE` transactions, full-line immediate cash refunds, immutable C4 void/reversal records, ownership checks, maker/checker separation, and idempotent execution. It does not reverse academic fee payments, mixed transactions, stock, or the original sale records.
+- Added the OR-04 Cashier School Sale void workflow: Cashier request, Manager approve/reject, and requesting Cashier execution. The service permits only completed `SCHOOL_SALE` transactions, full-line immediate cash refunds, immutable C4 void/reversal records, ownership checks, maker/checker separation, and idempotent execution. Request, decision, and execution mutations insert durable `payment_audit_outbox` events in the same Payment DB transaction, each with its own UUID v4 correlation ID. It does not reverse academic fee payments, mixed transactions, stock, or the original sale records.
 
 ### 9.2 Regression coverage added or reconciled
 
