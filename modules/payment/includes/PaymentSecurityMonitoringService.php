@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../../includes/security.php';
 
 final class PaymentSecurityMonitoringService
 {
-    public const MANAGED_ROLES = ['accounting_admin', 'accounting_officer', 'cashier'];
+    public const MANAGED_ROLES = ['accounting_admin', 'accounting_manager', 'accounting_officer', 'cashier'];
     public const PAGE_SIZES = [25, 50, 100];
     public const FAILED_SIGN_IN_ALERT = 5;
     public const ACCESS_DENIED_ALERT = 5;
@@ -23,7 +23,7 @@ final class PaymentSecurityMonitoringService
         'PAYMONGO_CREDENTIAL_ACCESSED', 'OCR_CONFIGURATION_UPDATED', 'PAYMENT_FEE_POLICY_UPDATED',
         'authenticator_disabled', 'PASSKEY_REMOVED',
     ];
-    private const ROLE_SQL = "('accounting_admin','accounting_officer','cashier')";
+    private const ROLE_SQL = "('accounting_admin','accounting_manager','accounting_officer','cashier')";
     private const WATCHED_ROLE_SQL = "('accounting_admin','accounting_officer','cashier','mis_admin')";
     private const EVENT_ALIASES = [
         'login' => ['type' => 'LOGIN_SUCCESS', 'label' => 'Successful sign-in', 'severity' => 'info', 'result' => 'SUCCESS'],
