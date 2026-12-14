@@ -104,6 +104,7 @@ $service = new CashierSaleVoidService($pdo);
 $request = $service->request(30, 101, 'Student returned the uniform.');
 cashierVoidCheck($request['status'] === 'Pending', 'Cashier request starts Pending');
 cashierVoidCheck((int) $request['requesting_cashier_user_id'] === 101, 'Request records the requesting Cashier');
+cashierVoidCheck(count(array_filter($service->availableLines(101), static fn(array $line): bool => (int) $line['cash_sale_line_id'] === 34)) === 0, 'Invalid full-line amount snapshot is not shown as eligible');
 cashierVoidCheck((float) $request['refund_total'] === 300.0, 'Request snapshots the full line refund amount');
 cashierVoidCheck($request['variant_name_snapshot'] === 'PE Shirt', 'Request preserves the original variant snapshot');
 $duplicate = $service->request(30, 101, 'Duplicate click');
