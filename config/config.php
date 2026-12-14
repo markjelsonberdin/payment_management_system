@@ -163,6 +163,7 @@ $MODULES = [
                 'cashier/payment-collection-portal',
                 'cashier/dashboard',
                 'cashier/walk-in-transaction-history',
+                'cashier/school-sale-void-requests',
             ],
             'Users' => ['mis_admin/payment-user-management'],
             'Integrations' => [
