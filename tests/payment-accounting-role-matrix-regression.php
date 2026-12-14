@@ -172,8 +172,12 @@ $studentBalance = (string) file_get_contents(ROOT_PATH . '/modules/student-porta
 roleCheck(str_contains($cashierDashboard, "money=v=>'₱'") && str_contains($cashierHistory, 'class="payment-table-money">₱'), 'Cashier monetary displays must use the canonical peso symbol');
 roleCheck(str_contains($accountingReport, '₱<?= number_format') && str_contains($studentBalance, '₱<?= number_format'), 'Accounting and student Payment amounts must use the canonical peso symbol');
 $adminDashboard = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_admin/dashboard.php');
-roleCheck(str_contains($adminDashboard, "requirePaymentPermission('billing.bulk.approve')"), 'Accounting Admin dashboard must remain outside Officer report access');
+roleCheck(!str_contains($adminDashboard, "requirePaymentPermission('billing.bulk.approve')"), 'Accounting Admin dashboard must not require Manager-only Bulk Billing approval');
 roleCheck(str_contains($adminDashboard, "requirePaymentPermission('report.view')") && str_contains($adminDashboard, 'AccountingReportingPageService'), 'Accounting Admin dashboard must use its authorized canonical reporting service');
+$managerDashboard = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_manager/dashboard.php');
+roleCheck(str_contains($managerDashboard, "requirePaymentPermission('billing.bulk.approve')") && str_contains($managerDashboard, "requirePaymentPermission('billing.bulk.view')"), 'Accounting Manager dashboard must require both view and approval permissions');
+roleCheck(str_contains($managerDashboard, 'data-approver="1"') && str_contains($managerDashboard, 'data-operator="0"'), 'Manager UI must approve but never process bulk runs');
+roleCheck(str_contains($managedBulkApi, "'approve' => \$service->approve") && str_contains($managedBulkApi, "'billing.bulk.approve'"), 'Managed Billing API must expose Manager-only approval');
 roleCheck(str_contains($adminDashboard, 'window.ACCOUNTING_ADMIN_DASHBOARD_BOOTSTRAP') && str_contains($adminDashboard, 'accountingDashboardContent') && !str_contains($adminDashboard, 'No verified data yet'), 'Accounting Admin dashboard must render the authorized server report bootstrap');
 roleCheck(!str_contains($adminDashboard, 'Collection &amp; Analytics') && !str_contains($adminDashboard, 'collection-reporting-integrated.php'), 'Accounting Admin dashboard must not duplicate the Collection & Analytics sidebar destination as a shortcut');
 $feePolicyPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_admin/payment-fee-policy.php');
