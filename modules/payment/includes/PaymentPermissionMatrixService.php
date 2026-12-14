@@ -199,7 +199,8 @@ final class PaymentPermissionMatrixService
 
     private function critical(string $role, string $permission): bool
     {
-        return $role === 'mis_admin'
-            && in_array($permission, ['payment.mis_overview','payment.permissions.manage'], true);
+        return ($role === 'mis_admin'
+                && in_array($permission, ['payment.mis_overview','payment.permissions.manage'], true))
+            || ($role === 'accounting_manager' && $permission === 'billing.bulk.approve');
     }
 }
