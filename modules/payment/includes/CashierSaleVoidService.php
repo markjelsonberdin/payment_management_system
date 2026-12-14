@@ -20,7 +20,7 @@ final class CashierSaleVoidException extends RuntimeException
  */
 final class CashierSaleVoidService
 {
-    public function __construct(private readonly PDO $pdo)
+    public function __construct(private readonly PDO $pdo, private readonly PaymentAuditOutboxService $outbox)
     {
     }
 
@@ -63,7 +63,7 @@ final class CashierSaleVoidService
     }
 
     /** @return array<string,mixed> */
-    public function request(int $lineId, int $cashierId, string $reason): array
+    public function request(int $lineId, int $cashierId, string $reason, array $actorContext = []): array
     {
         $reason = trim($reason);
         if ($lineId <= 0 || $cashierId <= 0) throw new CashierSaleVoidException('VOID_REQUEST_INVALID', 'Select a valid school-sale line.', 422);
@@ -106,8 +106,18 @@ final class CashierSaleVoidService
                 $correlation,
             ]);
             $requestId = (int) $this->pdo->lastInsertId();
+            $result = $this->detail($requestId);
+            $this->recordOutbox($correlation, [
+                'action' => 'cashier_sale_void_requested',
+                'entity_type' => 'cashier_sale_void_request',
+                'entity_id' => $requestId,
+                'detail' => 'Cashier requested a full-line School Sale cash refund.',
+                'before_state' => null,
+                'after_state' => ['status' => 'Pending', 'cash_sale_line_id' => $lineId, 'refund_total' => (float) $line['line_total']],
+            ], ['cash_sale_line_id' => $lineId, 'cashier_user_id' => $cashierId, 'reason' => $reason], $result, $actorContext);
             $this->pdo->commit();
-            return $this->detail($requestId);
+            $auditStatus = $this->outbox->deliver($correlation);
+            return $result + ['correlation_id' => $correlation, 'audit_status' => strtolower($auditStatus)];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             if ($e instanceof CashierSaleVoidException) throw $e;
@@ -149,7 +159,7 @@ final class CashierSaleVoidService
     }
 
     /** @return array<string,mixed> */
-    public function decide(int $requestId, int $managerId, bool $approve, string $note = ''): array
+    public function decide(int $requestId, int $managerId, bool $approve, string $note = '', array $actorContext = []): array
     {
         if ($requestId <= 0 || $managerId <= 0) throw new CashierSaleVoidException('VOID_DECISION_INVALID', 'A valid request and Manager account are required.', 422);
         $note = trim($note);
@@ -158,6 +168,7 @@ final class CashierSaleVoidService
         }
         if ($approve && mb_strlen($note) > 500) throw new CashierSaleVoidException('DECISION_NOTE_INVALID', 'The Manager note must not exceed 500 characters.', 422);
 
+        $correlation = self::uuid();
         $this->pdo->beginTransaction();
         try {
             $lock = $this->lockSuffix();
@@ -169,14 +180,25 @@ final class CashierSaleVoidService
             if ($request['status'] !== 'Pending') throw new CashierSaleVoidException('VOID_REQUEST_ALREADY_DECIDED', 'Only a Pending void request can be decided.', 409);
 
             if ($approve) {
-                $update = $this->pdo->prepare("UPDATE cashier_sale_void_requests SET status='Approved', approved_by=?, approved_at=CURRENT_TIMESTAMP, decision_note=? WHERE request_id=? AND status='Pending'");
+                $update = $this->pdo->prepare("UPDATE cashier_sale_void_requests SET status='Approved', approved_by=?, approved_at=CURRENT_TIMESTAMP, decision_note=?, decision_correlation_id=? WHERE request_id=? AND status='Pending'");
             } else {
-                $update = $this->pdo->prepare("UPDATE cashier_sale_void_requests SET status='Rejected', rejected_by=?, rejected_at=CURRENT_TIMESTAMP, decision_note=? WHERE request_id=? AND status='Pending'");
+                $update = $this->pdo->prepare("UPDATE cashier_sale_void_requests SET status='Rejected', rejected_by=?, rejected_at=CURRENT_TIMESTAMP, decision_note=?, decision_correlation_id=? WHERE request_id=? AND status='Pending'");
             }
-            $update->execute([$managerId, $note !== '' ? $note : null, $requestId]);
+            $update->execute([$managerId, $note !== '' ? $note : null, $correlation, $requestId]);
             if ($update->rowCount() !== 1) throw new CashierSaleVoidException('VOID_DECISION_CONFLICT', 'The request changed while the decision was being saved.', 409);
+            $result = $this->detail($requestId);
+            $decision = $approve ? 'Approved' : 'Rejected';
+            $this->recordOutbox($correlation, [
+                'action' => $approve ? 'cashier_sale_void_approved' : 'cashier_sale_void_rejected',
+                'entity_type' => 'cashier_sale_void_request',
+                'entity_id' => $requestId,
+                'detail' => 'Accounting Manager ' . strtolower($decision) . ' a School Sale cash-refund request.',
+                'before_state' => ['status' => 'Pending'],
+                'after_state' => ['status' => $decision, 'decision_note' => $note],
+            ], ['request_id' => $requestId, 'manager_user_id' => $managerId, 'decision' => $decision, 'note' => $note], $result, $actorContext);
             $this->pdo->commit();
-            return $this->detail($requestId);
+            $auditStatus = $this->outbox->deliver($correlation);
+            return $result + ['correlation_id' => $correlation, 'audit_status' => strtolower($auditStatus)];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             if ($e instanceof CashierSaleVoidException) throw $e;
@@ -185,7 +207,7 @@ final class CashierSaleVoidService
     }
 
     /** @return array<string,mixed> */
-    public function execute(int $requestId, int $cashierId): array
+    public function execute(int $requestId, int $cashierId, array $actorContext = []): array
     {
         if ($requestId <= 0 || $cashierId <= 0) throw new CashierSaleVoidException('VOID_EXECUTION_INVALID', 'A valid approved request and cashier account are required.', 422);
         $this->pdo->beginTransaction();
@@ -215,7 +237,7 @@ final class CashierSaleVoidService
             }
 
             $refundSlip = 'VOID-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
-            $correlation = (string) $request['correlation_id'];
+            $correlation = self::uuid();
             $idempotency = 'VOID-REQUEST-' . $requestId;
             $header = $this->pdo->prepare("INSERT INTO cashier_sale_voids
                 (original_cashier_transaction_id, original_cash_sale_id, cashier_user_id,
@@ -251,11 +273,21 @@ final class CashierSaleVoidService
                 $request['variant_name_snapshot'] !== null ? (string) $request['variant_name_snapshot'] : null,
             ]);
 
-            $update = $this->pdo->prepare("UPDATE cashier_sale_void_requests SET status='Executed', executed_by=?, cashier_sale_void_id=?, executed_at=CURRENT_TIMESTAMP WHERE request_id=? AND status='Approved'");
-            $update->execute([$cashierId, $voidId, $requestId]);
+            $update = $this->pdo->prepare("UPDATE cashier_sale_void_requests SET status='Executed', executed_by=?, cashier_sale_void_id=?, executed_at=CURRENT_TIMESTAMP, execution_correlation_id=? WHERE request_id=? AND status='Approved'");
+            $update->execute([$cashierId, $voidId, $correlation, $requestId]);
             if ($update->rowCount() !== 1) throw new CashierSaleVoidException('VOID_EXECUTION_CONFLICT', 'The request changed while the refund was being recorded.', 409);
+            $result = $this->detail($requestId);
+            $this->recordOutbox($correlation, [
+                'action' => 'cashier_sale_void_executed',
+                'entity_type' => 'cashier_sale_void',
+                'entity_id' => $voidId,
+                'detail' => 'Cashier executed a Manager-approved full-line School Sale cash refund.',
+                'before_state' => ['request_status' => 'Approved'],
+                'after_state' => ['request_status' => 'Executed', 'refund_slip_number' => $refundSlip, 'refund_total' => (float) $request['refund_total']],
+            ], ['request_id' => $requestId, 'cashier_user_id' => $cashierId, 'refund_total' => (float) $request['refund_total']], $result, $actorContext);
             $this->pdo->commit();
-            return $this->detail($requestId);
+            $auditStatus = $this->outbox->deliver($correlation);
+            return $result + ['correlation_id' => $correlation, 'audit_status' => strtolower($auditStatus)];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             if ($e instanceof CashierSaleVoidException) throw $e;
@@ -313,6 +345,31 @@ final class CashierSaleVoidService
         $reversed = $this->pdo->prepare('SELECT 1 FROM cash_sale_line_reversals WHERE original_cash_sale_line_id=? LIMIT 1');
         $reversed->execute([(int) $line['cash_sale_line_id']]);
         if ($reversed->fetchColumn()) throw new CashierSaleVoidException('SALE_LINE_ALREADY_VOIDED', 'This sale line has already been refunded.', 409);
+    }
+
+    /** @param array<string,mixed> $event @param array<string,mixed> $request @param array<string,mixed> $result @param array<string,mixed> $actorContext */
+    private function recordOutbox(string $correlationId, array $event, array $request, array $result, array $actorContext): void
+    {
+        CatalogCorrelationId::assertValid($correlationId);
+        $this->outbox->insertPending(
+            $correlationId,
+            CatalogCanonicalJson::fingerprint($request),
+            [
+                'action' => $event['action'],
+                'module_key' => 'payment',
+                'entity_type' => $event['entity_type'],
+                'entity_id' => $event['entity_id'],
+                'detail' => $event['detail'],
+                'before_state' => $event['before_state'],
+                'after_state' => $event['after_state'],
+                'actor_user_id' => $actorContext['user_id'] ?? null,
+                'actor_user_name' => $actorContext['user_name'] ?? null,
+                'actor_role_key' => $actorContext['role_key'] ?? null,
+                'actor_ip_address' => $actorContext['ip_address'] ?? null,
+                'actor_user_agent' => $actorContext['user_agent'] ?? null,
+            ],
+            $result
+        );
     }
 
     private function lockSuffix(): string
