@@ -6,6 +6,7 @@ final class PaymentPermissionMatrixService
     public const ROLES = [
         'mis_admin' => 'MIS Admin',
         'accounting_admin' => 'Accounting Admin',
+        'accounting_manager' => 'Accounting Manager',
         'accounting_officer' => 'Accounting Officer',
         'cashier' => 'Cashier',
     ];
