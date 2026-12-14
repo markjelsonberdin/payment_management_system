@@ -33,6 +33,14 @@ final class BillingCorrectionRequestService
         try {
             $snapshot = $this->itemSnapshot($billingItemId, true);
             if (!$snapshot) throw new BillingCorrectionWorkflowException('BILLING_ITEM_NOT_FOUND', 'Billing item was not found.', 404);
+            if ((float)$snapshot['amount'] <= 0 || (float)$snapshot['paid_amount'] < 0 || (float)$snapshot['remaining_amount'] < 0 ||
+                !in_array((string)$snapshot['status'], ['Unpaid','Partial','Paid'], true) ||
+                abs(((float)$snapshot['amount'] - (float)$snapshot['paid_amount']) - (float)$snapshot['remaining_amount']) > 0.01) {
+                throw new BillingCorrectionWorkflowException('CORRECTION_TARGET_INCONSISTENT', 'The current billing item has inconsistent amount, paid, remaining, or status values. Resolve the source record before requesting a correction.', 409);
+            }
+            if (abs((float)$requestedAmount - (float)$snapshot['amount']) < 0.001) {
+                throw new BillingCorrectionWorkflowException('CORRECTION_NO_CHANGE', 'The proposed amount is the same as the current amount.');
+            }
             if ((float)$requestedAmount < (float)$snapshot['paid_amount']) {
                 throw new BillingCorrectionWorkflowException('CORRECTION_BELOW_PAID_AMOUNT', 'The proposed amount cannot be lower than the amount already paid.');
             }
