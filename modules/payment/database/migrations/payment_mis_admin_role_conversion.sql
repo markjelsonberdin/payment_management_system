@@ -8,7 +8,7 @@ ON DUPLICATE KEY UPDATE label=VALUES(label), description=VALUES(description), is
 
 INSERT INTO roles (role_key, label, description, is_system)
 VALUES
- ('accounting_admin', 'Accounting Admin', 'Financial authority: fee management, bulk approval, financial review, AR oversight, reports, and payment-verification oversight', 1),
+ ('accounting_admin', 'Accounting Admin', 'Fee catalogue and Fee Version configuration, activation, financial review, AR oversight, and reports', 1),
  ('accounting_officer', 'Accounting Officer', 'Financial operations: individual billing, managed bulk creation and processing, payment verification, concerns, ledger, and AR monitoring', 1),
  ('cashier', 'Cashier', 'Walk-in collection, receipts, and limited payment lookup only', 1)
 ON DUPLICATE KEY UPDATE label=VALUES(label), description=VALUES(description), is_system=VALUES(is_system);
