@@ -49,6 +49,7 @@ final class PaymentSecurityMonitoringService
         'PAYMENT_USER_ROLE_CHANGED' => ['type' => 'PAYMENT_USER_ROLE_CHANGED', 'label' => 'Payment role changed', 'severity' => 'info', 'result' => 'SUCCESS'],
         'accounting_user_password_reset' => ['type' => 'PAYMENT_USER_PASSWORD_RESET', 'label' => 'Password reset', 'severity' => 'info', 'result' => 'SUCCESS'],
         'accounting_user_status' => ['type' => 'PAYMENT_USER_STATUS_CHANGED', 'label' => 'Account status changed', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'managed_bulk_approve' => ['type' => 'MANAGED_BULK_RUN_APPROVED', 'label' => 'Managed Bulk Billing run approved', 'severity' => 'info', 'result' => 'SUCCESS'],
     ];
     /** What staff did themselves. These always belong to the person who acted. */
     private const ACTIVITY_ALIASES = [
