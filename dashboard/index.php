@@ -14,7 +14,7 @@ requireAuth();
 $dashboardRoleKey = smsNormalizeRoleKey(getCurrentUserRoleKey());
 $paymentDashboardRoutes = [
     'accounting_officer' => '/modules/payment/pages/accounting/dashboard-integrated.php',
-    'accounting_admin' => '/modules/payment/pages/accounting_admin/dashboard.php',
+    'accounting_admin' => '/modules/payment/pages/accounting_admin/dashboard.php',\n    'accounting_manager' => '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php',
     'mis_admin' => '/modules/payment/pages/mis_admin/dashboard.php',
     'cashier' => '/modules/payment/pages/cashier/dashboard.php',
     'student' => '/modules/student-portal/pages/account-balance.php',
