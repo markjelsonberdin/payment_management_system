@@ -39,6 +39,7 @@ $pdo->exec("CREATE TABLE cash_sale_items (
     cash_sale_line_id INTEGER PRIMARY KEY,
     cash_sale_id INTEGER NOT NULL,
     item_name_snapshot TEXT NOT NULL,
+    variant_name_snapshot TEXT NULL,
     quantity INTEGER NOT NULL,
     unit_price_snapshot NUMERIC NOT NULL,
     line_total NUMERIC NOT NULL
@@ -53,6 +54,7 @@ $pdo->exec("CREATE TABLE cashier_sale_void_requests (
     unit_price_snapshot NUMERIC NOT NULL,
     refund_total NUMERIC NOT NULL,
     item_name_snapshot TEXT NOT NULL,
+    variant_name_snapshot TEXT NULL,
     reason TEXT NOT NULL,
     status TEXT NOT NULL,
     approved_by INTEGER,
@@ -96,13 +98,14 @@ $pdo->exec("CREATE TABLE cash_sale_line_reversals (
 $pdo->exec("INSERT INTO students VALUES (1,'2026-0001','Test Student')");
 $pdo->exec("INSERT INTO cashier_transactions VALUES (10,101,'SCHOOL_SALE','Completed'),(11,101,'MIXED','Completed')");
 $pdo->exec("INSERT INTO cash_sales VALUES (20,1,101,10,'OR-1001',300,'Completed','2026-12-14 10:00:00'),(21,1,101,11,'OR-1002',100,'Completed','2026-12-14 10:05:00')");
-$pdo->exec("INSERT INTO cash_sale_items VALUES (30,20,'School Uniform',2,150,300),(31,21,'Mixed transaction item',1,100,100)");
+$pdo->exec("INSERT INTO cash_sale_items VALUES (30,20,'School Uniform','PE Shirt',2,150,300),(31,21,'Mixed transaction item',NULL,1,100,100)");
 $service = new CashierSaleVoidService($pdo);
 
 $request = $service->request(30, 101, 'Student returned the uniform.');
 cashierVoidCheck($request['status'] === 'Pending', 'Cashier request starts Pending');
 cashierVoidCheck((int) $request['requesting_cashier_user_id'] === 101, 'Request records the requesting Cashier');
 cashierVoidCheck((float) $request['refund_total'] === 300.0, 'Request snapshots the full line refund amount');
+cashierVoidCheck($request['variant_name_snapshot'] === 'PE Shirt', 'Request preserves the original variant snapshot');
 $duplicate = $service->request(30, 101, 'Duplicate click');
 cashierVoidCheck((int) $duplicate['request_id'] === (int) $request['request_id'] && !empty($duplicate['duplicate_request']), 'Duplicate request reuses the active request without creating another');
 
@@ -120,6 +123,7 @@ cashierVoidCheck($executed['status'] === 'Executed' && (int) $executed['executed
 cashierVoidCheck((int) $executed['cashier_sale_void_id'] === 1, 'Execution links the immutable refund header');
 cashierVoidCheck((int) $pdo->query('SELECT COUNT(*) FROM cashier_sale_voids')->fetchColumn() === 1, 'Exactly one refund header is recorded');
 cashierVoidCheck((int) $pdo->query('SELECT COUNT(*) FROM cash_sale_line_reversals')->fetchColumn() === 1, 'Exactly one immutable full-line reversal is recorded');
+cashierVoidCheck($pdo->query('SELECT variant_name_snapshot FROM cash_sale_line_reversals')->fetchColumn() === 'PE Shirt', 'Immutable reversal preserves the original variant snapshot');
 cashierVoidCheck((float) $pdo->query('SELECT cash_refunded FROM cashier_sale_voids')->fetchColumn() === 300.0, 'Cash refund equals the full original line total');
 $retry = $service->execute((int) $request['request_id'], 101);
 cashierVoidCheck((int) $retry['cashier_sale_void_id'] === (int) $executed['cashier_sale_void_id'], 'Repeated execution is idempotent and does not create a second refund');
