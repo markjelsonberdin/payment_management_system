@@ -190,12 +190,12 @@ final class CashierSaleVoidService
             $stmt->execute([$requestId]);
             $request = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$request) throw new CashierSaleVoidException('VOID_REQUEST_NOT_FOUND', 'The void request was not found.', 404);
+            if ((int) $request['requesting_cashier_user_id'] !== $cashierId) throw new CashierSaleVoidException('VOID_EXECUTOR_MISMATCH', 'Only the requesting Cashier may execute or view this request.', 403);
             if ($request['status'] === 'Executed') {
                 $this->pdo->commit();
                 return $this->detail($requestId);
             }
             if ($request['status'] !== 'Approved') throw new CashierSaleVoidException('VOID_APPROVAL_REQUIRED', 'A Manager-approved request is required before the Cashier can issue the refund.', 409);
-            if ((int) $request['requesting_cashier_user_id'] !== $cashierId) throw new CashierSaleVoidException('VOID_EXECUTOR_MISMATCH', 'Only the requesting Cashier may execute this approved refund.', 403);
 
             $line = $this->lockedSaleLine((int) $request['original_cash_sale_line_id'], $cashierId);
             if (!$line) throw new CashierSaleVoidException('SALE_LINE_NOT_FOUND', 'The original School Sale line is no longer available.', 404);
