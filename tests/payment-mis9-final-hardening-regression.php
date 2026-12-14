@@ -52,7 +52,7 @@ mis9check(str_contains($overview, "actorRow['status'] !== 'active'"), 'Overview 
 mis9check(str_contains($overview, "actorRow['role_key'] !== getCurrentUserRoleKey()"), 'Overview rejects stale role');
 mis9check(str_contains($overview, "!== 'GET'") && str_contains($overview, '405'), 'Overview method allowlist');
 
-$deniedRoles = ['accounting_admin', 'accounting_officer', 'cashier', 'student', 'finance', 'payment_admin', 'superadmin', 'unknown_role'];
+$deniedRoles = ['accounting_admin', 'accounting_manager', 'accounting_officer', 'cashier', 'student', 'finance', 'payment_admin', 'superadmin', 'unknown_role'];
 $misPermissions = ['payment.mis_overview', 'payment_users.view', 'integration.paymongo.manage',
     'integration.ocr.manage', 'payment.security.view'];
 foreach ($deniedRoles as $role) foreach ($misPermissions as $permission) {
@@ -75,7 +75,7 @@ $personnel = $read('modules/payment/includes/PaymentPersonnelService.php');
 foreach (['verifyCsrfToken', 'METHOD_NOT_ALLOWED', 'ACTOR_SESSION_STALE', 'smsBumpUserKickEpoch'] as $control) {
     mis9check(str_contains($personnelApi . $personnel, $control), "Personnel control $control");
 }
-foreach (['accounting_admin', 'accounting_officer', 'cashier'] as $role) {
+foreach (['accounting_admin', 'accounting_manager', 'accounting_officer', 'cashier'] as $role) {
     mis9check(str_contains($personnel, "'$role'"), "Managed role $role");
 }
 mis9check(!preg_match('/managedRoles[^;]*(?:mis_admin|student)/s', $personnel), 'MIS and Student excluded from managed roles');
@@ -122,7 +122,7 @@ foreach (['AUB Bank Reconciliation', 'Fee Setup', 'Student Billing', 'Payment Ap
 foreach (['Users', 'Integrations', 'Security'] as $group) {
     mis9check(str_contains($config, "'$group'"), "Navigation group $group");
 }
-mis9check(!str_contains($auth, "overview_group_label'] = 'Dashboard'") && str_contains($sidebar, "\$dashboardLabel = in_array(\$paymentRoleKey, ['accounting_officer', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview';") && str_contains($sidebar, "if (!\$isMisOverview || \$paymentRoleKey === 'mis_admin')"), 'Dashboard and Overview remain separate under their configured sections');
+mis9check(!str_contains($auth, "overview_group_label'] = 'Dashboard'") && str_contains($sidebar, "\$dashboardLabel = in_array(\$paymentRoleKey, ['accounting_officer', 'accounting_admin', 'accounting_manager', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview';") && str_contains($sidebar, "if (!\$isMisOverview || \$paymentRoleKey === 'mis_admin')"), 'Dashboard and Overview remain separate under their configured sections');
 mis9check(str_contains($sidebar, "module['overview_group_label']"), 'Optional navigation metadata');
 mis9check(!str_contains($config, "'MIS ADMIN PORTAL'"), 'Legacy flat MIS group absent');
 
