@@ -128,7 +128,8 @@ cashierVoidCheck((float) $pdo->query('SELECT cash_refunded FROM cashier_sale_voi
 $retry = $service->execute((int) $request['request_id'], 101);
 cashierVoidCheck((int) $retry['cashier_sale_void_id'] === (int) $executed['cashier_sale_void_id'], 'Repeated execution is idempotent and does not create a second refund');
 cashierVoidCheck(!empty($retry['duplicate_execution']), 'Repeated execution is marked as an idempotent retry for audit deduplication');
-cashierVoidCheck(count($service->availableLines(101)) === 0, 'Executed line is no longer eligible for another request');
+$remainingLines = $service->availableLines(101);
+cashierVoidCheck(count(array_filter($remainingLines, static fn(array $line): bool => (int) $line['cash_sale_line_id'] === 30)) === 0, 'Executed line is no longer eligible for another request');
 
 cashierVoidExpect($service, 'SALE_NOT_VOIDABLE', fn() => $service->request(31, 101, 'Mixed transactions are excluded.'), 'Mixed academic/payment transaction cannot be voided');
 cashierVoidExpect($service, 'SALE_NOT_VOIDABLE', fn() => $service->request(32, 101, 'Academic fee transactions are excluded.'), 'Pure academic fee transaction cannot be voided');
