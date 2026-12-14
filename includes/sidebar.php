@@ -83,6 +83,9 @@ $studentNavGroups = [
                 <?php
                 $paymentRoleKey = smsNormalizeRoleKey($roleKey);
                 $paymentGroupLabelsByRole = [
+                    'accounting_manager' => [
+                        'ACCOUNTING MANAGER PORTAL' => 'MANAGER APPROVALS',
+                    ],
                     'accounting_admin' => [
                         'ACCOUNTING PORTAL' => 'TRANSACTIONS',
                         'ACCOUNTING ADMIN PORTAL' => 'CONFIGURATIONS',
@@ -103,6 +106,8 @@ $studentNavGroups = [
                         $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting/dashboard.php';
                     } elseif ($paymentRoleKey === 'accounting_admin') {
                         $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php';
+                    } elseif ($paymentRoleKey === 'accounting_manager') {
+                        $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php';
                     }
                     ?>
                     <?php $dashboardLabel = in_array($paymentRoleKey, ['accounting_officer', 'accounting_admin', 'accounting_manager', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview'; ?>
@@ -126,7 +131,9 @@ $studentNavGroups = [
                     }
                     $moduleLabel = ($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_admin')
                         ? 'Accounting Admin'
-                        : (string) ($module['label'] ?? ''));
+                        : (($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_manager')
+                            ? 'Accounting Manager'
+                            : (string) ($module['label'] ?? ''));
                     $moduleInMaint = smsIsModuleInMaintenance((string) $navModuleKey);
                     ?>
                     <?php if (!$isMisOverview || $paymentRoleKey === 'mis_admin'): ?>
