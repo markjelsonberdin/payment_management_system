@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return `<span class="badge mis-status-badge bg-${kind}">${esc(displayLabel(value))}</span>`;
   }
   function roleLabel(role) {
-    return role === 'accounting_admin' ? 'Accounting Admin' : role === 'accounting_officer' ? 'Accounting Officer' : role === 'cashier' ? 'Cashier' : role === 'mis_admin' ? 'MIS Admin' : 'Unknown';
+    return role === 'accounting_manager' ? 'Accounting Manager' : role === 'accounting_admin' ? 'Accounting Admin' : role === 'accounting_officer' ? 'Accounting Officer' : role === 'cashier' ? 'Cashier' : role === 'mis_admin' ? 'MIS Admin' : 'Unknown';
   }
   function dateTime(value) {
     if (!value) return '—';
