@@ -28,6 +28,26 @@ BEGIN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'C4 prerequisite missing: cash_sales.cashier_transaction_id is required';
     END IF;
+
+    SELECT COUNT(*) INTO missing_count
+      FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'cashier_transactions'
+       AND column_name = 'cashier_user_id';
+    IF missing_count <> 1 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'C4 prerequisite missing: cashier_transactions.cashier_user_id is required';
+    END IF;
+
+    SELECT COUNT(*) INTO missing_count
+      FROM information_schema.columns
+     WHERE table_schema = DATABASE()
+       AND table_name = 'cash_sale_items'
+       AND column_name = 'variant_name_snapshot';
+    IF missing_count <> 1 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'C4 prerequisite missing: cash_sale_items.variant_name_snapshot is required';
+    END IF;
 END//
 DELIMITER ;
 CALL c4_assert_cashier_void_approval_prerequisites();
