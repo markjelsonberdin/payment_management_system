@@ -24,10 +24,11 @@
       return;
     }
     list.innerHTML = `<div class="table-responsive"><table class="table align-middle">
-      <thead><tr><th>Request / Sale</th><th>Student</th><th>Item</th><th>Refund</th><th>Cashier reason</th><th>Manager decision</th></tr></thead>
+      <thead><tr><th>Request / Sale</th><th>Student</th><th>Cashier</th><th>Item</th><th>Refund</th><th>Cashier reason</th><th>Manager decision</th></tr></thead>
       <tbody>${requests.map(request => `<tr>
         <td>#${Number(request.request_id)}<small class="d-block text-muted">OR ${esc(request.receipt_number)} · ${esc(request.sold_at)}</small></td>
         <td>${esc(request.student_number)}<small class="d-block text-muted">${esc(request.full_name)}</small></td>
+        <td>#${Number(request.requesting_cashier_user_id)}</td>
         <td>${esc(request.item_name_snapshot)}<small class="d-block text-muted">Full line · Qty ${Number(request.quantity_snapshot)}</small></td>
         <td class="fw-semibold">${money(request.refund_total)}</td>
         <td>${esc(request.reason)}</td>
