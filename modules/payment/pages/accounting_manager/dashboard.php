@@ -61,6 +61,7 @@ renderBreadcrumbs($breadcrumbs);
         <div class="card-body">
             <?php if ($cashierVoidEnabled): ?>
                 <div id="cashierVoidApprovalApp" data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sale-voids.php', ENT_QUOTES, 'UTF-8') ?>" data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+                    <div id="cashierVoidApprovalNotice" class="small mb-2" aria-live="polite"></div>
                     <div id="cashierVoidApprovalList" aria-live="polite">Loading Cashier void requests…</div>
                 </div>
             <?php else: ?>
