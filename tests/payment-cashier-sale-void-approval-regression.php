@@ -127,6 +127,7 @@ cashierVoidCheck($pdo->query('SELECT variant_name_snapshot FROM cash_sale_line_r
 cashierVoidCheck((float) $pdo->query('SELECT cash_refunded FROM cashier_sale_voids')->fetchColumn() === 300.0, 'Cash refund equals the full original line total');
 $retry = $service->execute((int) $request['request_id'], 101);
 cashierVoidCheck((int) $retry['cashier_sale_void_id'] === (int) $executed['cashier_sale_void_id'], 'Repeated execution is idempotent and does not create a second refund');
+cashierVoidCheck(!empty($retry['duplicate_execution']), 'Repeated execution is marked as an idempotent retry for audit deduplication');
 cashierVoidCheck(count($service->availableLines(101)) === 0, 'Executed line is no longer eligible for another request');
 
 cashierVoidExpect($service, 'SALE_NOT_VOIDABLE', fn() => $service->request(31, 101, 'Mixed transactions are excluded.'), 'Mixed academic/payment transaction cannot be voided');
