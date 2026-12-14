@@ -145,7 +145,7 @@ Current status flow:
 - `PendingManagerReview` → `Rejected`
 - `PendingManagerReview` → `Stale` if the original billing item changed after submission.
 
-The service snapshots the original billing item and proposed amount, requires a reason, prevents duplicate open requests, rejects maker self-approval, checks that the target snapshot has not changed, and records request/decision events. A proposed amount below the already-paid amount is rejected.
+The service snapshots the original billing item and proposed amount, requires a reason, prevents duplicate open requests, rejects maker self-approval, checks that the target snapshot has not changed, and records request/decision events. A proposed amount below the already-paid amount is rejected. The current request form does not yet attach supporting evidence files; evidence upload/reference capture remains a requirement before production use of posted-financial corrections.
 
 **Critical limitation:** Manager approval creates a `billing_adjustment_intents` row with `posting_status = AwaitingLedgerIntegration`. It does not update `billing_items`, `billing`, `payments`, or `payment_allocations`. The Manager UI explicitly states that no balance is changed. This is an approval intent, not a posted compensating adjustment.
 
