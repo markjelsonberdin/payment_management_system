@@ -107,3 +107,10 @@ Run against a confirmed isolated/read-only connection; do not apply or repair an
 The code audit confirms that Payment uses billing headers/items and payment allocations as its operational financial source of truth; it does not yet have an integrated academic adjustment/credit ledger. The current OR-03 implementation is a request-and-approval intent only and lacks the evidence fields required by the final policy.
 
 The source/code portion of Phase 1 is complete. The live database portion is pending because the local MariaDB service is not running on the configured port. No source code, live payment data, production setting, or database migration was changed by this audit. Use the read-only checks in Section 5 before designing the final compensating-adjustment and student-credit posting contract.
+
+
+## Phase 3 follow-up — local recovered database snapshot
+
+The Phase 1 note that the local DB connection was unavailable describes the state at the time of that audit. A later Phase 3 review recovered a copy of the local XAMPP data directory, inspected it through a read-only recovery instance, and restored a logical dump to a fresh local data directory. The rebuilt local MariaDB now starts normally. No production host was accessed and no production migration was executed.
+
+See [OR-03 Phase 3 — Read-Only Database Verification](or03-database-verification-phase3.md) for the actual local schema, trigger, constraint, reconciliation, migration-state, and recovery findings. The local results must not be treated as production verification.
