@@ -85,7 +85,7 @@ renderBreadcrumbs($breadcrumbs);
      <select class="form-select" id="roleFilter">
       <option value="">All Roles</option>
       <option value="mis_admin">MIS Admin</option>
-      <option value="accounting_admin">Accounting Admin</option>
+      <option value="accounting_admin">Accounting Admin</option>\n          <option value="accounting_manager">Accounting Manager</option>\n       <option value="accounting_manager">Accounting Manager</option>
       <option value="accounting_officer">Accounting Officer</option>
       <option value="cashier">Cashier</option>
      </select>
