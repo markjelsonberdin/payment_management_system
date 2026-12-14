@@ -56,7 +56,8 @@ final class ManagedBillingRunService
 
         $this->pdo->beginTransaction();
         try {
-            $query = $this->pdo->prepare('SELECT run_id, status, initiated_by FROM billing_runs WHERE run_id = ? FOR UPDATE');
+            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+            $query = $this->pdo->prepare('SELECT run_id, status, initiated_by FROM billing_runs WHERE run_id = ?' . $lock);
             $query->execute([$runId]);
             $run = $query->fetch(PDO::FETCH_ASSOC);
             if (!$run) {
