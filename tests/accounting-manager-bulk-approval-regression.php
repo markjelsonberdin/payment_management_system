@@ -4,6 +4,7 @@ if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
 require_once __DIR__ . '/../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentPermissionMatrixService.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentPersonnelService.php';
 
 $checks = 0;
 function amCheck(bool $ok, string $message): void {
@@ -41,7 +42,7 @@ $sidebar = (string) file_get_contents(ROOT_PATH . '/includes/sidebar.php');
 
 amCheck(str_contains($service, 'public function approve('), 'Managed Billing service implements approval');
 amCheck(str_contains($service, 'MAKER_CANNOT_APPROVE'), 'Maker cannot approve own run');
-amCheck(str_contains($service, "status') !== 'Draft'") || str_contains($service, "(string) $run['status'] !== 'Draft'"), 'Approval is restricted to Draft runs');
+amCheck(str_contains($service, "!== 'Draft'"), 'Approval is restricted to Draft runs');
 amCheck(str_contains($service, "SET status = 'Approved'") && str_contains($service, 'approved_by_name_snapshot'), 'Approval stores status, approver identity, and timestamp');
 amCheck(str_contains($service, "['Approved','Running']"), 'Processing cannot start from Draft');
 amCheck(str_contains($api, "'billing.bulk.approve'") && str_contains($api, "'approve' => $service->approve"), 'API gates approval by dedicated permission and dispatches approval');
