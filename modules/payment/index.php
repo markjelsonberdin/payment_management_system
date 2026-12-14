@@ -56,6 +56,7 @@ $pageDescriptions = [
     'cashier/dashboard' => 'Review collections and cashier activity.',
     'cashier/school-sales' => 'Sell configured school items.',
     'cashier/walk-in-transaction-history' => 'Find completed collections and receipts.',
+    'cashier/school-sale-void-requests' => 'Request and execute Manager-approved full-line School Sale cash refunds.',
     'mis_admin/dashboard' => 'Payment system health and operational status.',
     'mis_admin/payment-user-management' => 'Manage Payment staff access.',
     'mis_admin/online-payment-integration' => 'Configure PayMongo integration.',
