@@ -151,7 +151,7 @@ $MODULES = [
                 'accounting/bank-reconciliation',
                 'accounting/collection-reporting-analytics',
             ],
-            'ACCOUNTING ADMIN PORTAL' => [
+            'ACCOUNTING MANAGER PORTAL' => [\n                'accounting_manager/bulk-billing-approvals',\n            ],\n            'ACCOUNTING ADMIN PORTAL' => [
                 'accounting_admin/payment-fee-policy',
                 'accounting/fee-setup-configuration',
                 'accounting_admin/school-sales-catalog',
@@ -171,7 +171,7 @@ $MODULES = [
         'pages' => [
             // Accounting / Cashier Pages
             ['slug' => 'accounting/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.individual.process'],
-            ['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.bulk.approve'],
+            ['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'report.view'],\n            ['slug' => 'accounting_manager/bulk-billing-approvals', 'title' => 'Bulk Billing Approvals', 'permission' => 'billing.bulk.view'],
             ['slug' => 'accounting_admin/payment-fee-policy', 'title' => 'Fee Policies', 'permission' => 'fee.manage'],
             ['slug' => 'accounting/fee-setup-configuration', 'title' => 'Fee Setup Configuration', 'permission' => 'fee.view'],
             ['slug' => 'accounting/student-billing-invoicing', 'title' => 'Student Billing & Invoicing', 'permission' => 'billing.individual.process'],
