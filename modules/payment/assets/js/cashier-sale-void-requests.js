@@ -18,6 +18,11 @@
     const body = await response.json();
     if (!response.ok || !body.ok) throw new Error(body.message || body.error || 'School Sale void request failed.');
     if (body.csrf_token) csrf = body.csrf_token;
+    const notice = document.getElementById('cashierVoidNotice');
+    if (notice && body.data?.audit_status) {
+      notice.textContent = body.data.audit_status === 'delivered' ? 'Action saved and audit event delivered.' : 'Action saved; audit event delivery status: ' + body.data.audit_status + '. The durable outbox will retry if needed.';
+      notice.className = 'small mb-2 ' + (body.data.audit_status === 'delivered' ? 'text-success' : 'text-warning');
+    }
     return body.data;
   };
   const renderLines = lines => {
