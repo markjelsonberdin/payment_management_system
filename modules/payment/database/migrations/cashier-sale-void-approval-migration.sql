@@ -48,6 +48,17 @@ BEGIN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'C4 prerequisite missing: cash_sale_items.variant_name_snapshot is required';
     END IF;
+
+    SELECT COUNT(*) INTO missing_count
+      FROM information_schema.statistics
+     WHERE table_schema = DATABASE()
+       AND table_name = 'payment_audit_outbox'
+       AND index_name = 'uq_payment_audit_outbox_correlation'
+       AND non_unique = 0;
+    IF missing_count <> 1 THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Audit prerequisite missing: payment_audit_outbox must enforce unique correlation IDs';
+    END IF;
 END//
 DELIMITER ;
 CALL c4_assert_cashier_void_approval_prerequisites();
