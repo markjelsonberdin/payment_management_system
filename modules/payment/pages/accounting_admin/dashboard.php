@@ -12,7 +12,6 @@ require_once __DIR__ . '/../../database/db_connect.php';
 require_once __DIR__ . '/../../includes/AccountingReportingPageService.php';
 
 requireAuth();
-requirePaymentPermission('billing.bulk.approve');
 requirePaymentPermission('report.view');
 
 $isRefreshRequest = isset($_GET['format']) && $_GET['format'] === 'json';
