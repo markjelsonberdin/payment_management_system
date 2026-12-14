@@ -4,6 +4,8 @@
 **Status:** Code added; isolated regression execution and migrations pending  
 **Production:** Not deployed; no database changes executed
 
+**Canonical technical specification:** [OR-03 Financial Adjustment Technical Specification](or03-financial-adjustment-technical-specification.md). This note records current branch behavior; the linked document defines required target behavior.
+
 ## 1. Managed Billing Draft revision
 
 | Component | Implementation |
@@ -25,7 +27,7 @@ Guards:
 - Production cohort membership is re-fetched from Registrar.
 - Existing Standard fee selections are preserved; only active One-Time fee selections can change.
 - Every revision requires a reason.
-- The run remains Draft and still needs Accounting Manager approval before processing.
+- The run remains Draft and still needs Accounting Manager approval before processing. Target policy requires the decision to store the exact approved revision number and snapshot hash; any later edit invalidates approval.
 
 ## 2. Posted-financial correction request and Manager decision
 
@@ -41,7 +43,7 @@ Guards:
 | Manager UI | Correction request queue on Accounting Manager dashboard |
 
 Actions:
-- `request_amount_change`: Officer submits billing item ID, proposed amount, and reason. The service snapshots original values and does not mutate the billing item.
+- `request_amount_change`: Current branch accepts a billing item ID, proposed amount, and reason; it snapshots original values and does not mutate the item. Target policy additionally requires an uploaded document and reference number, and requires Manager approval bound to the exact immutable request version.
 - `list_pending`: Manager views requests awaiting review.
 - `decide`: a different Manager approves or rejects with a required decision reason.
 
@@ -51,7 +53,7 @@ Request states:
 - `Rejected`
 - `Stale`
 
-Guards include maker/checker separation, one open request per item, no proposed amount below paid amount, and a fresh original-value comparison before a Manager decision. The current request captures a mandatory reason and before/after amount snapshots, but does not yet attach supporting evidence files; evidence upload/reference capture remains a pre-production requirement.
+Guards include maker/checker separation, one open request per item, no proposed amount below paid amount, and a fresh original-value comparison before a Manager decision. The current request captures a mandatory reason and before/after amount snapshots, but does not yet attach the required supporting document or reference number. Evidence capture remains a pre-production requirement. Pending and approved-but-unposted requests must not affect any financial output.
 
 ## 3. Critical posting boundary
 
@@ -67,7 +69,7 @@ Full OR-03 completion still requires a ledger-aware compensating adjustment writ
 - cashier payable/payment validation;
 - accounting reports, ledger exports, receipts, and audit history.
 
-No generic update to posted financial records is permitted.
+No generic update to posted financial records is permitted. Use the canonical OR-03 specification for effective billing, outstanding, student credit, approval, and consumer-output rules. Exact-revision Manager approval, mandatory evidence, and an integrated balance contract remain release gates.
 
 ## 4. Regression coverage
 
