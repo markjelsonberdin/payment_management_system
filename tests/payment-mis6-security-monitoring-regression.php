@@ -141,7 +141,7 @@ $misStart = strpos($auth, "'mis_admin' => [");
 $misEnd = strpos($auth, '],', $misStart);
 $misBundle = substr($auth, $misStart, $misEnd - $misStart);
 mis6Check(str_contains($misBundle, "'payment.mis_overview'") && str_contains($misBundle, "'payment.security.view'"), 'MIS permission granted');
-foreach (['accounting_admin','accounting_officer','cashier'] as $role) {
+foreach (['accounting_manager','accounting_admin','accounting_officer','cashier'] as $role) {
     $start = strpos($auth, "'{$role}' => ["); $end = strpos($auth, '],', $start);
     mis6Check(!str_contains(substr($auth, $start, $end - $start), 'payment.security.view'), "{$role} denied monitoring permission");
 }
