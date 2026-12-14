@@ -39,7 +39,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!paymentUserRoleIcon || !paymentUserRole) return;
     const roleIcons = {
       mis_admin: 'ti ti-shield-check',
-      accounting_admin: 'ti ti-shield-lock',\n      accounting_manager: 'ti ti-user-check',
+      accounting_admin: 'ti ti-shield-lock',
+      accounting_manager: 'ti ti-user-check',
       accounting_officer: 'ti ti-user-shield',
       cashier: 'ti ti-cash-register'
     };
