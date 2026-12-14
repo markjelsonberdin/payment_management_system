@@ -31,7 +31,8 @@ allowRole('accounting_officer', ['billing.individual.process','billing.individua
 denyRole('accounting_officer', ['payment.verify','payment.reconciliation.exception.approve','ar.manage']);
 denyRole('accounting_officer', ['fee.activate','billing.bulk.approve','report.export','payment_users.view','integration.paymongo.manage','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
 allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
-allowRole('accounting_manager', ['billing.bulk.view','billing.bulk.approve','report.view']);\ndenyRole('accounting_manager', ['billing.bulk.process','fee.activate','payment.verify','payment_users.view']);\ndenyRole('accounting_admin', ['billing.bulk.approve']);\ndenyRole('accounting_admin', ['payment.reconciliation.view']);
+allowRole('accounting_manager', ['billing.bulk.view','billing.bulk.approve','report.view']);\ndenyRole('accounting_manager', ['billing.bulk.process','fee.activate','payment.verify','payment_users.view']);
+denyRole('accounting_admin', ['billing.bulk.approve']);\ndenyRole('accounting_admin', ['payment.reconciliation.view']);
 denyRole('accounting_admin', ['payment.concern.view']);
 denyRole('accounting_officer', ['payment.discount']);
 denyRole('accounting_admin', ['billing.individual.process','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','payment.reconciliation.process','payment.reconciliation.import','payment_users.view','integration.paymongo.manage']);
