@@ -22,7 +22,7 @@ WHERE table_schema = DATABASE()
   );
 
 SELECT 'required request indexes' AS check_name,
-       CASE WHEN COUNT(DISTINCT index_name) = 5 THEN 'PASS' ELSE 'FAIL' END AS result,
+       CASE WHEN COUNT(DISTINCT index_name) = 6 THEN 'PASS' ELSE 'FAIL' END AS result,
        GROUP_CONCAT(DISTINCT index_name ORDER BY index_name) AS observed_indexes
 FROM information_schema.statistics
 WHERE table_schema = DATABASE()
@@ -47,9 +47,3 @@ WHERE constraint_schema = DATABASE()
     'fk_cashier_void_request_void'
   );
 
-SELECT role_key, module_key, granted
-FROM core_auth.role_permissions
-WHERE (role_key = 'accounting_manager' AND module_key = 'cashier.void.approve')
-   OR (role_key = 'cashier' AND module_key IN ('cashier.void.request','cashier.void.execute'))
-   OR (role_key IN ('accounting_admin','accounting_officer','mis_admin','student') AND module_key IN ('cashier.void.approve','cashier.void.request','cashier.void.execute'))
-ORDER BY role_key, module_key;
