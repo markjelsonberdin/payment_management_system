@@ -97,7 +97,31 @@ final class ManagedBillingRunService
 
     /** @return array<string,mixed> */
     public function retry(int $runId): array
-    { $this->pdo->prepare("UPDATE billing_run_assignments SET status='Pending',exception_code=NULL,exception_message=NULL,last_error=NULL WHERE run_id=? AND status='Failed'")->execute([$runId]); return $this->reconcile($runId); }
+    {
+        if ($runId <= 0) throw new ManagedBillingRunException('RUN_ID_INVALID', 'A valid managed billing run is required.');
+        $this->pdo->beginTransaction();
+        try {
+            $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+            $q = $this->pdo->prepare('SELECT status, approved_by, approved_at FROM billing_runs WHERE run_id = ?' . $lock);
+            $q->execute([$runId]);
+            $run = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$run) throw new ManagedBillingRunException('RUN_NOT_FOUND', 'Managed billing run was not found.', 404);
+            if ((int) ($run['approved_by'] ?? 0) <= 0 || empty($run['approved_at'])) {
+                throw new ManagedBillingRunException('RUN_APPROVAL_REQUIRED', 'Accounting Manager approval is required before failed assignments can be retried.', 409);
+            }
+            if (!in_array($run['status'], ['Approved', 'CompletedWithExceptions'], true)) {
+                throw new ManagedBillingRunException('RUN_NOT_RETRYABLE', 'Only an approved run or a completed run with exceptions can be retried.', 409);
+            }
+            $update = $this->pdo->prepare("UPDATE billing_run_assignments SET status='Pending',exception_code=NULL,exception_message=NULL,last_error=NULL WHERE run_id=? AND status='Failed'");
+            $update->execute([$runId]);
+            $requeued = $update->rowCount();
+            $this->pdo->commit();
+            return $requeued > 0 ? $this->reconcile($runId) : $this->detail($runId);
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $e;
+        }
+    }
 
     /** @return array<string,mixed> */
     public function detail(int $runId, int $page = 1, int $pageSize = 25, string $studentSearch = '', string $assignmentStatus = ''): array

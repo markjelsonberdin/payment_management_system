@@ -164,7 +164,9 @@ cashierVoidCheck(str_starts_with((string) $executed['refund_slip_number'], 'VOID
 cashierVoidCheck((int) $pdo->query('SELECT COUNT(*) FROM cashier_sale_voids')->fetchColumn() === 1, 'Exactly one refund header is recorded');
 cashierVoidCheck((int) $pdo->query('SELECT COUNT(*) FROM cash_sale_line_reversals')->fetchColumn() === 1, 'Exactly one immutable full-line reversal is recorded');
 cashierVoidCheck($pdo->query('SELECT variant_name_snapshot FROM cash_sale_line_reversals')->fetchColumn() === 'PE Shirt', 'Immutable reversal preserves the original variant snapshot');
-cashierVoidCheck((float) $pdo->query('SELECT cash_refunded FROM cashier_sale_voids')->fetchColumn() === 300.0, 'Cash refund equals the full original line total');
+$cashRefunded = (string) $pdo->query('SELECT cash_refunded FROM cashier_sale_voids')->fetchColumn();
+$originalLineTotal = (string) $pdo->query('SELECT line_total FROM cash_sale_items WHERE cash_sale_line_id=30')->fetchColumn();
+cashierVoidCheck($cashRefunded === $originalLineTotal, 'Cash refund equals the full original line total using decimal-safe values');
 $retry = $service->execute((int) $request['request_id'], 101);
 cashierVoidCheck((int) $retry['cashier_sale_void_id'] === (int) $executed['cashier_sale_void_id'], 'Repeated execution is idempotent and does not create a second refund');
 cashierVoidCheck(!empty($retry['duplicate_execution']), 'Repeated execution is marked as an idempotent retry for audit deduplication');
@@ -208,6 +210,8 @@ cashierVoidCheck(!paymentRoleAllowsPermission('accounting_manager', 'cashier.voi
 cashierVoidCheck(!paymentRoleAllowsPermission('student', 'cashier.void.approve'), 'Student cannot approve Cashier void requests');
 cashierVoidCheck(!paymentPermissionDecision('cashier', 'cashier.void.request', null), 'Cashier void request requires explicit Core grant');
 cashierVoidCheck(paymentPermissionDecision('cashier', 'cashier.void.request', true), 'Explicit Cashier request grant is accepted');
+$voidServiceSource = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/CashierSaleVoidService.php');
+cashierVoidCheck(!str_contains($voidServiceSource, '(float)') && !str_contains($voidServiceSource, 'round('), 'Refund service uses decimal strings and database decimal arithmetic, not floating-point money calculations');
 
 $api = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/cashier/school-sale-voids.php');
 $managerPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_manager/dashboard.php');

@@ -98,8 +98,8 @@ final class CashierSaleVoidService
                 (int) $line['cashier_transaction_id'],
                 $cashierId,
                 (int) $line['quantity'],
-                number_format((float) $line['unit_price_snapshot'], 2, '.', ''),
-                number_format((float) $line['line_total'], 2, '.', ''),
+                self::moneyString($line['unit_price_snapshot']),
+                self::moneyString($line['line_total']),
                 (string) $line['item_name_snapshot'],
                 $line['variant_name_snapshot'] !== null ? (string) $line['variant_name_snapshot'] : null,
                 $reason,
@@ -113,7 +113,7 @@ final class CashierSaleVoidService
                 'entity_id' => $requestId,
                 'detail' => 'Cashier requested a full-line School Sale cash refund.',
                 'before_state' => null,
-                'after_state' => ['status' => 'Pending', 'cash_sale_line_id' => $lineId, 'refund_total' => (float) $line['line_total']],
+                'after_state' => ['status' => 'Pending', 'cash_sale_line_id' => $lineId, 'refund_total' => self::moneyString($line['line_total'])],
             ], ['cash_sale_line_id' => $lineId, 'cashier_user_id' => $cashierId, 'reason' => $reason], $result, $actorContext);
             $this->pdo->commit();
             $auditStatus = $this->outbox->deliver($correlation);
@@ -230,8 +230,8 @@ final class CashierSaleVoidService
             if ((int) $line['cash_sale_id'] !== (int) $request['original_cash_sale_id']
                 || (int) $line['cashier_transaction_id'] !== (int) $request['original_cashier_transaction_id']
                 || (int) $line['quantity'] !== (int) $request['quantity_snapshot']
-                || number_format((float) $line['unit_price_snapshot'], 2, '.', '') !== number_format((float) $request['unit_price_snapshot'], 2, '.', '')
-                || number_format((float) $line['line_total'], 2, '.', '') !== number_format((float) $request['refund_total'], 2, '.', '')
+                || self::moneyString($line['unit_price_snapshot']) !== self::moneyString($request['unit_price_snapshot'])
+                || self::moneyString($line['line_total']) !== self::moneyString($request['refund_total'])
                 || (string) ($line['variant_name_snapshot'] ?? '') !== (string) ($request['variant_name_snapshot'] ?? '')) {
                 throw new CashierSaleVoidException('SALE_LINE_SNAPSHOT_MISMATCH', 'The original sale line changed after the request; refund execution is blocked.', 409);
             }
@@ -249,8 +249,8 @@ final class CashierSaleVoidService
                 (int) $request['original_cash_sale_id'],
                 $cashierId,
                 $refundSlip,
-                number_format((float) $request['refund_total'], 2, '.', ''),
-                number_format((float) $request['refund_total'], 2, '.', ''),
+                self::moneyString($request['refund_total']),
+                self::moneyString($request['refund_total']),
                 (string) $request['reason'],
                 $idempotency,
                 $correlation,
@@ -267,8 +267,8 @@ final class CashierSaleVoidService
                 (int) $request['original_cash_sale_line_id'],
                 (int) $request['original_cash_sale_id'],
                 (int) $request['quantity_snapshot'],
-                number_format((float) $request['unit_price_snapshot'], 2, '.', ''),
-                number_format((float) $request['refund_total'], 2, '.', ''),
+                self::moneyString($request['unit_price_snapshot']),
+                self::moneyString($request['refund_total']),
                 (string) $request['item_name_snapshot'],
                 $request['variant_name_snapshot'] !== null ? (string) $request['variant_name_snapshot'] : null,
             ]);
@@ -283,8 +283,8 @@ final class CashierSaleVoidService
                 'entity_id' => $voidId,
                 'detail' => 'Cashier executed a Manager-approved full-line School Sale cash refund.',
                 'before_state' => ['request_status' => 'Approved'],
-                'after_state' => ['request_status' => 'Executed', 'refund_slip_number' => $refundSlip, 'refund_total' => (float) $request['refund_total']],
-            ], ['request_id' => $requestId, 'cashier_user_id' => $cashierId, 'refund_total' => (float) $request['refund_total']], $result, $actorContext);
+                'after_state' => ['request_status' => 'Executed', 'refund_slip_number' => $refundSlip, 'refund_total' => self::moneyString($request['refund_total'])],
+            ], ['request_id' => $requestId, 'cashier_user_id' => $cashierId, 'refund_total' => self::moneyString($request['refund_total'])], $result, $actorContext);
             $this->pdo->commit();
             $auditStatus = $this->outbox->deliver($correlation);
             return $result + ['audit_correlation_id' => $correlation, 'audit_status' => strtolower($auditStatus)];
@@ -317,7 +317,8 @@ final class CashierSaleVoidService
         $sql = "SELECT csi.cash_sale_line_id, csi.cash_sale_id, csi.item_name_snapshot,
                        csi.quantity, csi.unit_price_snapshot, csi.line_total, csi.variant_name_snapshot,
                        cs.cashier_id, cs.cashier_transaction_id, cs.sale_status,
-                       ct.transaction_type, ct.status AS transaction_status, ct.cashier_user_id
+                       ct.transaction_type, ct.status AS transaction_status, ct.cashier_user_id,
+                       ROUND(csi.quantity * csi.unit_price_snapshot, 2) AS calculated_line_total
                 FROM cash_sale_items csi
                 JOIN cash_sales cs ON cs.cash_sale_id=csi.cash_sale_id
                 JOIN cashier_transactions ct ON ct.cashier_transaction_id=cs.cashier_transaction_id
@@ -337,9 +338,10 @@ final class CashierSaleVoidService
             throw new CashierSaleVoidException('SALE_NOT_VOIDABLE', 'Only a completed School-Sales-only cash transaction can be refunded.', 409);
         }
         $quantity = (int) ($line['quantity'] ?? 0);
-        $unit = (float) ($line['unit_price_snapshot'] ?? 0);
-        $total = (float) ($line['line_total'] ?? 0);
-        if ($quantity <= 0 || $unit <= 0 || $total <= 0 || round($quantity * $unit, 2) !== round($total, 2)) {
+        $unit = self::moneyString($line['unit_price_snapshot'] ?? null);
+        $total = self::moneyString($line['line_total'] ?? null);
+        $calculated = self::moneyString($line['calculated_line_total'] ?? null);
+        if ($quantity <= 0 || $unit === '0.00' || $total === '0.00' || $calculated !== $total) {
             throw new CashierSaleVoidException('SALE_LINE_AMOUNT_INVALID', 'The original line amount is invalid; refund execution is blocked.', 409);
         }
         $reversed = $this->pdo->prepare('SELECT 1 FROM cash_sale_line_reversals WHERE original_cash_sale_line_id=? LIMIT 1');
@@ -380,5 +382,23 @@ final class CashierSaleVoidService
     private static function uuid(): string
     {
         return CatalogCorrelationId::generate();
+    }
+
+    private static function moneyString(mixed $value): string
+    {
+        if (!is_string($value) && !is_int($value) && !(is_float($value) && is_finite($value))) {
+            throw new CashierSaleVoidException('SALE_AMOUNT_INVALID', 'A stored School Sale amount is invalid.', 409);
+        }
+        // PDO MySQL returns DECIMAL as a string; PDO SQLite may return a numeric
+        // scalar in regression fixtures. Convert its scalar representation only;
+        // all monetary comparisons and writes remain canonical decimal strings.
+        $raw = (string) $value;
+        if (!preg_match('/^(\d{1,8})(?:\.(\d{1,2}))?$/D', $raw, $matches)) {
+            throw new CashierSaleVoidException('SALE_AMOUNT_INVALID', 'A stored School Sale amount is invalid.', 409);
+        }
+        $whole = ltrim($matches[1], '0');
+        $whole = $whole === '' ? '0' : $whole;
+        $fraction = str_pad($matches[2] ?? '', 2, '0');
+        return $whole . '.' . $fraction;
     }
 }
