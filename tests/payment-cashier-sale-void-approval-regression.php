@@ -136,6 +136,10 @@ cashierVoidCheck(!paymentRoleAllowsPermission('accounting_manager', 'cashier.voi
 cashierVoidCheck(!paymentRoleAllowsPermission('cashier', 'cashier.void.approve'), 'Cashier cannot approve void requests');
 cashierVoidCheck(!paymentRoleAllowsPermission('accounting_admin', 'cashier.void.approve'), 'Accounting Admin cannot approve void requests');
 cashierVoidCheck(!paymentRoleAllowsPermission('mis_admin', 'cashier.void.approve'), 'MIS Admin cannot approve void requests');
+cashierVoidCheck(!paymentRoleAllowsPermission('accounting_officer', 'cashier.void.approve'), 'Accounting Officer cannot approve void requests');
+cashierVoidCheck(!paymentRoleAllowsPermission('accounting_officer', 'cashier.void.request'), 'Accounting Officer cannot request cashier refunds');
+cashierVoidCheck(!paymentRoleAllowsPermission('accounting_manager', 'cashier.void.request'), 'Manager cannot submit a Cashier void request');
+cashierVoidCheck(!paymentRoleAllowsPermission('student', 'cashier.void.approve'), 'Student cannot approve Cashier void requests');
 cashierVoidCheck(!paymentPermissionDecision('cashier', 'cashier.void.request', null), 'Cashier void request requires explicit Core grant');
 cashierVoidCheck(paymentPermissionDecision('cashier', 'cashier.void.request', true), 'Explicit Cashier request grant is accepted');
 
@@ -143,10 +147,14 @@ $api = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/cashier/scho
 $managerPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_manager/dashboard.php');
 $cashierPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/cashier/school-sale-void-requests.php');
 $security = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/PaymentSecurityMonitoringService.php');
+$permissionMigration = (string) file_get_contents(ROOT_PATH . '/modules/payment/database/migrations/accounting-manager-bulk-approval.sql');
+$voidMigration = (string) file_get_contents(ROOT_PATH . '/modules/payment/database/migrations/cashier-sale-void-approval-migration.sql');
 cashierVoidCheck(str_contains($api, "paymentEffectivePermission(getCurrentUserRoleKey(), \$permission)"), 'Void API checks server-side permission for every action');
 cashierVoidCheck(str_contains($api, "CashierSaleVoidService::enabled()"), 'Void API is feature-flagged off by default');
 cashierVoidCheck(str_contains($managerPage, "requirePaymentPermission('cashier.void.approve')"), 'Manager dashboard checks void approval permission');
 cashierVoidCheck(str_contains($cashierPage, "requirePaymentPermission('cashier.void.execute')"), 'Cashier page checks execution permission');
 cashierVoidCheck(str_contains($security, "'cashier_sale_void_executed' =>"), 'Void execution is classified in security monitoring');
+cashierVoidCheck(str_contains($permissionMigration, "('accounting_manager', 'cashier.void.approve', 1)") && str_contains($permissionMigration, "('cashier', 'cashier.void.execute', 1)"), 'Core migration grants Manager approval and Cashier execution only');
+cashierVoidCheck(str_contains($voidMigration, 'c4_assert_cashier_void_approval_prerequisites') && str_contains($voidMigration, 'CREATE TABLE IF NOT EXISTS cashier_sale_void_requests'), 'Void request schema fails closed until C4 prerequisites exist');
 
 echo "PASS: {$checks} Cashier School Sale void approval checks.\n";
