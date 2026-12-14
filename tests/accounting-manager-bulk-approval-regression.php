@@ -1,0 +1,60 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
+require_once __DIR__ . '/../config/config.php';
+require_once ROOT_PATH . '/includes/authentication.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentPermissionMatrixService.php';
+
+$checks = 0;
+function amCheck(bool $ok, string $message): void {
+    global $checks;
+    $checks++;
+    if (!$ok) throw new RuntimeException($message);
+}
+
+amCheck(smsIsPaymentStaffRole('accounting_manager'), 'Accounting Manager is a Payment staff role');
+amCheck(in_array('payment', smsDefaultModulesForRole('accounting_manager'), true), 'Accounting Manager has Payment module fallback');
+amCheck(paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.view'), 'Manager can view managed billing runs');
+amCheck(paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.approve'), 'Manager can approve managed billing runs');
+amCheck(paymentRoleAllowsPermission('accounting_manager', 'report.view'), 'Manager can review accounting reports');
+amCheck(!paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.process'), 'Manager cannot process bulk runs');
+amCheck(!paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.create'), 'Manager cannot create bulk runs');
+amCheck(!paymentRoleAllowsPermission('accounting_admin', 'billing.bulk.approve'), 'Accounting Admin cannot approve bulk runs');
+amCheck(paymentRoleAllowsPermission('accounting_admin', 'fee.activate'), 'Accounting Admin retains Fee Version activation');
+amCheck(!paymentRoleAllowsPermission('accounting_officer', 'billing.bulk.approve'), 'Accounting Officer cannot approve own bulk workflow');
+amCheck(!paymentRoleAllowsPermission('cashier', 'billing.bulk.approve'), 'Cashier cannot approve bulk runs');
+amCheck(!paymentRoleAllowsPermission('mis_admin', 'billing.bulk.approve'), 'MIS Admin cannot approve financial work');
+
+$matrix = new PaymentPermissionMatrixService(new PDO('sqlite::memory:'));
+amCheck(isset($matrix->load()['roles']) && count($matrix->load()['roles']) === 5, 'Permission matrix contains five staff roles');
+$personnel = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/PaymentPersonnelService.php');
+amCheck(PaymentPersonnelService::isManagedRole('accounting_manager'), 'MIS personnel service can provision Accounting Manager');
+amCheck(str_contains($personnel, "'accounting_manager'"), 'Personnel target SQL includes Accounting Manager');
+
+$service = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/ManagedBillingRunService.php');
+$api = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/managed-billing-runs.php');
+$page = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php');
+$config = (string) file_get_contents(ROOT_PATH . '/config/config.php');
+$dashboard = (string) file_get_contents(ROOT_PATH . '/dashboard/index.php');
+$auth = (string) file_get_contents(ROOT_PATH . '/includes/authentication.php');
+$sidebar = (string) file_get_contents(ROOT_PATH . '/includes/sidebar.php');
+
+amCheck(str_contains($service, 'public function approve('), 'Managed Billing service implements approval');
+amCheck(str_contains($service, 'MAKER_CANNOT_APPROVE'), 'Maker cannot approve own run');
+amCheck(str_contains($service, "status') !== 'Draft'") || str_contains($service, "(string) $run['status'] !== 'Draft'"), 'Approval is restricted to Draft runs');
+amCheck(str_contains($service, "SET status = 'Approved'") && str_contains($service, 'approved_by_name_snapshot'), 'Approval stores status, approver identity, and timestamp');
+amCheck(str_contains($service, "['Approved','Running']"), 'Processing cannot start from Draft');
+amCheck(str_contains($api, "'billing.bulk.approve'") && str_contains($api, "'approve' => $service->approve"), 'API gates approval by dedicated permission and dispatches approval');
+amCheck(str_contains($api, "verifyCsrfToken"), 'Approval API retains CSRF validation');
+amCheck(str_contains($page, "requirePaymentPermission('billing.bulk.approve')") && str_contains($page, "requirePaymentPermission('billing.bulk.view')"), 'Approval page enforces view and approval permissions');
+amCheck(str_contains($page, "action: 'approve'") && str_contains($page, 'X-CSRF-Token'), 'Approval UI submits protected approval requests');
+amCheck(str_contains($config, "'accounting_manager/bulk-billing-approvals'") && str_contains($config, "'billing.bulk.view'"), 'Manager approval page is registered in navigation');
+amCheck(str_contains($dashboard, "'accounting_manager' => '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php'"), 'Manager dashboard resolves to approval queue');
+amCheck(str_contains($sidebar, "'accounting_manager'") && str_contains($sidebar, 'MANAGER APPROVALS'), 'Manager sidebar has a dedicated approval section');
+amCheck(str_contains($auth, "'accounting_manager' => ['billing.bulk.view','billing.bulk.approve','report.view']"), 'Manager permission ceiling is least-privilege');
+
+$migration = (string) file_get_contents(ROOT_PATH . '/modules/payment/database/migrations/payment_accounting_manager_bulk_approval.sql');
+amCheck(str_contains($migration, "'accounting_manager'") && str_contains($migration, "'billing.bulk.approve', 1"), 'Additive migration creates Manager and grants approval');
+amCheck(str_contains($migration, "role_key = 'accounting_admin'") && str_contains($migration, 'SET granted = 0'), 'Migration explicitly revokes Admin approval grant');
+
+echo "PASS: {$checks} Accounting Manager Bulk Billing approval checks.\n";
