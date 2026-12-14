@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../../includes/security.php';
 
 final class PaymentSecurityMonitoringService
 {
-    public const MANAGED_ROLES = ['accounting_admin', 'accounting_officer', 'cashier'];
+    public const MANAGED_ROLES = ['accounting_manager', 'accounting_admin', 'accounting_officer', 'cashier'];
     public const PAGE_SIZES = [25, 50, 100];
     public const FAILED_SIGN_IN_ALERT = 5;
     public const ACCESS_DENIED_ALERT = 5;
