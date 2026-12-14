@@ -168,6 +168,6 @@ The OR-04 implementation covers **School Sales full-line cash refunds only**. Ac
 1. Run the new and updated regression suites in an isolated development/test database.
 2. Review the branch diff and the Core-auth migration.
 3. Verify the deployed Core role rows and Manager explicit grants using the migration's final SELECT.
-4. Complete the C4 dependency preflight and both dependent migrations before enabling Cashier item voids; keep the feature flag false until then.
+4. Complete the C4 dependency preflight, apply the C4 and follow-on migrations in an isolated environment, run `cashier-sale-void-approval-validation.sql`, and pass the void regression suite before enabling Cashier item voids; keep the feature flag false until then.
 5. Obtain the explicit OR-03 correction catalogue before implementing correction actions.
 6. Merge and deploy only after owner review. No production migration, financial-data mutation, or live payment setting change is authorized by this branch.
