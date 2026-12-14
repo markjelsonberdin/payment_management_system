@@ -194,9 +194,9 @@ final class ManagedBillingRunService
             $update->execute([count($newAssignments), $projectedAmount, $runId, $expectedRevision]);
             if ($update->rowCount() !== 1) throw new ManagedBillingRunException('REVISION_CONFLICT', 'The Draft changed during revision. Reload it and try again.', 409);
 
-            $this->pdo->commit();
             $result = $this->detail($runId);
             $result['revision'] = ['revision_no' => $expectedRevision + 1, 'correlation_id' => $correlationId, 'reason' => $reason];
+            $this->pdo->commit();
             return $result;
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
