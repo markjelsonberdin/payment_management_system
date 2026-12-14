@@ -21,7 +21,7 @@ WHERE granted NOT IN (0,1) OR granted IS NULL;
 
 SELECT role_key, COUNT(*) AS permission_rows
 FROM role_permissions
-WHERE role_key IN ('mis_admin','accounting_admin','accounting_officer','cashier')
+WHERE role_key IN ('mis_admin','accounting_admin','accounting_manager','accounting_officer','cashier')
 GROUP BY role_key
 ORDER BY role_key;
 
