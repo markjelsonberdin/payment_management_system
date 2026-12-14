@@ -58,7 +58,7 @@
       <thead><tr><th>Request</th><th>Item / Student</th><th>Refund</th><th>Reason / Decision</th><th>Status</th><th></th></tr></thead>
       <tbody>${requests.map(request => `<tr>
         <td>#${Number(request.request_id)}<small class="d-block text-muted">OR ${esc(request.receipt_number)}</small></td>
-        <td>${esc(request.item_name_snapshot)}<small class="d-block text-muted">${esc(request.student_number)} · ${esc(request.full_name)}</small></td>
+        <td>${esc(request.item_name_snapshot)}${request.variant_name_snapshot ? '<small class="d-block text-muted">'+esc(request.variant_name_snapshot)+'</small>' : ''}<small class="d-block text-muted">${esc(request.student_number)} · ${esc(request.full_name)}</small></td>
         <td class="fw-semibold">${money(request.refund_total)}</td>
         <td>${esc(request.reason)}${request.decision_note ? `<small class="d-block text-muted">Manager: ${esc(request.decision_note)}</small>` : ''}</td>
         <td><span class="badge text-bg-${request.status==='Approved'?'success':request.status==='Rejected'?'secondary':request.status==='Executed'?'dark':'warning'}">${esc(request.status)}</span></td>
