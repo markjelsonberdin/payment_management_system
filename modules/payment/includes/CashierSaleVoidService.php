@@ -51,6 +51,8 @@ final class CashierSaleVoidService
                   AND ct.status = 'Completed'
                   AND ct.transaction_type = 'SCHOOL_SALE'
                   AND ct.cashier_user_id = ?
+                  AND csi.quantity > 0 AND csi.unit_price_snapshot > 0
+                  AND csi.line_total = ROUND(csi.quantity * csi.unit_price_snapshot, 2)
                   AND r.cash_sale_line_reversal_id IS NULL
                   AND q.request_id IS NULL
                 ORDER BY cs.sold_at DESC, csi.cash_sale_line_id DESC
