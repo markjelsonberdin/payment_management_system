@@ -54,9 +54,9 @@ function addUser(PDO $p, string $role, string $name): int {
 $policy = smsPasswordPolicy();
 pcheck($policy['min'] === 8, 'Personnel fixture must use its isolated password-policy setting');
 $p=pdb(); $s=svc($p);
-$admin=addUser($p,'accounting_admin','admin1'); $officer=addUser($p,'accounting_officer','officer1'); $cashier=addUser($p,'cashier','cashier1');
+$admin=addUser($p,'accounting_admin','admin1'); $manager=addUser($p,'accounting_manager','manager1'); $officer=addUser($p,'accounting_officer','officer1'); $cashier=addUser($p,'cashier','cashier1');
 foreach(['mis_admin','student','superadmin','registrar','faculty','finance','payment_admin','unknown'] as $i=>$role) addUser($p,$role,'outside'.$i);
-pcheck(count($s->list())===3,'Only managed roles may be listed');
+pcheck(count($s->list())===4,'Only managed roles may be listed');
 foreach(PaymentPersonnelService::MANAGED_ROLES as $i=>$role){
     $r=$s->create(['full_name'=>'Created User '.$i,'username'=>'created'.$i,'email'=>'created'.$i.'@example.test',
       'role_key'=>$role,'password'=>'Strong!Pw9'.$i,'password_confirm'=>'Strong!Pw9'.$i],actor());
