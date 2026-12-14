@@ -169,6 +169,7 @@ final class PaymentPermissionMatrixService
             in_array($permission, ['payment.collection','payment.walkin_history','payment.cashier_dashboard'], true) => 'Cashier Collections',
             $permission === 'payment.school_sales' => 'School Sales Checkout',
             str_starts_with($permission, 'school_sales.catalog.') => 'Sales Catalog',
+            str_starts_with($permission, 'cashier.void.') => 'Cashier Item Voids',
             default => 'Payment Operations',
         };
     }
