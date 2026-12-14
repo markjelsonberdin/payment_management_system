@@ -125,7 +125,7 @@ mcheck(str_contains($api, "PaymentRateLimiter::throttle('create_mis_admin:user:'
 foreach (['create_mis_admin' => 'payment_users.create', 'activate_mis_admin' => 'payment_users.activate', 'deactivate_mis_admin' => 'payment_users.deactivate', 'unlock_mis_admin' => 'payment_users.unlock', 'list_mis_admins' => 'payment_users.view'] as $action => $permission) {
     mcheck(preg_match("/case '$action':\s+requirePaymentPermission\('" . preg_quote($permission, '/') . "'\)/", $api) === 1, "$action needs $permission");
 }
-foreach (['accounting_admin', 'accounting_officer', 'cashier', 'student', 'superadmin', 'admin', 'sms_admin'] as $role) {
+foreach (['accounting_admin', 'accounting_manager', 'accounting_officer', 'cashier', 'student', 'superadmin', 'admin', 'sms_admin'] as $role) {
     mcheck(!paymentRoleAllowsPermission($role, 'payment_users.create'), "$role cannot create accounts");
 }
 foreach (['superadmin', 'admin', 'sms_admin', 'registrar', 'hr', 'panel'] as $role) {
