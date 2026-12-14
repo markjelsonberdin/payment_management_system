@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!paymentUserRoleIcon || !paymentUserRole) return;
     const roleIcons = {
       mis_admin: 'ti ti-shield-check',
-      accounting_admin: 'ti ti-shield-lock',
+      accounting_admin: 'ti ti-shield-lock',\n      accounting_manager: 'ti ti-user-check',
       accounting_officer: 'ti ti-user-shield',
       cashier: 'ti ti-cash-register'
     };
@@ -147,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return false;
   }
   function roleLabel(role) {
-    return role === MIS_ROLE ? 'MIS Admin' : role === 'accounting_admin' ? 'Accounting Admin' : role === 'cashier' ? 'Cashier' : 'Accounting Officer';
+    return role === MIS_ROLE ? 'MIS Admin' : role === 'accounting_admin' ? 'Accounting Admin' : role === 'accounting_manager' ? 'Accounting Manager' : role === 'cashier' ? 'Cashier' : 'Accounting Officer';
   }
   function isLocked(user) {
     if (user.status === 'locked' && !user.locked_until) return true;
