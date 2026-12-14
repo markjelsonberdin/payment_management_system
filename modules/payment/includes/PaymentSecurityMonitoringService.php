@@ -24,7 +24,7 @@ final class PaymentSecurityMonitoringService
         'authenticator_disabled', 'PASSKEY_REMOVED',
     ];
     private const ROLE_SQL = "('accounting_admin','accounting_manager','accounting_officer','cashier')";
-    private const WATCHED_ROLE_SQL = "('accounting_admin','accounting_officer','cashier','mis_admin')";
+    private const WATCHED_ROLE_SQL = "('accounting_admin','accounting_manager','accounting_officer','cashier','mis_admin')";
     private const EVENT_ALIASES = [
         'login' => ['type' => 'LOGIN_SUCCESS', 'label' => 'Successful sign-in', 'severity' => 'info', 'result' => 'SUCCESS'],
         'login_failed' => ['type' => 'LOGIN_FAILED', 'label' => 'Login failed', 'severity' => 'warning', 'result' => 'DENIED'],
