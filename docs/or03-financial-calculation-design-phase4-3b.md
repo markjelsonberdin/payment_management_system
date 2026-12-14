@@ -2,9 +2,10 @@
 
 - **System:** SMS2 Payment Management System
 - **Prepared:** 2026-12-14
-- **Status:** Technical design draft; implementation and deployment are not authorized by this document
+- **Status:** Technical design draft; unresolved policy gates are owner-approved for deferral with manual holds; standalone Money core is authorized on an isolated branch
 - **Source branch reviewed:** `feat/accounting-manager-approval-workflows-2026-12-14`
 - **Source commit reviewed:** `8bf140008981f0d3e6309c7fe8528f6585a22f5d`
+- **Money core branch:** `feat/or03-money-core-2026-12-14`
 - **Policy inputs:** OR-03 approved decisions and `docs/or03-financial-calculation-foundation.md`
 - **Database boundary:** Current local Payment and SMS2 Core schemas inspected using SELECT-only metadata queries; production was not accessed
 
@@ -61,7 +62,16 @@ These policy items remain open under Phase 4.2 Section 14. The technical design 
 | Production precision, DB engine, triggers, isolation, migration and idempotency state. | No production migration or write. Verify actual schema and runtime guarantees using an explicitly read-only inventory. |
 | Evidence types, size limits, storage, access, integrity hash, and retention. | Keep correction requests incomplete until secure evidence handling requirements are approved. |
 
-The safeguards above are **proposed fail-closed behavior**, not final business-policy decisions. Accounting Manager/business-owner review is required for any operational restriction or exception rule.
+The specific safeguards above remain **technical proposals**, not approved final accounting treatment. The owner-approved interim rule is to defer every open item and hold affected records/workflows for manual review, as recorded below.
+
+### 3.3 Owner-approved policy deferral and implementation scope
+
+On 2026-12-14, the system owner approved deferring the unresolved Phase 4.2 policy decisions while affected records remain on manual review/hold. This deferral applies to every open item in the table above; it does not decide the eventual accounting treatment.
+
+- Non-zero legacy discounts, incomplete/unknown/unallocated payments, and ambiguous eligibility or student identity remain exceptions. They do not enter automated recalculation, posting, allocation, or credit creation.
+- Credit aging/carry-forward, refunds, allocation reversals/reassignments, historical balance rules, and incomplete evidence handling remain unavailable for automated posting until their policies are separately decided.
+- The approval authorizes development of the standalone exact-money core on an isolated branch. It does not authorize wiring that utility into payment posting, changing balances, applying migrations, enabling blocked workflows, or touching production.
+- Manual review is a temporary operational hold. It must not be represented to users as a final accounting decision.
 
 ## 4. Authoritative calculation contract
 
@@ -223,7 +233,7 @@ Do not backfill events or rebuild projections until the target schema is inspect
 1. **Preserve the local schema baseline:** the current Payment/Core inventory is complete for this local snapshot. For any follow-up inventory, use a dedicated read-only account. Treat production verification as separate work requiring an explicitly authorized read-only target; do not export student-level or monetary values.
 2. **Resolve/defer policy gates:** obtain Accounting Manager/business-owner decisions for legacy discounts, Standard eligibility, Registrar timing/corrections, One-Time identity, old unallocated payments, credit lifecycle/refunds, allocation reversal/reassignment, historical reporting, and evidence handling. A defer decision must name the safe hold/exception behavior.
 3. **Approve physical event model:** choose authoritative tables, event constraints, source/reversal links, precision, indexes, lock order, and migration/backfill plan from actual schema evidence.
-4. **Implement the Money boundary alone:** exact decimal-string parser, checked centavo arithmetic, storage/overflow limits, and deterministic formatting. No financial writer changes until this boundary is reviewed.
+4. **Review and validate the Money boundary:** a standalone `modules/payment/includes/PaymentMoney.php` value object now exists on `feat/or03-money-core-2026-12-14` with exact decimal-string parsing, checked centavo arithmetic, configurable storage limits, and deterministic formatting. It is not integrated into any financial writer; tests and review remain pending before use.
 5. **Implement pure calculation/read model:** item-level equations, all-open-terms result, Student Credit separation, and exception outputs. Compare the result with existing projections without writing to production.
 6. **Implement posting services:** verified payment allocation plus credit remainder, adjustment and reversal events, Student Credit applications/refunds, approval/evidence binding, and idempotent transactions in an isolated branch/database.
 7. **Migrate consumers incrementally:** assessment, account/SOA, cashier, online, OCR/Payment Concern, reports, dashboards, and exports. All use the same read result.
@@ -237,9 +247,10 @@ Do not backfill events or rebuild projections until the target schema is inspect
 | Phase 4.3A source architecture audit | **Complete** | Source audit at pinned commit; the report remains a local artifact due that task's no-push instruction. |
 | Current local Payment/Core DB inventory | **Complete, local only** | MariaDB 10.4.32 on port 3307; Payment/Core table, money-column, trigger, FK, unique-index, and migration-tracking metadata inspected with SELECT-only queries. `@@read_only=0`, so read-only was procedural rather than server-enforced. |
 | Production schema/migration state | **Not verified** | No production access was attempted. Requires a separately authorized read-only inventory. |
-| Business decisions affecting posting | **Open** | Decisions or explicit safe deferrals from Accounting Manager/business owner. |
+| Business decisions affecting posting | **Deferred with manual holds** | System owner approved deferring all unresolved Phase 4.2 items on 2026-12-14; affected records/workflows remain on hold until individual accounting policies are decided. |
 | Physical event schema and migration plan | **Pending** | Target schema, engine/precision, trigger and FK inventory, concurrency/idempotency review. |
-| Application implementation and tests | **Not started** | Separate authorization and isolated development/test database after the gates above. |
+| Standalone Money core | **Implemented on isolated branch; unverified** | `modules/payment/includes/PaymentMoney.php` is not integrated into posting paths. No test suite was run. Review and an authorized test/validation pass are required before use. |
+| Posting integrations, migrations, and deployment | **Not started** | Separate review and authorization after policy, schema, Money, and testing gates. |
 
 ## 11. Phase 4.3B completion criteria
 
