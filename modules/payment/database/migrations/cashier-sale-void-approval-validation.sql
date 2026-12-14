@@ -1,12 +1,12 @@
 -- Read-only validation for cashier-sale-void-approval-migration.sql.
-SELECT 'cashier_sale_void_requests table' AS check_name,
-       CASE WHEN COUNT(*) = 1 THEN 'PASS' ELSE 'FAIL' END AS result
+SELECT 'cashier_sale_void_requests and payment_audit_outbox tables' AS check_name,
+       CASE WHEN COUNT(*) = 2 THEN 'PASS' ELSE 'FAIL' END AS result
 FROM information_schema.tables
 WHERE table_schema = DATABASE()
-  AND table_name = 'cashier_sale_void_requests';
+  AND table_name IN ('cashier_sale_void_requests','payment_audit_outbox');
 
 SELECT 'required request columns' AS check_name,
-       CASE WHEN COUNT(*) = 21 THEN 'PASS' ELSE 'FAIL' END AS result,
+       CASE WHEN COUNT(*) = 23 THEN 'PASS' ELSE 'FAIL' END AS result,
        COUNT(*) AS observed_columns
 FROM information_schema.columns
 WHERE table_schema = DATABASE()
@@ -17,8 +17,8 @@ WHERE table_schema = DATABASE()
     'quantity_snapshot','unit_price_snapshot','refund_total',
     'item_name_snapshot','variant_name_snapshot','reason','status',
     'approved_by','approved_at','rejected_by','rejected_at',
-    'decision_note','executed_by','cashier_sale_void_id','executed_at',
-    'correlation_id'
+    'decision_note','decision_correlation_id','executed_by','execution_correlation_id',
+    'cashier_sale_void_id','executed_at','correlation_id'
   );
 
 SELECT 'required request indexes' AS check_name,
