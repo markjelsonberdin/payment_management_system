@@ -195,7 +195,7 @@ final class CashierSaleVoidService
             if ((int) $request['requesting_cashier_user_id'] !== $cashierId) throw new CashierSaleVoidException('VOID_EXECUTOR_MISMATCH', 'Only the requesting Cashier may execute or view this request.', 403);
             if ($request['status'] === 'Executed') {
                 $this->pdo->commit();
-                return $this->detail($requestId);
+                return $this->detail($requestId) + ['duplicate_execution' => true];
             }
             if ($request['status'] !== 'Approved') throw new CashierSaleVoidException('VOID_APPROVAL_REQUIRED', 'A Manager-approved request is required before the Cashier can issue the refund.', 409);
 
