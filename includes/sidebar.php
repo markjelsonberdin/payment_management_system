@@ -129,9 +129,11 @@ $studentNavGroups = [
                     if ($isMisOverview) {
                         $overviewUrl = BASE_URL . '/modules/payment/pages/mis_admin/overview.php';
                     }
-                    $moduleLabel = ($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_admin')
+                    $moduleLabel = ($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_manager')
+                        ? 'Accounting Manager'
+                        : (($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_admin')
                         ? 'Accounting Admin'
-                        : (string) ($module['label'] ?? '');
+                        : (string) ($module['label'] ?? ''));
                     $moduleInMaint = smsIsModuleInMaintenance((string) $navModuleKey);
                     ?>
                     <?php if (!$isMisOverview || $paymentRoleKey === 'mis_admin'): ?>
