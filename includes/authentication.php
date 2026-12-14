@@ -219,7 +219,7 @@ function smsIsPaymentStaffRole(string $roleKey): bool
 {
     return in_array(
         smsNormalizeRoleKey($roleKey),
-        ['mis_admin', 'accounting_admin', 'accounting_officer', 'cashier'],
+        ['mis_admin', 'accounting_admin', 'accounting_manager', 'accounting_officer', 'cashier'],
         true
     );
 }
@@ -309,6 +309,7 @@ function smsDefaultModulesForRole(string $roleKey): array
         'mis_admin'          => ['payment'],
         'accounting_officer' => ['payment'],
         'accounting_admin'   => ['payment'],
+        'accounting_manager' => ['payment'],
     ];
 
     return $defaults[$roleKey] ?? [];
