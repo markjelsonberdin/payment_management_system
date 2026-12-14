@@ -62,13 +62,13 @@ try {
         'execute' => $service->execute((int) ($input['request_id'] ?? 0), $actor),
     };
 
-    if ($action === 'request') {
+    if ($action === 'request' && empty($data['duplicate_request'])) {
         logActivity('cashier_sale_void_requested', 'Cashier submitted full-line School Sale refund request #' . (string) ($data['request_id'] ?? ''), 'payment');
     } elseif ($action === 'approve') {
         logActivity('cashier_sale_void_approved', 'Accounting Manager approved School Sale refund request #' . (string) ($input['request_id'] ?? ''), 'payment');
     } elseif ($action === 'reject') {
         logActivity('cashier_sale_void_rejected', 'Accounting Manager rejected School Sale refund request #' . (string) ($input['request_id'] ?? ''), 'payment');
-    } elseif ($action === 'execute') {
+    } elseif ($action === 'execute' && empty($data['duplicate_execution'])) {
         logActivity('cashier_sale_void_executed', 'Cashier executed approved School Sale refund request #' . (string) ($input['request_id'] ?? ''), 'payment');
     }
 
