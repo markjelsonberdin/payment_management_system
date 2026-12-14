@@ -27,7 +27,7 @@ renderBreadcrumbs($breadcrumbs);
     <section class="card border-0 shadow-sm" id="managedBulkApp"
         data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/managed-billing-runs.php', ENT_QUOTES, 'UTF-8') ?>"
         data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>"
-        data-enabled="0" data-approver="1" data-operator="0">
+        data-enabled="1" data-approver="1" data-operator="0">
         <div class="card-body">
             <form id="managedBulkLoadForm" class="row g-2 align-items-end mb-3">
                 <div class="col-md-3">
