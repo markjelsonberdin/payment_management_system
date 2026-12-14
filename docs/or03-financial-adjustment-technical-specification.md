@@ -2,7 +2,7 @@
 
 **Plan:** SMS2 Master Rebuild Plan — OR-03 workstream  
 **Phase:** Phase 2 — Technical Specification  
-**Document status:** Phase 2 specification committed; owner review and Phase 3 findings pending  
+**Document status:** Phase 2 specification committed; Phase 3 local recovered-snapshot audit completed; production verification and owner review pending  
 **Date:** 2026-12-14  
 **Scope:** Payment Management only. Registrar, Enrollment, and other departmental integrations remain out of scope until separately scheduled.  
 **Implementation status:** Specification only. No migrations, production changes, or live financial-data changes are authorized by this document.
@@ -177,7 +177,7 @@ Require restrictive foreign keys to source records, uniqueness for business/idem
 |---|---|---|
 | 1 — Read-only code/schema-artifact audit | Map existing writers, allocations, balance consumers, reports, triggers, and gaps. | Code/schema artifact audit complete. Live DB inspection remains pending. |
 | 2 — Technical specification | Define correction, credit, approval, posting, evidence, and output rules. | This specification is the Phase 2 artifact; review/alignment remains open. |
-| 3 — Read-only database verification | Confirm actual schema, indexes, constraints, triggers, migration state, and reconciliation exceptions on the intended isolated/read-only DB. | Started; connection preflight blocked because localhost ports 3306 and 3307 had no listener. No DB metadata or rows were read. See docs/or03-database-verification-phase3.md. |
+| 3 — Read-only database verification | Confirm actual schema, indexes, constraints, triggers, migration state, and reconciliation exceptions on the intended isolated/read-only DB. | Completed for the recovered local snapshot using a separate read-only recovery copy. XAMPP now runs normally from the restored local datadir; production was not accessed. See docs/or03-database-verification-phase3.md. |
 | 4 — Calculation foundation | Resolve discount basis, exact-money contract, canonical balance service, and legacy reconciliation. | Pending Phase 3 findings and owner review. |
 | 5 — Adjustment and credit posting engine | Implement immutable compensating adjustments, overpayment credit, idempotent atomic posting. | Not implemented. |
 | 6 — Evidence and approval workflows | Enforce upload/reference/explanation, exact revision approval, Manager-only decision, and separate refund request controls. | Existing request/decision intent code exists on the review branch; mandatory evidence and exact-revision validation are not yet verified. |
