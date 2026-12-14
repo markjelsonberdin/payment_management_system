@@ -78,7 +78,7 @@ The following artefacts must be reconciled to this decision record. This is an i
 | RBAC matrix | `RBAC_MATRIX_DRAFT.md`, `RBAC-EV_REPORT.md`, verified permission matrices | Replace the old Bulk Billing approver; record positive and negative grants |
 | Fee configuration | Fee Setup / Fee Version specifications and School Sales configuration requirements | Preserve Accounting Admin activation authority; do not conflate activation with bulk approval |
 | Billing and assessment | `SPEC-20`, managed billing requirements, bulk-run workflows | Separate Officer preparation/processing from Manager approval; define the approved state transition |
-| Payment history and ledger | `SPEC-30` and related correction/void rules | Define the OR-03 administrative/unposted allowlist, posted-financial correction request and Manager approval, compensating adjustments, and immutable audit evidence; do not rewrite posted history |
+| Payment history and ledger | `SPEC-30`, `docs/accounting-officer-correction-catalogue.md`, and related correction/void rules | Use the OR-03 catalogue as the field-level policy baseline; implement draft revision, posted-financial correction requests, Manager approval, compensating adjustments, and immutable audit evidence without rewriting posted history |
 | Database and migrations | Role seed/migration scripts, permission seed scripts, migration preflight/validation/rollback artefacts | Add the role and permission grants idempotently; verify existing role/permission references before migration; preserve financial data and audit history |
 | Authentication and personnel administration | Role normalization, authorization helpers, personnel/user-management screens | Recognize `accounting_manager`; restrict role assignment to the authorized administration workflow; enforce server-side RBAC |
 | Managed Billing backend | Managed Billing API, service, run state machine, and approval handlers | Require Manager approval before the controlled bulk-run transition; keep maker and approver actors distinct |
@@ -165,13 +165,15 @@ That migration fails closed unless the C4 Cashier transaction, `cashier_sale_voi
 
 The runtime is constrained to completed `SCHOOL_SALE` transactions owned by the requesting Cashier, full-line-only immediate cash refunds, Manager decision before execution, immutable refund/reversal records, and idempotent execution. Mixed transactions, academic fee payments, partial quantities, stock mutations, replacement/netting, and mutation of original sale records are excluded. Do not enable the feature flag until C4 preflight, both migrations, and the regression suite have passed in an isolated environment.
 
-### 9.4 OR-03 policy approved; implementation still deferred
+### 9.4 OR-03 catalogue documented; runtime implementation deferred
 
-The owner has now approved the split OR-03 policy: Accounting Officers may directly correct explicitly allowlisted administrative fields and unposted billing records with reason capture and audit logging. For posted financial records, the Officer may submit a non-mutating correction request; a different Accounting Manager must approve or reject it. Approval must create a controlled compensating adjustment while preserving the original posted record. Deletion or direct overwriting of posted financial records is prohibited.
+Added `docs/accounting-officer-correction-catalogue.md` with the split authority rules, field/operation catalogue, source-of-truth boundaries, required draft-revision and posted-correction workflows, and acceptance tests.
 
-No OR-03 permission, correction endpoint, or adjustment workflow is implemented in this branch yet. The exact field-level allowlists, validation rules, evidence requirements, existing permission-key mapping, adjustment types, and monetary escalation rules must be specified before coding. Do not add a broad edit permission or silently reuse the School Sales void workflow for academic payments.
+The repository inspection found that production student identity/enrollment values are sourced from Registrar and stored as audit snapshots; fee names/amounts are also historical snapshots. The legacy billing schema does not expose a safe generic posted-state marker, and Managed Billing currently has no Draft revision operation. Therefore the direct correction allowlist for existing production tables is intentionally empty rather than guessing that `Unpaid` means unposted or editing source snapshots. The catalogue defines a controlled Draft revision path for optional One-Time fee selection and Registrar cohort refresh, but it is not yet implemented.
 
-The OR-04 implementation covers **School Sales full-line cash refunds only**. Academic fee refunds/reversals and payment allocation corrections remain separate, undefined workflows.
+No OR-03 permission, correction endpoint, draft-revision migration, or posted-financial adjustment engine is implemented in this branch. These require a separate implementation change with immutable revision/request records, reason/evidence capture, server-side authorization, Manager maker-checker approval, compensating adjustments, and regression coverage. Do not add a broad edit permission or reuse the School Sales void workflow for academic payments.
+
+The OR-04 implementation covers **School Sales full-line cash refunds only**. Academic fee refunds/reversals and payment allocation corrections remain separate workflows.
 
 ### 9.5 Deployment and review gates
 
@@ -179,5 +181,5 @@ The OR-04 implementation covers **School Sales full-line cash refunds only**. Ac
 2. Review the branch diff and the Core-auth migration.
 3. Verify the deployed Core role rows and Manager explicit grants using the migration's final SELECT.
 4. Complete the C4 dependency preflight, apply the C4 and follow-on migrations in an isolated environment, run `cashier-sale-void-approval-validation.sql`, and pass the void regression suite before enabling Cashier item voids; keep the feature flag false until then.
-5. Define and approve the OR-03 field-level correction catalogue, validation/evidence rules, existing permission-key mapping, and posted-financial adjustment workflow before implementing correction actions.
+5. Implement and validate the approved OR-03 catalogue in a separate reviewed change: draft revision history, narrowly scoped permissions, posted-correction request/approval, compensating adjustment records, and regression coverage.
 6. Merge and deploy only after owner review. No production migration, financial-data mutation, or live payment setting change is authorized by this branch.
