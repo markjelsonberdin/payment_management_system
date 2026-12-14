@@ -27,13 +27,13 @@ function allowRole(string $role, array $permissions): void { foreach ($permissio
 function denyRole(string $role, array $permissions): void { foreach ($permissions as $p) roleCheck(!paymentRoleAllowsPermission($role, $p), "$role unexpectedly has $p"); }
 roleCheck(smsNormalizeRoleKey(' Accounting Admin ') === 'accounting_admin', 'Accounting Admin labels must normalize to the canonical role key');
 roleCheck(smsNormalizeRoleKey('ACCOUNTING_OFFICER') === 'accounting_officer', 'Accounting Officer role keys must normalize case-insensitively');
-allowRole('accounting_officer', ['billing.individual.process','billing.individual.review','billing.bulk.preview','billing.bulk.create','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','ar.view','ledger.view','payment.concern.view','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view']);
+allowRole('accounting_officer', ['billing.individual.process','billing.individual.review','billing.bulk.preview','billing.bulk.create','billing.bulk.revise','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','ar.view','ledger.view','payment.concern.view','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view']);
 denyRole('accounting_officer', ['payment.verify','payment.reconciliation.exception.approve','ar.manage','cashier.void.approve','cashier.void.request','cashier.void.execute']);
 denyRole('accounting_officer', ['fee.activate','billing.bulk.approve','report.export','payment_users.view','integration.paymongo.manage','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
 allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
-denyRole('accounting_admin', ['billing.bulk.approve','cashier.void.approve','cashier.void.request','cashier.void.execute']);
+denyRole('accounting_admin', ['billing.bulk.approve','billing.bulk.revise','cashier.void.approve','cashier.void.request','cashier.void.execute']);
 allowRole('accounting_manager', ['billing.bulk.view','billing.bulk.approve','cashier.void.approve']);
-denyRole('accounting_manager', ['fee.activate','billing.bulk.create','billing.bulk.process','payment.verify','payment.collection','payment_users.view','payment.mis_overview','cashier.void.request','cashier.void.execute']);
+denyRole('accounting_manager', ['fee.activate','billing.bulk.create','billing.bulk.revise','billing.bulk.process','payment.verify','payment.collection','payment_users.view','payment.mis_overview','cashier.void.request','cashier.void.execute']);
 denyRole('accounting_admin', ['payment.reconciliation.view']);
 denyRole('accounting_admin', ['payment.concern.view']);
 denyRole('accounting_officer', ['payment.discount']);
@@ -142,7 +142,7 @@ roleCheck(str_contains($reconciliationAdminRevocation, "role_key = 'accounting_a
 roleCheck(str_contains($reconciliationMigration, 'ON DUPLICATE KEY UPDATE') && str_contains($reconciliationRollback, 'DELETE FROM role_permissions'), 'Reconciliation permission migration must be idempotent and include rollback SQL');
 $managedBulkApi = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/managed-billing-runs.php');
 roleCheck(substr_count($managedBulkApi, 'paymentEffectivePermission(') >= 5, 'Managed bulk API must enforce effective operation permissions');
-roleCheck(str_contains($managedBulkApi, "requireAuth();") && str_contains($managedBulkApi, "'billing.bulk.process'") && str_contains($managedBulkApi, "'approve' =>") && str_contains($managedBulkApi, "'billing.bulk.approve'"), 'Managed bulk API separates Manager approval from Officer processing');
+roleCheck(str_contains($managedBulkApi, "requireAuth();") && str_contains($managedBulkApi, "'billing.bulk.process'") && str_contains($managedBulkApi, "'approve' =>") && str_contains($managedBulkApi, "'billing.bulk.approve'") && str_contains($managedBulkApi, "'billing.bulk.revise'") && str_contains($managedBulkApi, "'revise_draft' =>"), 'Managed bulk API separates Manager approval from Officer processing');
 roleCheck(!file_exists(ROOT_PATH . '/modules/payment/pages/accounting_admin/managed-bulk-approval.php') && !file_exists(ROOT_PATH . '/modules/payment/assets/js/managed-bulk-approval.js') && !str_contains((string)file_get_contents(ROOT_PATH . '/config/config.php'), 'accounting_admin/managed-bulk-approval'), 'Dedicated bulk approval module and route are removed');
 $receiptPage = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/cashier/print-receipt.php');
 roleCheck(str_contains($receiptPage, "paymentEffectivePermission(\$role, 'ledger.view')") && !str_contains($receiptPage, "\$role === 'superadmin'"), 'Receipt reporting access must require scoped Payment authorization without a Super Admin bypass');
