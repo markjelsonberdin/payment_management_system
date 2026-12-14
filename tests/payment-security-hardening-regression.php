@@ -18,7 +18,7 @@ function hardeningCheck(bool $ok, string $message): void
 }
 
 try {
-    foreach (['mis_admin', 'accounting_admin', 'accounting_officer', 'cashier', 'MIS Admin', 'Accounting Officer'] as $role) {
+    foreach (['mis_admin', 'accounting_admin', 'accounting_manager', 'accounting_officer', 'cashier', 'MIS Admin', 'Accounting Officer'] as $role) {
         hardeningCheck(smsIsPaymentStaffRole($role), "$role must be Payment staff");
     }
     foreach (['superadmin', 'admin', 'sms_admin', 'registrar', 'finance', ''] as $role) {
