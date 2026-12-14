@@ -24,7 +24,7 @@ function cashierVoidExpect(CashierSaleVoidService $service, string $code, callab
 
 $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $pdo->exec("CREATE TABLE students (student_id INTEGER PRIMARY KEY, student_number TEXT, full_name TEXT)");
-$pdo->exec("CREATE TABLE cashier_transactions (cashier_transaction_id INTEGER PRIMARY KEY, transaction_type TEXT, status TEXT)");
+$pdo->exec("CREATE TABLE cashier_transactions (cashier_transaction_id INTEGER PRIMARY KEY, cashier_user_id INTEGER NOT NULL, transaction_type TEXT, status TEXT)");
 $pdo->exec("CREATE TABLE cash_sales (
     cash_sale_id INTEGER PRIMARY KEY,
     student_id INTEGER NOT NULL,
@@ -94,7 +94,7 @@ $pdo->exec("CREATE TABLE cash_sale_line_reversals (
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 )");
 $pdo->exec("INSERT INTO students VALUES (1,'2026-0001','Test Student')");
-$pdo->exec("INSERT INTO cashier_transactions VALUES (10,'SCHOOL_SALE','Completed'),(11,'MIXED','Completed')");
+$pdo->exec("INSERT INTO cashier_transactions VALUES (10,101,'SCHOOL_SALE','Completed'),(11,101,'MIXED','Completed')");
 $pdo->exec("INSERT INTO cash_sales VALUES (20,1,101,10,'OR-1001',300,'Completed','2026-12-14 10:00:00'),(21,1,101,11,'OR-1002',100,'Completed','2026-12-14 10:05:00')");
 $pdo->exec("INSERT INTO cash_sale_items VALUES (30,20,'School Uniform',2,150,300),(31,21,'Mixed transaction item',1,100,100)");
 $service = new CashierSaleVoidService($pdo);
