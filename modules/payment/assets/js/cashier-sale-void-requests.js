@@ -29,7 +29,7 @@
       <thead><tr><th>Student / Receipt</th><th>Item</th><th>Qty</th><th>Unit Price</th><th>Refund</th><th>Reason</th><th></th></tr></thead>
       <tbody>${lines.map(line => `<tr>
         <td>${esc(line.student_number)}<small class="d-block text-muted">${esc(line.full_name)} · OR ${esc(line.receipt_number)}</small></td>
-        <td>${esc(line.item_name_snapshot)}</td><td>${Number(line.quantity)}</td>
+        <td>${esc(line.item_name_snapshot)}${line.variant_name_snapshot ? '<small class="d-block text-muted">'+esc(line.variant_name_snapshot)+'</small>' : ''} </td><td>${Number(line.quantity)}</td>
         <td>${money(line.unit_price_snapshot)}</td><td class="fw-semibold">${money(line.line_total)}</td>
         <td><input class="form-control form-control-sm" maxlength="500" data-void-reason="${Number(line.cash_sale_line_id)}" placeholder="Reason required"></td>
         <td><button type="button" class="btn btn-sm btn-outline-danger" data-void-request="${Number(line.cash_sale_line_id)}">Request void</button></td>
