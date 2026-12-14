@@ -84,7 +84,8 @@ $studentNavGroups = [
                 $paymentRoleKey = smsNormalizeRoleKey($roleKey);
                 $paymentGroupLabelsByRole = [
                     'accounting_manager' => [
-                        'ACCOUNTING MANAGER PORTAL' => 'APPROVALS',
+                        'ACCOUNTING MANAGER PORTAL' => 'FINANCIAL OVERSIGHT',
+                        'ACCOUNTING PORTAL' => 'TRANSACTIONS',
                     ],
                     'accounting_admin' => [
                         'ACCOUNTING PORTAL' => 'TRANSACTIONS',
@@ -182,7 +183,7 @@ $studentNavGroups = [
                             // Filter slugs by permission
                             $allowedSlugs = [];
                             foreach ($groupSlugs as $slug) {
-                                if ($navModuleKey === 'payment' && in_array($slug, ['accounting/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true)) { continue; }
+                                if ($navModuleKey === 'payment' && in_array($slug, ['accounting/dashboard', 'accounting_manager/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true)) { continue; }
                                 if (!isset($pageTitles[$slug])) { continue; }
                                 if (isset($pagePerms[$slug]) && !userCanAccessModule($pagePerms[$slug])) { continue; }
                                 $allowedSlugs[] = $slug;
@@ -212,7 +213,7 @@ $studentNavGroups = [
                     <?php else: ?>
                         <?php foreach ($module['pages'] as $page): ?>
                             <?php
-                            if ($navModuleKey === 'payment' && in_array($page['slug'], ['accounting/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true)) { continue; }
+                            if ($navModuleKey === 'payment' && in_array($page['slug'], ['accounting/dashboard', 'accounting_manager/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true)) { continue; }
                             if (isset($page['permission']) && !userCanAccessModule($page['permission'])) { continue; }
                             $isPageActive = ($isModuleActive && $activePage === $page['slug']);
                             $pageHref = BASE_URL . '/modules/' . $moduleFolder . '/pages/' . $page['slug'] . '.php';

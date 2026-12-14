@@ -85,6 +85,11 @@ managerApprovalCheck(!paymentPermissionDecision('accounting_admin', 'billing.bul
 managerApprovalCheck(!paymentRoleAllowsPermission('accounting_admin', 'billing.bulk.approve'), 'Accounting Admin cannot approve bulk runs');
 managerApprovalCheck(!paymentRoleAllowsPermission('accounting_officer', 'billing.bulk.approve'), 'Accounting Officer cannot approve bulk runs');
 managerApprovalCheck(!paymentRoleAllowsPermission('mis_admin', 'billing.bulk.approve'), 'MIS Admin cannot approve bulk runs');
+managerApprovalCheck(paymentRoleAllowsPermission('accounting_manager', 'report.view'), 'Accounting Manager can view financial reports');
+managerApprovalCheck(paymentPermissionDecision('accounting_manager', 'report.export', true), 'Explicit Manager financial report export grant is accepted');
+managerApprovalCheck(paymentRoleAllowsPermission('accounting_manager', 'ledger.view'), 'Accounting Manager can view transaction history');
+managerApprovalCheck(paymentPermissionDecision('accounting_manager', 'ledger.export', true), 'Explicit Manager transaction export grant is accepted');
+managerApprovalCheck(paymentRoleAllowsPermission('accounting_manager', 'ar.view'), 'Accounting Manager can review receivables');
 managerApprovalCheck(paymentRoleAllowsPermission('accounting_admin', 'fee.activate'), 'Accounting Admin retains Fee Version activation');
 managerApprovalCheck(!paymentRoleAllowsPermission('accounting_manager', 'fee.activate'), 'Manager does not inherit Fee Version activation');
 
@@ -94,6 +99,7 @@ $auth = (string) file_get_contents(ROOT_PATH . '/includes/authentication.php');
 managerApprovalCheck(str_contains($api, "paymentEffectivePermission(getCurrentUserRoleKey(), 'billing.bulk.approve')"), 'Approval API checks the dedicated permission server-side');
 managerApprovalCheck(str_contains($api, "'approve' => " . '$service->approve'), 'Approval API calls the service transition');
 managerApprovalCheck(str_contains($page, "requirePaymentPermission('billing.bulk.approve')"), 'Manager page checks approval authority server-side');
+managerApprovalCheck(str_contains($page, 'collection-reporting-analytics.php') && str_contains($page, 'payment-history-ledger-system.php'), 'Manager dashboard links to permission-guarded financial reports and transaction history');
 managerApprovalCheck(str_contains($auth, "'billing.bulk.approve',"), 'Bulk approval requires an explicit database grant');
 $security = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/PaymentSecurityMonitoringService.php');
 managerApprovalCheck(str_contains($security, "'managed_bulk_approve' =>") && str_contains($security, "'accounting_manager'"), 'Manager approval is visible in security monitoring');

@@ -28,7 +28,7 @@ OR-05 is the controlling decision for Bulk Billing approval. It supersedes the e
 | Role | Primary responsibility | May do | Must not do |
 |---|---|---|---|
 | `mis_admin` | Technical administration of the Payment system | Manage technical configuration, integrations, access controls, and technical operations within MIS authority | Approve or perform financial transactions, fee decisions, payment verification, cashier voids, or Bulk Billing approval |
-| `accounting_manager` | Accounting supervision and approval authority | Approve Bulk Billing runs; approve Cashier item-void requests; supervise controlled accounting operations | Replace the maker's preparation/execution activity or bypass the approval/audit workflow |
+| `accounting_manager` | Highest financial oversight and designated approval authority | Review existing financial reports, receivables, and transaction history; use existing authorized report/ledger exports; approve Bulk Billing runs and Cashier item-void requests; supervise controlled accounting operations | Replace the maker's preparation/execution activity, change fee configuration, bypass approval/audit workflows, or use technical administration |
 | `accounting_admin` | Fee policy and fee configuration ownership | Manage the fee catalogue and Fee Versions; activate Fee Versions; perform explicitly assigned configuration and oversight tasks | Approve Bulk Billing under OR-05; execute the Officer's bulk-processing work |
 | `accounting_officer` | Accounting operations and maker activity | Prepare and process managed billing/bulk runs; verify payments within assigned authority; directly correct allowlisted administrative data and unposted billing records with a reason and audit trail; submit correction requests for posted financial records | Approve Bulk Billing; approve own correction requests; directly overwrite posted financial records; perform unrestricted financial corrections |
 | `cashier` | Front-counter collection and receipt operations | Accept and record authorized collections; issue receipts; submit item-void requests; execute an item void only after the required Accounting Manager approval and system authorization | Approve own void request; approve Bulk Billing; change fee policy or Fee Versions |
@@ -53,7 +53,14 @@ OR-05 is the controlling decision for Bulk Billing approval. It supersedes the e
 - Do not transfer Fee Version activation to Accounting Manager merely because the Manager approves Bulk Billing.
 - Activation must remain distinct from student assessment or billing execution.
 
-### 4.3 OR-03 split correction authority and Cashier item voids
+### 4.3 Manager financial insight and exports
+
+- Accounting Manager receives read-only access to existing financial reports, receivables, and transaction history through `report.view`, `ar.view`, and `ledger.view`.
+- Authorized exports use the existing `report.export` and `ledger.export` endpoints and their server-side checks. Manager access uses the same report definitions, filters, date scope, and data limits as the corresponding screen/export contract.
+- This access does not grant fee configuration, payment verification, concern approval, reconciliation processing, or unrestricted data administration.
+- Export fields, row/date limits, and personal-data exposure still need review against the existing export contract; do not add a broader export endpoint under this role change.
+
+### 4.4 OR-03 split correction authority and Cashier item voids
 
 - **Administrative corrections:** Accounting Officer may directly correct only explicitly allowlisted non-financial administrative fields (for example, student-identification metadata or billing descriptions). Require a correction reason, field-level validation, server-side authorization, and an attributable audit event.
 - **Unposted billing corrections:** Accounting Officer may directly correct allowlisted billing details only while the billing/assessment record is still unposted and has not created a posted ledger or payment effect. Require a reason, validation, and audit logging.
@@ -63,7 +70,7 @@ OR-05 is the controlling decision for Bulk Billing approval. It supersedes the e
 - Refunds and reversals remain separate workflows; this OR-03 decision does not grant general refund execution authority.
 - Cashier item-void requests and Accounting Manager approval must be separate actions and permissions. The Cashier execution endpoint must verify the approved request and its current state; it must reject self-approval and replay.
 
-### 4.4 Permission naming
+### 4.5 Permission naming
 
 Only `billing.bulk.approve` is recorded here as the exact approved Bulk Billing permission key. For other actions, reconcile against the repository's existing permission catalogue before introducing identifiers. Do not create duplicate or near-duplicate permission keys.
 
@@ -108,6 +115,7 @@ The following artefacts must be reconciled to this decision record. This is an i
 16. MIS Admin cannot perform financial approval, fee activation, payment verification, or cashier item-void decisions solely by virtue of technical administration.
 17. Every denied action is enforced server-side and does not mutate financial records.
 18. Audit records identify the acting user, effective role, action, target, timestamp, decision, and correlation/reference identifier.
+19. Accounting Manager can view existing reports/receivables and export through the permission-guarded report and ledger routes; no broader export route or filter bypass is allowed.
 
 ## 7. Items that remain separately defined
 
@@ -142,6 +150,7 @@ Resolve these as explicit owner decisions before implementing their permissions 
 - Added `accounting_manager` to the canonical Payment staff-role allowlist, role permission matrix, MIS personnel provisioning/listing, security monitoring, technical overview, sidebar, role filter, and dashboard routing.
 - Added an Accounting Manager approval queue page, including the Cashier void approval/rejection queue when its C4-dependent feature flag is enabled.
 - Moved `billing.bulk.approve` from the Accounting Admin role bundle to the Accounting Manager role bundle. The permission requires an explicit Core `role_permissions` grant.
+- Granted Accounting Manager read-only `report.view`, `ar.view`, and `ledger.view`, with explicit `report.export` and `ledger.export` grants. The Manager dashboard links to the existing permission-guarded collection-report and transaction-history pages; no duplicate financial calculations or export endpoints were added.
 - Kept Accounting Admin Fee Version activation and financial reporting authority unchanged. The Accounting Admin dashboard now requires `report.view`, not Bulk Billing approval.
 - Added a server-side Managed Billing approval action. It locks the run, requires a pending `Draft`, rejects maker self-approval, records `approved_by` and `approved_at`, and rejects repeat or invalid approvals.
 - Changed Managed Billing processing so `Draft` cannot be processed. Only `Approved` or an already-running run can enter/resume processing.

@@ -10,7 +10,7 @@ requirePaymentPermission('billing.bulk.approve');
 requirePaymentPermission('cashier.void.approve');
 $cashierVoidEnabled = CashierSaleVoidService::enabled();
 
-$pageTitle = 'Accounting Manager — Bulk Billing Approvals';
+$pageTitle = 'Accounting Manager — Financial Oversight';
 $activeModule = 'payment';
 $activePage = 'accounting_manager/dashboard';
 $breadcrumbs = [
@@ -24,9 +24,13 @@ renderBreadcrumbs($breadcrumbs);
 <main class="container-fluid payment-page pms-ui py-4">
     <header class="mb-4">
         <span class="badge text-bg-primary">Accounting Manager</span>
-        <h1 class="h3 mt-2 mb-1">Bulk Billing Approval Queue</h1>
-        <p class="text-muted mb-0">Review Accounting Officer-prepared runs. Approval is required before any bulk assessment can be processed.</p>
+        <h1 class="h3 mt-2 mb-1">Financial Oversight and Approval Queue</h1>
+        <p class="text-muted mb-0">Review collection and receivables reports, inspect transaction history, and decide designated financial approvals.</p>
     </header>
+    <nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Accounting Manager financial oversight">
+        <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/collection-reporting-analytics.php', ENT_QUOTES, 'UTF-8') ?>">Collection Reports</a>
+        <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-history-ledger-system.php', ENT_QUOTES, 'UTF-8') ?>">Transaction History</a>
+    </nav>
     <section class="card border-0 shadow-sm" id="managedBulkApp"
         data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/managed-billing-runs.php', ENT_QUOTES, 'UTF-8') ?>"
         data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>"

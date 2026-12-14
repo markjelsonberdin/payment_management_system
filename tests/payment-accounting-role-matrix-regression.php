@@ -32,7 +32,7 @@ denyRole('accounting_officer', ['payment.verify','payment.reconciliation.excepti
 denyRole('accounting_officer', ['fee.activate','billing.bulk.approve','report.export','payment_users.view','integration.paymongo.manage','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
 allowRole('accounting_admin', ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','payment.verify','ledger.view','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate']);
 denyRole('accounting_admin', ['billing.bulk.approve','billing.bulk.revise','cashier.void.approve','cashier.void.request','cashier.void.execute']);
-allowRole('accounting_manager', ['billing.bulk.view','billing.bulk.approve','cashier.void.approve']);
+allowRole('accounting_manager', ['billing.bulk.view','billing.bulk.approve','cashier.void.approve','report.view','report.export','ledger.view','ledger.export','ar.view']);
 denyRole('accounting_manager', ['fee.activate','billing.bulk.create','billing.bulk.revise','billing.bulk.process','payment.verify','payment.collection','payment_users.view','payment.mis_overview','cashier.void.request','cashier.void.execute']);
 denyRole('accounting_admin', ['payment.reconciliation.view']);
 denyRole('accounting_admin', ['payment.concern.view']);
@@ -102,7 +102,7 @@ if (preg_match("/'ACCOUNTING ADMIN PORTAL' => \[(.*?)\]/s", $paymentConfig, $adm
 }
 roleCheck($adminSidebarSlugs === ['accounting_admin/payment-fee-policy', 'accounting/fee-setup-configuration', 'accounting_admin/school-sales-catalog'], 'Accounting Admin financial module navigation must contain only the three approved configuration destinations');
 $adminSidebarSource = (string) file_get_contents(ROOT_PATH . '/includes/sidebar.php');
-roleCheck(str_contains($adminSidebarSource, "\$paymentRoleKey === 'accounting_admin'") && str_contains($adminSidebarSource, "BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php'") && str_contains($adminSidebarSource, "\$dashboardLabel = in_array(\$paymentRoleKey, ['accounting_officer', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview';") && str_contains($adminSidebarSource, "? 'Accounting Admin'") && str_contains($adminSidebarSource, "\$showModuleOverview = true;") && str_contains($adminSidebarSource, "\$paymentRoleKey !== 'accounting_admin' && \$securitySettingsModule !== ''"), 'Accounting Admin sidebar must separate the Dashboard route from the module Overview shortcuts');
+roleCheck(str_contains($adminSidebarSource, "\$paymentRoleKey === 'accounting_admin'") && str_contains($adminSidebarSource, "BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php'") && str_contains($adminSidebarSource, "\$dashboardLabel = in_array(\$paymentRoleKey, ['accounting_officer', 'accounting_manager', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview';") && str_contains($adminSidebarSource, "? 'Accounting Admin'") && str_contains($adminSidebarSource, "\$showModuleOverview = true;") && str_contains($adminSidebarSource, "\$paymentRoleKey !== 'accounting_admin' && \$securitySettingsModule !== ''"), 'Accounting Admin sidebar must separate the Dashboard route from the module Overview shortcuts');
 $paymentOverviewSource = (string) file_get_contents(ROOT_PATH . '/modules/payment/index.php');
 roleCheck(str_contains($paymentOverviewSource, "'accounting_admin' => ['ACCOUNTING PORTAL', 'ACCOUNTING ADMIN PORTAL']"), 'Accounting Admin overview shortcuts must include transaction and configuration groups');
 roleCheck(str_contains($adminSidebarSource, "'ACCOUNTING PORTAL' => 'TRANSACTIONS'") && str_contains($adminSidebarSource, "'ACCOUNTING ADMIN PORTAL' => 'CONFIGURATIONS'"), 'Accounting Admin sidebar must show role-specific Transactions and Configurations headings');
@@ -196,7 +196,7 @@ roleCheck(str_contains($loginSource, "smsGetLoginThrottle(\$throttleLoginInput)"
 roleCheck(str_contains($authenticationSource, "smsSetting('lockout_value'") && str_contains($authenticationSource, "smsSetting('lockout_unit'") && str_contains($authenticationSource, "smsSetting('lockout_minutes', '0')"), 'Lockout duration must honor the configured value/unit and canonical minutes before stale seconds');
 $api = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/mis_admin/payment-users.php');
 $service = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/PaymentPersonnelService.php');
-roleCheck(str_contains($service, "['accounting_admin', 'accounting_officer', 'cashier']"), 'MIS personnel service must whitelist only permitted Payment roles');
+roleCheck(str_contains($service, "['accounting_manager', 'accounting_admin', 'accounting_officer', 'cashier']"), 'MIS personnel service must whitelist only permitted Payment roles');
 roleCheck(substr_count($service, 'role_key IN ') >= 5, 'Personnel mutations must retain SQL-level target scoping');
 roleCheck(!str_contains($service, 'DELETE FROM users'), 'Personnel management must not hard-delete users');
 roleCheck(str_contains($service, 'PAYMENT_USER_SCOPE_VIOLATION'), 'Horizontal scope attacks require safe rejection');

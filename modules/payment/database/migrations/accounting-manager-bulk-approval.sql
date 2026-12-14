@@ -12,13 +12,18 @@ ON DUPLICATE KEY UPDATE
   description = VALUES(description),
   is_system = VALUES(is_system);
 
--- Manager dashboard visibility, Bulk Billing approval, and Cashier item-void approval authority.
+-- Manager financial oversight/exports, Bulk Billing approval, and Cashier item-void approval authority.
 INSERT INTO role_permissions (role_key, module_key, granted)
 VALUES
   ('accounting_manager', 'payment', 1),
   ('accounting_manager', 'billing.bulk.view', 1),
   ('accounting_manager', 'billing.bulk.approve', 1),
-  ('accounting_manager', 'cashier.void.approve', 1)
+  ('accounting_manager', 'cashier.void.approve', 1),
+  ('accounting_manager', 'report.view', 1),
+  ('accounting_manager', 'report.export', 1),
+  ('accounting_manager', 'ledger.view', 1),
+  ('accounting_manager', 'ledger.export', 1),
+  ('accounting_manager', 'ar.view', 1)
 ON DUPLICATE KEY UPDATE granted = VALUES(granted);
 
 -- Explicitly revoke the old, incorrect Accounting Admin approval grant.
