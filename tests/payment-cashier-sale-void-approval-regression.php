@@ -122,6 +122,7 @@ cashierVoidExpect($service, 'VOID_EXECUTOR_MISMATCH', fn() => $service->execute(
 $executed = $service->execute((int) $request['request_id'], 101);
 cashierVoidCheck($executed['status'] === 'Executed' && (int) $executed['executed_by'] === 101, 'Requesting Cashier executes after approval');
 cashierVoidCheck((int) $executed['cashier_sale_void_id'] === 1, 'Execution links the immutable refund header');
+cashierVoidCheck(str_starts_with((string) $executed['refund_slip_number'], 'VOID-'), 'Execution generates a unique refund slip reference');
 cashierVoidCheck((int) $pdo->query('SELECT COUNT(*) FROM cashier_sale_voids')->fetchColumn() === 1, 'Exactly one refund header is recorded');
 cashierVoidCheck((int) $pdo->query('SELECT COUNT(*) FROM cash_sale_line_reversals')->fetchColumn() === 1, 'Exactly one immutable full-line reversal is recorded');
 cashierVoidCheck($pdo->query('SELECT variant_name_snapshot FROM cash_sale_line_reversals')->fetchColumn() === 'PE Shirt', 'Immutable reversal preserves the original variant snapshot');
