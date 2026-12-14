@@ -30,6 +30,7 @@ BEGIN
         (table_name='billing_items' AND column_name='amount' AND column_type='decimal(10,2)') OR
         (table_name='billing_items' AND column_name='paid_amount' AND column_type='decimal(10,2)') OR
         (table_name='billing_items' AND column_name='remaining_amount' AND column_type='decimal(10,2)') OR
+        (table_name='billing_items' AND column_name='status') OR
         (table_name='billing' AND column_name='billing_id' AND column_type='int(10) unsigned') OR
         (table_name='billing' AND column_name='student_id' AND column_type='int(10) unsigned') OR
         (table_name='billing' AND column_name='academic_year') OR
@@ -47,7 +48,7 @@ BEGIN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'billing, billing_items, and students must exist as InnoDB tables.';
     END IF;
-    IF compatible_columns <> 13 THEN
+    IF compatible_columns <> 14 THEN
         SIGNAL SQLSTATE '45000'
             SET MESSAGE_TEXT = 'Legacy billing item, billing header, or student identity columns do not match the required correction workflow contract.';
     END IF;
