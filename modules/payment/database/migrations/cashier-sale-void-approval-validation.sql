@@ -35,6 +35,14 @@ WHERE table_schema = DATABASE()
     'idx_cashier_void_request_transaction'
   );
 
+SELECT 'durable audit outbox correlation uniqueness' AS check_name,
+       CASE WHEN COUNT(*) = 1 THEN 'PASS' ELSE 'FAIL' END AS result
+FROM information_schema.statistics
+WHERE table_schema = DATABASE()
+  AND table_name = 'payment_audit_outbox'
+  AND index_name = 'uq_payment_audit_outbox_correlation'
+  AND non_unique = 0;
+
 SELECT 'required request foreign keys' AS check_name,
        CASE WHEN COUNT(DISTINCT constraint_name) = 4 THEN 'PASS' ELSE 'FAIL' END AS result,
        GROUP_CONCAT(DISTINCT constraint_name ORDER BY constraint_name) AS observed_constraints
