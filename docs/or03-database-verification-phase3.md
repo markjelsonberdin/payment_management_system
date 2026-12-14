@@ -12,7 +12,7 @@ The local XAMPP server uses MariaDB 10.4.32. Its configured Payment target is lo
 
 A cold copy of the stopped data directory was verified against the source files with SHA-256. Recovery level 1 still crashed on a separate scratch copy. Recovery level 2 started a separate copy on port 3308 with read_only=1. All audit SQL against that recovery copy used SELECT statements only.
 
-A local logical dump of payment_db and sms2_db was imported into a fresh XAMPP backup-template data directory. All 26 application tables had matching exact row counts between the recovery copy and restored copy, and all four Payment triggers were present after restore. The rebuilt data directory then started normally on the configured XAMPP port 3307 with innodb_force_recovery=0. A normal-mode connection verified the restored schema and key table counts.
+A local logical dump of payment_db and sms2_db was imported into a fresh XAMPP backup-template data directory. All 26 application tables had matching exact row counts between the recovery copy and restored copy, and all four Payment triggers were present after restore. The rebuilt data directory then started normally on the configured XAMPP port 3307 with innodb_force_recovery=0. After activating it, the schema, triggers, foreign keys, and aggregate reconciliation checks were repeated against the active local instance with SELECT statements only. The server's global read_only setting is 0 in normal operation, so this was query-only by execution, not enforced by a read-only database account; no INSERT, UPDATE, DELETE, DDL, or migration statement was issued.
 
 The original data directory remains preserved beside the active rebuilt directory. A separate cold copy and logical dump remain local and were not committed to the repository. MariaDB documents that innodb_force_recovery is an emergency access mode and does not repair underlying corruption; recovery was used only on copies. See [MariaDB InnoDB Recovery Modes](https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-troubleshooting/innodb-recovery-modes).
 
@@ -35,7 +35,7 @@ The local Payment database has four triggers:
 - before_billing_items_insert and before_billing_items_update derive item remaining balance/status and reject paid_amount greater than amount.
 - after_payment_allocations_insert increments the corresponding billing_items.paid_amount.
 
-No trigger exists for payment_allocations UPDATE or DELETE. Application/database paths that alter allocations must therefore use a controlled compensating workflow and recalculate or reconcile the item balance; direct allocation mutation can leave the paid_amount projection stale.
+No trigger exists for payment_allocations UPDATE or DELETE. Application/database paths that alter allocations must therefore use a controlled compensating workflow and recalculate or reconcile the item balance; direct allocation mutation can leave the paid_amount projection stale. The four installed trigger names and behaviors matched the checked-in payment_db_triggers.sql source.
 
 Foreign-key metadata shows:
 
