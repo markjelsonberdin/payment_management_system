@@ -15,6 +15,7 @@ try {
  $service=new ManagedBillingRunService($pdo); $action=(string)($input['action']??''); $actor=(int)(getCurrentUserId()??0);
  if ($action === 'preview' && !paymentEffectivePermission(getCurrentUserRoleKey(), 'billing.bulk.preview')) managedRunRespond(['ok'=>false,'error'=>'MANAGED_BULK_OPERATOR_FORBIDDEN','message'=>'Accounting Officer access is required.'],403);
  elseif ($action === 'create_draft' && !paymentEffectivePermission(getCurrentUserRoleKey(), 'billing.bulk.create')) managedRunRespond(['ok'=>false,'error'=>'MANAGED_BULK_OPERATOR_FORBIDDEN','message'=>'Accounting Officer access is required.'],403);
+ elseif ($action === 'revise_draft' && !paymentEffectivePermission(getCurrentUserRoleKey(), 'billing.bulk.revise')) managedRunRespond(['ok'=>false,'error'=>'MANAGED_BULK_REVISION_FORBIDDEN','message'=>'Accounting Officer Draft revision authority is required.'],403);
  elseif ($action === 'approve' && !paymentEffectivePermission(getCurrentUserRoleKey(), 'billing.bulk.approve')) managedRunRespond(['ok'=>false,'error'=>'MANAGED_BULK_APPROVER_FORBIDDEN','message'=>'Accounting Manager approval authority is required.'],403);
  elseif ($action === 'process_chunk' && !paymentEffectivePermission(getCurrentUserRoleKey(), 'billing.bulk.process')) managedRunRespond(['ok'=>false,'error'=>'MANAGED_BULK_OPERATOR_FORBIDDEN','message'=>'Accounting Officer access is required.'],403);
  elseif ($action === 'retry' && !paymentEffectivePermission(getCurrentUserRoleKey(), 'billing.bulk.retry')) managedRunRespond(['ok'=>false,'error'=>'MANAGED_BULK_OPERATOR_FORBIDDEN','message'=>'Accounting Officer access is required.'],403);
@@ -22,6 +23,7 @@ try {
  $data=match($action) {
   'preview' => $service->preview($input),
   'create_draft' => $service->createDraft($input,$actor,getCurrentUserName()),
+  'revise_draft' => $service->reviseDraft((int)($input['run_id']??0),$input,$actor,getCurrentUserName(),(string)($input['reason']??''),(int)($input['expected_revision']??-1)),
   'approve' => $service->approve((int)($input['run_id']??0),$actor),
   'process_chunk' => $service->processChunk((int)($input['run_id']??0),$actor,(int)($input['batch_size']??50)),
   'retry' => $service->retry((int)($input['run_id']??0)),
@@ -31,7 +33,7 @@ try {
   'cohort_preview' => $service->cohortPreview($input),
   default => throw new ManagedBillingRunException('UNKNOWN_ACTION','Unknown managed bulk action.',404),
  };
- if(in_array($action,['create_draft','approve','process_chunk','retry'],true)) logActivity('managed_bulk_'.$action,'Managed bulk run action '.$action,'payment');
+ if(in_array($action,['create_draft','revise_draft','approve','process_chunk','retry'],true)) logActivity('managed_bulk_'.$action,'Managed bulk run action '.$action,'payment');
  managedRunRespond(['ok'=>true,'data'=>$data,'development_context_enabled'=>BillingStudentContextProviderFactory::developmentEnabled(),'csrf_token'=>generateCsrfToken()]);
 } catch(AcademicContextUnavailableException $e) { managedRunRespond(['ok'=>false,'error'=>'ACADEMIC_CONTEXT_UNAVAILABLE','message'=>'Managed bulk billing requires an approved development/test context.'],409); }
 catch(RegistrarCohortException $e) { managedRunRespond(['ok'=>false,'error'=>$e->errorCode,'message'=>$e->getMessage()],409); }
