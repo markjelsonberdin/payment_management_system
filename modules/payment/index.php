@@ -9,6 +9,7 @@ $activePage = '';
 $breadcrumbs = [['label' => 'Payment Management', 'url' => null]];
 $role = smsNormalizeRoleKey(getCurrentUserRoleKey());
 $groupByRole = [
+    'accounting_manager' => 'ACCOUNTING MANAGER PORTAL',
     'accounting_officer' => 'ACCOUNTING PORTAL',
     'accounting_admin' => ['ACCOUNTING PORTAL', 'ACCOUNTING ADMIN PORTAL'],
     'cashier' => 'CASHIER PORTAL',
@@ -41,6 +42,7 @@ $roleTitles = [
 ];
 $pageDescriptions = [
     'accounting/dashboard' => 'Billing workload and operational exceptions.',
+    'accounting_manager/dashboard' => 'Review and approve Accounting Officer-prepared bulk billing runs.',
     'accounting_admin/dashboard' => 'Verified collections and financial oversight.',
     'accounting_admin/payment-fee-policy' => 'Set processing fee responsibility for online payments.',
     'accounting/fee-setup-configuration' => 'Manage fee definitions and effective versions.',
