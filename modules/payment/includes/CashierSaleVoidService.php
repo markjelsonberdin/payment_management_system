@@ -50,12 +50,13 @@ final class CashierSaleVoidService
                   AND cs.sale_status = 'Completed'
                   AND ct.status = 'Completed'
                   AND ct.transaction_type = 'SCHOOL_SALE'
+                  AND ct.cashier_user_id = ?
                   AND r.cash_sale_line_reversal_id IS NULL
                   AND q.request_id IS NULL
                 ORDER BY cs.sold_at DESC, csi.cash_sale_line_id DESC
                 LIMIT 200";
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([$cashierId]);
+        $stmt->execute([$cashierId, $cashierId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
@@ -277,14 +278,14 @@ final class CashierSaleVoidService
         $sql = "SELECT csi.cash_sale_line_id, csi.cash_sale_id, csi.item_name_snapshot,
                        csi.quantity, csi.unit_price_snapshot, csi.line_total,
                        cs.cashier_id, cs.cashier_transaction_id, cs.sale_status,
-                       ct.transaction_type, ct.status AS transaction_status
+                       ct.transaction_type, ct.status AS transaction_status, ct.cashier_user_id
                 FROM cash_sale_items csi
                 JOIN cash_sales cs ON cs.cash_sale_id=csi.cash_sale_id
                 JOIN cashier_transactions ct ON ct.cashier_transaction_id=cs.cashier_transaction_id
-                WHERE csi.cash_sale_line_id=? AND cs.cashier_id=?
+                WHERE csi.cash_sale_line_id=? AND cs.cashier_id=? AND ct.cashier_user_id=?
                 LIMIT 1" . $this->lockSuffix();
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([$lineId, $cashierId]);
+        $stmt->execute([$lineId, $cashierId, $cashierId]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
