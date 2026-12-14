@@ -151,7 +151,10 @@ $MODULES = [
                 'accounting/bank-reconciliation',
                 'accounting/collection-reporting-analytics',
             ],
-            'ACCOUNTING MANAGER PORTAL' => [\n                'accounting_manager/bulk-billing-approvals',\n            ],\n            'ACCOUNTING ADMIN PORTAL' => [
+            'ACCOUNTING MANAGER PORTAL' => [
+                'accounting_manager/bulk-billing-approvals',
+            ],
+            'ACCOUNTING ADMIN PORTAL' => [
                 'accounting_admin/payment-fee-policy',
                 'accounting/fee-setup-configuration',
                 'accounting_admin/school-sales-catalog',
