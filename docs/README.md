@@ -13,7 +13,9 @@
 |---|---|
 | [../CLAUDE.md](../CLAUDE.md) | Permanent engineering rules, 6-role RBAC baseline, financial integrity invariants, security standards, and Git/production safety rules. |
 | [SMS2_REBUILD_MASTER_VISION.md](SMS2_REBUILD_MASTER_VISION.md) | End-to-end rebuild architecture vision covering existing features, unmerged branch inventory, remaining backend/frontend/security/API/DB work, and microservices integration plan. |
-| [SMS2_PRE_JANUARY_ROADMAP.md](SMS2_PRE_JANUARY_ROADMAP.md) | Unified Phase-based Pre-January Rebuild & Microservices Transition Roadmap (`S0-1..S0-8`, `V-00..V-14`, extraction packages 1–3, and all 4 finalized business modules). |
+| [SMS2_PRE_JANUARY_ROADMAP.md](SMS2_PRE_JANUARY_ROADMAP.md) | Unified Phase-based Pre-January Rebuild & Microservices Transition Roadmap (Phases 1–6 completed & verified). |
+| [SMS2_PRODUCTION_CUTOVER_RUNBOOK.md](SMS2_PRODUCTION_CUTOVER_RUNBOOK.md) | Ordered production migration, pre-migration backup (`@@log_bin = 0`), HostForge `G0` parity, smoke verification, and rollback runbook. |
+| [SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md](SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md) | Cross-group REST integration handoff guide for Student Portal, Registrar, Enrollment, and SMS2 Core (`/api/v1` HMAC-SHA256 contracts). |
 | [accounting-authority-and-rbac-decisions.md](accounting-authority-and-rbac-decisions.md) | Owner-approved role authority matrix (`OR-01` through `OR-05`) establishing `accounting_manager` and strict Maker-Checker separation. |
 
 ---

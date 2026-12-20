@@ -253,7 +253,11 @@
                 }).join('')
                 + '</ul></details>';
         } catch (err) {
-            body.innerHTML = '<div class="small text-danger">' + esc(err.message) + '</div>';
+            body.textContent = '';
+            const errEl = document.createElement('div');
+            errEl.className = 'small text-danger';
+            errEl.appendChild(document.createTextNode(String(err && err.message ? err.message : 'Unable to load transaction details.')));
+            body.appendChild(errEl);
         }
     };
 

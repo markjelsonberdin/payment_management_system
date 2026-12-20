@@ -55,7 +55,15 @@ amCheck(str_contains($page, 'ready-to-bill.php') && str_contains($page, "action:
 amCheck(str_contains($config, "'accounting_manager/bulk-billing-approvals'") && str_contains($config, "'billing.bulk.approve'"), 'Manager approval queue page is registered in navigation');
 amCheck(str_contains($dashboard, "'accounting_manager' => '/modules/payment/pages/accounting_manager/dashboard.php'"), 'Manager dashboard resolves to Financial Oversight dashboard');
 amCheck(str_contains($sidebar, "'accounting_manager'") && str_contains($config, 'ACCOUNTING MANAGER PORTAL'), 'Manager sidebar and portal configuration include Accounting Manager');
-amCheck(str_contains($auth, "'accounting_manager' => ['billing.bulk.view','billing.bulk.approve','billing.correction.view','billing.correction.approve','cashier.void.approve'"), 'Manager permission ceiling covers approved OR-01..OR-05 oversight permissions');
+amCheck(
+    paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.view')
+    && paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.approve')
+    && paymentRoleAllowsPermission('accounting_manager', 'billing.correction.view')
+    && paymentRoleAllowsPermission('accounting_manager', 'billing.correction.approve')
+    && paymentRoleAllowsPermission('accounting_manager', 'cashier.void.approve')
+    && paymentRoleAllowsPermission('accounting_manager', 'payment_concern.view'),
+    'Manager permission ceiling covers approved OR-01..OR-05 oversight permissions'
+);
 $permMgmt = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/PaymentPermissionManagementService.php');
 amCheck(str_contains($permMgmt, 'APPROVAL_AUTHORITY_PROTECTED'), 'Permission editor prevents revoking Accounting Manager billing.bulk.approve');
 

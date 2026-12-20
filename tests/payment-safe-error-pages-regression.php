@@ -95,8 +95,10 @@ foreach ($throws[1] as $arg) {
     se((bool) preg_match('/^(\'[^\'$]*\'|"[^"${]*")$/', trim($arg)), 'bank import: service message is a fixed literal (no file content echoed): ' . trim($arg));
 }
 $page = (string) file_get_contents("$root/modules/payment/pages/accounting/bank-reconciliation.php");
-se((bool) preg_match('/function showAlert\(type, message\)\s*\{[^}]*document\.createTextNode\(message\)/s', $page)
-    && !preg_match('/innerHTML\s*=[^;]*message/', $page), 'bank reconciliation page: the message is inserted with createTextNode, never innerHTML');
+$js = (string) file_get_contents("$root/modules/payment/assets/js/bank-reconciliation-workspace.js");
+se((str_contains($js, 'window.smsPopup.notify(') || (bool) preg_match('/function showAlert\(type, message\)\s*\{[^}]*document\.createTextNode\(message\)/s', $page))
+    && !preg_match('/innerHTML\s*=[^;]*message/', $page)
+    && !preg_match('/innerHTML\s*=[^;]*message/', $js), 'bank reconciliation page & workspace JS: error messages render via smsPopup/text, never innerHTML');
 
 // detail goes to the server log, under the reference the user sees
 $r = PaymentSafeError::studentJsonFailure($sqlError, 'student-cancel-payment');
