@@ -150,33 +150,33 @@ $currentTerm = (string) ($scope['academic_year'] ?? '') . '|' . (string) ($scope
     <!-- Manager Action & Credit Summary Bar -->
     <section class="row g-3 mb-4" aria-label="Manager approval and credit summary">
         <div class="col-12 col-md-4">
-            <div class="card border-0 shadow-sm h-100 border-start border-4 <?= $totalPendingApprovals > 0 ? 'border-danger' : 'border-success' ?>">
+            <div class="card h-100">
                 <div class="card-body py-3">
                     <div class="small text-uppercase fw-semibold text-muted">Pending Manager Approvals</div>
-                    <div class="h4 fw-bold my-1 <?= $totalPendingApprovals > 0 ? 'text-danger' : 'text-success' ?>"><?= number_format($totalPendingApprovals) ?></div>
+                    <div class="h4 fw-bold my-1 payment-table-money <?= $totalPendingApprovals > 0 ? 'text-danger' : 'text-dark' ?>"><?= number_format($totalPendingApprovals) ?></div>
                     <div class="d-flex flex-wrap gap-1 small">
-                        <span class="badge bg-light text-dark border">OR-05 Bulk: <?= $oversight['pending_bulk_runs'] ?></span>
-                        <span class="badge bg-light text-dark border">OR-03 Corrections: <?= $oversight['pending_corrections'] ?></span>
-                        <span class="badge bg-light text-dark border">OR-04 Voids: <?= $oversight['pending_voids'] ?></span>
-                        <span class="badge bg-light text-dark border">Cash Var: <?= $oversight['escalated_closings'] ?></span>
+                        <span class="badge bg-light border">OR-05 Bulk: <?= $oversight['pending_bulk_runs'] ?></span>
+                        <span class="badge bg-light border">OR-03 Corrections: <?= $oversight['pending_corrections'] ?></span>
+                        <span class="badge bg-light border">OR-04 Voids: <?= $oversight['pending_voids'] ?></span>
+                        <span class="badge bg-light border">Cash Var: <?= $oversight['escalated_closings'] ?></span>
                     </div>
                 </div>
             </div>
         </div>
         <div class="col-12 col-md-4">
-            <div class="card border-0 shadow-sm h-100 border-start border-4 border-info">
+            <div class="card h-100">
                 <div class="card-body py-3">
                     <div class="small text-uppercase fw-semibold text-muted">Student Credit Pool (G-3)</div>
-                    <div class="h4 fw-bold my-1 text-info-emphasis"><?= htmlspecialchars($fmtPeso($oversight['student_credit_pool']), ENT_QUOTES, 'UTF-8') ?></div>
+                    <div class="h4 fw-bold my-1 payment-table-money"><?= htmlspecialchars($fmtPeso($oversight['student_credit_pool']), ENT_QUOTES, 'UTF-8') ?></div>
                     <div class="small text-muted">Separate non-expiring overpayment ledger</div>
                 </div>
             </div>
         </div>
         <div class="col-12 col-md-4">
-            <div class="card border-0 shadow-sm h-100 border-start border-4 border-secondary">
+            <div class="card h-100">
                 <div class="card-body py-3">
                     <div class="small text-uppercase fw-semibold text-muted">Open Payment Concerns</div>
-                    <div class="h4 fw-bold my-1 text-dark"><?= number_format($oversight['open_concerns_count']) ?></div>
+                    <div class="h4 fw-bold my-1 payment-table-money"><?= number_format($oversight['open_concerns_count']) ?></div>
                     <div class="small text-muted">Read-only oversight of active student investigations</div>
                 </div>
             </div>

@@ -1,0 +1,250 @@
+/**
+ * SMS2 Payment Management System — Master UI/UX & Responsive Polish Layer
+ * Bestlink College of the Philippines
+ *
+ * Preserves the official SMS2 institutional color palette (--sms-* tokens)
+ * while enforcing system-wide UI/UX standards:
+ * - Compact functional page headers (no oversized decorative banners)
+ * - Consistent visual hierarchy & tabular numerals for financial values
+ * - Clean neutral cards & panels without loud 4px stripes
+ * - Operational tables with right-aligned money, hover states, crisp headers
+ * - Accessible forms, clear button hierarchy, dialogs, and full mobile responsiveness
+ */
+
+/* ==========================================================================
+   1. TYPOGRAPHY, HIERARCHY & TABULAR NUMERALS
+   ========================================================================== */
+body.sms-app {
+    overflow-x: clip;
+}
+
+.pms-stat__value,
+.payment-stat-card-value,
+.accounting-kpi__value,
+.ap-kpi-value,
+.ap-summary-stat-val,
+.pms-table__money,
+.payment-table-money,
+.accounting-bar__amount,
+.accounting-legend__amount,
+.accounting-panel__total,
+.sms-popup__hero-value,
+.pms-table__code,
+.fs-dates {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+
+/* ==========================================================================
+   2. COMPACT PAGE HEADERS (NO UNNECESSARY BANNERS / OVERSIZED HERO BOXES)
+   ========================================================================== */
+.pms-head,
+.pms-ui .payment-page-header,
+.pms-ui .accounting-dashboard__heading,
+.pms-ui > .page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.85rem 1.25rem;
+    margin-bottom: 1.25rem;
+    padding: 0 0 0.95rem !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--sms-border) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.sms-app .sms-main h1,
+.sms-app .sms-main .payment-page-title,
+.pms-ui .ap-title,
+.pms-head__title {
+    font-size: clamp(1.28rem, 2vw, 1.55rem) !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em !important;
+    line-height: 1.25 !important;
+    margin: 0 !important;
+}
+
+.pms-head p,
+.pms-ui .payment-page-header p,
+.pms-ui .accounting-dashboard__heading p,
+.pms-ui > .page-header p,
+.pms-ui .ap-subtitle {
+    margin: 0.25rem 0 0 !important;
+    color: var(--sms-text-muted) !important;
+    font-size: 0.84rem !important;
+    line-height: 1.45;
+}
+
+.pms-head__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.35rem;
+    padding: 0.18rem 0.55rem;
+    border: 1px solid var(--sms-border);
+    border-radius: 6px;
+    background: var(--sms-surface-muted);
+    color: var(--sms-primary);
+    font-size: 0.68rem;
+    font-weight: 650;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+/* ==========================================================================
+   3. CLEAN CARDS, PANELS & STAT BLOCKS (CONSISTENT SPACING & DEPTH)
+   ========================================================================== */
+.sms-app .card,
+.pms-panel,
+.pms-stat,
+.payment-stat-card,
+.accounting-panel,
+.accounting-kpi,
+.accounting-dashboard__filters {
+    border-radius: 10px;
+}
+
+.pms-stat,
+.payment-stat-card,
+.accounting-kpi--hero {
+    border-left-width: 1px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+}
+
+.sms-app .card-header {
+    padding: 0.9rem 1.2rem;
+    border-bottom: 1px solid var(--sms-border-soft);
+}
+
+.sms-app .breadcrumb {
+    font-size: 0.78rem;
+    margin-bottom: 0.85rem;
+}
+
+/* ==========================================================================
+   4. TABLES & OPERATIONAL DATA PRESENTATION
+   ========================================================================== */
+.sms-app .table {
+    font-size: 0.84rem;
+}
+
+.sms-app .table thead th,
+.pms-table thead th,
+.accounting-recent thead th {
+    font-size: 0.7rem;
+    font-weight: 650;
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+    padding-block: 0.7rem;
+    white-space: nowrap;
+}
+
+.sms-app .table tbody td,
+.pms-table tbody td {
+    padding-block: 0.72rem;
+    vertical-align: middle;
+}
+
+.sms-app .table-responsive {
+    -webkit-overflow-scrolling: touch;
+}
+
+/* ==========================================================================
+   5. FORMS, BUTTONS, FOCUS & ACCESSIBILITY
+   ========================================================================== */
+.sms-app .btn {
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.84rem;
+    line-height: 1.35;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sms-app .btn:focus-visible,
+.sms-app a:focus-visible,
+.sms-app .form-control:focus-visible,
+.sms-app .form-select:focus-visible {
+    outline: 2px solid var(--sms-primary);
+    outline-offset: 2px;
+}
+
+.sms-app .form-control,
+.sms-app .form-select {
+    min-height: 40px;
+    border-radius: 8px;
+    font-size: 0.86rem;
+}
+
+.sms-app .form-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+}
+
+/* Compact, legible status badges */
+.payment-status,
+.pms-pill,
+.payment-page .badge {
+    font-size: 0.73rem;
+    font-weight: 600;
+    letter-spacing: 0.015em;
+}
+
+/* ==========================================================================
+   6. MODALS, DIALOGS & DRAWERS
+   ========================================================================== */
+.sms-app .modal-content {
+    border: 1px solid var(--sms-border);
+    border-radius: 12px;
+    box-shadow: var(--sms-shadow-lg);
+}
+
+.sms-app .modal-header {
+    padding: 0.95rem 1.25rem;
+    border-bottom: 1px solid var(--sms-border-soft);
+}
+
+.sms-app .modal-body {
+    padding: 1.15rem 1.25rem;
+}
+
+.sms-app .modal-footer {
+    padding: 0.85rem 1.25rem;
+    border-top: 1px solid var(--sms-border-soft);
+    gap: 0.5rem;
+}
+
+/* ==========================================================================
+   7. RESPONSIVE DESIGN GUARDRAILS (TABLET & MOBILE)
+   ========================================================================== */
+@media (max-width: 991.98px) {
+    .sms-app .sms-main {
+        padding: 1rem;
+    }
+    .sms-app .dropdown-menu {
+        max-width: calc(100vw - 1.5rem);
+    }
+}
+
+@media (max-width: 575.98px) {
+    .pms-head,
+    .pms-ui .payment-page-header,
+    .pms-ui .accounting-dashboard__heading {
+        align-items: flex-start;
+    }
+    .sms-app .btn {
+        min-height: 40px;
+    }
+    .sms-app .form-control,
+    .sms-app .form-select {
+        min-height: 42px;
+        font-size: 16px; /* Prevent iOS auto-zoom */
+    }
+    .sms-app .modal-dialog {
+        margin: 0.75rem;
+    }
+}

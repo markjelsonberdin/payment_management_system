@@ -18,7 +18,7 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=1', ENT_QUOTES, 'UTF-8') ?>">
+<link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=2', ENT_QUOTES, 'UTF-8') ?>">
 
 <main class="container-fluid payment-page pms-ui ap-dash py-4"
       id="officerDashboard"
@@ -140,19 +140,19 @@ renderBreadcrumbs($breadcrumbs);
                 <h2 class="ap-card-title mb-3">Quick Actions</h2>
                 <div class="ap-action-grid">
                     <a class="ap-action-tile" data-quick="individual" href="#">
-                        <i class="ti ti-user-plus text-primary" aria-hidden="true"></i>
+                        <i class="ti ti-calculator" aria-hidden="true"></i>
                         <span>Individual Billing</span>
                     </a>
                     <a class="ap-action-tile" data-quick="bulk" href="#">
-                        <i class="ti ti-stack-2 text-primary" aria-hidden="true"></i>
+                        <i class="ti ti-stack-2" aria-hidden="true"></i>
                         <span>Create Bulk Assessment</span>
                     </a>
                     <a class="ap-action-tile" data-quick="concerns" href="#">
-                        <i class="ti ti-message-report text-info" aria-hidden="true"></i>
+                        <i class="ti ti-message-report" aria-hidden="true"></i>
                         <span>Review Payment Concerns</span>
                     </a>
                     <a class="ap-action-tile" data-quick="aub" href="#">
-                        <i class="ti ti-building-bank text-success" aria-hidden="true"></i>
+                        <i class="ti ti-building-bank" aria-hidden="true"></i>
                         <span>AUB Reconciliation</span>
                     </a>
                 </div>
@@ -215,5 +215,5 @@ renderBreadcrumbs($breadcrumbs);
     </section>
 </main>
 <script src="<?= htmlspecialchars(BASE_URL . '/assets/vendor/chartjs/chart.umd.min.js', ENT_QUOTES, 'UTF-8') ?>"></script>
-<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-officer-dashboard.js?v=2', ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-officer-dashboard.js?v=3', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

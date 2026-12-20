@@ -256,7 +256,7 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=1', ENT_QUOTES, 'UTF-8') ?>">
+<link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=2', ENT_QUOTES, 'UTF-8') ?>">
 
 <main class="container-fluid payment-page pms-ui ap-dash py-4">
     <header class="ap-header">
@@ -418,10 +418,16 @@ renderBreadcrumbs($breadcrumbs);
                                     <?php
                                     $isActiveCat = $row['catalogue_status'] === 'Active';
                                     $catPill = $isActiveCat ? 'ap-pill--success' : 'ap-pill--neutral';
+                                    $catIcon = $isActiveCat ? 'ti-check' : 'ti-archive';
                                     $schedPill = match ($row['schedule_status']) {
                                         'Active' => 'ap-pill--success',
                                         'Draft' => 'ap-pill--info',
                                         default => $isActiveCat ? 'ap-pill--error' : 'ap-pill--neutral',
+                                    };
+                                    $schedIcon = match ($row['schedule_status']) {
+                                        'Active' => 'ti-circle-check',
+                                        'Draft' => 'ti-clock',
+                                        default => $isActiveCat ? 'ti-alert-circle' : 'ti-minus',
                                     };
                                     $bdClass = ($isActiveCat && (int) $row['active_breakdowns'] === 0) ? 'text-danger fw-semibold' : ($isActiveCat ? 'fw-semibold' : 'text-muted');
                                     ?>
@@ -430,10 +436,10 @@ renderBreadcrumbs($breadcrumbs);
                                             <?= htmlspecialchars($row['group_name'], ENT_QUOTES, 'UTF-8') ?>
                                         </td>
                                         <td>
-                                            <span class="ap-pill <?= $catPill ?>"><?= htmlspecialchars($row['catalogue_status'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            <span class="ap-pill <?= $catPill ?>"><i class="ti <?= $catIcon ?>" aria-hidden="true"></i><?= htmlspecialchars($row['catalogue_status'], ENT_QUOTES, 'UTF-8') ?></span>
                                         </td>
                                         <td>
-                                            <span class="ap-pill <?= $schedPill ?>"><?= htmlspecialchars($row['schedule_status'], ENT_QUOTES, 'UTF-8') ?></span>
+                                            <span class="ap-pill <?= $schedPill ?>"><i class="ti <?= $schedIcon ?>" aria-hidden="true"></i><?= htmlspecialchars($row['schedule_status'], ENT_QUOTES, 'UTF-8') ?></span>
                                         </td>
                                         <td class="text-end <?= $bdClass ?>">
                                             <?= number_format((int) $row['active_breakdowns']) ?>
