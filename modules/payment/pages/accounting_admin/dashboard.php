@@ -1,56 +1,74 @@
 <?php
 declare(strict_types=1);
 
-// This page also answers its own auto-refresh, which must not count as user activity.
-if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && stripos((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false) {
-    define('SMS_PASSIVE_REQUEST', true);
-}
-
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once __DIR__ . '/../../database/db_connect.php';
-require_once __DIR__ . '/../../includes/AccountingReportingPageService.php';
+require_once __DIR__ . '/../../includes/ServiceSettingsRepository.php';
 
 requireAuth();
 requirePaymentPermission('report.admin_dashboard.view');
-requirePaymentPermission('report.view');
 
-$isRefreshRequest = isset($_GET['format']) && $_GET['format'] === 'json';
+$tblExists = static function (PDO $db, string $table): bool {
+    try {
+        $st = $db->prepare('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1');
+        $st->execute([$table]);
+        return (bool) $st->fetchColumn();
+    } catch (Throwable) {
+        return false;
+    }
+};
+
+$stats = [
+    'open_terms' => 0,
+    'active_term_label' => 'None Open',
+    'active_fee_versions' => 0,
+    'draft_fee_versions' => 0,
+    'active_sales_items' => 0,
+    'low_stock_count' => 0,
+    'fee_policy' => 'absorb_by_school',
+];
+$lowStockItems = [];
+
 try {
-    $report = (new AccountingReportingPageService($pdo))->loadForDashboard($_GET);
-    if ($isRefreshRequest) {
-        header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: no-store, private');
-        echo json_encode(['ok' => true, 'data' => $report], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
-        exit;
+    $repo = new ServiceSettingsRepository($pdo);
+    $stats['fee_policy'] = $repo->get(ServiceSettingsRepository::OWNER_FEE_POLICY, 'fee_policy', 'absorb_by_school');
+
+    if ($tblExists($pdo, 'academic_terms')) {
+        $stats['open_terms'] = (int) $pdo->query("SELECT COUNT(*) FROM academic_terms WHERE status = 'Open'")->fetchColumn();
+        $term = $pdo->query("SELECT ay_code, semester_type FROM academic_terms WHERE status = 'Open' ORDER BY academic_term_id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        if ($term) {
+            $stats['active_term_label'] = (string) $term['ay_code'] . ' · ' . (string) $term['semester_type'];
+        }
     }
-    $dashboardError = null;
-} catch (InvalidArgumentException $e) {
-    if ($isRefreshRequest) {
-        http_response_code(422);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['ok' => false, 'error' => 'A dashboard filter is invalid.']);
-        exit;
+    if ($tblExists($pdo, 'fee_group_versions')) {
+        $stats['active_fee_versions'] = (int) $pdo->query("SELECT COUNT(*) FROM fee_group_versions WHERE status = 'Active'")->fetchColumn();
+        $stats['draft_fee_versions'] = (int) $pdo->query("SELECT COUNT(*) FROM fee_group_versions WHERE status = 'Draft'")->fetchColumn();
     }
-    $report = null;
-    $dashboardError = $e->getMessage();
+    if ($tblExists($pdo, 'school_sale_items')) {
+        $stats['active_sales_items'] = (int) $pdo->query("SELECT COUNT(*) FROM school_sale_items WHERE status = 'Active'")->fetchColumn();
+    }
+    if ($tblExists($pdo, 'school_sales_inventory') && $tblExists($pdo, 'school_sale_item_variants') && $tblExists($pdo, 'school_sale_items')) {
+        $lowStockItems = $pdo->query(
+            "SELECT i.item_name, v.variant_name, inv.stock_on_hand, inv.low_stock_threshold
+             FROM school_sales_inventory inv
+             INNER JOIN school_sale_item_variants v ON v.sale_variant_id = inv.sale_variant_id
+             INNER JOIN school_sale_items i ON i.sale_item_id = v.sale_item_id
+             WHERE inv.stock_on_hand <= inv.low_stock_threshold
+             ORDER BY inv.stock_on_hand ASC
+             LIMIT 10"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $stats['low_stock_count'] = count($lowStockItems);
+    }
 } catch (Throwable $e) {
-    error_log('Accounting Admin dashboard: ' . $e->getMessage());
-    if ($isRefreshRequest) {
-        http_response_code(500);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['ok' => false, 'error' => 'Dashboard data is temporarily unavailable.']);
-        exit;
-    }
-    $report = null;
-    $dashboardError = 'Dashboard data is temporarily unavailable.';
+    error_log('Accounting Admin configuration dashboard fallback: ' . $e->getMessage());
 }
+
+$feePolicyLabel = $stats['fee_policy'] === 'pass_to_student' ? 'Pass to Student' : 'Absorb by School';
 
 $pageTitle = 'Accounting Admin Dashboard';
 $activeModule = 'payment';
 $activePage = 'accounting_admin/dashboard';
-$loadChartJs = true;
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=5'];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Accounting Admin Dashboard', 'url' => null],
@@ -58,64 +76,111 @@ $breadcrumbs = [
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
-
-$scope = $report['scope'] ?? [];
-$filters = $report['filter_options'] ?? ['terms' => [], 'report_years' => []];
-$money = static fn (mixed $value): string => $value === null ? 'Unavailable' : '₱' . number_format((float) $value, 2);
-$currentTerm = (string) ($scope['academic_year'] ?? '') . '|' . (string) ($scope['semester'] ?? '');
 ?>
-<div class="container-fluid payment-page pms-ui py-4 accounting-dashboard" id="accountingAdminDashboard"
-     data-endpoint="<?= htmlspecialchars((string) strtok($_SERVER['REQUEST_URI'] ?? '', '?'), ENT_QUOTES, 'UTF-8') ?>">
-    <header class="accounting-dashboard__heading">
-        <div>
-            <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>RBAC scoped: report.view · Financial dashboard</span>
-            <h1 class="h3 mb-1">Accounting Financial Overview</h1>
-            <p>Track collections, balances, and payment activity for the selected period.</p>
+<main class="container-fluid payment-page pms-ui py-4">
+    <header class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <span class="pms-head__badge"><i class="ti ti-settings" aria-hidden="true"></i>Accounting Admin · Configuration &amp; Policy Ownership</span>
+            <h1 class="h3 mt-2 mb-1">Accounting Configuration Overview</h1>
+            <p class="text-muted mb-0">Manage Academic Terms, Fee Setup v2 versions, Online Payment Fee Policy, and School Sales Catalog &amp; Inventory. Financial collection insights and approvals are owned exclusively by the Accounting Manager.</p>
         </div>
     </header>
 
-    <?php if ($dashboardError !== null): ?>
-        <div class="alert alert-warning" role="alert"><i class="ti ti-alert-circle me-1" aria-hidden="true"></i><?= htmlspecialchars($dashboardError, ENT_QUOTES, 'UTF-8') ?></div>
-    <?php else: ?>
-        <section class="accounting-dashboard__filters" aria-label="Dashboard filters">
-            <div class="accounting-dashboard__periods" role="group" aria-label="Collection period">
-                <?php foreach (['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month', 'year' => 'This Year', 'custom' => 'Custom Range'] as $periodKey => $periodLabel): ?>
-                    <button type="button" class="accounting-period-button<?= ($scope['period'] ?? 'today') === $periodKey ? ' is-active' : '' ?>" data-period="<?= $periodKey ?>" aria-pressed="<?= ($scope['period'] ?? 'today') === $periodKey ? 'true' : 'false' ?>"><?= $periodLabel ?></button>
-                <?php endforeach; ?>
-            </div>
-            <label class="accounting-dashboard__filter"><span>Academic year</span><select id="accountingAcademicYear" class="form-select form-select-sm"<?= empty($filters['terms']) ? ' disabled' : '' ?>>
-                <?php if (empty($filters['terms'])): ?><option value="" selected>Academic terms unavailable</option><?php endif; ?>
-                <?php foreach ($filters['terms'] as $term): $termValue = (string) $term['academic_year'] . '|' . (string) $term['semester']; ?>
-                    <option value="<?= htmlspecialchars($termValue, ENT_QUOTES, 'UTF-8') ?>" <?= $termValue === $currentTerm ? 'selected' : '' ?>><?= htmlspecialchars((string) $term['academic_year'] . ' · ' . $term['semester'] . ' semester', ENT_QUOTES, 'UTF-8') ?></option>
-                <?php endforeach; ?>
-            </select></label>
-            <div class="accounting-dashboard__filter accounting-dashboard__custom-range"<?= ($scope['period'] ?? '') !== 'custom' ? ' hidden' : '' ?>><label><span>From</span><input type="date" id="accountingStartDate" class="form-control form-control-sm" value="<?= htmlspecialchars(substr((string) ($scope['start_at'] ?? ''), 0, 10), ENT_QUOTES, 'UTF-8') ?>"></label><label><span>To</span><input type="date" id="accountingEndDate" class="form-control form-control-sm" value="<?= htmlspecialchars(substr((string) (($scope['end_exclusive'] ?? '') ? date('Y-m-d', strtotime((string) $scope['end_exclusive'] . ' -1 day')) : ''), 0, 10), ENT_QUOTES, 'UTF-8') ?>"></label></div>
-        </section>
-
-        <div class="accounting-dashboard__refresh" id="accountingRefreshStatus" role="status" aria-live="polite">
-            <span class="accounting-dashboard__live-dot" aria-hidden="true"></span><span id="accountingRefreshMessage">Current report data · refreshed <?= htmlspecialchars((string) ($report['generated_at'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
-            <button type="button" class="accounting-dashboard__refresh-button" id="accountingRefreshButton" title="Refresh dashboard data" aria-label="Refresh dashboard data"><i class="ti ti-refresh" aria-hidden="true"></i><span>Refresh now</span></button>
-        </div>
-        <div class="accounting-dashboard__warnings" id="accountingWarnings" aria-live="polite"></div>
-
-        <div id="accountingDashboardContent" class="accounting-dashboard__content" aria-busy="false">
-            <section class="accounting-dashboard__kpis" id="accountingKpis" aria-label="Financial summary"></section>
-            <section class="accounting-panel accounting-progress" id="accountingProgress" hidden></section>
-            <div class="accounting-dashboard__grid">
-                <section class="accounting-panel" aria-labelledby="feeCategoryTitle"><div class="accounting-panel__heading"><div><h2 id="feeCategoryTitle">Collection by Fee Category</h2><p>Eligible fee allocations by verified category</p></div><i class="ti ti-category-2" aria-hidden="true"></i></div><div id="accountingFeeCategories" class="accounting-bars"></div><p class="accounting-panel__foot" id="accountingCategoryFoot"></p></section>
-                <section class="accounting-panel" aria-labelledby="movementTitle"><div class="accounting-panel__heading"><div><h2 id="movementTitle">Collection Movement</h2><p>Allocation amounts by payment verified date</p></div></div><div class="accounting-chart-wrap" id="accountingMovementWrap"><canvas id="accountingMovementChart" aria-label="Collection movement chart"></canvas></div><p id="accountingMovementState" class="accounting-panel__foot" hidden></p></section>
-                <section class="accounting-panel" aria-labelledby="salesTitle"><div class="accounting-panel__heading"><div><h2 id="salesTitle">School Sales Catalog</h2><p>Completed merchandise sales by sale date, separate from academic fees</p></div><span class="accounting-panel__total" id="accountingSalesTotal">Unavailable</span></div><div class="accounting-donut-layout"><div class="accounting-donut-wrap"><canvas id="accountingSalesChart" aria-label="School sales categories chart"></canvas><div class="accounting-donut-center" id="accountingSalesCenter"></div></div><div class="accounting-legend" id="accountingSalesLegend"></div></div><p class="accounting-panel__foot" id="accountingSalesDisclosure"></p></section>
-                <section class="accounting-panel" aria-labelledby="methodsTitle"><div class="accounting-panel__heading"><div><h2 id="methodsTitle">Payment Methods Distribution</h2><p>Allocation-level classification; Unclassified remains visible</p></div></div><div class="accounting-donut-layout"><div class="accounting-donut-wrap"><canvas id="accountingMethodsChart" aria-label="Payment methods chart"></canvas><div class="accounting-donut-center" id="accountingMethodsCenter"></div></div><div class="accounting-legend" id="accountingMethodsLegend"></div></div><p class="accounting-panel__foot" id="accountingMethodsFoot"></p></section>
-            </div>
-            <div class="accounting-dashboard__bottom-grid">
-                <section class="accounting-panel accounting-recent" aria-labelledby="recentTitle"><div class="accounting-panel__heading"><div><h2 id="recentTitle">Recent Verified Collections</h2><p>Academic payment allocations in the selected period</p></div></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Verified</th><th>Student / Payer</th><th>Category</th><th>Method</th><th class="text-end">Amount</th><th>Status</th></tr></thead><tbody id="accountingRecentRows"></tbody></table></div></section>
-                <aside class="accounting-panel accounting-source" aria-labelledby="sourceTitle"><div class="accounting-panel__heading"><div><h2 id="sourceTitle">Data Sources &amp; Freshness</h2><p>Read-only report basis</p></div><i class="ti ti-database" aria-hidden="true"></i></div><dl id="accountingSourceDetails"></dl></aside>
+    <section class="row g-3 mb-4" aria-label="Configuration metrics">
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                <div class="card-body">
+                    <div class="small text-uppercase fw-semibold text-muted">Active Academic Term</div>
+                    <div class="h5 fw-bold my-2 text-primary"><?= htmlspecialchars($stats['active_term_label'], ENT_QUOTES, 'UTF-8') ?></div>
+                    <div class="small text-muted"><?= number_format($stats['open_terms']) ?> open academic term(s)</div>
+                </div>
             </div>
         </div>
-    <?php endif; ?>
-</div>
-<?php if ($report !== null): ?>
-<script>window.ACCOUNTING_ADMIN_DASHBOARD_BOOTSTRAP = <?= json_encode($report, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
-<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-admin-dashboard.js?v=1', ENT_QUOTES, 'UTF-8') ?>" defer></script>
-<?php endif; ?>
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+                <div class="card-body">
+                    <div class="small text-uppercase fw-semibold text-muted">Fee Setup v2 Versions</div>
+                    <div class="h4 fw-bold my-2 text-dark"><?= number_format($stats['active_fee_versions']) ?> Active</div>
+                    <div class="small text-muted"><?= number_format($stats['draft_fee_versions']) ?> draft version(s) pending activation</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 <?= $stats['low_stock_count'] > 0 ? 'border-danger' : 'border-info' ?>">
+                <div class="card-body">
+                    <div class="small text-uppercase fw-semibold text-muted">School Sales Catalog</div>
+                    <div class="h4 fw-bold my-2 text-dark"><?= number_format($stats['active_sales_items']) ?> Active Item(s)</div>
+                    <div class="small <?= $stats['low_stock_count'] > 0 ? 'text-danger fw-semibold' : 'text-muted' ?>"><?= number_format($stats['low_stock_count']) ?> low-stock alert(s)</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12 col-md-6 col-xl-3">
+            <div class="card border-0 shadow-sm h-100 border-start border-4 border-secondary">
+                <div class="card-body">
+                    <div class="small text-uppercase fw-semibold text-muted">Online Fee Policy</div>
+                    <div class="h5 fw-bold my-2 text-dark"><?= htmlspecialchars($feePolicyLabel, ENT_QUOTES, 'UTF-8') ?></div>
+                    <div class="small text-muted">Convenience fee responsibility rule</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="row g-3 mb-4" aria-label="Configuration workspaces">
+        <div class="col-12 col-md-4">
+            <a class="card border-0 shadow-sm h-100 text-decoration-none hover-card" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/fee-setup-configuration.php', ENT_QUOTES, 'UTF-8') ?>">
+                <div class="card-body">
+                    <h2 class="h6 fw-bold text-primary mb-1"><i class="ti ti-list-details me-1" aria-hidden="true"></i>Fee Setup Configuration</h2>
+                    <p class="small text-muted mb-0">Manage Academic Years, Terms, Fee Categories, Fee Groups, Fee Types, and activate Fee Versions.</p>
+                </div>
+            </a>
+        </div>
+        <div class="col-12 col-md-4">
+            <a class="card border-0 shadow-sm h-100 text-decoration-none hover-card" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_admin/school-sales-catalog.php', ENT_QUOTES, 'UTF-8') ?>">
+                <div class="card-body">
+                    <h2 class="h6 fw-bold text-primary mb-1"><i class="ti ti-building-store me-1" aria-hidden="true"></i>School Item Configuration &amp; Inventory</h2>
+                    <p class="small text-muted mb-0">Configure flexible product categories, variants, effective-dated prices, applicability, and stock ledger.</p>
+                </div>
+            </a>
+        </div>
+        <div class="col-12 col-md-4">
+            <a class="card border-0 shadow-sm h-100 text-decoration-none hover-card" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_admin/payment-fee-policy.php', ENT_QUOTES, 'UTF-8') ?>">
+                <div class="card-body">
+                    <h2 class="h6 fw-bold text-primary mb-1"><i class="ti ti-percentage me-1" aria-hidden="true"></i>Payment Fee Policies</h2>
+                    <p class="small text-muted mb-0">Configure whether PayMongo convenience fees are absorbed by the school or passed to students.</p>
+                </div>
+            </a>
+        </div>
+    </section>
+
+    <section class="card border-0 shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <div>
+                <h2 class="h6 mb-1">Inventory Low-Stock Alerts (SS-BR-06)</h2>
+                <p class="small text-muted mb-0">School Sales variants at or below their configured alert threshold.</p>
+            </div>
+            <a class="btn btn-outline-primary btn-sm" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_admin/school-sales-catalog.php#schoolSalesAdminOps', ENT_QUOTES, 'UTF-8') ?>">Manage Inventory</a>
+        </div>
+        <div class="card-body">
+            <?php if (empty($lowStockItems)): ?>
+                <p class="small text-muted mb-0">All configured School Sales variants are above their low-stock thresholds.</p>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Item</th><th>Variant</th><th class="text-end">On Hand</th><th class="text-end">Threshold</th></tr></thead>
+                        <tbody>
+                            <?php foreach ($lowStockItems as $row): ?>
+                                <tr>
+                                    <td class="fw-semibold"><?= htmlspecialchars((string) $row['item_name'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><?= htmlspecialchars((string) $row['variant_name'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td class="text-end text-danger fw-bold"><?= (int) $row['stock_on_hand'] ?></td>
+                                    <td class="text-end"><?= (int) $row['low_stock_threshold'] ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+    </section>
+</main>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

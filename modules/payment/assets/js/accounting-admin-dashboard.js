@@ -115,21 +115,95 @@
 
   function renderMovement(data) {
     const trend = data.trend || {};
+    const labels = trend.labels || [];
     const current = (trend.current || []).map(Number);
-    const canvas = byId('accountingMovementChart');
+    const hasSplit = Array.isArray(trend.digital) && Array.isArray(trend.cash) && trend.digital.length === labels.length && trend.cash.length === labels.length;
+    const digital = hasSplit ? trend.digital.map(Number) : current;
+    const cash = hasSplit ? trend.cash.map(Number) : labels.map(() => 0);
     const chartWrap = byId('accountingMovementWrap');
     const stateMessage = byId('accountingMovementState');
-    const hasTrend = (trend.labels || []).length > 0;
+    const sub = byId('accountingMovementSub');
+    if (sub) {
+      const pLabel = data.scope?.period_label || data.scope?.period || 'selected period';
+      sub.textContent = `By verified date (${pLabel})`;
+    }
+    const hasTrend = labels.length > 0;
     chartWrap.hidden = !hasTrend;
     stateMessage.hidden = hasTrend;
     if (!hasTrend) {
       stateMessage.textContent = data.section_status?.trend === 'error' ? 'Collection movement is unavailable because its source query failed.' : 'No verified collection movement in the selected date range.';
       return;
     }
+    const lastIdx = labels.length - 1;
+    const digitalColors = labels.map((_, idx) => (idx === lastIdx ? '#2563EB' : '#1E3A8A'));
+    const cashColors = labels.map((_, idx) => (idx === lastIdx ? '#93C5FD' : '#B4C6FC'));
+    const datasets = [
+      {
+        label: 'Digital',
+        data: digital,
+        backgroundColor: digitalColors,
+        hoverBackgroundColor: '#1D4ED8',
+        borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
+        borderSkipped: false,
+        maxBarThickness: 32,
+        barPercentage: 0.56,
+        categoryPercentage: 0.78
+      },
+      {
+        label: 'Cash',
+        data: cash,
+        backgroundColor: cashColors,
+        hoverBackgroundColor: '#60A5FA',
+        borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
+        borderSkipped: false,
+        maxBarThickness: 32,
+        barPercentage: 0.56,
+        categoryPercentage: 0.78
+      }
+    ];
+    if (state.charts['accountingMovementChart'] && state.charts['accountingMovementChart'].config.type !== 'bar') {
+      state.charts['accountingMovementChart'].destroy();
+      delete state.charts['accountingMovementChart'];
+    }
     chart('accountingMovementChart', {
-      type: 'line',
-      data: { labels: trend.labels || [], datasets: [{ label: 'Verified allocations', data: current, borderColor: colors[0], backgroundColor: 'rgba(23,100,207,.12)', fill: true, tension: .28, pointRadius: 3, pointHoverRadius: 5 }] },
-      options: { responsive: true, maintainAspectRatio: false, interaction: { intersect: false, mode: 'index' }, plugins: { legend: { display: false }, tooltip: { callbacks: { label: (context) => ` ${amount(context.raw)}` } } }, scales: { y: { beginAtZero: true, ticks: { callback: (value) => new Intl.NumberFormat('en-PH', { notation: 'compact', maximumFractionDigits: 1 }).format(value) } } } }
+      type: 'bar',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { intersect: false, mode: 'index' },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (context) => ` ${context.dataset.label}: ${amount(context.raw)}`,
+              footer: (items) => {
+                const sum = items.reduce((acc, item) => acc + Number(item.raw || 0), 0);
+                return `Total: ${amount(sum)}`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            stacked: true,
+            grid: { display: false },
+            border: { display: true, color: '#E2E8F0' },
+            ticks: {
+              maxRotation: 0,
+              autoSkipPadding: 10,
+              color: (ctx) => (ctx.index === lastIdx ? '#1D4ED8' : '#475569'),
+              font: (ctx) => ({ weight: ctx.index === lastIdx ? '700' : '500', size: 12 })
+            }
+          },
+          y: {
+            stacked: true,
+            display: false,
+            beginAtZero: true,
+            grid: { display: false }
+          }
+        }
+      }
     });
   }
 
@@ -250,7 +324,7 @@
       if (requestVersion === state.version) render(payload.data);
     } catch (error) {
       if (requestVersion === state.version) {
-        const reason = error.message === 'SESSION_OR_PERMISSION' ? 'Session expired or access was denied. Sign in again to refresh this dashboard.' : error.message === 'ACCESS_DENIED' ? 'Your Accounting Admin dashboard permission was denied.' : error.message === 'SESSION_EXPIRED' ? 'Your session expired. Sign in again to refresh this dashboard.' : 'Latest refresh failed; showing the last successful report as stale.';
+        const reason = error.message === 'SESSION_OR_PERMISSION' ? 'Session expired or access was denied. Sign in again to refresh this dashboard.' : error.message === 'ACCESS_DENIED' ? 'Your Accounting Manager dashboard permission was denied.' : error.message === 'SESSION_EXPIRED' ? 'Your session expired. Sign in again to refresh this dashboard.' : 'Latest refresh failed; showing the last successful report as stale.';
         setRefreshState('stale', `${reason}${state.lastSuccess ? ` Last successful data: ${timestamp(state.lastSuccess)}.` : ''}`);
         byId('accountingDashboardContent').setAttribute('aria-busy', 'false');
       }
