@@ -56,4 +56,29 @@ final class PaymentNotificationService
             error_log('Student school-sale notification failed: ' . $e->getMessage());
         }
     }
+
+    /**
+     * Phase 3C (Rule D.5): Idempotently notifies the currently assigned Accounting Staff member
+     * when a newly imported AUB statement contains a possible transaction match for a Payment Concern.
+     */
+    public function notifyStaffBankMatchFound(int $staffUserId, int $concernId, int $statementId, string $message): void
+    {
+        try {
+            if ($staffUserId <= 0 || $concernId <= 0 || $statementId <= 0) {
+                return;
+            }
+            $notice = $this->pdo->prepare(
+                'INSERT IGNORE INTO payment_notifications (recipient_user_id, event_key, title, body, target_url) VALUES (?, ?, ?, ?, ?)'
+            );
+            $notice->execute([
+                $staffUserId,
+                'bank-match:' . $statementId . ':' . $concernId,
+                'AUB Bank Match Found — Concern #' . $concernId,
+                mb_substr(trim($message), 0, 500),
+                '/modules/payment/pages/accounting/payment-concern-portal.php',
+            ]);
+        } catch (Throwable $e) {
+            error_log('Staff bank match notification failed: ' . $e->getMessage());
+        }
+    }
 }

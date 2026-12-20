@@ -531,6 +531,73 @@ final class PaymentConcernWorkflowService
     }
 
     /**
+     * Rule D.8: When the relevant imported AUB statement has been checked and no matching transaction
+     * is found, authorized staff confirm the check and the concern transitions from
+     * `Waiting for Bank Verification` -> `Needs Manual Verification` (resuming bank-wait SLA).
+     *
+     * @return array<string,mixed>
+     */
+    public function confirmBankStatementCheckedNoMatch(
+        int $concernId,
+        int $statementId,
+        int $actorId,
+        string $actorRole,
+        string $notes,
+        ?string $nowIso = null
+    ): array {
+        $notes = trim($notes);
+        if ($statementId <= 0) {
+            throw new PaymentConcernWorkflowException('INVALID_STATEMENT_ID', 'A valid checked bank statement ID is required.', 400);
+        }
+        if ($notes === '' || mb_strlen($notes) > 1000) {
+            throw new PaymentConcernWorkflowException('BANK_CHECK_NOTES_REQUIRED', 'Notes confirming the statement check result are required.');
+        }
+
+        $nowDt = $this->parseManilaDateTime($nowIso);
+        return $this->runInTransaction(function () use ($concernId, $statementId, $actorId, $actorRole, $notes, $nowDt): array {
+            $wf = $this->lockWorkflow($concernId);
+            $prev = (string) $wf['workflow_status'];
+            $this->assertAllowedTransition($prev, ['Waiting for Bank Verification', 'Under Review'], 'Needs Manual Verification');
+
+            $sStmt = $this->pdo->prepare('SELECT id, filename FROM bank_statements WHERE id = ? LIMIT 1');
+            $sStmt->execute([$statementId]);
+            $stmtRow = $sStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$stmtRow) {
+                throw new PaymentConcernWorkflowException('STATEMENT_NOT_FOUND', 'Checked bank statement #' . $statementId . ' was not found.', 404);
+            }
+
+            $slaInfo = $this->resumeSlaInTx($concernId, $nowDt);
+
+            $this->pdo->prepare("UPDATE payment_concern_workflows SET workflow_status = 'Needs Manual Verification' WHERE concern_id = ?")
+                ->execute([$concernId]);
+
+            $this->appendTimeline(
+                $concernId,
+                'BANK_STATEMENT_CHECKED_NO_MATCH',
+                $actorId,
+                $actorRole,
+                $prev,
+                'Needs Manual Verification',
+                'Confirmed AUB Statement #' . $statementId . ' (' . $stmtRow['filename'] . ') checked with no matching transaction; moved to Needs Manual Verification. Notes: ' . mb_substr($notes, 0, 250),
+                [
+                    'checked_statement_id' => $statementId,
+                    'checked_statement_filename' => (string) $stmtRow['filename'],
+                    'notes' => $notes,
+                    'sla_resumed' => $slaInfo['resumed'],
+                ]
+            );
+
+            return [
+                'concern_id' => $concernId,
+                'checked_statement_id' => $statementId,
+                'previous_status' => $prev,
+                'workflow_status' => 'Needs Manual Verification',
+                'sla' => $slaInfo,
+            ];
+        });
+    }
+
+    /**
      * Audited manual reassignment with mandatory reason preserving previous handler history.
      *
      * @return array<string,mixed>

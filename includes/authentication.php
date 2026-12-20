@@ -483,6 +483,10 @@ function paymentPermissionDecision(string $role, string $permission, ?bool $expl
         'payment.reconciliation.view',
         'payment.reconciliation.process',
         'payment.reconciliation.import',
+        'payment.reconciliation.complete',
+        'payment.reconciliation.reopen',
+        'payment.reconciliation.unlink',
+        'payment.reconciliation.not_applicable',
         'billing.bulk.approve',
         'cashier.void.request',
         'cashier.void.execute',
@@ -1819,9 +1823,9 @@ function paymentCapabilityImplemented(string $permission): bool
     return !in_array(paymentCanonicalPermission($permission), [
         'ar.view',
         'billing.bulk.resume',
-        'payment.reconciliation.process',
         // Retired by SPEC-02 R-4 (RBAC-EV): in no bundle; kept here so a stray grant row can never enable them.
         // Note: billing.bulk.approve is active and exclusive to accounting_manager under OR-05.
+        // Note: payment.reconciliation.process is active for accounting_officer under Phase 3C.
         'ar.manage',
         'payment.verify',
         'payment.reconciliation.exception.approve',
@@ -1841,7 +1845,7 @@ function paymentEquivalentPermissionKeys(string $permission): array
 function paymentRolePermissionBundles(): array
 {
     return [
-        'accounting_officer' => ['billing.individual.process','billing.bulk.create','billing.bulk.revise','billing.correction.request','billing.bulk.preview','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','billing.individual.review','ar.view','ledger.view','ledger.export','payment.concern.view','payment.concern.evidence.review','payment.concern.decision','payment.concern.verify','payment_concern.view','payment_concern.review','payment_concern.verify','payment_concern.request_information','payment_concern.resolve','payment_concern.reject','payment_concern.reassign','payment_concern.escalate','payment_concern.financial_correction','payment_concern.bank_link','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view'],
+        'accounting_officer' => ['billing.individual.process','billing.bulk.create','billing.bulk.revise','billing.correction.request','billing.bulk.preview','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','billing.individual.review','ar.view','ledger.view','ledger.export','payment.concern.view','payment.concern.evidence.review','payment.concern.decision','payment.concern.verify','payment_concern.view','payment_concern.review','payment_concern.verify','payment_concern.request_information','payment_concern.resolve','payment_concern.reject','payment_concern.reassign','payment_concern.escalate','payment_concern.financial_correction','payment_concern.bank_link','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','payment.reconciliation.complete','payment.reconciliation.reopen','payment.reconciliation.unlink','payment.reconciliation.not_applicable','report.view'],
         'accounting_manager' => ['billing.bulk.view','billing.bulk.approve','billing.correction.view','billing.correction.approve','payment_concern.view','cashier.void.approve','report.view','report.export','ledger.view','ledger.export','ar.view'],
         'accounting_admin' => ['fee.view','fee.manage','fee.activate','academic_term.manage','billing.individual.review','billing.bulk.view','ledger.view','ledger.export','ar.view','report.view','report.admin_dashboard.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate','payment_concern.availability.override'],
         'cashier' => ['payment.collection','payment.walkin_history','payment.school_sales','payment.cashier_dashboard','billing.individual.review','cashier.void.request','cashier.void.execute'],

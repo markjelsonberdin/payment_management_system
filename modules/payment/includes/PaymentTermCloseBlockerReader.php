@@ -67,9 +67,13 @@ final class PaymentTermCloseBlockerReader implements TermCloseBlockerReader
         $this->add($blockers, 'UNFINISHED_RECONCILIATION',
             'Some bank transactions dated in this term are not reconciled yet.',
             "FROM bank_statement_rows r JOIN bank_statements s ON s.id = r.statement_id
-             WHERE r.transaction_date BETWEEN ? AND ? AND (r.status = 'Unmatched' OR s.status = 'Pending')",
+             WHERE r.transaction_date BETWEEN ? AND ?
+               AND (r.status NOT IN ('Matched', 'Not Applicable', 'Ignored') OR s.status IN ('Pending', 'In Progress', 'Reopened'))",
             "r.id AS bank_row_id, r.statement_id, r.transaction_date,
-             CASE WHEN r.status = 'Unmatched' THEN 'UNMATCHED' ELSE 'STATEMENT_PENDING' END AS issue",
+             CASE
+                WHEN r.status NOT IN ('Matched', 'Not Applicable', 'Ignored') THEN UPPER(REPLACE(r.status, ' ', '_'))
+                ELSE CONCAT('STATEMENT_', UPPER(REPLACE(s.status, ' ', '_')))
+             END AS issue",
             'r.transaction_date, r.id', [(string) $term['start_date'], (string) $term['end_date']]);
 
         return $blockers;

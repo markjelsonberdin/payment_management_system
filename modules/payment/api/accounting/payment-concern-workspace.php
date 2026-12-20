@@ -155,6 +155,18 @@ try {
             logActivity('payment_concern_waiting_bank', 'Marked Concern #' . $concernId . ' Waiting for Bank Verification', 'payment', $actorId);
             pcwRespond(['success' => true, 'data' => $res]);
 
+        case 'confirm_bank_checked_no_match':
+            pcwRequireCapability('payment_concern.bank_link', 'payment.concern.review');
+            $res = $workflowService->confirmBankStatementCheckedNoMatch(
+                $concernId,
+                (int) ($input['statement_id'] ?? 0),
+                $actorId,
+                $actorRole,
+                (string) ($input['notes'] ?? '')
+            );
+            logActivity('payment_concern_bank_checked_no_match', 'Confirmed Statement #' . $res['checked_statement_id'] . ' had no match for Concern #' . $concernId, 'payment', $actorId);
+            pcwRespond(['success' => true, 'data' => $res]);
+
         case 'reassign':
             pcwRequireCapability('payment_concern.reassign', 'payment.concern.decision');
             $res = $workflowService->manualReassign($concernId, (int) ($input['new_staff_user_id'] ?? 0), $actorId, $actorRole, (string) ($input['reason'] ?? ''));

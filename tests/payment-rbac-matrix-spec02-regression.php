@@ -75,7 +75,11 @@ try {
         'payment.concern.verify' => 'NNEN',
         'payment.reconciliation.view' => 'NNEN',
         'payment.reconciliation.import' => 'NNEN',
-        'payment.reconciliation.process' => 'NNXN',
+        'payment.reconciliation.process' => 'NNEN',
+        'payment.reconciliation.complete' => 'NNEN',
+        'payment.reconciliation.reopen' => 'NNEN',
+        'payment.reconciliation.unlink' => 'NNEN',
+        'payment.reconciliation.not_applicable' => 'NNEN',
         // 5.5 Reports
         'report.view' => 'NYYN',
         'report.admin_dashboard.view' => 'NYNN',

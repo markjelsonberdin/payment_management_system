@@ -1,12 +1,13 @@
 <?php
 /**
- * SMS 2 - Bank Reconciliation Portal
+ * SMS 2 - Bank Reconciliation Portal (Phase 3C)
  * Module: Payment Management
  */
 require_once __DIR__ . '/../../../../config/config.php';
 require_once __DIR__ . '/../../../../includes/authentication.php';
 require_once __DIR__ . '/../../../../includes/audit.php';
 require_once __DIR__ . '/../../database/db_connect.php';
+require_once __DIR__ . '/../../includes/PaymentMoney.php';
 
 requireAuth();
 requirePaymentPermission('payment.reconciliation.view');
@@ -14,12 +15,12 @@ requirePaymentPermission('payment.reconciliation.view');
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-$canImportStatements = paymentEffectivePermission(
-    getCurrentUserRoleKey(),
-    'payment.reconciliation.import'
-);
+$roleKey = getCurrentUserRoleKey();
+$canImportStatements = paymentEffectivePermission($roleKey, 'payment.reconciliation.import');
+$canProcessRecon = paymentEffectivePermission($roleKey, 'payment.reconciliation.process');
+$canCompleteStmt = paymentEffectivePermission($roleKey, 'payment.reconciliation.complete');
+$canReopenStmt = paymentEffectivePermission($roleKey, 'payment.reconciliation.reopen');
 
-// Fetch all uploaded statements
 try {
     $stmt = $pdo->query("
         SELECT s.*, CONCAT('User #', s.uploaded_by) AS uploaded_by_name
@@ -28,12 +29,12 @@ try {
     ");
     $statements = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $recentRows = $pdo->query("
-        SELECT r.id, r.reference_number, r.amount, r.transaction_date, r.status,
+        SELECT r.id, r.statement_id, r.reference_number, r.description, r.amount, r.transaction_date, r.status,
                r.matched_concern_id, r.matched_payment_id, s.filename
         FROM bank_statement_rows r
         JOIN bank_statements s ON s.id = r.statement_id
         WHERE s.source_bank = 'AUB'
-        ORDER BY r.id DESC LIMIT 100
+        ORDER BY r.id DESC LIMIT 50
     ")->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $statements = [];
@@ -62,7 +63,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     <header class="payment-page-header">
         <div class="payment-page-header-text">
             <h1 class="h3 payment-page-title"><i class="fas fa-university me-2" aria-hidden="true"></i>Bank Reconciliation</h1>
-            <p>Upload AUB CSV records for comparison with student payment concerns. Final verification requires staff review.</p>
+            <p>Import AUB CSV statements, review official and pending payment match candidates, investigate exceptions, and complete statements.</p>
         </div>
         <div class="payment-page-actions">
             <a href="payment-concern-portal.php" class="btn btn-outline-secondary">
@@ -71,10 +72,8 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
         </div>
     </header>
 
-    <!-- Alert Container for AJAX Responses -->
-    <div id="alertContainer"></div>
     <?php if (isset($dbError)): ?>
-        <div class="alert alert-danger">AUB transaction records could not be loaded. Confirm the matching migration was applied, then check the server log.</div>
+        <p class="small text-danger mb-3" role="status">AUB transaction records could not be loaded. Confirm the reconciliation migration was applied, then check the server log.</p>
     <?php endif; ?>
 
     <div class="row g-4">
@@ -91,12 +90,12 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                         <div class="mb-3">
                             <label class="form-label small fw-bold text-muted">Bank Name</label>
                             <div class="form-control bg-light" aria-label="Bank: AUB (Asia United Bank)">AUB (Asia United Bank)</div>
-                            <small class="text-muted" style="font-size: 0.7rem;">Currently only AUB format is supported.</small>
+                            <small class="text-muted" style="font-size: 0.7rem;">Currently only AUB CSV format is supported.</small>
                         </div>
                         <div class="mb-3">
                             <label class="form-label small fw-bold text-muted">CSV File</label>
                             <input type="file" class="form-control" name="statement_file" accept=".csv" required>
-                            <small class="text-muted">Supported columns (in order): Date, Time, Reference, Description, Amount. Import is a snapshot, not a live bank feed.</small>
+                            <small class="text-muted">Columns (in order): Date, Time, Reference, Description, Amount. Exact duplicate rows are skipped; near-duplicates are flagged for review.</small>
                         </div>
                         <button type="submit" class="btn btn-primary w-100 fw-bold shadow-sm" id="btnUpload">
                             <i class="ti ti-upload me-1"></i> Import Records
@@ -107,11 +106,12 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
         </div>
         <?php endif; ?>
 
-        <!-- History Card -->
+        <!-- Upload History Card -->
         <div class="<?= $canImportStatements ? 'col-lg-8' : 'col-12' ?>">
             <div class="card shadow-sm border-0 rounded-4 overflow-hidden h-100 payment-operational-table">
                 <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-                    <h6 class="fw-bold mb-0"><i class="fas fa-history text-secondary me-2"></i>Upload History</h6>
+                    <h6 class="fw-bold mb-0"><i class="fas fa-history text-secondary me-2"></i>Statement Upload History</h6>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="brSelectStatement(null)">Show All Statements</button>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
@@ -123,6 +123,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                     <th class="py-3">Date Uploaded</th>
                                     <th class="py-3 text-center">Rows</th>
                                     <th class="py-3 text-center">Status</th>
+                                    <th class="text-end pe-4 py-3">Inspect</th>
                                 </tr>
                             </thead>
                             <tbody class="border-top-0">
@@ -134,19 +135,27 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                             </td>
                                             <td class="payment-table-secondary"><?= htmlspecialchars($stmt['uploaded_by_name'] ?? 'System') ?></td>
                                             <td><span class="payment-table-primary"><?= date('M d, Y', strtotime($stmt['uploaded_at'])) ?></span><small class="payment-table-secondary"><?= date('h:i A', strtotime($stmt['uploaded_at'])) ?></small></td>
-                                            <td class="text-center fw-bold text-primary"><?= number_format($stmt['row_count']) ?></td>
+                                            <td class="text-center fw-bold text-primary"><?= number_format((int) $stmt['row_count']) ?></td>
                                             <td class="text-center">
-                                                <?php if($stmt['status'] === 'Processed'): ?>
-                                                    <span class="badge bg-success rounded-pill px-3">Imported</span>
-                                                <?php else: ?>
-                                                    <span class="badge bg-secondary rounded-pill px-3"><?= htmlspecialchars($stmt['status']) ?></span>
-                                                <?php endif; ?>
+                                                <?php
+                                                $sBadge = match ($stmt['status']) {
+                                                    'Completed' => 'bg-success',
+                                                    'Reopened' => 'bg-warning text-dark',
+                                                    'In Progress', 'Processed' => 'bg-info text-dark',
+                                                    'Failed' => 'bg-danger',
+                                                    default => 'bg-secondary',
+                                                };
+                                                ?>
+                                                <span class="badge <?= $sBadge ?> rounded-pill px-3"><?= htmlspecialchars($stmt['status']) ?></span>
+                                            </td>
+                                            <td class="text-end pe-4">
+                                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="brSelectStatement(<?= (int) $stmt['id'] ?>)">Select</button>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
                                 <?php else: ?>
                                     <tr>
-                                        <td colspan="5" class="py-5 text-center text-muted">
+                                        <td colspan="6" class="py-5 text-center text-muted">
                                             <i class="ti ti-folder-open fs-3 mb-2 text-secondary opacity-50 d-block"></i>
                                             No bank statements uploaded yet.
                                         </td>
@@ -160,23 +169,82 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
         </div>
     </div>
 
+    <!-- Statement Overview Strip (Shown when a statement is selected) -->
+    <div id="brStatementOverview" class="card shadow-sm border-0 rounded-4 mt-4 d-none">
+        <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h6 class="fw-bold mb-1" id="brOvTitle">Statement</h6>
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                    <span class="badge bg-primary me-2" id="brOvStatus">In Progress</span>
+                    <span id="brOvCounts"></span>
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <?php if ($canCompleteStmt): ?>
+                    <button type="button" id="brBtnComplete" class="btn btn-success btn-sm fw-bold" onclick="brCompleteStatement()" disabled>Complete Statement</button>
+                <?php endif; ?>
+                <?php if ($canReopenStmt): ?>
+                    <button type="button" id="brBtnReopen" class="btn btn-warning btn-sm fw-bold d-none" onclick="brPromptReopenStatement()">Reopen Statement</button>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+
+    <!-- Transactions Table with Search & Filters -->
     <div class="card shadow-sm border-0 rounded-4 mt-4 payment-operational-table">
-        <div class="card-header bg-white py-3"><h6 class="fw-bold mb-0">Imported AUB Transactions <small class="text-muted fw-normal">(latest 100; review evidence only)</small></h6></div>
+        <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h6 class="fw-bold mb-0">Imported AUB Transactions <small class="text-muted fw-normal">(manual confirmation required; never auto-posts payments)</small></h6>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <input type="text" id="brFilterSearch" class="form-control form-control-sm" style="width: 220px;" placeholder="Search reference or description">
+                <select id="brFilterStatus" class="form-select form-select-sm" style="width: 170px;" onchange="brLoadTransactions(1)">
+                    <option value="">All Statuses</option>
+                    <option value="Suggested">Suggested</option>
+                    <option value="Matched">Matched</option>
+                    <option value="Exception">Exception</option>
+                    <option value="Discrepancy">Discrepancy</option>
+                    <option value="Not Applicable">Not Applicable</option>
+                    <option value="Unmatched">Unmatched</option>
+                </select>
+                <div class="form-check form-check-inline mb-0 small">
+                    <input class="form-check-input" type="checkbox" id="brFilterNearDup" onchange="brLoadTransactions(1)">
+                    <label class="form-check-label" for="brFilterNearDup">Near-Duplicates</label>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="brLoadTransactions(1)">Filter</button>
+            </div>
+        </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
-                <thead class="bg-light"><tr><th class="ps-4">Row</th><th>Statement</th><th>Reference</th><th>Amount</th><th>Transaction Date</th><th>Status</th><th>Linked Concern / Payment</th></tr></thead>
-                <tbody>
+                <thead class="bg-light">
+                    <tr>
+                        <th class="ps-4">Row</th>
+                        <th>Statement</th>
+                        <th>Reference &amp; Description</th>
+                        <th>Amount</th>
+                        <th>Transaction Date</th>
+                        <th>Status</th>
+                        <th>Linked Payment / Concerns</th>
+                        <th class="text-end pe-4">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="brTxTableBody">
                     <?php if (!$recentRows): ?>
-                        <tr><td colspan="7" class="payment-table-empty">No bank reconciliation records found.</td></tr>
+                        <tr><td colspan="8" class="payment-table-empty">No bank reconciliation records found.</td></tr>
                     <?php else: foreach ($recentRows as $bankRow): ?>
+                        <?php $moneyFmt = '₱ ' . PaymentMoney::fromDecimalString((string) $bankRow['amount'])->toDecimalString(); ?>
                         <tr>
-                            <td class="ps-4 payment-table-primary">#<?= (int)$bankRow['id'] ?></td>
+                            <td class="ps-4 payment-table-primary">#<?= (int) $bankRow['id'] ?></td>
                             <td><span class="payment-table-primary"><?= htmlspecialchars($bankRow['filename']) ?></span></td>
-                            <td class="payment-table-primary"><?= htmlspecialchars($bankRow['reference_number'] ?? '') ?></td>
-                            <td class="payment-table-money">₱ <?= number_format((float)$bankRow['amount'], 2) ?></td>
+                            <td>
+                                <span class="payment-table-primary"><?= htmlspecialchars($bankRow['reference_number'] ?? '') ?></span>
+                                <small class="payment-table-secondary d-block text-truncate" style="max-width:220px;"><?= htmlspecialchars((string) ($bankRow['description'] ?? '')) ?></small>
+                            </td>
+                            <td class="payment-table-money"><?= htmlspecialchars($moneyFmt) ?></td>
                             <td><span class="payment-table-primary"><?= htmlspecialchars($bankRow['transaction_date']) ?></span></td>
                             <td><span class="badge bg-light text-dark border"><?= htmlspecialchars($bankRow['status']) ?></span></td>
-                            <td><?= $bankRow['matched_concern_id'] ? '<span class="payment-table-primary">Concern #' . (int)$bankRow['matched_concern_id'] . '</span><small class="payment-table-secondary">Payment #' . (int)$bankRow['matched_payment_id'] . '</small>' : '<span class="badge bg-light text-muted border">Unmatched</span>' ?></td>
+                            <td><?= $bankRow['matched_payment_id'] ? '<span class="payment-table-primary">Payment #' . (int) $bankRow['matched_payment_id'] . '</span>' : '<span class="badge bg-light text-muted border">Unlinked</span>' ?></td>
+                            <td class="text-end pe-4">
+                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(<?= (int) $bankRow['id'] ?>)">Review</button>
+                            </td>
                         </tr>
                     <?php endforeach; endif; ?>
                 </tbody>
@@ -185,61 +253,52 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     </div>
 </div>
 
-<?php if ($canImportStatements): ?>
+<!-- Single Reusable Bank Transaction Review Modal -->
+<div class="modal fade" id="brRowReviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-primary text-white border-0">
+                <h5 class="modal-title fw-bold"><i class="fas fa-university me-2"></i>Bank Transaction Review</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body bg-light" id="brRowModalBody"></div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Mandatory Reason Modal (Unlink / Not Applicable / Reopen Statement) -->
+<div class="modal fade" id="brReasonModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white border-0">
+                <h6 class="modal-title fw-bold" id="brReasonModalTitle">Mandatory Reason Required</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form onsubmit="brSubmitReasonForm(event)">
+                <div class="modal-body bg-light">
+                    <input type="hidden" id="brReasonAction" value="">
+                    <input type="hidden" id="brReasonTargetId" value="">
+                    <label class="form-label small fw-bold">Documented Reason <span class="text-danger">*</span></label>
+                    <textarea id="brReasonInput" class="form-control" rows="3" maxlength="500" required placeholder="Enter a clear audit reason"></textarea>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-dark fw-bold">Confirm</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
-document.getElementById('uploadCsvForm').addEventListener('submit', function(e) {
-    e.preventDefault();
-    const btn = document.getElementById('btnUpload');
-    const originalText = btn.innerHTML;
-    btn.innerHTML = '<i class="ti ti-loader me-2"></i> Uploading...';
-    btn.disabled = true;
-
-    const formData = new FormData(this);
-
-    fetch("<?= BASE_URL ?>/modules/payment/api/accounting/import-bank-statement.php", {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            showAlert('success', 'Bank records imported for review. No payment was verified automatically.');
-            document.getElementById('uploadCsvForm').reset();
-            btn.innerHTML = originalText;
-            btn.disabled = false;
-            const refresh = document.createElement('a');
-            refresh.className = 'btn btn-sm btn-outline-primary mt-2';
-            refresh.href = window.location.href;
-            refresh.innerHTML = '<i class="ti ti-refresh me-1"></i>Refresh imported records';
-            document.getElementById('alertContainer').append(refresh);
-        } else {
-            showAlert('danger', 'Error: ' + data.message);
-            btn.innerHTML = originalText;
-            btn.disabled = false;
-        }
-    })
-    .catch(error => {
-        showAlert('danger', 'Network error occurred while uploading.');
-        console.error(error);
-        btn.innerHTML = originalText;
-        btn.disabled = false;
-    });
-});
-
-function showAlert(type, message) {
-    const container = document.getElementById('alertContainer');
-    const alert = document.createElement('div');
-    alert.className = 'alert alert-' + (type === 'success' ? 'success' : 'danger') + ' alert-dismissible shadow-sm';
-    const icon = document.createElement('i');
-    icon.className = 'fas fa-' + (type === 'success' ? 'check-circle' : 'exclamation-circle') + ' me-2';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'btn-close';
-    close.setAttribute('data-bs-dismiss', 'alert');
-    alert.append(icon, document.createTextNode(message), close);
-    container.replaceChildren(alert);
-}
+window.SMS2_BANK_RECON = {
+    apiUrl: '<?= BASE_URL ?>/modules/payment/api/accounting/bank-reconciliation.php',
+    importUrl: '<?= BASE_URL ?>/modules/payment/api/accounting/import-bank-statement.php',
+    csrfToken: '<?= htmlspecialchars(generateCsrfToken(), ENT_QUOTES, 'UTF-8') ?>'
+};
 </script>
-<?php endif; ?>
-
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/bank-reconciliation-workspace.js"></script>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

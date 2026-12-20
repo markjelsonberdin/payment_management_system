@@ -79,7 +79,7 @@ final class AccountingOfficerDashboardService
     private function attention(array $scope): array
     {
         $q=$this->pdo->prepare("SELECT a.status,COUNT(*) count FROM billing_run_assignments a JOIN billing_runs r ON r.run_id=a.run_id WHERE r.academic_year=? AND r.semester=? AND a.status IN ('Failed','ReviewRequired') GROUP BY a.status");$q->execute($scope);$map=[];foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row)$map[$row['status']]=(int)$row['count'];
-        return ['failed_assignments'=>$map['Failed']??0,'review_required'=>$map['ReviewRequired']??0,'pending_concerns'=>(int)$this->pdo->query("SELECT COUNT(*) FROM payment_concerns WHERE verification_status IN ('Pending','On Hold')")->fetchColumn(),'unmatched_aub_rows'=>(int)$this->pdo->query("SELECT COUNT(*) FROM bank_statement_rows WHERE status='Unmatched'")->fetchColumn()];
+        return ['failed_assignments'=>$map['Failed']??0,'review_required'=>$map['ReviewRequired']??0,'pending_concerns'=>(int)$this->pdo->query("SELECT COUNT(*) FROM payment_concerns WHERE verification_status IN ('Pending','On Hold')")->fetchColumn(),'unmatched_aub_rows'=>(int)$this->pdo->query("SELECT COUNT(*) FROM bank_statement_rows WHERE status NOT IN ('Matched','Not Applicable','Ignored')")->fetchColumn()];
     }
 
     /** @param list<string> $scope @return list<array<string,string>> */

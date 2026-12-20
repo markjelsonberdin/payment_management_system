@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/PaymentMoney.php';
+require_once __DIR__ . '/PaymentNotificationService.php';
 
 /**
  * Phase 3B: AUB Bank Transaction Matching & Stable Cross-Module Linking Service.
@@ -56,7 +57,8 @@ final class PaymentConcernBankMatchingService
         $aubRef = strtoupper(trim((string) ($concern['claimed_aub_reference'] ?? '')));
         $studentNumNorm = self::normalizeStudentNumber((string) $concern['student_number_snapshot']);
 
-        $params = [$concernId];
+        $hasManyToOneTable = $this->hasManyToOneConcernLinkTable();
+        $params = [];
         $sql = "SELECT r.id AS bank_row_id,
                        r.statement_id,
                        r.transaction_date,
@@ -72,8 +74,11 @@ final class PaymentConcernBankMatchingService
                 FROM bank_statement_rows r
                 INNER JOIN bank_statements s ON s.id = r.statement_id
                 WHERE s.source_bank = 'AUB'
-                  AND r.matched_payment_id IS NULL
-                  AND (r.matched_concern_id IS NULL OR r.matched_concern_id = ?)";
+                  AND r.matched_payment_id IS NULL";
+        if (!$hasManyToOneTable) {
+            $sql .= ' AND (r.matched_concern_id IS NULL OR r.matched_concern_id = ?)';
+            $params[] = $concernId;
+        }
         if ($restrictStatementId !== null && $restrictStatementId > 0) {
             $sql .= ' AND r.statement_id = ?';
             $params[] = $restrictStatementId;
@@ -362,7 +367,8 @@ final class PaymentConcernBankMatchingService
             if (!$bankRow || (string) $bankRow['source_bank'] !== 'AUB') {
                 throw new PaymentConcernBankMatchException('BANK_ROW_NOT_FOUND', 'Authoritative AUB bank transaction record not found.', 404);
             }
-            if ($bankRow['matched_concern_id'] !== null && (int) $bankRow['matched_concern_id'] !== $concernId) {
+            $hasManyToOneTable = $this->hasManyToOneConcernLinkTable();
+            if (!$hasManyToOneTable && $bankRow['matched_concern_id'] !== null && (int) $bankRow['matched_concern_id'] !== $concernId) {
                 throw new PaymentConcernBankMatchException('BANK_ROW_ALREADY_LINKED', 'This AUB bank transaction is already linked to another payment concern.', 409);
             }
             if ($bankRow['matched_payment_id'] !== null) {
@@ -371,22 +377,34 @@ final class PaymentConcernBankMatchingService
 
             // Release any previously linked bank row for this concern if re-linking before posting
             $previousBankRowId = $concern['linked_bank_row_id'] !== null ? (int) $concern['linked_bank_row_id'] : null;
-            if ($previousBankRowId !== null && $previousBankRowId !== $bankRowId) {
+            if ($hasManyToOneTable) {
+                if ($previousBankRowId !== null && $previousBankRowId !== $bankRowId) {
+                    $this->pdo->prepare('DELETE FROM bank_statement_row_concerns WHERE bank_row_id = ? AND concern_id = ?')
+                        ->execute([$previousBankRowId, $concernId]);
+                }
+                // Rule D.7: One canonical shared bank transaction may be linked to multiple Payment Concerns!
+                $this->pdo->prepare(
+                    "INSERT INTO bank_statement_row_concerns (bank_row_id, concern_id, linked_by, link_source, notes)
+                     VALUES (?, ?, ?, 'MANUAL_CONCERN', ?)
+                     ON DUPLICATE KEY UPDATE linked_by = VALUES(linked_by), notes = VALUES(notes)"
+                )->execute([$bankRowId, $concernId, $actorId, $notes !== '' ? mb_substr($notes, 0, 500) : null]);
+            } else {
+                if ($previousBankRowId !== null && $previousBankRowId !== $bankRowId) {
+                    $this->pdo->prepare(
+                        "UPDATE bank_statement_rows
+                         SET matched_concern_id = NULL, status = 'Unmatched', matched_by = NULL, matched_at = NULL
+                         WHERE id = ? AND matched_concern_id = ? AND matched_payment_id IS NULL"
+                    )->execute([$previousBankRowId, $concernId]);
+                }
                 $this->pdo->prepare(
                     "UPDATE bank_statement_rows
-                     SET matched_concern_id = NULL, status = 'Unmatched', matched_by = NULL, matched_at = NULL
-                     WHERE id = ? AND matched_concern_id = ? AND matched_payment_id IS NULL"
-                )->execute([$previousBankRowId, $concernId]);
+                     SET matched_concern_id = ?,
+                         status = 'Matched',
+                         matched_by = ?,
+                         matched_at = CURRENT_TIMESTAMP
+                     WHERE id = ?"
+                )->execute([$concernId, $actorId, $bankRowId]);
             }
-
-            $this->pdo->prepare(
-                "UPDATE bank_statement_rows
-                 SET matched_concern_id = ?,
-                     status = 'Matched',
-                     matched_by = ?,
-                     matched_at = CURRENT_TIMESTAMP
-                 WHERE id = ?"
-            )->execute([$concernId, $actorId, $bankRowId]);
 
             $prevStatus = (string) $concern['workflow_status'];
             $nextStatus = in_array($prevStatus, ['Submitted', 'Needs Manual Verification', 'Waiting for Bank Verification'], true)
@@ -513,6 +531,28 @@ final class PaymentConcernBankMatchingService
                 ]
             );
 
+            // Rule D.4 & D.5: If unique match found and many-to-one link table exists, link the existing shared
+            // bank transaction to the concern (without resolving, posting, or changing assignment) and notify
+            // the currently assigned staff member via payment_notifications!
+            if ($eval['outcome'] === 'UNIQUE_MATCH' && $this->hasManyToOneConcernLinkTable()) {
+                $matchedRowId = (int) $candidateIds[0];
+                $this->pdo->prepare(
+                    "INSERT IGNORE INTO bank_statement_row_concerns (bank_row_id, concern_id, linked_by, link_source, notes)
+                     VALUES (?, ?, ?, 'AUTO_IMPORT_RETRY', ?)"
+                )->execute([$matchedRowId, $concernId, $actorId, 'Linked during AUB statement #' . $statementId . ' import retry']);
+                $this->pdo->prepare('UPDATE payment_concern_workflows SET linked_bank_row_id = COALESCE(linked_bank_row_id, ?) WHERE concern_id = ?')
+                    ->execute([$matchedRowId, $concernId]);
+            }
+
+            if ($assignedStaffId !== null && $assignedStaffId > 0) {
+                (new PaymentNotificationService($this->pdo))->notifyStaffBankMatchFound(
+                    $assignedStaffId,
+                    $concernId,
+                    $statementId,
+                    $alertMsg
+                );
+            }
+
             $results[] = [
                 'concern_id' => $concernId,
                 'outcome' => $eval['outcome'],
@@ -606,5 +646,15 @@ final class PaymentConcernBankMatchingService
         }
         return str_contains($upperDescription, $normalizedStudentNumber)
             || str_contains($upperDescription, 'S' . $normalizedStudentNumber);
+    }
+
+    private function hasManyToOneConcernLinkTable(): bool
+    {
+        try {
+            $check = $this->pdo->query("SHOW TABLES LIKE 'bank_statement_row_concerns'");
+            return $check !== false && (bool) $check->fetchColumn();
+        } catch (Throwable) {
+            return false;
+        }
     }
 }
