@@ -1,3 +1,5 @@
+> **2026-12-20 Superseded Notice:** This November 2026 checklist is preserved for historical tracking only. The active, unified **Pre-January Rebuild & Microservices Transition Roadmap** (incorporating `S0-1`..`S0-8`, `V-00`..`V-14`, extraction packages 1–3, and all 4 finalized December 2026 business specifications) is maintained at [`docs/SMS2_PRE_JANUARY_ROADMAP.md`](../SMS2_PRE_JANUARY_ROADMAP.md).
+
 # Payment System Checklist: Target 2026-11-30
 
 **Goal:** by 2026-11-30, everything the Payment system owns is built, tested, and approved. The only work left is **integration** (Registrar, Core, and the other department's Student Portal as an external `/api/v1` consumer).

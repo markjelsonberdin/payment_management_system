@@ -1,3 +1,5 @@
+> **2026-12-20 Execution Alignment:** This extraction blueprint is now integrated directly into the active Pre-January execution roadmap at [`docs/SMS2_PRE_JANUARY_ROADMAP.md`](../../SMS2_PRE_JANUARY_ROADMAP.md). **Progress update:** `S0-1` (baseline & branch consolidation), `S0-2a..d` (PayMongo webhook, Cashier walk-in, Concern Verify, PayMongo QR creation on `PaymentLedgerPosting` + dead writer removal), `S0-3` (`FS-T11` / `FS-T13a` / `FS-T13b`), and `S0-7` slice 1 (`ServiceRequestAuthentication.php`, 110/110 PASS) are **COMPLETED** on `full-fcking-rebuild-deadline-before-january`. Remaining Stage 0 work (`S0-2e`/`S0-8`, `S0-4`, `S0-5`, `S0-6`, `S0-7` middleware wiring) and Extraction Packages 1–3 (`Notification`, `OCR Worker`, `Fee Catalogue & Policy`) are sequenced in Phases 2B–5 of the unified roadmap.
+
 # M0: Extraction Plan (PROPOSED)
 
 **Status.** Everything in this document is PROPOSED and needs owner approval. Only the points restated from ADR-001 are APPROVED:

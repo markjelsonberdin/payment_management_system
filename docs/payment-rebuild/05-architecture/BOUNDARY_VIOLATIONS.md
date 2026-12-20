@@ -1,3 +1,5 @@
+> **2026-12-20 Remediation Progress:** `V-00` (baseline reconciliation) is **CLOSED** (`Q1-b` + Phase 1 consolidation). `V-01` (`payments` direct writes) is **~80% CLOSED**: PayMongo webhook (`S0-2a`), Cashier walk-in (`S0-2b`/`2b2a`), Payment Concern Verify (`S0-2c`), and PayMongo QR creation (`S0-2d`) all route through `PaymentLedgerPosting`, and dead-code `InternalPendingPaymentService.php` is deleted; only the 4 frozen `modules/student-portal/api/*.php` writes remain (scheduled next in Phase 2B / `S0-2e`). `V-10` is **90% CLOSED** (`FS-T11` + `FS-T13a` + `FS-T13b`). See [`docs/SMS2_PRE_JANUARY_ROADMAP.md`](../../SMS2_PRE_JANUARY_ROADMAP.md) for the active remediation schedule covering `V-04`, `V-06`, `V-07`, `V-08`, `V-09`, and `V-12`.
+
 # M0: Boundary Violations
 
 This document lists every place where one context reads or writes another context's tables, every PHP class shared across contexts, the shared-session auth, and every outbound call, ranked by financial risk.
