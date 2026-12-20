@@ -60,6 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cards = [
       {
         key: 'individual',
+        accent: 'is-primary',
         label: 'Active Fee Versions',
         value: numFmt(k.active_fees),
         valueClass: '',
@@ -71,6 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
       },
       {
         key: 'approved',
+        accent: 'is-success',
         label: 'Approved Runs',
         value: numFmt(k.approved_runs),
         valueClass: '',
@@ -82,17 +84,19 @@ document.addEventListener('DOMContentLoaded', () => {
       },
       {
         key: 'action',
+        accent: needsTotal > 0 ? 'is-danger' : 'is-success',
         label: 'Runs Needing Action',
         value: numFmt(needsTotal),
         valueClass: needsTotal > 0 ? 'ap-kpi-value--error' : '',
         note: needsTotal > 0 ? `${numFmt(failedCnt)} failed, ${numFmt(draftCnt)} draft/review` : 'All runs clear',
-        noteClass: needsTotal > 0 ? '' : 'ap-kpi-note--success',
+        noteClass: needsTotal > 0 ? 'ap-kpi-note--error' : 'ap-kpi-note--success',
         noteIcon: '',
         icon: 'ti-alert-triangle',
         iconClass: needsTotal > 0 ? 'ap-kpi-icon--error' : 'ap-kpi-icon--success',
       },
       {
         key: 'concerns',
+        accent: waitingBank > 0 ? 'is-warning' : 'is-info',
         label: 'Pending Payment Concerns',
         value: numFmt(k.pending_concerns),
         valueClass: '',
@@ -106,18 +110,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('officerKpis').innerHTML = cards.map((c) => `
       <div class="col-12 col-sm-6 col-xl-3">
-        <a class="ap-card ap-kpi-card" data-kpi="${c.key}" href="#">
+        <a class="ap-card ap-kpi-card ${c.accent}" data-kpi="${c.key}" href="#">
           <div>
-            <span class="ap-label-xs mb-0">${esc(c.label)}</span>
+            <div class="ap-kpi-top">
+              <span class="ap-label-xs mb-0">${esc(c.label)}</span>
+              <span class="ap-kpi-icon ${c.iconClass}" aria-hidden="true"><i class="ti ${c.icon}"></i></span>
+            </div>
             <div class="ap-kpi-value ${c.valueClass}">${esc(c.value)}</div>
-            <p class="ap-kpi-note ${c.noteClass}">
-              ${c.noteIcon ? `<i class="ti ${c.noteIcon}" aria-hidden="true"></i>` : ''}
-              <span>${esc(c.note)}</span>
-            </p>
           </div>
-          <div class="ap-kpi-icon ${c.iconClass}" aria-hidden="true">
-            <i class="ti ${c.icon}"></i>
-          </div>
+          <p class="ap-kpi-note ${c.noteClass}">
+            ${c.noteIcon ? `<i class="ti ${c.noteIcon}" aria-hidden="true"></i>` : ''}
+            <span>${esc(c.note)}</span>
+          </p>
         </a>
       </div>
     `).join('');

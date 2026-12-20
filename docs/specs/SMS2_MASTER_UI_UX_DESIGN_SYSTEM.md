@@ -21,23 +21,23 @@ All Payment Management pages load the shared CSS stack via `includes/header.php`
 
 ## 2. Core UI/UX Rules
 
-### A. Compact Headers (No Decorative Banners)
-- Never render oversized hero boxes, gradient strips, or filler welcome banners.
-- Every page uses a compact horizontal header separated by a subtle bottom border (`1px solid var(--sms-border)`):
-  - Compact role/scope eyebrow (`.pms-head__badge`)
-  - Concise page `<h1>` (`clamp(1.28rem, 2vw, 1.55rem)`, `700` weight)
-  - One-line functional subtitle
-  - Right-aligned primary/secondary action controls or scope filters
+### A. Production MIS Admin Card-Header Standard
+- Mirror Production MIS Admin's established header card anatomy (`.pms-head` / `.security-page-header`):
+  - Rounded white surface (`border-radius: 0.95rem`, `1px solid var(--sms-border)`, `box-shadow: 0 0.2rem 0.75rem rgba(19, 45, 83, 0.055)`)
+  - Compact scope pill badge (`.pms-head__badge` / `.security-scope-badge`)
+  - Bold page `<h1>` (`font-weight: 800`), concise one-line subtitle, and right-aligned actions or filters
+- Never add decorative hero strips, promotional banners, or filler welcome sections.
 
 ### B. Typography & Tabular Numerals
 - Typeface: `Inter` (locally bundled).
 - All financial amounts (`₱`), KPI counters, student numbers, transaction references, and dates MUST use `font-variant-numeric: tabular-nums`.
 - Monetary table columns MUST be right-aligned (`.text-end` / `.is-end`) and formatted via integer-centavo `PaymentMoney` / `SMS2MoneyFormat` (zero binary floats).
 
-### C. Cards, Tables & Status Indicators
-- Standard cards use clean `1px solid var(--sms-border)` edges and `10px` radius — avoid decorative 4px colored accent stripes.
+### C. KPI Cards, Panels, Tables & Status Indicators
+- KPI cards follow Production MIS Admin's `.mis-dashboard-kpi` / `.security-summary-card` pattern: white `.9rem` card, `3px` top semantic accent border, uppercase `0.69rem` label + soft tinted icon box, bold tabular value, and subtle bottom divider line.
+- Panels follow `.mis-dashboard-panel` / `.security-panel`: white `.9rem` surface, `1px solid var(--sms-border)`, soft shadow `0 0.2rem 0.75rem rgba(19, 45, 83, 0.05)`.
 - Tables use uppercase `0.7rem` headers, clear row separators, hover states, right-aligned money, search/filter controls, pagination, and explicit empty/loading/error states.
-- Status indicators MUST pair clear text labels with contextual icons (never rely solely on color).
+- Status indicators MUST pair clear text labels with contextual icons or indicator dots (never rely solely on color).
 
 ### D. Forms, Buttons & Confirmation Dialogs
 - Clear button hierarchy: one primary action per section; secondary actions outlined; destructive actions clearly separated.

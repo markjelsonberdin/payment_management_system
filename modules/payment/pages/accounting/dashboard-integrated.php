@@ -18,7 +18,7 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=2', ENT_QUOTES, 'UTF-8') ?>">
+<link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=3', ENT_QUOTES, 'UTF-8') ?>">
 
 <main class="container-fluid payment-page pms-ui ap-dash py-4"
       id="officerDashboard"
@@ -215,5 +215,5 @@ renderBreadcrumbs($breadcrumbs);
     </section>
 </main>
 <script src="<?= htmlspecialchars(BASE_URL . '/assets/vendor/chartjs/chart.umd.min.js', ENT_QUOTES, 'UTF-8') ?>"></script>
-<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-officer-dashboard.js?v=3', ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-officer-dashboard.js?v=4', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

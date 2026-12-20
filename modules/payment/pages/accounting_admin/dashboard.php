@@ -256,7 +256,7 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=2', ENT_QUOTES, 'UTF-8') ?>">
+<link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=3', ENT_QUOTES, 'UTF-8') ?>">
 
 <main class="container-fluid payment-page pms-ui ap-dash py-4">
     <header class="ap-header">
@@ -319,61 +319,63 @@ renderBreadcrumbs($breadcrumbs);
         </div>
     </section>
 
-    <!-- 4 KPI Cards -->
+    <!-- 4 KPI Cards (Production MIS Admin top-accent card anatomy) -->
     <section class="row g-3 mb-4" aria-label="Key Readiness Metrics">
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="ap-card ap-kpi-card">
+            <div class="ap-card ap-kpi-card is-primary">
                 <div>
-                    <span class="ap-label-xs">Academic Terms</span>
+                    <div class="ap-kpi-top">
+                        <span class="ap-label-xs mb-0">Academic Terms</span>
+                        <span class="ap-kpi-icon ap-kpi-icon--primary" aria-hidden="true"><i class="ti ti-calendar-event"></i></span>
+                    </div>
                     <div class="ap-kpi-value"><?= number_format($kpis['total_terms']) ?></div>
-                    <p class="ap-kpi-note"><?= htmlspecialchars($termsBreakdownText, ENT_QUOTES, 'UTF-8') ?></p>
                 </div>
-                <div class="ap-kpi-icon ap-kpi-icon--primary" aria-hidden="true">
-                    <i class="ti ti-calendar-event"></i>
-                </div>
+                <p class="ap-kpi-note"><?= htmlspecialchars($termsBreakdownText, ENT_QUOTES, 'UTF-8') ?></p>
             </div>
         </div>
 
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="ap-card ap-kpi-card">
+            <div class="ap-card ap-kpi-card is-primary">
                 <div>
-                    <span class="ap-label-xs">Active Fee Groups</span>
+                    <div class="ap-kpi-top">
+                        <span class="ap-label-xs mb-0">Active Fee Groups</span>
+                        <span class="ap-kpi-icon ap-kpi-icon--primary" aria-hidden="true"><i class="ti ti-folder"></i></span>
+                    </div>
                     <div class="ap-kpi-value"><?= number_format($kpis['active_fee_groups']) ?></div>
-                    <p class="ap-kpi-note">Catalogue active</p>
                 </div>
-                <div class="ap-kpi-icon ap-kpi-icon--primary" aria-hidden="true">
-                    <i class="ti ti-folder"></i>
-                </div>
+                <p class="ap-kpi-note">Catalogue active</p>
             </div>
         </div>
 
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="ap-card ap-kpi-card">
+            <div class="ap-card ap-kpi-card <?= $kpis['missing_active_schedule'] > 0 ? 'is-danger' : 'is-success' ?>">
                 <div>
-                    <span class="ap-label-xs">Missing Active Schedule</span>
+                    <div class="ap-kpi-top">
+                        <span class="ap-label-xs mb-0">Missing Active Schedule</span>
+                        <span class="ap-kpi-icon <?= $kpis['missing_active_schedule'] > 0 ? 'ap-kpi-icon--error' : 'ap-kpi-icon--success' ?>" aria-hidden="true">
+                            <i class="ti <?= $kpis['missing_active_schedule'] > 0 ? 'ti-alert-triangle' : 'ti-circle-check' ?>"></i>
+                        </span>
+                    </div>
                     <div class="ap-kpi-value <?= $kpis['missing_active_schedule'] > 0 ? 'ap-kpi-value--error' : '' ?>">
                         <?= number_format($kpis['missing_active_schedule']) ?>
                     </div>
-                    <p class="ap-kpi-note <?= $kpis['missing_active_schedule'] > 0 ? 'ap-kpi-note--error' : 'ap-kpi-note--success' ?>">
-                        <?= $kpis['missing_active_schedule'] > 0 ? 'Action required' : 'All active groups scheduled' ?>
-                    </p>
                 </div>
-                <div class="ap-kpi-icon <?= $kpis['missing_active_schedule'] > 0 ? 'ap-kpi-icon--error' : 'ap-kpi-icon--success' ?>" aria-hidden="true">
-                    <i class="ti <?= $kpis['missing_active_schedule'] > 0 ? 'ti-alert-triangle' : 'ti-circle-check' ?>"></i>
-                </div>
+                <p class="ap-kpi-note <?= $kpis['missing_active_schedule'] > 0 ? 'ap-kpi-note--error' : 'ap-kpi-note--success' ?>">
+                    <?= $kpis['missing_active_schedule'] > 0 ? 'Action required' : 'All active groups scheduled' ?>
+                </p>
             </div>
         </div>
 
         <div class="col-12 col-sm-6 col-xl-3">
-            <div class="ap-card ap-kpi-card">
+            <div class="ap-card ap-kpi-card is-info">
                 <div>
-                    <span class="ap-label-xs">Draft Schedules</span>
+                    <div class="ap-kpi-top">
+                        <span class="ap-label-xs mb-0">Draft Schedules</span>
+                        <span class="ap-kpi-icon ap-kpi-icon--secondary" aria-hidden="true"><i class="ti ti-file-pencil"></i></span>
+                    </div>
                     <div class="ap-kpi-value"><?= number_format($kpis['draft_schedules']) ?></div>
-                    <p class="ap-kpi-note">Pending activation</p>
                 </div>
-                <div class="ap-kpi-icon ap-kpi-icon--secondary" aria-hidden="true">
-                    <i class="ti ti-file-pencil"></i>
-                </div>
+                <p class="ap-kpi-note">Pending activation</p>
             </div>
         </div>
     </section>
