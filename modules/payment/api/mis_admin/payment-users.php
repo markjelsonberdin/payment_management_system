@@ -38,6 +38,7 @@ try {
     $actorRow = $actorQuery->fetch(PDO::FETCH_ASSOC);
     if (!$actorRow || $actorRow['status'] !== 'active' || $actorRow['role_key'] !== 'mis_admin'
         || $actorRow['role_key'] !== getCurrentUserRoleKey()) {
+        smsLogAccessDenied('Payment personnel actor session stale or unauthorized');
         paymentUsersRespond(['ok' => false, 'error' => 'ACTOR_SESSION_STALE',
             'message' => 'Your account authority changed. Sign in again.'], 403);
     }
@@ -61,10 +62,12 @@ try {
             $hasProfile = count(array_intersect(['full_name', 'username', 'email'], array_keys($input))) > 0;
             $hasRole = array_key_exists('role_key', $input);
             if ($hasProfile && !paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.update')) {
+                smsLogAccessDenied('Permission payment_users.update denied on update_personnel');
                 paymentUsersRespond(['ok' => false, 'error' => 'NOT_AUTHORIZED',
                     'message' => 'You are not authorized to update Payment personnel profiles.'], 403);
             }
             if ($hasRole && !paymentEffectivePermission(getCurrentUserRoleKey(), 'payment_users.role.assign')) {
+                smsLogAccessDenied('Permission payment_users.role.assign denied on update_personnel');
                 paymentUsersRespond(['ok' => false, 'error' => 'NOT_AUTHORIZED',
                     'message' => 'You are not authorized to assign Payment personnel roles.'], 403);
             }
@@ -109,6 +112,7 @@ try {
     }
     paymentUsersRespond(['ok' => true, 'data' => $data, 'csrf_token' => generateCsrfToken()]);
 } catch (DomainException $e) {
+    smsLogAccessDenied('Payment personnel scope/self-role-assign denied: ' . $e->getMessage());
     paymentUsersRespond(['ok' => false, 'error' => $e->getMessage(),
         'message' => 'The selected account or role is outside the permitted Payment personnel scope.'], 403);
 } catch (JsonException $e) {
