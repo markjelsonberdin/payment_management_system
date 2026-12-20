@@ -58,3 +58,10 @@ The connected development database currently lacks the catalog foundation. Runni
 ## Out of scope
 
 No runtime/UI implementation, receipt rendering, transaction posting, Quick Void endpoint, stock handling, partial quantity reversal, academic payment reversal, replacement sale, deployment, or feature-flag enablement is included in C4.
+
+
+## Follow-on Manager approval dependency (OR-04)
+
+The separate `cashier-sale-void-approval-migration.sql` adds `cashier_sale_void_requests` only after this C4 migration has created `cashier_transactions`, `cashier_sale_voids`, and `cash_sale_line_reversals`. Its preflight also requires `cash_sales.cashier_transaction_id`, `cashier_transactions.cashier_user_id`, and `cash_sale_items.variant_name_snapshot`.
+
+The associated runtime is feature-flagged off by default. Request, Manager decision, and Cashier execution each write a durable `payment_audit_outbox` event in the same Payment DB transaction, with a separate UUID v4 correlation ID. After applying the follow-on migration, run `cashier-sale-void-approval-validation.sql` and the void regression suite. Do not set `PAYMENT_SCHOOL_SALES_VOID_ENABLED=true` until the C4 preflight, C4 migration, follow-on migration, read-only validation, and void regression suite have passed in an isolated environment. The request/approval/execution workflow is limited to full-line immediate cash refunds for completed School-Sales-only transactions; it does not reverse academic payments or mutate the original sale.

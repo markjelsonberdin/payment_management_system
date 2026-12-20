@@ -21,7 +21,7 @@ foreach ([['users',$requiredUsers],['activity_logs',$requiredAudit],['system_set
 }
 $q=$pdo->prepare("SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema=? AND table_name='activity_logs' AND index_name='uq_logs_correlation' AND non_unique=0");
 $q->execute([$database]); if((int)$q->fetchColumn()!==1)$failures[]='activity_logs.uq_logs_correlation unique index missing';
-$q=$pdo->query("SELECT role_key FROM roles WHERE role_key IN ('mis_admin','accounting_admin','accounting_officer','cashier')");
-$roles=$q->fetchAll(PDO::FETCH_COLUMN); foreach(['mis_admin','accounting_admin','accounting_officer','cashier'] as $role)if(!in_array($role,$roles,true))$failures[]='canonical role missing: '.$role;
+$q=$pdo->query("SELECT role_key FROM roles WHERE role_key IN ('mis_admin','accounting_manager','accounting_admin','accounting_officer','cashier')");
+$roles=$q->fetchAll(PDO::FETCH_COLUMN); foreach(['mis_admin','accounting_manager','accounting_admin','accounting_officer','cashier'] as $role)if(!in_array($role,$roles,true))$failures[]='canonical role missing: '.$role;
 if($failures){foreach($failures as $failure)fwrite(STDERR,'FAIL: '.$failure."\n");exit(1);}
 echo 'PASS: MIS personnel deployment prerequisites verified on '.$database.".\n";

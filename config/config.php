@@ -159,6 +159,11 @@ $MODULES = [
         'label' => 'Payment Management',
         'icon'  => 'fa-credit-card',
         'groups' => [
+            'ACCOUNTING MANAGER PORTAL' => [
+                'accounting_manager/dashboard',
+                'accounting/payment-history-ledger-system',
+                'accounting/collection-reporting-analytics',
+            ],
             'ACCOUNTING PORTAL' => [
                 'accounting/student-billing-invoicing',
                 'accounting/payment-history-ledger-system',
@@ -175,6 +180,7 @@ $MODULES = [
                 'cashier/payment-collection-portal',
                 'cashier/dashboard',
                 'cashier/walk-in-transaction-history',
+                'cashier/school-sale-void-requests',
             ],
             'Users' => ['mis_admin/payment-user-management'],
             'Integrations' => [
@@ -186,6 +192,7 @@ $MODULES = [
         'pages' => [
             // Accounting / Cashier Pages
             ['slug' => 'accounting/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.individual.process'],
+            ['slug' => 'accounting_manager/dashboard', 'title' => 'Financial Oversight', 'permission' => 'billing.bulk.view'],
             ['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'report.admin_dashboard.view'],
             ['slug' => 'accounting_admin/payment-fee-policy', 'title' => 'Fee Policies', 'permission' => 'fee.manage'],
             ['slug' => 'accounting/fee-setup-configuration', 'title' => 'Fee Setup Configuration', 'permission' => 'fee.view'],
@@ -199,6 +206,7 @@ $MODULES = [
             ['slug' => 'accounting/payment-concern-portal', 'title' => 'Payment Concern Review', 'permission' => 'payment.concern.view'],
             ['slug' => 'accounting/bank-reconciliation', 'title' => 'AUB Bank Reconciliation', 'permission' => 'payment.reconciliation.view'],
             ['slug' => 'cashier/walk-in-transaction-history', 'title' => 'Transactions', 'permission' => 'payment.walkin_history'],
+            ['slug' => 'cashier/school-sale-void-requests', 'title' => 'School Sale Void Requests', 'permission' => 'cashier.void.request'],
             
             ['slug' => 'mis_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'payment.mis_overview'],
             ['slug' => 'mis_admin/security-monitoring', 'title' => 'Security Monitoring', 'permission' => 'payment.security.view'],

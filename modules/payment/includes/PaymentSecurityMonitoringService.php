@@ -5,7 +5,7 @@ require_once __DIR__ . '/../../../includes/security.php';
 
 final class PaymentSecurityMonitoringService
 {
-    public const MANAGED_ROLES = ['accounting_admin', 'accounting_officer', 'cashier'];
+    public const MANAGED_ROLES = ['accounting_manager', 'accounting_admin', 'accounting_officer', 'cashier'];
     public const PAGE_SIZES = [25, 50, 100];
     public const FAILED_SIGN_IN_ALERT = 5;
     public const ACCESS_DENIED_ALERT = 5;
@@ -23,8 +23,8 @@ final class PaymentSecurityMonitoringService
         'PAYMONGO_CREDENTIAL_ACCESSED', 'OCR_CONFIGURATION_UPDATED', 'PAYMENT_FEE_POLICY_UPDATED',
         'authenticator_disabled', 'PASSKEY_REMOVED',
     ];
-    private const ROLE_SQL = "('accounting_admin','accounting_officer','cashier')";
-    private const WATCHED_ROLE_SQL = "('accounting_admin','accounting_officer','cashier','mis_admin')";
+    private const ROLE_SQL = "('accounting_manager','accounting_admin','accounting_officer','cashier')";
+    private const WATCHED_ROLE_SQL = "('accounting_manager','accounting_admin','accounting_officer','cashier','mis_admin')";
     private const EVENT_ALIASES = [
         'login' => ['type' => 'LOGIN_SUCCESS', 'label' => 'Successful sign-in', 'severity' => 'info', 'result' => 'SUCCESS'],
         'login_failed' => ['type' => 'LOGIN_FAILED', 'label' => 'Login failed', 'severity' => 'warning', 'result' => 'DENIED'],
@@ -49,6 +49,11 @@ final class PaymentSecurityMonitoringService
         'PAYMENT_USER_ROLE_CHANGED' => ['type' => 'PAYMENT_USER_ROLE_CHANGED', 'label' => 'Payment role changed', 'severity' => 'info', 'result' => 'SUCCESS'],
         'accounting_user_password_reset' => ['type' => 'PAYMENT_USER_PASSWORD_RESET', 'label' => 'Password reset', 'severity' => 'info', 'result' => 'SUCCESS'],
         'accounting_user_status' => ['type' => 'PAYMENT_USER_STATUS_CHANGED', 'label' => 'Account status changed', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'managed_bulk_approve' => ['type' => 'MANAGED_BULK_RUN_APPROVED', 'label' => 'Managed Bulk Billing run approved', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'cashier_sale_void_requested' => ['type' => 'CASHIER_SALE_VOID_REQUESTED', 'label' => 'Cashier requested School Sale refund', 'severity' => 'warning', 'result' => 'SUCCESS'],
+        'cashier_sale_void_approved' => ['type' => 'CASHIER_SALE_VOID_APPROVED', 'label' => 'Manager approved School Sale refund', 'severity' => 'warning', 'result' => 'SUCCESS'],
+        'cashier_sale_void_rejected' => ['type' => 'CASHIER_SALE_VOID_REJECTED', 'label' => 'Manager rejected School Sale refund', 'severity' => 'info', 'result' => 'SUCCESS'],
+        'cashier_sale_void_executed' => ['type' => 'CASHIER_SALE_VOID_EXECUTED', 'label' => 'Cashier executed approved School Sale refund', 'severity' => 'warning', 'result' => 'SUCCESS'],
     ];
     /** What staff did themselves. These always belong to the person who acted. */
     private const ACTIVITY_ALIASES = [
