@@ -12,7 +12,8 @@
 | Document | Purpose |
 |---|---|
 | [../CLAUDE.md](../CLAUDE.md) | Permanent engineering rules, 6-role RBAC baseline, financial integrity invariants, security standards, and Git/production safety rules. |
-| [SMS2_REBUILD_MASTER_VISION.md](SMS2_REBUILD_MASTER_VISION.md) | End-to-end rebuild roadmap covering existing features, unmerged branch inventory, remaining backend/frontend/security/API/DB work, and microservices integration plan. |
+| [SMS2_REBUILD_MASTER_VISION.md](SMS2_REBUILD_MASTER_VISION.md) | End-to-end rebuild architecture vision covering existing features, unmerged branch inventory, remaining backend/frontend/security/API/DB work, and microservices integration plan. |
+| [SMS2_PRE_JANUARY_ROADMAP.md](SMS2_PRE_JANUARY_ROADMAP.md) | Day-by-day execution schedule (Dec 20 – Dec 31, 2026) with P0/P1 triage and daily verification gates before January cross-group integration. |
 | [accounting-authority-and-rbac-decisions.md](accounting-authority-and-rbac-decisions.md) | Owner-approved role authority matrix (`OR-01` through `OR-05`) establishing `accounting_manager` and strict Maker-Checker separation. |
 
 ---
