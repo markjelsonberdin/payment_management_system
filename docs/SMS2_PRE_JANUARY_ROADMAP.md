@@ -25,13 +25,13 @@ By **December 31, 2026**, this branch must deliver:
 
 ## Phase 1 — Foundation, Docs & Branch Consolidation (Days 1–2: Dec 20–21)
 
-### Day 1 — Dec 20 (Today): Baseline Lock + S0-7 + Accounting Manager & Money Core Merge
+### Day 1 — Dec 20 (Today): Baseline Lock + S0-7 + Accounting Manager & Money Core Merge — **COMPLETED**
 - [x] Create `full-fcking-rebuild-deadline-before-january` from `origin/rebuild/future-payment-system` (`7271b102`).
 - [x] Delete 17 truly obsolete legacy `.md` docs; consolidate & update all authoritative English business specs + `CLAUDE.md` + `docs/README.md` + `docs/SMS2_REBUILD_MASTER_VISION.md`.
-- [ ] Merge `origin/security/s0-7-service-identity` (`ServiceRequestAuthentication.php`) and pass `payment-service-identity-regression.php`.
-- [ ] Merge `origin/feat/or03-money-core-2026-12-14` (`PaymentMoney.php`, `accounting_manager` role/dashboard, `BillingCorrectionRequestService.php`, `CashierSaleVoidService.php`, draft revisions) — resolve 5 file conflicts cleanly without losing RBAC-EV or Fee Setup v2 work.
-- [ ] Merge `origin/features/accounting-manager-bulk-approval-2026-12-14` (`bulk-billing-approvals.php` + permission revocation guard).
-- [ ] Run PHP lint across `modules/payment/` and all non-DB + role-matrix regression tests.
+- [x] Merge `origin/security/s0-7-service-identity` (`ServiceRequestAuthentication.php`) and pass `payment-service-identity-regression.php` (`110/110 PASS`).
+- [x] Merge `origin/feat/or03-money-core-2026-12-14` (`PaymentMoney.php`, `accounting_manager` role/dashboard, `BillingCorrectionRequestService.php`, `CashierSaleVoidService.php`, draft revisions) — resolved all 5 conflicts cleanly while preserving RBAC-EV (`report.admin_dashboard.view`) and Fee Setup v2 (`academic_term.manage`).
+- [x] Integrate `origin/features/accounting-manager-bulk-approval-2026-12-14` (`bulk-billing-approvals.php`, `APPROVAL_AUTHORITY_PROTECTED` revocation guard, guarded rollback SQL).
+- [x] Full PHP lint across `modules/payment/` (`169/169 files, 0 syntax errors`) + 10 targeted regression suites (`808/808 checks PASS`).
 
 ### Day 2 — Dec 21: FS-T13b Preservation + Local MariaDB 11.8.8 Unified Schema Verification
 - [ ] Safely commit and integrate uncommitted `FS-T13b Ready-to-Bill` work from `D:\Payment-Rebuild-Lab\workspace\fs-t13b-ready-to-bill` so zero work is lost.
