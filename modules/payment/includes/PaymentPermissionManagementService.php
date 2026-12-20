@@ -138,6 +138,9 @@ final class PaymentPermissionManagementService
             if (!is_bool($granted)) throw new InvalidArgumentException('DECISION_INVALID');
             if (!paymentRoleAllowsPermission($role, $permission) && $granted) throw new DomainException('ROLE_CEILING_EXCEEDED');
             if (!PaymentPermissionMatrixService::implemented($permission) && $granted) throw new DomainException('CAPABILITY_UNAVAILABLE');
+            if ($role === 'accounting_manager' && $permission === 'billing.bulk.approve' && !$granted) {
+                throw new DomainException('APPROVAL_AUTHORITY_PROTECTED');
+            }
             if ($role === 'mis_admin' && in_array($permission, ['payment.mis_overview','payment.permissions.manage'], true) && !$granted) {
                 throw new DomainException('PERMISSION_ADMIN_LOCKOUT');
             }

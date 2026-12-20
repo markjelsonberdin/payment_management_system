@@ -161,6 +161,7 @@ $MODULES = [
         'groups' => [
             'ACCOUNTING MANAGER PORTAL' => [
                 'accounting_manager/dashboard',
+                'accounting_manager/bulk-billing-approvals',
                 'accounting/payment-history-ledger-system',
                 'accounting/collection-reporting-analytics',
             ],
@@ -193,6 +194,7 @@ $MODULES = [
             // Accounting / Cashier Pages
             ['slug' => 'accounting/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.individual.process'],
             ['slug' => 'accounting_manager/dashboard', 'title' => 'Financial Oversight', 'permission' => 'billing.bulk.view'],
+            ['slug' => 'accounting_manager/bulk-billing-approvals', 'title' => 'Bulk Billing Approvals', 'permission' => 'billing.bulk.approve'],
             ['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'report.admin_dashboard.view'],
             ['slug' => 'accounting_admin/payment-fee-policy', 'title' => 'Fee Policies', 'permission' => 'fee.manage'],
             ['slug' => 'accounting/fee-setup-configuration', 'title' => 'Fee Setup Configuration', 'permission' => 'fee.view'],
