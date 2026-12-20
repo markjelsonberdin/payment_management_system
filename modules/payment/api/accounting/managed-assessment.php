@@ -14,6 +14,7 @@ try {
  $raw=(string)file_get_contents('php://input'); $input=$raw!==''?json_decode($raw,true,512,JSON_THROW_ON_ERROR):$_POST; if(!is_array($input)) throw new InvalidArgumentException('Request must be an object.');
  $csrf=(string)($_SERVER['HTTP_X_CSRF_TOKEN']??$input['csrf_token']??''); if(!verifyCsrfToken($csrf)) managedRespond(['ok'=>false,'error'=>'CSRF_INVALID','message'=>'Your security token is invalid or expired.'],403);
  $action=(string)($input['action']??''); if(!in_array($action,['preview','commit'],true)) managedRespond(['ok'=>false,'error'=>'UNKNOWN_ACTION','message'=>'Unknown managed assessment action.'],404);
+ if($action==='commit') { smsLogAccessDenied('Retired managed assessment write'); throw new ManagedAssessmentCommitException('LEGACY_BILLING_RETIRED','Legacy assessment write is retired. Use the Ready to bill workspace.',409); }
  $provider=BillingStudentContextProviderFactory::current(); $context=$provider->resolve(is_array($input['context']??null)?$input['context']:[]); $selection=is_array($input['selected_reviewable_fee_version_ids']??null)?$input['selected_reviewable_fee_version_ids']:[];
  $service=new ManagedStandardAssessmentService($pdo);
  $selection=$service->validatedReviewableSelection($context,$selection);

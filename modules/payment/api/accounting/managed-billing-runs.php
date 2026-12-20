@@ -20,6 +20,7 @@ try {
  elseif ($action === 'process_chunk' && !paymentEffectivePermission(getCurrentUserRoleKey(), 'billing.bulk.process')) managedRunRespond(['ok'=>false,'error'=>'MANAGED_BULK_OPERATOR_FORBIDDEN','message'=>'Accounting Officer access is required.'],403);
  elseif ($action === 'retry' && !paymentEffectivePermission(getCurrentUserRoleKey(), 'billing.bulk.retry')) managedRunRespond(['ok'=>false,'error'=>'MANAGED_BULK_OPERATOR_FORBIDDEN','message'=>'Accounting Officer access is required.'],403);
  elseif (in_array($action,['detail','list_runs','cohort_bootstrap','cohort_preview'],true) && !paymentEffectivePermission(getCurrentUserRoleKey(), 'billing.bulk.view')) managedRunRespond(['ok'=>false,'error'=>'MANAGED_BULK_DETAIL_FORBIDDEN','message'=>'Managed bulk run access is required.'],403);
+ if(in_array($action,['create_draft','revise_draft','approve','process_chunk','retry'],true)) { smsLogAccessDenied('Retired managed billing write'); throw new ManagedBillingRunException('LEGACY_BILLING_RETIRED','Legacy bulk billing endpoint is retired. Use the Ready to bill workspace.',409); }
  $data=match($action) {
   'preview' => $service->preview($input),
   'create_draft' => $service->createDraft($input,$actor,getCurrentUserName()),

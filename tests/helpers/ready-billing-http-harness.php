@@ -19,8 +19,10 @@ final class ReadyBillingHttpHarness
         $this->core=pbCloneTestDatabase('pms_core_db_test','published_billing_api_core_test',['roles','role_permissions','system_settings']);
         // Jay approved 2026-12-04 resume: synthetic clone-only module visibility for page QA.
         // No financial operation grant and no source Core/production change.
-        foreach(['accounting_officer','accounting_admin'] as $role)
-            $this->core->prepare("INSERT INTO role_permissions(role_key,module_key,granted) VALUES(?,'payment',1)")->execute([$role]);
+        $this->core->prepare("INSERT IGNORE INTO roles(role_key,label,description,is_system) VALUES('accounting_manager','Accounting Manager','Accounting supervision',1)")->execute();
+        foreach(['accounting_officer','accounting_admin','accounting_manager'] as $role)
+            $this->core->prepare("INSERT INTO role_permissions(role_key,module_key,granted) VALUES(?,'payment',1) ON DUPLICATE KEY UPDATE granted=VALUES(granted)")->execute([$role]);
+        $this->core->prepare("INSERT INTO role_permissions(role_key,module_key,granted) VALUES('accounting_manager','billing.bulk.view',1),('accounting_manager','billing.bulk.approve',1) ON DUPLICATE KEY UPDATE granted=VALUES(granted)")->execute();
         try{$this->payment=pbCloneTestDatabase('pms_payment_db_test','ready_billing_api_test');}catch(Throwable $e){pbDropTestDatabase($this->core,'published_billing_api_core_test');throw $e;}
         $this->dir=sys_get_temp_dir().'/ready-http-'.bin2hex(random_bytes(8));mkdir($this->dir,0700);$this->fixturePath=$this->dir.'/cohort.json';
         rbApply($this->payment,'ready_billing_api_test');$f=pbCommittedFixture($this->payment);$this->term=$f['term'];$rows=[];
@@ -39,7 +41,7 @@ final class ReadyBillingHttpHarness
             $lab=$k->group('Laboratory');$fee=$k->breakdown((int)$lab['fee_catalog_group_id'],'Laboratory');rbPublish($k,$this->term,(int)$lab['fee_catalog_group_id'],[['fee_id'=>$fee,'amount'=>'1000.00','behavior'=>'Standard','programs'=>null,'year_levels'=>null]]);
         }else{for($i=1;$i<=2;$i++)$rows[]=rbStudent($this->payment,$i,'PBA');}
         rbFixtureWrite($this->fixturePath,$this->term,$rows);
-        foreach(['accounting_officer','accounting_admin','cashier','mis_admin','student']as$i=>$role){
+        foreach(['accounting_officer','accounting_admin','accounting_manager','cashier','mis_admin','student']as$i=>$role){
             $id=9991410+$i;$name='Ready synthetic '.$role;
             $this->core->prepare("INSERT INTO users(id,username,email,password_hash,full_name,role_key,status,must_change_password,password_changed_at) VALUES(?,?,?,?,?,?,'active',0,NOW())")
                 ->execute([$id,'ready-'.$role,'ready-'.$role.'@example.invalid','$2y$10$'.str_repeat('x',53),$name,$role]);

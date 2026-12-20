@@ -186,19 +186,19 @@ try{
   pbCheck([$pdo->query('SELECT * FROM billing WHERE billing_id='.$id)->fetchAll(),$pdo->query('SELECT * FROM billing_items WHERE billing_id='.$id)->fetchAll(),$pdo->query('SELECT * FROM one_time_fee_ledger')->fetchAll()]===$before,'FT-3 mismatch preserves byte-equal header, items and ledger');
  });
  $legacy=new BillingService($pdo);
- pbCheck(pbCode('TERM_USES_PUBLISHED_SCHEDULE',fn()=>$legacy->generateBilling($a['student_id'],'2609-2610','1st','Assessment',[$legacyFee],0,990801)),'AC-20.22 legacy generate refuses published term');
- pbCheck(pbCode('TERM_USES_PUBLISHED_SCHEDULE',fn()=>$legacy->appendFeesToBilling($bid,[$legacyFee],'Mid-term',990801)),'AC-20.22 legacy append refuses published term');
+ pbCheck(pbCode('LEGACY_BILLING_RETIRED',fn()=>$legacy->generateBilling($a['student_id'],'2609-2610','1st','Assessment',[$legacyFee],0,990801)),'AC-20.22 legacy generate refuses every term');
+ pbCheck(pbCode('LEGACY_BILLING_RETIRED',fn()=>$legacy->appendFeesToBilling($bid,[$legacyFee],'Mid-term',990801)),'AC-20.22 legacy append refuses every term');
  $managed=new ManagedStandardAssessmentWriter($pdo,new ManagedStandardAssessmentService($pdo));
- pbCheck(pbCode('TERM_USES_PUBLISHED_SCHEDULE',fn()=>$managed->commitStudentAssessment(BillingStudentContext::fromArray($a),[],990801)),'AC-20.22 managed writer refuses published term');
+ pbCheck(pbCode('LEGACY_BILLING_RETIRED',fn()=>$managed->commitStudentAssessment(BillingStudentContext::fromArray($a),[],990801)),'AC-20.22 managed writer refuses every term');
  pbCase($pdo,function()use($pdo,$legacy,$a,$legacyFee):void{
-  $id=(int)$legacy->generateBilling($a['student_id'],'2098-2099','1st','Assessment',[$legacyFee],0,990801);
-  pbCheck($id>0 && $legacy->appendFeesToBilling($id,[$legacyFee],'Mid-term',990801)['added']===[],'legacy unmapped term retains generate and duplicate-append behaviour');
+  $before=$pdo->query('SELECT COUNT(*) FROM billing')->fetchColumn();
+  pbCheck(pbCode('LEGACY_BILLING_RETIRED',fn()=>$legacy->generateBilling($a['student_id'],'2098-2099','1st','Assessment',[$legacyFee],0,990801)) && $pdo->query('SELECT COUNT(*) FROM billing')->fetchColumn()===$before,'AC-20.22 unmapped legacy generate also refuses with zero writes');
  });
  $workflow=new FeeBillingWorkflow($pdo);putenv('PAYMENT_BULK_BILLING_ENABLED=1');
- pbCheck(pbCode('TERM_USES_PUBLISHED_SCHEDULE',fn()=>$workflow->submitCategory(2,'2609-2610','1st','1',990801)),'AC-20.22 workflow submit refuses published term');
+ pbCheck(pbCode('LEGACY_BILLING_RETIRED',fn()=>$workflow->submitCategory(2,'2609-2610','1st','1',990801)),'AC-20.22 workflow submit refuses every term');
  $pdo->prepare("INSERT INTO fee_billing_campaigns(fee_id,category_id,category_name_snapshot,academic_year,semester,year_level,fee_name_snapshot,amount_snapshot,submitted_by) VALUES(NULL,2,'PB13','2609-2610','1st','1','PB13','8.00',990801)")->execute();$campaign=(int)$pdo->lastInsertId();
- foreach(['start','runChunk','retryFailures'] as $method){$before=$workflow->get($campaign);pbCheck(pbCode('TERM_USES_PUBLISHED_SCHEDULE',fn()=>$workflow->$method($campaign,990801)),'AC-20.22 workflow '.$method.' refuses published term');pbCheck($workflow->get($campaign)===$before,'refused '.$method.' preserves campaign state/lease');}
- pbCase($pdo,function()use($workflow):void{$id=$workflow->submitCategory(2,'2098-2099','1st','1',990801);pbCheck($workflow->start($id,990801),'legacy workflow still starts on an unmapped term');pbCheck($workflow->runChunk($id,990801)['status']==='Completed','legacy workflow still completes an empty eligible cohort');pbCheck($workflow->retryFailures($id)===false,'legacy workflow retry result is unchanged');});
+ foreach(['start','runChunk','retryFailures'] as $method){$before=$workflow->get($campaign);pbCheck(pbCode('LEGACY_BILLING_RETIRED',fn()=>$workflow->$method($campaign,990801)),'AC-20.22 workflow '.$method.' refuses every term');pbCheck($workflow->get($campaign)===$before,'refused '.$method.' preserves campaign state/lease');}
+ pbCase($pdo,function()use($workflow):void{pbCheck(pbCode('LEGACY_BILLING_RETIRED',fn()=>$workflow->submitCategory(2,'2098-2099','1st','1',990801)),'unmapped category submit retired');pbCheck(pbCode('LEGACY_BILLING_RETIRED',fn()=>$workflow->start(999999,990801)),'unmapped/absent campaign cannot start');pbCheck(pbCode('LEGACY_BILLING_RETIRED',fn()=>$workflow->retryFailures(999999)),'legacy retry cannot revive processing');});
  $src=(string)file_get_contents(ROOT_PATH.'/modules/payment/api/fetch_collection_billing.php');
  preg_match('/\$stmtItems = \$pdo->prepare\("(.*?)"\);/s',$src,$sqlMatch);
  if(!isset($sqlMatch[1]))throw new RuntimeException('Cashier item query not found');
@@ -209,8 +209,10 @@ try{
  pbCheck(!$validation['is_valid'] && $validation['message']==='There is no outstanding balance for the selected category in this billing.','FT-1 unused category validator never aliases schedule groups to legacy categories');
  pbCheck(!$online->validatePaymentRequest($a['student_id'],$bid,2,'21.34')['is_valid'],'legacy exact-balance message/policy remains enforced');
  pbCheck(!$online->validatePaymentRequest($a['student_id'],$bid,2,21.35)['is_valid'],'AC-20.14 category validation rejects floating-point money');
- pbCase($pdo,function()use($legacy,$a,$legacyFee,$online):void{
-  $id=(int)$legacy->generateBilling($a['student_id'],'2098-2099','1st','Assessment',[$legacyFee],0,990801);
+ pbCase($pdo,function()use($pdo,$legacy,$a,$legacyFee,$online):void{
+  // Historical fixture SQL only: retired application writers never seed financial test history.
+  $pdo->prepare("INSERT INTO billing(student_id,billing_type,academic_year,semester,total_amount,discount_amount,remaining_balance,billing_status) VALUES(?,'Assessment','2098-2099','1st','8.00','0.00','8.00','Unpaid')")->execute([$a['student_id']]);$id=(int)$pdo->lastInsertId();
+  $pdo->prepare("INSERT INTO billing_items(billing_id,fee_id,fee_name,amount,paid_amount,remaining_amount,status,source_context) VALUES(?,?,'PB13 legacy history','8.00','0.00','8.00','Unpaid','Synthetic history')")->execute([$id,$legacyFee]);
   pbCheck($online->validatePaymentRequest($a['student_id'],$id,2,'8.00')['is_valid'],'legacy online category exact balance stays valid');
   pbCheck(!$online->validatePaymentRequest($a['student_id'],$id,2,'7.99')['is_valid'],'legacy online category amount rule stays unchanged');
  });

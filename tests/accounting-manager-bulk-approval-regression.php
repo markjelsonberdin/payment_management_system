@@ -15,8 +15,8 @@ function amCheck(bool $ok, string $message): void {
 
 amCheck(smsIsPaymentStaffRole('accounting_manager'), 'Accounting Manager is a Payment staff role');
 amCheck(in_array('payment', smsDefaultModulesForRole('accounting_manager'), true), 'Accounting Manager has Payment module fallback');
-amCheck(paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.view'), 'Manager can view managed billing runs');
-amCheck(paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.approve'), 'Manager can approve managed billing runs');
+amCheck(paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.view'), 'Manager can view Ready-to-Bill runs');
+amCheck(paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.approve'), 'Manager can approve Bulk Billing runs');
 amCheck(paymentRoleAllowsPermission('accounting_manager', 'report.view'), 'Manager can review accounting reports');
 amCheck(!paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.process'), 'Manager cannot process bulk runs');
 amCheck(!paymentRoleAllowsPermission('accounting_manager', 'billing.bulk.create'), 'Manager cannot create bulk runs');
@@ -32,23 +32,26 @@ $personnel = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/P
 amCheck(PaymentPersonnelService::isManagedRole('accounting_manager'), 'MIS personnel service can provision Accounting Manager');
 amCheck(str_contains($personnel, "'accounting_manager'"), 'Personnel target SQL includes Accounting Manager');
 
-$service = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/ManagedBillingRunService.php');
-$api = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/managed-billing-runs.php');
+// Phase 2C: Canonical OR-05 Bulk Billing approval now lives on ReadyBillingService + ReadyBillingApiController + ready-to-bill.php.
+$service = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/billing/ready/ReadyBillingService.php');
+$controller = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/billing/ready/ReadyBillingApiController.php');
+$api = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/ready-to-bill.php');
 $page = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php');
 $config = (string) file_get_contents(ROOT_PATH . '/config/config.php');
 $dashboard = (string) file_get_contents(ROOT_PATH . '/dashboard/index.php');
 $auth = (string) file_get_contents(ROOT_PATH . '/includes/authentication.php');
 $sidebar = (string) file_get_contents(ROOT_PATH . '/includes/sidebar.php');
 
-amCheck(str_contains($service, 'public function approve('), 'Managed Billing service implements approval');
+amCheck(str_contains($service, 'public function approve('), 'Canonical ReadyBillingService implements OR-05 approval');
 amCheck(str_contains($service, 'MAKER_CANNOT_APPROVE'), 'Maker cannot approve own run');
-amCheck(str_contains($service, "!== 'Draft'"), 'Approval is restricted to Draft runs');
-amCheck(str_contains($service, "SET status = 'Approved'") && str_contains($service, 'approved_by = ?') && str_contains($service, 'approved_at = CURRENT_TIMESTAMP'), 'Approval stores status, approver identity, and timestamp');
-amCheck(str_contains($service, "['Approved','Running']"), 'Processing cannot start from Draft');
-amCheck(str_contains($api, "'billing.bulk.approve'") && str_contains($api, "'approve' => \$service->approve"), 'API gates approval by dedicated permission and dispatches approval');
-amCheck(str_contains($api, "verifyCsrfToken"), 'Approval API retains CSRF validation');
+amCheck(str_contains($service, 'RUN_APPROVAL_REQUIRED'), 'Posting cannot start before Manager approval');
+amCheck(str_contains($service, 'RETURNED_ASSESSMENTS_PENDING'), 'Unresolved returned assessment blocks approval and posting');
+amCheck(str_contains($service, 'RUN_EXPIRED'), '7-calendar-day expiration enforced on approval');
+amCheck(str_contains($service, "SET status='APPROVED_PENDING_POSTING',approved_by=?,approved_by_name_snapshot=?,approved_at=CURRENT_TIMESTAMP(6)"), 'Approval stores status, approver identity, snapshot, and timestamp');
+amCheck(str_contains($controller, "'approve','return-run','return-assessment'=>['billing.bulk.approve']"), 'Controller gates Manager actions by dedicated billing.bulk.approve permission');
+amCheck(str_contains($api, 'verifyCsrfToken') && str_contains($api, "'billing.bulk.approve'"), 'Ready-to-bill API validates CSRF and collects billing.bulk.approve');
 amCheck(str_contains($page, "requirePaymentPermission('billing.bulk.approve')") && str_contains($page, "requirePaymentPermission('billing.bulk.view')"), 'Approval page enforces view and approval permissions');
-amCheck(str_contains($page, "action: 'approve'") && str_contains($page, 'X-CSRF-Token'), 'Approval UI submits protected approval requests');
+amCheck(str_contains($page, 'ready-to-bill.php') && str_contains($page, "action: 'approve'") && str_contains($page, 'X-CSRF-Token'), 'Approval UI uses canonical ready-to-bill.php with CSRF');
 amCheck(str_contains($config, "'accounting_manager/bulk-billing-approvals'") && str_contains($config, "'billing.bulk.approve'"), 'Manager approval queue page is registered in navigation');
 amCheck(str_contains($dashboard, "'accounting_manager' => '/modules/payment/pages/accounting_manager/dashboard.php'"), 'Manager dashboard resolves to Financial Oversight dashboard');
 amCheck(str_contains($sidebar, "'accounting_manager'") && str_contains($config, 'ACCOUNTING MANAGER PORTAL'), 'Manager sidebar and portal configuration include Accounting Manager');

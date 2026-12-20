@@ -14,7 +14,7 @@ try{
     $history->execute([$rows[3]['student_id'],'2608-2609','2nd','10.00']);
     $history->execute([$rows[4]['student_id'],'2608-2609','1st','10.00']);
     $history->execute([$rows[5]['student_id'],'2608-2609','Summer','10.00']);
-    rbFixtureWrite($path,$term,$rows);putenv('PAYMENT_READY_BILLING_FIXTURE_FILE='.$path);$session=[];$service=ReadyBillingFactory::service($pdo,$session,'intake-session');$actor=990801;$cid=ScheduleKit::cid();
+    rbFixtureWrite($path,$term,$rows);putenv('PAYMENT_READY_BILLING_FIXTURE_FILE='.$path);$session=[];$service=ReadyBillingFactory::service($pdo,$session,'intake-session');$actor=990801;$manager=990802;$cid=ScheduleKit::cid();
     $list=$service->read->students($term);
     rbCheck(array_column($list,'type')===['New','Transferee','New','Continuing','Returning','New'],'first regular semester: four types with Summer excluded');
     rbCheck($list[2]['type_label']==='New (type not given)','missing admission first term fallback');
@@ -39,11 +39,11 @@ try{
     $p=$service->preview($term,['tab'=>'All','groups'=>['NEWCOHORT:1']],$actor);$group=$k->group('Midterm exact cents');$gid=(int)$group['fee_catalog_group_id'];$fee=$k->breakdown($gid,'Midterm exact cents');
     rbPublish($k,$term,$gid,[['fee_id'=>$fee,'amount'=>'7.89','behavior'=>'Standard','programs'=>null,'year_levels'=>null]]);
     rbCheck(rbRefuses(fn()=>$service->confirm($p['ticket'],[],$actor,$cid),'PREVIEW_CHANGED'),'changed active schedule requires repreview');
-    $p=$service->preview($term,['tab'=>'All','groups'=>['NEWCOHORT:1']],$actor);rbCheck($p['students'][0]['preview']['amount']==='23.44','refreshed amount is exact published sum');$r=$service->confirm($p['ticket'],[],$actor,$cid);
+    $p=$service->preview($term,['tab'=>'All','groups'=>['NEWCOHORT:1']],$actor);rbCheck($p['students'][0]['preview']['amount']==='23.44','refreshed amount is exact published sum');$r=$service->confirm($p['ticket'],[],$actor,$cid,'Officer Test');$service->approve($r['run_id'],$manager,'Manager Test',$cid);
     // Change a source value after confirmation, before the writer's financial boundary.
     $rows[count($rows)-1]['program_code']='SHIFTED';rbFixtureWrite($path,$term,$rows);$financial=rbFinancialDigest($pdo);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);
     rbCheck($d['counts']['NeedsAttention']===1&&rbFinancialDigest($pdo)===$financial,'writer-boundary source revalidation refuses unseen context');
-    $p=$service->preview($term,['tab'=>'All','all'=>true,'operation'=>'Reprocess'],$actor);$r=$service->confirm($p['ticket'],[],$actor,$cid);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);rbCheck($d['counts']['Billed']===1,'fresh corrected context reprocess');
+    $p=$service->preview($term,['tab'=>'All','all'=>true,'operation'=>'Reprocess'],$actor);$r=$service->confirm($p['ticket'],[],$actor,$cid,'Officer Test');$service->approve($r['run_id'],$manager,'Manager Test',$cid);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);rbCheck($d['counts']['Billed']===1,'fresh corrected context reprocess');
     $sid=end($rows)['student_id'];$bid=(int)$pdo->query('SELECT billing_id FROM billing WHERE student_id='.$sid.' AND academic_term_id='.$term)->fetchColumn();
     // Exercise the Ready participant with real nonempty allocation history, not an empty comparison.
     $payment=ledgerKitPendingPayment($pdo,$sid,$bid,'5.00','5.00','test','QRPh','Verified');
@@ -52,7 +52,7 @@ try{
     $original=$pdo->query('SELECT * FROM billing_items WHERE billing_id='.$bid.' ORDER BY billing_item_id')->fetchAll();$allocations=$pdo->query('SELECT * FROM payment_allocations')->fetchAll();
     rbCheck(count($allocations)===1&&$original[0]['paid_amount']==='5.00','midterm fixture has a posted allocation and partially paid item');
     $another=$k->breakdown($gid,'New midterm obligation');rbPublish($k,$term,$gid,[['fee_id'=>$fee,'amount'=>'99.99','behavior'=>'Standard','programs'=>null,'year_levels'=>null],['fee_id'=>$another,'amount'=>'1.01','behavior'=>'Standard','programs'=>null,'year_levels'=>null]]);
-    $p=$service->preview($term,['tab'=>'All','students'=>[$sid],'operation'=>'AddMissing'],$actor);rbCheck($p['students'][0]['preview']['amount']==='1.01','midterm preview only missing identity, never reprices existing fee');$r=$service->confirm($p['ticket'],[],$actor,$cid);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);
+    $p=$service->preview($term,['tab'=>'All','students'=>[$sid],'operation'=>'AddMissing'],$actor);rbCheck($p['students'][0]['preview']['amount']==='1.01','midterm preview only missing identity, never reprices existing fee');$r=$service->confirm($p['ticket'],[],$actor,$cid,'Officer Test');$service->approve($r['run_id'],$manager,'Manager Test',$cid);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);
     $now=$pdo->query('SELECT * FROM billing_items WHERE billing_id='.$bid.' ORDER BY billing_item_id')->fetchAll();
     rbCheck($d['counts']['Billed']===1&&array_slice($now,0,count($original))===$original,'midterm original snapshots/amounts/paid values byte equal');
     rbCheck($pdo->query('SELECT * FROM payment_allocations')->fetchAll()===$allocations,'midterm allocation history untouched');

@@ -12,7 +12,7 @@ try{
     for($i=1;$i<=40;$i++)$rows[]=rbStudent($pdo,$i,'PBA',$i===40?null:'1',$i===1?null:'freshman');
     $rows[]=rbStudent($pdo,41,'PBB','2','transferee');
     rbFixtureWrite($path,$term,$rows);putenv('PAYMENT_READY_BILLING_FIXTURE_FILE='.$path);
-    $session=[];$service=ReadyBillingFactory::service($pdo,$session,'rb-session-A');$actor=990801;$cid=ScheduleKit::cid();
+    $session=[];$service=ReadyBillingFactory::service($pdo,$session,'rb-session-A');$actor=990801;$manager=990802;$cid=ScheduleKit::cid();
     $all=['tab'=>'All','all'=>true,'operation'=>'Generate'];$pba=['tab'=>'New','groups'=>['PBA:1'],'operation'=>'Generate'];
     $workspace=$service->workspace($term);
     rbCheck($workspace['counts']['Waiting']===40&&$workspace['counts']['NeedsAttention']===1,'known bad context is visible, no fabricated zero-price billing');
@@ -41,12 +41,14 @@ try{
     // Exact AC-20.18: 40 students, one missing year, 39 successes and one durable exception.
     $preview=$service->preview($term,['tab'=>'New','all'=>true,'operation'=>'Generate'],$actor);
     rbCheck($preview['total']===40&&$preview['students'][39]['error']==='YEAR_REQUIRED','preview isolates known per-student source failure');
-    $run=$service->confirm($preview['ticket'],[],$actor,$cid);$rid=$run['run_id'];$intent=$run['intent'];
-    rbCheck($run['counts']['Pending']===40,'confirmed assignments durable');
+    $run=$service->confirm($preview['ticket'],[],$actor,$cid,'Officer Test');$rid=$run['run_id'];$intent=$run['intent'];
+    rbCheck($run['counts']['Pending']===40&&$run['status']==='SUBMITTED','confirmed assignments durable in SUBMITTED status');
+    rbCheck(rbRefuses(fn()=>$service->process($rid,$actor,$intent,$cid),'RUN_APPROVAL_REQUIRED'),'OR-05 blocks posting before Accounting Manager approval');
+    $service->approve($rid,$manager,'Manager Test',$cid);
     rbCheck(rbRefuses(fn()=>$service->process($rid,$actor,str_repeat('f',64),$cid),'RUN_INTENT_INVALID'),'process confirmed session intent');
     rbCheck(rbRefuses(fn()=>$service->process($rid,$actor,$intent,$cid,51),'CHUNK_SIZE_INVALID'),'bounded maximum 50');
     $done=$service->process($rid,$actor,$intent,$cid);
-    rbCheck($done['counts']['Billed']===39&&$done['counts']['NeedsAttention']===1&&$done['complete'],'39 successful students unaffected by one bad context');
+    rbCheck($done['counts']['Billed']===39&&$done['counts']['NeedsAttention']===1&&$done['complete']&&$done['status']==='POSTING_FAILED','39 successful students unaffected by one bad context; run marked POSTING_FAILED');
     rbCheck((int)$pdo->query("SELECT COUNT(*) FROM ready_billing_student_states WHERE state='NeedsAttention'")->fetchColumn()===1,'exception durable across reload');
     $financial=rbFinancialDigest($pdo);$events=(int)$pdo->query('SELECT COUNT(*) FROM ready_billing_events')->fetchColumn();
     $retry=$service->process($rid,$actor,$intent,$cid);
@@ -55,26 +57,26 @@ try{
     $same=$service->confirm($preview['ticket'],[],$actor,$cid);
     rbCheck($same['run_id']===$rid&&rbFinancialDigest($pdo)===$financial,'same confirmation request is idempotent');
     $rows[39]['year_level']='1';rbFixtureWrite($path,$term,$rows);
-    $p=$service->preview($term,['tab'=>'All','all'=>true,'operation'=>'Reprocess'],$actor);$r=$service->confirm($p['ticket'],[],$actor,$cid);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);
-    rbCheck($d['counts']['Billed']===1,'corrected source fresh preview reprocess succeeds');
+    $p=$service->preview($term,['tab'=>'All','all'=>true,'operation'=>'Reprocess'],$actor);$r=$service->confirm($p['ticket'],[],$actor,$cid,'Officer Test');$service->approve($r['run_id'],$manager,'Manager Test',$cid);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);
+    rbCheck($d['counts']['Billed']===1&&$d['status']==='POSTED','corrected source fresh preview reprocess succeeds');
     rbCheck((int)$pdo->query('SELECT COUNT(*) FROM ready_billing_student_states')->fetchColumn()===0,'successful reprocess resolves current exception in same transaction');
     rbCheck((int)$pdo->query("SELECT COUNT(*) FROM ready_billing_events WHERE action='NEEDS_ATTENTION'")->fetchColumn()===1,'prior exception audit retained');
     // Hold persists, cannot silently disappear, only fresh confirmed inclusion resolves it.
-    $p=$service->preview($term,['tab'=>'Transferee','all'=>true],$actor);$r=$service->confirm($p['ticket'],[['student_id'=>$rows[40]['student_id'],'reason'=>'Waiting for course update']],$actor,$cid);
-    rbCheck($r['counts']['Held']===1&&$r['complete'],'held assignment not generated');
+    $p=$service->preview($term,['tab'=>'Transferee','all'=>true],$actor);$r=$service->confirm($p['ticket'],[['student_id'=>$rows[40]['student_id'],'reason'=>'Waiting for course update']],$actor,$cid,'Officer Test');
+    rbCheck($r['counts']['Held']===1&&$r['status']==='SUBMITTED','held assignment not generated');
     rbCheck($service->detail($term,'PBB:2','Transferee')['students'][0]['reason']==='Waiting for course update','hold reason remains Ready across reload');
-    $p=$service->preview($term,['tab'=>'Transferee','all'=>true],$actor);$r=$service->confirm($p['ticket'],[],$actor,$cid);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);
+    $p=$service->preview($term,['tab'=>'Transferee','all'=>true],$actor);$r=$service->confirm($p['ticket'],[],$actor,$cid,'Officer Test');$service->approve($r['run_id'],$manager,'Manager Test',$cid);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);
     rbCheck($d['counts']['Billed']===1&&(int)$pdo->query('SELECT COUNT(*) FROM ready_billing_student_states')->fetchColumn()===0,'fresh inclusion transactionally resolves hold');
     rbCheck((int)$pdo->query("SELECT COUNT(*) FROM ready_billing_events WHERE action='REINCLUDE_CONFIRMED'")->fetchColumn()===1,'reinclude is audited');
     // Existing generate contract still refuses an outer transaction.
     $writer=new PublishedScheduleBillingWriter($pdo,PublishedBillingTermResolver::fromPdo($pdo));$pdo->beginTransaction();
     rbCheck(rbRefuses(fn()=>$writer->generate($term,$f['context'],$actor),'BILLING_TRANSACTION_ACTIVE'),'public generate active-transaction refusal preserved');$pdo->rollBack();
     // Same writer NO_CHANGE path commits workflow outcome/audit.
-    $p=$service->preview($term,['tab'=>'All','students'=>[$rows[0]['student_id']],'operation'=>'AddMissing'],$actor);$r=$service->confirm($p['ticket'],[],$actor,$cid);$financial=rbFinancialDigest($pdo);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);
+    $p=$service->preview($term,['tab'=>'All','students'=>[$rows[0]['student_id']],'operation'=>'AddMissing'],$actor);$r=$service->confirm($p['ticket'],[],$actor,$cid,'Officer Test');$service->approve($r['run_id'],$manager,'Manager Test',$cid);$financial=rbFinancialDigest($pdo);$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);
     rbCheck($d['counts']['NoChange']===1&&rbFinancialDigest($pdo)===$financial,'NO_CHANGE includes durable outcome with no financial mutation');
     // Auditing failure occurs after financial insert AND assignment outcome persistence: both roll back.
     $rows[]=rbStudent($pdo,42,'PBC');rbFixtureWrite($path,$term,$rows);
-    $p=$service->preview($term,['tab'=>'All','groups'=>['PBC:1']],$actor);$r=$service->confirm($p['ticket'],[],$actor,$cid);$financial=rbFinancialDigest($pdo);
+    $p=$service->preview($term,['tab'=>'All','groups'=>['PBC:1']],$actor);$r=$service->confirm($p['ticket'],[],$actor,$cid,'Officer Test');$service->approve($r['run_id'],$manager,'Manager Test',$cid);$financial=rbFinancialDigest($pdo);
     $pdo->exec("CREATE TRIGGER rb_fail_success BEFORE INSERT ON ready_billing_events FOR EACH ROW BEGIN IF NEW.action='STUDENT_COMPLETED' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic audit failure'; END IF; END");
     try{$d=$service->process($r['run_id'],$actor,$r['intent'],$cid);}finally{$pdo->exec('DROP TRIGGER rb_fail_success');}
     rbCheck($d['counts']['NeedsAttention']===1&&rbFinancialDigest($pdo)===$financial,'audit failure atomically rolls back billing/items/One-Time and success metadata');

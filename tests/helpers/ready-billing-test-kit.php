@@ -33,15 +33,24 @@ function rbRefuses(callable $f,?string $code=null):bool
 {
     try{$f();return false;}catch(PublishedBillingException $e){return $code===null||$e->errorCode===$code;}catch(PDOException $e){return $code===null;}
 }
+function rbOr05Sql(string $script,string $db):array
+{
+    return rbSql('or05-'.$script,$db);
+}
 function rbApply(PDO $pdo,string $db):void
 {
     $exists=(int)$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='ready_billing_runs'")->fetchColumn();
     if($exists===0)foreach(['preflight','migration','validation'] as $script){$r=rbSql($script,$db);if($r['code']!==0)throw new RuntimeException('Migration '.$script.' failed: '.$r['err']);}
+    $or05=(int)$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='ready_billing_run_revisions'")->fetchColumn();
+    if($or05===0)foreach(['preflight','migration','validation'] as $script){$r=rbOr05Sql($script,$db);if($r['code']!==0)throw new RuntimeException('OR-05 Migration '.$script.' failed: '.$r['err']);}
 }
 
-function rbFixtureWrite(string $path,int $term,array $rows):void
+function rbFixtureWrite(string $path,int $term,array $rows,array $meta=[]):void
 {
-    file_put_contents($path,json_encode(['contract'=>'ready.synthetic.v1','synthetic'=>true,'terms'=>[(string)$term=>$rows]],JSON_THROW_ON_ERROR));
+    $payload=['contract'=>'ready.synthetic.v1','synthetic'=>true,'terms'=>[(string)$term=>$rows]];
+    if(array_key_exists('source_retrieved_at',$meta))$payload['source_retrieved_at']=$meta['source_retrieved_at'];
+    if(array_key_exists('eligibility_cutoff_at',$meta))$payload['eligibility_cutoff_at']=$meta['eligibility_cutoff_at'];
+    file_put_contents($path,json_encode($payload,JSON_THROW_ON_ERROR));
 }
 function rbStudent(PDO $pdo,int $n,string $program='PBA',?string $year='1',?string $admission='freshman'):array
 {

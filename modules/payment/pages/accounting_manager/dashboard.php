@@ -23,44 +23,28 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<main class="container-fluid payment-page pms-ui py-4">
+<div class="container-fluid payment-page pms-ui py-4">
     <header class="mb-4">
         <span class="badge text-bg-primary">Accounting Manager</span>
         <h1 class="h3 mt-2 mb-1">Financial Oversight and Approval Queue</h1>
         <p class="text-muted mb-0">Review collection and receivables reports, inspect transaction history, and decide designated financial approvals.</p>
     </header>
     <nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Accounting Manager financial oversight">
+        <a class="btn btn-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php', ENT_QUOTES, 'UTF-8') ?>">Bulk Billing Approvals</a>
         <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/collection-reporting-analytics.php', ENT_QUOTES, 'UTF-8') ?>">Collection Reports</a>
         <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-history-ledger-system.php', ENT_QUOTES, 'UTF-8') ?>">Transaction History</a>
     </nav>
-    <section class="card border-0 shadow-sm" id="managedBulkApp"
-        data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/managed-billing-runs.php', ENT_QUOTES, 'UTF-8') ?>"
-        data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>"
-        data-enabled="1" data-approver="1" data-operator="0">
-        <div class="card-body">
-            <form id="managedBulkLoadForm" class="row g-2 align-items-end mb-3">
-                <div class="col-md-3">
-                    <label class="form-label small" for="managedBulkRunId">Run ID</label>
-                    <input class="form-control" id="managedBulkRunId" name="run_id" type="number" min="1" required>
-                </div>
-                <div class="col-md-auto"><button class="btn btn-outline-primary">Load Run</button></div>
-            </form>
-            <form id="managedBulkForm" hidden></form>
-            <div id="managedBulkResult" class="mt-3"></div>
+    <section class="card border-0 shadow-sm" id="managerReadyRunsWidget"
+        data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/ready-to-bill.php', ENT_QUOTES, 'UTF-8') ?>"
+        data-queue-url="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php', ENT_QUOTES, 'UTF-8') ?>">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <div>
+                <h2 class="h5 mb-1">Pending Bulk Billing Approvals</h2>
+                <p class="small text-muted mb-0">Submitted and resubmitted runs awaiting independent Manager review.</p>
+            </div>
+            <a class="btn btn-outline-primary btn-sm" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php', ENT_QUOTES, 'UTF-8') ?>">Open Full Review Queue</a>
         </div>
-    </section>
-    <section class="card border-0 shadow-sm mt-4">
-        <div class="card-header bg-white"><h2 class="h5 mb-2">Managed Bulk Runs</h2>
-            <form id="managedBulkRunsFilter" class="row g-2">
-                <div class="col-md-2"><input class="form-control" name="run_id" type="number" min="1" placeholder="Run ID"></div>
-                <div class="col-md-3"><input class="form-control" name="academic_year" placeholder="AY 2026-2027"></div>
-                <div class="col-md-2"><select class="form-select" name="semester"><option value="">All semesters</option><option>1st</option><option>2nd</option><option>Summer</option></select></div>
-                <div class="col-md-2"><select class="form-select" name="status"><option value="">All statuses</option><option>Draft</option><option>Approved</option><option>Running</option><option>Completed</option><option>CompletedWithExceptions</option><option>Failed</option></select></div>
-                <div class="col-md-2"><select class="form-select" name="page_size"><option>10</option><option>25</option><option>50</option><option>100</option></select></div>
-                <div class="col-md-1"><button class="btn btn-outline-primary w-100">Filter</button></div>
-            </form>
-        </div>
-        <div class="card-body" id="managedBulkRunsList" aria-live="polite">Loading managed runs…</div>
+        <div class="card-body" id="managerReadyRunsBody" aria-live="polite">Loading pending Bulk Billing runs…</div>
     </section>
     <section class="card border-0 shadow-sm mt-4">
         <div class="card-header bg-white"><h2 class="h5 mb-1">Cashier School Sale Void Requests</h2><p class="small text-muted mb-0">Approve or reject full-line School Sale cash-refund requests. The requesting Cashier executes only after approval.</p></div>
@@ -71,7 +55,7 @@ renderBreadcrumbs($breadcrumbs);
                     <div id="cashierVoidApprovalList" aria-live="polite">Loading Cashier void requests…</div>
                 </div>
             <?php else: ?>
-                <div class="alert alert-secondary mb-0">Cashier item voids are disabled until the C4 schema preflight passes and the owner enables <code>PAYMENT_SCHOOL_SALES_VOID_ENABLED=true</code>.</div>
+                <p class="small text-muted mb-0">Cashier item voids are disabled until the C4 schema preflight passes and <code>PAYMENT_SCHOOL_SALES_VOID_ENABLED=true</code> is enabled.</p>
             <?php endif; ?>
         </div>
     </section>
@@ -79,16 +63,36 @@ renderBreadcrumbs($breadcrumbs);
         data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/billing-corrections.php', ENT_QUOTES, 'UTF-8') ?>"
         data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
         <div class="card-header bg-white">
-            <h2 class="h5 mb-1">Billing Correction Requests</h2>
-            <p class="small text-muted mb-0">Review Officer-submitted amount corrections. Approval records an adjustment intent; it does not change balances until ledger posting is implemented.</p>
+            <h2 class="h5 mb-1">Billing Correction Requests (OR-03)</h2>
+            <p class="small text-muted mb-0">Review Officer-submitted posted financial correction requests.</p>
         </div>
         <div class="card-body">
             <div id="billingCorrectionApprovalNotice" class="small mb-2" aria-live="polite"></div>
             <div id="billingCorrectionApprovalList" aria-live="polite">Loading correction requests…</div>
         </div>
     </section>
-</main>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=3"></script>
+</div>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
+<script>
+(() => {
+    'use strict';
+    const root = document.getElementById('managerReadyRunsWidget');
+    const body = document.getElementById('managerReadyRunsBody');
+    if (!root || !body) return;
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    fetch(root.dataset.api + '?action=runs&status=SUBMITTED,RESUBMITTED&page=1&page_size=10', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        .then(r => r.json())
+        .then(json => {
+            if (!json.ok) throw new Error(json.message || 'Unable to load pending runs.');
+            const runs = json.data?.runs || [];
+            if (!runs.length) { body.innerHTML = '<p class="text-muted mb-0">No Bulk Billing runs are waiting for Manager approval.</p>'; return; }
+            body.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Run</th><th>Status</th><th>Submitted By</th><th class="text-end">Total</th><th>Expires</th><th class="text-end">Action</th></tr></thead><tbody>'
+                + runs.map(r => `<tr><td><strong>#${r.run_id}</strong> (v${r.revision_no})</td><td><span class="badge text-bg-secondary">${esc(r.status)}</span></td><td>${esc(r.submitted_by_name_snapshot || ('User #' + (r.submitted_by || r.actor_id)))}</td><td class="text-end">₱${esc(window.SMS2MoneyFormat.formatDecimal(r.summary?.total_amount ?? '0.00'))}</td><td><small>${esc(r.expires_at || '—')}</small></td><td class="text-end"><a class="btn btn-primary btn-sm" href="${esc(root.dataset.queueUrl)}">Review</a></td></tr>`).join('')
+                + '</tbody></table></div>';
+        })
+        .catch(err => { body.innerHTML = `<p class="text-danger mb-0">${esc(err.message)}</p>`; });
+})();
+</script>
 <?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=1"></script><?php endif; ?>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=1"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

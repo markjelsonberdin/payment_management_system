@@ -17,7 +17,7 @@ This table tracks every prerequisite from `EXTRACTION_PLAN.md` (`S0-1` to `S0-8`
 | **S0-1** | `V-00` | Reconcile `main` baseline + consolidate all active feature branches (`s0-7`, `or03-money-core`, `bulk-approval`, `fs-t13b`) onto one rebuild branch | **DONE** | Phase 1 |
 | **S0-2a..d** | `V-01`, `V-03` | Single `PaymentLedgerPosting` contract for PayMongo webhook (`2a`), Cashier walk-in (`2b`/`2b2a`), Concern Verify (`2c`), PayMongo QR creation (`2d`), and dead writer removal | **DONE** | Phase 1–2A |
 | **S0-2e / S0-8** | `V-01`, `V-04` | Move the last 4 direct `payments` writes inside frozen `modules/student-portal/api/*.php` (`cancel-payment`, `check-payment-status`, `resume-payment`) behind `PaymentLedgerPosting::changePendingStatus` — **V-01 100% CLOSED** | **DONE** | Phase 2B |
-| **S0-3** | `V-10` | `PublishedFeeScheduleReader` (`FS-T11`) + `PublishedScheduleBillingWriter` (`FS-T13a`) + `ReadyBillingService` (`FS-T13b`) wired with OR-05 Manager approval; retire legacy direct fee-table billing writers | **IN PROGRESS (90%)** | Phase 2C |
+| **S0-3** | `V-10` | `PublishedFeeScheduleReader` (`FS-T11`) + `PublishedScheduleBillingWriter` (`FS-T13a`) + `ReadyBillingService` (`FS-T13b` + OR-05 Manager approval); all legacy direct fee-table billing writers retired (`409 LEGACY_BILLING_RETIRED`) — **V-10 100% CLOSED** | **DONE** | Phase 2C |
 | **S0-6** | `V-09` | Split shared `payment_gateway_settings` by owning service: Payment Gateway (`PayMongo`), Evidence & OCR (`Google Vision`), and Fee Catalogue & Policy (`PaymentFeePolicy`) | **PLANNED** | Phase 4A |
 | **S0-5** | `V-08`, `V-12` | Per-service outbox tables + durable worker contract (`billing.notification_requested`, `payment.posted`, `evidence.ocr_requested`, per-service audit outbox) | **PLANNED** | Phase 4A |
 | **S0-7** | `V-06` | HMAC-SHA256 service identity library (`ServiceRequestAuthentication.php`, 110/110 PASS) wired as middleware on `/api/v1` and `/internal/v1` + delegated `X-Student-Ref` | **SLICE 1 DONE; WIRING NEXT** | Phase 4B |
@@ -53,13 +53,14 @@ This table tracks every prerequisite from `EXTRACTION_PLAN.md` (`S0-1` to `S0-8`
 
 ---
 
-## Phase 2C — Unified Bulk Billing Lifecycle + Complete `S0-3` (`V-10`)
-- [ ] Wire **Accounting Manager (`accounting_manager`, OR-05)** run-level approval directly onto the canonical `ReadyBillingService` + `PublishedScheduleBillingWriter` engine:
-  - Lifecycle: `DRAFT -> SUBMITTED -> RETURNED_FOR_CORRECTION -> RESUBMITTED -> APPROVED_PENDING_POSTING -> POSTED` (+ `EXPIRED` after 7 calendar days, `CANCELLED` with mandatory reason).
-  - Configurable Registrar freshness check (default 24h; hold run if stale/unavailable).
-  - Automatic duplicate student exclusion report + incomplete Registrar/One-Time hold handling.
-  - Frozen submission snapshot hash + returned individual assessment hold + atomic all-or-nothing posting with idempotent retry + Supplemental Bulk Billing runs linked to parent runs.
-- [ ] Retire legacy direct-billing write paths (`BillingService::generateBilling`, legacy `ManagedStandardAssessmentWriter`, `FeeBillingWorkflow`) once OR-05 runs through `ReadyBillingService` — closing **`S0-3` (`V-10`)** and turning `ready-billing-api-render-regression.php` 95/95 GREEN!
+## Phase 2C — Unified Bulk Billing Lifecycle + Complete `S0-3` (`V-10`) — **COMPLETED (2026-12-20)**
+- [x] Wired **Accounting Manager (`accounting_manager`, OR-05)** run-level approval directly onto the canonical `ReadyBillingService` + `PublishedScheduleBillingWriter` engine via additive MariaDB migration `ready-billing-or05-{preflight,migration,validation,rollback}.sql`:
+  - Full lifecycle: `DRAFT -> SUBMITTED -> RETURNED_FOR_CORRECTION -> RESUBMITTED -> APPROVED_PENDING_POSTING -> POSTED` (+ `EXPIRED` after 7 calendar days, `CANCELLED` with mandatory reason, `POSTING_FAILED`, and append-only `ready_billing_run_revisions`).
+  - Configurable Registrar freshness check (`PAYMENT_REGISTRAR_FRESHNESS_HOURS`, default 24h; holds run with `REGISTRAR_DATA_STALE` if stale).
+  - Automatic duplicate student exclusion report + exact integer-centavo financial summary & fee breakdown + incomplete Registrar/One-Time hold handling.
+  - Frozen submission snapshot hash + individual returned assessment hold (`Returned` blocks approval/posting until Officer resolves & resubmits) + single-action Manager approval (`approve` / `approveAndPost`) + Supplemental Bulk Billing runs linked via `parent_run_id`.
+- [x] Updated Accounting Officer (`student-billing-invoicing.php`, `billing-invoicing.js`) and Accounting Manager (`bulk-billing-approvals.php`, `accounting_manager/dashboard.php`) onto canonical `ready-to-bill.php` (`pms-ui`, `smsPopup`, exact `SMS2MoneyFormat` centavos).
+- [x] Retired all legacy direct-billing write paths (`BillingService`, `FeeBillingWorkflow`, `ManagedStandardAssessmentWriter`, `ManagedBillingRunService`, `managed-assessment.php`, `managed-billing-runs.php` -> `409 LEGACY_BILLING_RETIRED`), locked by permanent gate `tests/payment-s03-v10-billing-closed-regression.php` — **`S0-3` (`V-10`) 100% CLOSED** and `ready-billing-api-render-regression.php` **121/121 PASS**.
 
 ---
 
