@@ -80,7 +80,8 @@ final class AccountingReportingPeriod
             if ($selectedYear === (int) $now->format('Y')) {
                 $end = $now;
                 $month = (int) $now->format('n');
-                $day = min((int) $now->format('j'), cal_days_in_month(CAL_GREGORIAN, $month, (int) $priorStart->format('Y')));
+                $priorMonthDays = (int) $priorStart->setDate((int) $priorStart->format('Y'), $month, 1)->format('t');
+                $day = min((int) $now->format('j'), $priorMonthDays);
                 $priorEnd = $priorStart->setDate((int) $priorStart->format('Y'), $month, $day)
                     ->setTime((int) $now->format('H'), (int) $now->format('i'), (int) $now->format('s'));
                 $comparison = 'vs same elapsed period last year';

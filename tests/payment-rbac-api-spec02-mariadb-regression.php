@@ -376,7 +376,7 @@ try {
     // after authorization. Denials use the JSON refresh path (its own gate is the same page gate).
     $adminPage = ['path' => 'modules/payment/pages/accounting_admin/dashboard.php'];
     $r = expectAllowed('RE-1', 'Accounting Admin opens the Admin dashboard page (report.admin_dashboard.view)', ['user' => U_ADMIN] + $adminPage);
-    apiCheck(str_contains($r['body'], 'Accounting Financial Overview'), 'RE-1', 'the Admin dashboard page rendered');
+    apiCheck(str_contains($r['body'], 'Fee Setup &amp; Term Readiness'), 'RE-1', 'the Admin dashboard page rendered');
     $r = cgiRequest(['user' => U_ADMIN] + $adminDash);
     apiCheck($r['status'] !== 403 && !str_contains($r['body'], 'Forbidden'), 'RE-1', "the Admin dashboard JSON refresh passes the gate (HTTP {$r['status']})");
     expectDenied('AC-02.10', 'Officer (has report.view) opens the Admin dashboard (RE-1)', ['user' => U_OFFICER] + $adminDash);
