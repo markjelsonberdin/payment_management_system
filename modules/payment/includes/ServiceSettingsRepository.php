@@ -167,7 +167,7 @@ final class ServiceSettingsRepository
 
     private function upsertRow(string $table, string $key, string $value, ?string $description, bool $isSqlite): void
     {
-        if ($description !== null) {
+        if ($description !== null && $this->tableHasColumn($table, 'description')) {
             $sql = $isSqlite
                 ? "INSERT INTO `{$table}` (setting_key, setting_value, description) VALUES (?, ?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, description = excluded.description"
                 : "INSERT INTO `{$table}` (setting_key, setting_value, description) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), description = VALUES(description)";
@@ -178,6 +178,37 @@ final class ServiceSettingsRepository
             ? "INSERT INTO `{$table}` (setting_key, setting_value) VALUES (?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value"
             : "INSERT INTO `{$table}` (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)";
         $this->pdo->prepare($sql)->execute([$key, $value]);
+    }
+
+    /** @var array<string,bool> */
+    private array $columnExistsCache = [];
+
+    private function tableHasColumn(string $table, string $column): bool
+    {
+        $cacheKey = $table . '.' . $column;
+        if (array_key_exists($cacheKey, $this->columnExistsCache)) {
+            return $this->columnExistsCache[$cacheKey];
+        }
+        try {
+            if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $rows = $this->pdo->query("PRAGMA table_info(`{$table}`)")->fetchAll(PDO::FETCH_ASSOC);
+                $found = false;
+                foreach ($rows as $row) {
+                    if (strcasecmp((string) ($row['name'] ?? ''), $column) === 0) {
+                        $found = true;
+                        break;
+                    }
+                }
+                return $this->columnExistsCache[$cacheKey] = $found;
+            }
+            $stmt = $this->pdo->prepare(
+                'SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ? LIMIT 1'
+            );
+            $stmt->execute([$table, $column]);
+            return $this->columnExistsCache[$cacheKey] = (bool) $stmt->fetchColumn();
+        } catch (Throwable) {
+            return $this->columnExistsCache[$cacheKey] = false;
+        }
     }
 
     private function tableExists(string $table): bool
