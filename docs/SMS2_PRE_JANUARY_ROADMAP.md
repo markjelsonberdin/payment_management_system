@@ -72,11 +72,11 @@ This table tracks every prerequisite from `EXTRACTION_PLAN.md` (`S0-1` to `S0-8`
 
 ---
 
-## Phase 3A — School Sales Rebuild (Cash-Only, Flexible Catalog & Inventory Ledger)
-- [ ] Additive MariaDB 11.8.8 migration (preflight + forward + validation + rollback): flexible non-hardcoded product categories, category-specific attributes/variants, effective-dated historical prices, and append-only `school_sales_inventory_movements` ledger (initial stock, stock-in, atomic sale deduction, manual adjustment, resellable return restock, low-stock threshold).
-- [ ] Enforce strict **Cash-Only** settlement (hard-block PayMongo/online/partial payments), automatic stock deduction inside checkout transaction, immutable digital receipts, and service contract between `Fee Catalogue & Policy` (catalog read API) and `Collections & Cashier` (sales execution).
-- [ ] Complete `CashierSaleVoidService` refund/void workflow (`cashier` submits -> `accounting_manager` approves/returns -> `cashier` executes -> physical inspection required before resellable restock).
-- [ ] Implement Daily Cash Closing & Reconciliation (`Expected Cash = Opening + Cash Sales - Approved Cash Refunds`, `Variance = Actual - Expected`): Cashier closing -> Accounting Officer independent verification -> Accounting Manager discrepancy escalation + separated School Sales reports.
+## Phase 3A — School Sales Rebuild (Cash-Only, Flexible Catalog & Inventory Ledger) — **COMPLETED (2026-12-20)**
+- [x] Added additive MariaDB 11.8.8 migration set `school-sales-inventory-closing-{preflight,migration,validation,rollback}.sql` + `school-sales-inventory-closing-schema-impact.md` (`school_sales_inventory`, append-only `school_sales_inventory_movements`, append-only `school_sales_return_inspections`, `school_sales_daily_closings`, and append-only `school_sales_closing_events` with 6 `BEFORE UPDATE`/`BEFORE DELETE` triggers).
+- [x] Implemented `SchoolSalesCategoryManagementService` (`SS-BR-01` flexible non-hardcoded Category CRUD) and `SchoolSalesInventoryService` (`SS-BR-06` initial stock, stock-in, manual adjustment, damage/discrepancy report, atomic in-tx sale deduction, low-stock alerts, and `SS-BR-10` mandatory physical inspection before resellable `RETURN_RESTOCK`).
+- [x] Upgraded `CashSaleService` to 100% exact integer-centavo `PaymentMoney` arithmetic, hard-blocked PayMongo/online/partial payments (`Cash-Only`, `SS-BR-07`), and integrated atomic inventory deduction inside the checkout transaction (`SS-BR-06`).
+- [x] Implemented `SchoolSalesDailyClosingService` (`SS-BR-11` Daily Cash Closing `Expected = Opening + Cash Sales - Approved Refunds`, `Variance = Actual - Expected`, Cashier closing -> Accounting Officer independent verification -> Accounting Manager discrepancy escalation; `SS-BR-12` separated School Sales & Reconciliation reporting) + RBAC APIs (`school-sales-categories.php`, `school-sales-inventory.php`, `school-sales-daily-closing.php`, `school-sales-reports.php`). Verified 8 suites (**868/868 checks PASS**, incl. `school-sales-phase3a-rebuild` 42 on MariaDB 11.8.8, `cashier-sale-void` 66, and `no-float` 241).
 
 ---
 
