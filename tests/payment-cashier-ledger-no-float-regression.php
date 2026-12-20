@@ -61,6 +61,14 @@ foreach (array_merge(glob($root.'/modules/payment/includes/billing/*.php') ?: []
     $noFloat('AC-20.14 '.basename($file), $code((string)file_get_contents($file)));
 }
 
+// FS-T13b: every Ready-to-Bill workflow PHP file, endpoint, and PaymentMoney core uses exact centavo/DECIMAL money.
+foreach (array_merge(glob($root.'/modules/payment/includes/billing/ready/*.php') ?: [], [
+    $root.'/modules/payment/api/accounting/ready-to-bill.php',
+    $root.'/modules/payment/includes/PaymentMoney.php',
+]) as $file) {
+    $noFloat('FS-T13b/OR-03 '.basename($file), $code((string)file_get_contents($file)));
+}
+
 // S0-2b2a: the new allocation code (the enrollment scope total and the several-items branch). The rest of
 // PaymentAllocationService keeps its float-tolerant toCentavos() for the callers not moved yet (concerns, S0-2c).
 $allocation = $code($read('modules/payment/includes/PaymentAllocationService.php'));

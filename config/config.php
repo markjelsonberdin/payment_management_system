@@ -72,8 +72,11 @@ register_shutdown_function(function() {
 
 // Optional machine-specific overrides. Copy config/local.example.php to
 // config/local.php on another computer if its MySQL settings are different.
+// Never load machine-local overrides during isolated APP_ENV=test runs so
+// disposable test databases cannot be redirected to a developer's local DB.
 $sms2LocalConfig = __DIR__ . '/local.php';
-if (is_readable($sms2LocalConfig)) {
+$sms2IsIsolatedTestEnv = strtolower(trim((string) (getenv('APP_ENV') ?: ''))) === 'test';
+if (!$sms2IsIsolatedTestEnv && is_readable($sms2LocalConfig)) {
     require_once $sms2LocalConfig;
 }
 

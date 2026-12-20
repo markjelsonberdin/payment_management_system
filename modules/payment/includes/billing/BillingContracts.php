@@ -16,6 +16,15 @@ interface PublishedBillingTermReader
     public function resolve(?int $academicTermId, ?string $academicYear = null, ?string $semester = null): ?array;
 }
 
+/** Internal Billing participant only. Financial SQL/transaction ownership stays in the writer. */
+interface PublishedBillingWorkflowParticipant
+{
+    /** Called AFTER canonical billing/items locks, BEFORE any financial mutation. */
+    public function validateAndClaim(array $preview, ?array $billing, array $items): void;
+    /** Same Payment PDO transaction; called on ADDED and NO_CHANGE before commit. */
+    public function persistOutcome(array $result): void;
+}
+
 /** FT-2: one alias rule for term mapping and legacy billing reuse. */
 final class PublishedBillingSemester
 {

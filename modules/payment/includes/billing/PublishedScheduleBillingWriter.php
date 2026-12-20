@@ -26,6 +26,18 @@ final class PublishedScheduleBillingWriter
 
     public function generate(int $termId, array $context, int $actorId, ?string $correlationId = null): array
     {
+        return $this->generateStudent($termId,$context,$actorId,$correlationId,null);
+    }
+
+    /** Internal Ready workflow entry point. Never accepts a participant from an HTTP request. */
+    public function generateReadyRun(int $termId,array $context,int $actorId,string $correlationId,ReadyBillingParticipant $participant):array
+    {
+        $participant->assertConnection($this->pdo);
+        return $this->generateStudent($termId,$context,$actorId,$correlationId,$participant);
+    }
+
+    private function generateStudent(int $termId,array $context,int $actorId,?string $correlationId,?PublishedBillingWorkflowParticipant $participant):array
+    {
         if ($actorId < 1) throw new PublishedBillingException('ACTOR_INVALID', 'A valid Accounting actor is required.');
         $correlationId ??= PublishedBillingCorrelationId::generate();
         if(!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/D',$correlationId)) throw new PublishedBillingException('CORRELATION_ID_INVALID','The request reference is invalid.');
@@ -40,10 +52,14 @@ final class PublishedScheduleBillingWriter
             $items = $billing ? $this->items((int) $billing['billing_id'], true) : [];
             $mapped = $this->openTerm($termId);
             $plan = $this->plan($mapped['schedule'], $student, $items);
+            $participant?->validateAndClaim($this->result($plan,$billing,$items,'PREVIEW'),$billing,$items);
             if ($plan['lines'] === []) {
+                $result=$this->result($plan,$billing,$items,'NO_CHANGE');
+                $participant?->persistOutcome($result);
                 $this->pdo->commit();
-                return $this->result($plan, $billing, $items, 'NO_CHANGE');
+                return $result;
             }
+            if($participant!==null)$this->pdo->exec('SAVEPOINT ready_financial_changes');
             $created = $billing === null;
             if (!$created) $this->assertLegacyTotals($billing, $items);
             if ($created) {
@@ -79,14 +95,21 @@ final class PublishedScheduleBillingWriter
                 $added[]=$line+['billing_item_id'=>$itemId];
             }
             if ($added === []) {
-                $this->pdo->rollBack();
                 $plan['lines']=[];
-                return $this->result($plan,$created?null:$billing,$items,'NO_CHANGE');
+                $result=$this->result($plan,$created?null:$billing,$items,'NO_CHANGE');
+                if($participant===null){$this->pdo->rollBack();return $result;}
+                // Keep the claim but undo a newly empty header / legacy attachment.
+                $this->pdo->exec('ROLLBACK TO SAVEPOINT ready_financial_changes');
+                $participant->persistOutcome($result);
+                $this->pdo->commit();
+                return $result;
             }
             $summary=$this->totals((int)$billing['billing_id'],(string)$billing['discount_amount']);
-            $this->pdo->commit();
             $plan['lines']=$added;
-            return $this->result($plan,$billing,$items,'ADDED')+['billing_summary'=>$summary];
+            $result=$this->result($plan,$billing,$items,'ADDED')+['billing_summary'=>$summary];
+            $participant?->persistOutcome($result);
+            $this->pdo->commit();
+            return $result;
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
             if ($e instanceof PublishedBillingException) throw $e;

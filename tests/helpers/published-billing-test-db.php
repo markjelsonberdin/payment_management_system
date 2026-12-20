@@ -7,7 +7,7 @@ require_once ROOT_PATH.'/modules/payment/includes/billing/PublishedScheduleBilli
 /** Disposable databases preserve actual FKs, CHECKs and triggers; never disable a financial constraint. */
 function pbCloneTestDatabase(string $source,string $target,array $copyTables=[]):PDO
 {
-    $allowed=['published_billing_race_test','published_billing_api_payment_test','published_billing_api_core_test','fs_t14_allocation_scratch'];
+    $allowed=['published_billing_race_test','published_billing_api_payment_test','published_billing_api_core_test','fs_t14_allocation_scratch','ready_billing_workflow_test','ready_billing_migration_test','ready_billing_api_test','ready_billing_race_test'];
     if(!in_array($source,['pms_payment_db_test','pms_core_db_test'],true) || !in_array($target,$allowed,true))throw new RuntimeException('REFUSED: unexpected fixture database');
     $s=academicTestServer();
     $pdo=new PDO("mysql:host={$s['host']};port={$s['port']};charset=utf8mb4",$s['user'],$s['pass'],academicTestPdoOptions());academicTestApplySession($pdo);
@@ -37,7 +37,7 @@ function pbCloneTestDatabase(string $source,string $target,array $copyTables=[])
 
 function pbDropTestDatabase(PDO $pdo,string $target):void
 {
-    if(!in_array($target,['published_billing_race_test','published_billing_api_payment_test','published_billing_api_core_test','fs_t14_allocation_scratch'],true))throw new RuntimeException('REFUSED: unexpected fixture cleanup target');
+    if(!in_array($target,['published_billing_race_test','published_billing_api_payment_test','published_billing_api_core_test','fs_t14_allocation_scratch','ready_billing_workflow_test','ready_billing_migration_test','ready_billing_api_test','ready_billing_race_test'],true))throw new RuntimeException('REFUSED: unexpected fixture cleanup target');
     if($pdo->inTransaction())$pdo->rollBack();
     $pdo->exec("DROP DATABASE `$target`");
 }

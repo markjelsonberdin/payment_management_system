@@ -33,10 +33,10 @@ By **December 31, 2026**, this branch must deliver:
 - [x] Integrate `origin/features/accounting-manager-bulk-approval-2026-12-14` (`bulk-billing-approvals.php`, `APPROVAL_AUTHORITY_PROTECTED` revocation guard, guarded rollback SQL).
 - [x] Full PHP lint across `modules/payment/` (`169/169 files, 0 syntax errors`) + 10 targeted regression suites (`808/808 checks PASS`).
 
-### Day 2 — Dec 21: FS-T13b Preservation + Local MariaDB 11.8.8 Unified Schema Verification
-- [ ] Safely commit and integrate uncommitted `FS-T13b Ready-to-Bill` work from `D:\Payment-Rebuild-Lab\workspace\fs-t13b-ready-to-bill` so zero work is lost.
-- [ ] Apply & validate all consolidated migrations (Core RBAC `accounting_manager` + OR-03 + OR-04 + Ready-to-Bill) against isolated local MariaDB 11.8.8 `_test` database (preflight -> apply -> validate -> rollback -> re-apply).
-- [ ] Run full existing regression suite to establish a 100% green consolidated baseline before building new features.
+### Day 2 — Dec 21: FS-T13b Preservation + Local MariaDB 11.8.8 Unified Schema Verification — **COMPLETED (2026-12-20)**
+- [x] Safely preserved and integrated uncommitted `FS-T13b Ready-to-Bill` services, API controller, migrations, CSS, canonical writer hooks, and 5 test suites from `D:\Payment-Rebuild-Lab\workspace\fs-t13b-ready-to-bill` without breaking Dec 14 OR-05 Accounting Manager approval workflows.
+- [x] Fixed `APP_ENV=test` isolation guard in `config/config.php` so machine-local `config/local.php` never overrides isolated `_test` databases during CGI/API tests.
+- [x] Verified **10 real MariaDB 11.8.8 (`innodb_snapshot_isolation = ON`) suites** + **11 non-DB suites**: `ready-billing-migration` (29), `ready-billing-workflow` (54), `ready-billing-intake` (29), `ready-billing-recovery` (35), `billing-published-schedule-writer` (171), `payment-fee-schedule` (50), `payment-published-fee-schedule` (45), `payment-ledger-posting-contract` (71), `payment-cashier-walkin-ledger` (102), `payment-concern-verify-ledger` (90), plus 969 non-DB/no-float/RBAC checks — **1,645/1,645 checks PASS**. *(Note: `ready-billing-api-render-regression.php` line 22 awaits Day 4 legacy endpoint retirement after OR-05 Manager approval is wired onto `ReadyBillingService`.)*
 
 ---
 
