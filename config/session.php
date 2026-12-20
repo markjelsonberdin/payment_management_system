@@ -86,6 +86,10 @@ function smsEnforceSessionTimeout(): void
     $pastAbsoluteLimit = $loginAt > 0 && ($now - $loginAt) > $absoluteHours * 3600;
 
     if ($pastAbsoluteLimit || ($now - $last) > $idleSeconds) {
+        $expiredUserId = (int) ($_SESSION['user_id'] ?? 0);
+        if ($expiredUserId > 0 && function_exists('smsMarkUserOffline')) {
+            smsMarkUserOffline($expiredUserId);
+        }
         $_SESSION = [];
         if (ini_get('session.use_cookies')) {
             $params = session_get_cookie_params();

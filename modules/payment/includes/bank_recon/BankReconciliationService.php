@@ -110,7 +110,21 @@ class BankReconciliationService {
             $this->pdo->prepare("UPDATE bank_statements SET status = 'Processed', row_count = ? WHERE id = ?")->execute([$rowCount, $statementId]);
             $this->pdo->commit();
 
-            return ['success' => true, 'statement_id' => $statementId, 'rows_imported' => $rowCount];
+            // Phase 3B: Automatically retry eligible pending Payment Concern matches against the newly imported AUB statement.
+            // Never auto-resolves or auto-posts; records alerts and notifies assigned staff only.
+            $concernMatchRetries = null;
+            $matcherFile = dirname(__DIR__) . '/PaymentConcernBankMatchingService.php';
+            if (is_file($matcherFile)) {
+                require_once $matcherFile;
+                $concernMatchRetries = PaymentConcernBankMatchingService::retryIfWorkflowTablesExist($this->pdo, (int) $statementId, (int) $uploaderId);
+            }
+
+            return [
+                'success' => true,
+                'statement_id' => $statementId,
+                'rows_imported' => $rowCount,
+                'concern_match_retries' => $concernMatchRetries,
+            ];
 
         } catch (Exception $e) {
             $this->pdo->rollBack();

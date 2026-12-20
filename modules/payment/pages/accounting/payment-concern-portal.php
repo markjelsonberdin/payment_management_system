@@ -111,6 +111,11 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             <p>Review student-submitted receipts and use Google OCR as supporting evidence.</p>
         </div>
         <div class="payment-page-actions">
+            <div class="d-inline-flex align-items-center gap-2 me-2">
+                <span class="badge rounded-pill bg-secondary px-3 py-2" id="pcwStaffAvailabilityBadge">Status: Active</span>
+                <button type="button" class="btn btn-sm btn-outline-success" onclick="pcwSetAvailability('Available')">Set Available</button>
+                <button type="button" class="btn btn-sm btn-outline-warning" onclick="pcwSetAvailability('Busy')">Set Busy</button>
+            </div>
             <a href="payment-concern-portal.php" class="btn btn-outline-secondary" title="Refresh review queue">Refresh</a>
             <a href="bank-reconciliation.php" class="btn btn-outline-primary" title="Bank Reconciliation" aria-label="Bank Reconciliation">
                 <i class="fas fa-university" aria-hidden="true"></i>
@@ -187,7 +192,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                         </span>
                                     </td>
                                     <td class="text-end pe-4">
-                                        <button type="button" class="btn btn-sm btn-outline-primary" title="Review payment concern #<?= (int)$row['concern_id'] ?>" aria-label="Review payment concern #<?= (int)$row['concern_id'] ?>" data-bs-toggle="modal" data-bs-target="#reviewModal<?= $row['concern_id'] ?>">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" title="Review payment concern #<?= (int)$row['concern_id'] ?>" aria-label="Review payment concern #<?= (int)$row['concern_id'] ?>" data-bs-toggle="modal" data-bs-target="#reviewModal<?= $row['concern_id'] ?>" onclick="pcwLoadWorkspaceDetail(<?= (int)$row['concern_id'] ?>)">
                                             <i class="ti ti-clipboard-check" aria-hidden="true"></i>
                                         </button>
                                     </td>
@@ -223,10 +228,20 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                         <div class="row g-0">
                             <!-- LEFT COLUMN: Image & OCR Scan -->
                             <div class="col-lg-4 border-end p-4 bg-white d-flex flex-column">
-                                <h6 class="fw-bold text-muted mb-3"><i class="fas fa-image me-2"></i>Receipt Image</h6>
-                                <div class="text-center bg-light rounded border flex-grow-1 d-flex align-items-center justify-content-center overflow-hidden position-relative" style="min-height: 400px; max-height: 600px;">
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <h6 class="fw-bold text-muted mb-0"><i class="fas fa-image me-2"></i>Receipt Image</h6>
+                                    <div class="btn-group btn-group-sm" role="group" aria-label="Receipt zoom controls">
+                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= (int)$row['concern_id'] ?>, 0.25)" title="Zoom in">+</button>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= (int)$row['concern_id'] ?>, -0.25)" title="Zoom out">-</button>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= (int)$row['concern_id'] ?>, 0)" title="Reset zoom">100%</button>
+                                        <?php if ($canConcernEvidence && !empty($row['receipt_path'])): ?>
+                                            <a class="btn btn-outline-primary" href="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= (int)$row['concern_id'] ?>&amp;download=1" download title="Download receipt"><i class="ti ti-download" aria-hidden="true"></i></a>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                                <div class="text-center bg-light rounded border flex-grow-1 d-flex align-items-center justify-content-center overflow-auto position-relative" style="min-height: 400px; max-height: 600px;">
                                     <?php if ($canConcernEvidence && !empty($row['receipt_path'])): ?>
-                                        <img src="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= (int)$row['concern_id'] ?>" alt="Receipt" class="img-fluid" style="object-fit: contain; max-height: 600px;" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+                                        <img id="receipt_img_<?= (int)$row['concern_id'] ?>" src="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= (int)$row['concern_id'] ?>" alt="Receipt" class="img-fluid" style="object-fit: contain; max-height: 600px; transition: transform 0.15s ease;" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
                                         <span class="text-muted p-3" hidden><i class="ti ti-photo-off fs-3 d-block mb-2" aria-hidden="true"></i>The receipt file is no longer available. Ask the student to send it again.</span>
                                     <?php else: ?>
                                         <span class="text-muted"><i class="ti ti-ban fs-3 d-block mb-2"></i>No image attached</span>
@@ -255,6 +270,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                     <?php if ($row['payment_id']): ?><input type="hidden" name="billing_id" value="<?= (int)$row['billing_id'] ?>"><?php endif; ?>
 
                                     <h6 class="fw-bold text-muted mb-3"><i class="fas fa-clipboard-check me-2"></i>Extracted Data & Verification</h6>
+                                    <div id="pcw_detail_panel_<?= (int)$row['concern_id'] ?>" class="mb-3"></div>
                                     
                                     <div class="bg-white p-3 rounded shadow-sm border mb-4">
                                         <div class="row mb-2">
@@ -338,7 +354,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
 
                                     <?php if (!$row['payment_id'] && $canDecide): ?>
                                         <div class="mb-3">
-                                            <label class="form-label fw-bold small">Billing to credit after approval</label>
+                                            <label class="form-label fw-bold small">Apply to Billing — Select Student Billing Record</label>
                                             <select name="billing_id" class="form-select">
                                                 <option value="">Select the student's billing</option>
                                                 <?php foreach ($billingChoices[(int)$row['student_id']] ?? [] as $bill): ?>
@@ -463,11 +479,56 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
 }
 </script>
 
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        // Initialization scripts if needed
-    });
-</script>
+<!-- Dedicated OR-03 Financial Correction Modal (Owner-Approved Option A) -->
+<div class="modal fade" id="pcwOr03CorrectionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white border-0">
+                <h5 class="modal-title fw-bold"><i class="ti ti-scale me-2"></i>Record Financial Correction (OR-03 Manager Approval)</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form onsubmit="pcwSubmitOr03Correction(event)">
+                <div class="modal-body bg-light">
+                    <p class="small text-muted mb-3">Corrections affecting already-posted financial records preserve original transactions and require independent Accounting Manager approval before posting.</p>
+                    <input type="hidden" name="concern_id" id="or03ConcernId" value="">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Target Billing Item ID <span class="text-danger">*</span></label>
+                            <input type="number" min="1" name="billing_item_id" class="form-control form-control-sm" required placeholder="Billing item ID">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Corrected Effective Amount (₱) <span class="text-danger">*</span></label>
+                            <input type="text" name="requested_amount" class="form-control form-control-sm" required placeholder="0.00">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Supporting Reference No. <span class="text-danger">*</span></label>
+                            <input type="text" name="evidence_reference" class="form-control form-control-sm" maxlength="120" required placeholder="Bank or voucher reference">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Evidence Document Reference <span class="text-danger">*</span></label>
+                            <input type="text" name="evidence_file_ref" class="form-control form-control-sm" maxlength="255" required placeholder="Private evidence path or receipt ID">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">Mandatory Correction Reason <span class="text-danger">*</span></label>
+                            <textarea name="reason" class="form-control form-control-sm" rows="3" maxlength="500" required placeholder="Explain why this posted financial record requires a compensating adjustment"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-dark fw-bold">Submit for Accounting Manager Approval</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
+<script>
+window.SMS2_CONCERN_WORKSPACE = {
+    apiUrl: '<?= BASE_URL ?>/modules/payment/api/accounting/payment-concern-workspace.php',
+    csrfToken: CSRF_TOKEN
+};
+</script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-concern-workspace.js"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-search.js"></script>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

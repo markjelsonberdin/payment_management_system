@@ -55,6 +55,11 @@ try{
     }
     $audit=$auditService->record((int)$concernId,$actorId,(string)getCurrentUserName(),(string)getCurrentUserRoleKey(),$result);
     $result['audit_status']=strtolower($audit);
+    $wfFile = ROOT_PATH . '/modules/payment/includes/PaymentConcernWorkflowService.php';
+    if (is_file($wfFile)) {
+        require_once $wfFile;
+        PaymentConcernWorkflowService::recordManualOcrScanIfExists($pdo, (int)$concernId, $actorId, (string)getCurrentUserRoleKey(), $result, $controlledRetry);
+    }
     logActivity('receipt_ocr_review_evidence',sprintf('OCR evidence request for concern #%d: %s; request=%s; indicators=%d',(int)$concernId,$result['success']?'completed':'not_completed',(string)($result['request_id']??'none'),count($result['review_indicators']??[])),'payment',$actorId);
     $failureStatus=($result['error']??'')==='OCR_MONTHLY_LIMIT_REACHED'?429:409;
     ocrRespond($result,$result['success']?200:$failureStatus);

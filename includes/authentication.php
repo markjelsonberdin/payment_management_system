@@ -1768,6 +1768,21 @@ function smsMarkUserOffline(int $userId): void
     } catch (Throwable $e) {
         // ignore
     }
+    // Phase 3B: Automatically mark Accounting Staff Offline in Payment Concern availability
+    // on logout or session expiration without transferring existing assignments.
+    try {
+        $availServiceFile = dirname(__DIR__) . '/modules/payment/includes/PaymentConcernAvailabilityService.php';
+        $payDbFile = dirname(__DIR__) . '/modules/payment/database/db_connect.php';
+        if (is_file($availServiceFile) && is_file($payDbFile)) {
+            require_once $availServiceFile;
+            $paymentPdo = $GLOBALS['pdo'] ?? null;
+            if ($paymentPdo instanceof PDO) {
+                PaymentConcernAvailabilityService::markOfflineIfTableExists($paymentPdo, $userId, 'logout_or_session_expired');
+            }
+        }
+    } catch (Throwable $e) {
+        // Never block logout or timeout handling.
+    }
 }
 
 /** True when last_seen_at is within the online window (default 5 minutes). */
@@ -1826,9 +1841,9 @@ function paymentEquivalentPermissionKeys(string $permission): array
 function paymentRolePermissionBundles(): array
 {
     return [
-        'accounting_officer' => ['billing.individual.process','billing.bulk.create','billing.bulk.revise','billing.correction.request','billing.bulk.preview','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','billing.individual.review','ar.view','ledger.view','ledger.export','payment.concern.view','payment.concern.evidence.review','payment.concern.decision','payment.concern.verify','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view'],
-        'accounting_manager' => ['billing.bulk.view','billing.bulk.approve','billing.correction.view','billing.correction.approve','cashier.void.approve','report.view','report.export','ledger.view','ledger.export','ar.view'],
-        'accounting_admin' => ['fee.view','fee.manage','fee.activate','academic_term.manage','billing.individual.review','billing.bulk.view','ledger.view','ledger.export','ar.view','report.view','report.admin_dashboard.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate'],
+        'accounting_officer' => ['billing.individual.process','billing.bulk.create','billing.bulk.revise','billing.correction.request','billing.bulk.preview','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','billing.individual.review','ar.view','ledger.view','ledger.export','payment.concern.view','payment.concern.evidence.review','payment.concern.decision','payment.concern.verify','payment_concern.view','payment_concern.review','payment_concern.verify','payment_concern.request_information','payment_concern.resolve','payment_concern.reject','payment_concern.reassign','payment_concern.escalate','payment_concern.financial_correction','payment_concern.bank_link','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view'],
+        'accounting_manager' => ['billing.bulk.view','billing.bulk.approve','billing.correction.view','billing.correction.approve','payment_concern.view','cashier.void.approve','report.view','report.export','ledger.view','ledger.export','ar.view'],
+        'accounting_admin' => ['fee.view','fee.manage','fee.activate','academic_term.manage','billing.individual.review','billing.bulk.view','ledger.view','ledger.export','ar.view','report.view','report.admin_dashboard.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate','payment_concern.availability.override'],
         'cashier' => ['payment.collection','payment.walkin_history','payment.school_sales','payment.cashier_dashboard','billing.individual.review','cashier.void.request','cashier.void.execute'],
         'mis_admin' => ['payment.mis_overview','payment.permissions.manage','payment.security.view','payment_users.view','payment_users.create','payment_users.update','payment_users.role.assign','payment_users.activate','payment_users.deactivate','payment_users.unlock','payment_users.password.reset','integration.paymongo.manage','integration.ocr.manage'],
     ];
