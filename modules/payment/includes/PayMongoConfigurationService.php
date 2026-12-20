@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/SchoolSalesCatalogMutationInfrastructure.php';
+require_once __DIR__ . '/ServiceSettingsRepository.php';
 
 final class PayMongoConfigurationService
 {
@@ -52,15 +53,13 @@ final class PayMongoConfigurationService
             'actor_ip_address' => function_exists('smsClientIp') ? smsClientIp() : null,
             'actor_user_agent' => substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255),
         ], function (PDO $pdo) use ($mode, $channels): array {
-            $upsert = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-                ? 'INSERT INTO payment_gateway_settings (setting_key, setting_value) VALUES (?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value'
-                : 'INSERT INTO payment_gateway_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)';
-            $stmt = $pdo->prepare($upsert);
-            $stmt->execute(['gateway_mode', $mode]);
+            $repo = new ServiceSettingsRepository($pdo);
+            $entries = ['gateway_mode' => ['value' => $mode]];
             foreach ($channels as $channel => $enabled) {
-                $stmt->execute([$mode . '_channel_' . $channel, $enabled ? '1' : '0']);
+                $entries[$mode . '_channel_' . $channel] = ['value' => $enabled ? '1' : '0'];
             }
-            $stmt->execute(['paymongo_last_config_update', gmdate('c')]);
+            $entries['paymongo_last_config_update'] = ['value' => gmdate('c')];
+            $repo->putMany(ServiceSettingsRepository::OWNER_PAYMENT_GATEWAY, $entries);
             return ['gateway_mode' => $mode, 'channels' => $channels];
         });
     }

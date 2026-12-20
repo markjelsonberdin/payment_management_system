@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/SchoolSalesCatalogMutationInfrastructure.php';
+require_once __DIR__ . '/ServiceSettingsRepository.php';
 
 final class PaymentFeePolicyService
 {
@@ -35,15 +36,9 @@ final class PaymentFeePolicyService
             'actor_ip_address' => function_exists('smsClientIp') ? smsClientIp() : null,
             'actor_user_agent' => substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255),
         ], function (PDO $pdo) use ($policy): CatalogMutationOutcome {
-            $lockSql = "SELECT setting_value FROM payment_gateway_settings WHERE setting_key = 'fee_policy'";
-            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') $lockSql .= ' FOR UPDATE';
-            $current = $pdo->query($lockSql)->fetchColumn();
-            $before = $current === false ? null : (string) $current;
-            $upsert = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite'
-                ? 'INSERT INTO payment_gateway_settings (setting_key, setting_value) VALUES (?, ?) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value'
-                : 'INSERT INTO payment_gateway_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)';
-            $stmt = $pdo->prepare($upsert);
-            $stmt->execute(['fee_policy', $policy]);
+            $repo = new ServiceSettingsRepository($pdo);
+            $before = $repo->get(ServiceSettingsRepository::OWNER_FEE_POLICY, 'fee_policy');
+            $repo->put(ServiceSettingsRepository::OWNER_FEE_POLICY, 'fee_policy', $policy, 'pass_to_student or absorb_by_school');
             return new CatalogMutationOutcome(
                 ['fee_policy' => $policy],
                 ['before_state' => ['fee_policy' => $before], 'after_state' => ['fee_policy' => $policy]]
@@ -54,10 +49,10 @@ final class PaymentFeePolicyService
     /** @return array{value:string,persisted:bool} */
     public function current(): array
     {
-        $stmt = $this->pdo->query("SELECT setting_value FROM payment_gateway_settings WHERE setting_key = 'fee_policy'");
-        $value = $stmt->fetchColumn();
-        $persisted = $value !== false && in_array((string) $value, self::POLICIES, true);
-        return ['value' => $persisted ? (string) $value : 'absorb_by_school', 'persisted' => $persisted];
+        $repo = new ServiceSettingsRepository($this->pdo);
+        $value = $repo->get(ServiceSettingsRepository::OWNER_FEE_POLICY, 'fee_policy');
+        $persisted = $value !== null && in_array($value, self::POLICIES, true);
+        return ['value' => $persisted ? $value : 'absorb_by_school', 'persisted' => $persisted];
     }
 
     /** @return list<array<string,mixed>> */
