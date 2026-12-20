@@ -85,15 +85,23 @@ $studentNavGroups = [
                 $paymentGroupLabelsByRole = [
                     'accounting_manager' => [
                         'ACCOUNTING MANAGER PORTAL' => 'FINANCIAL OVERSIGHT',
-                        'ACCOUNTING PORTAL' => 'TRANSACTIONS',
                     ],
                     'accounting_admin' => [
-                        'ACCOUNTING PORTAL' => 'TRANSACTIONS',
                         'ACCOUNTING ADMIN PORTAL' => 'CONFIGURATIONS',
                     ],
                     'accounting_officer' => [
                         'ACCOUNTING PORTAL' => 'ACCOUNTING PORTAL',
                     ],
+                    'cashier' => [
+                        'CASHIER PORTAL' => 'CASHIER PORTAL',
+                    ],
+                ];
+                $paymentAllowedGroupsByRole = [
+                    'accounting_manager' => ['ACCOUNTING MANAGER PORTAL'],
+                    'accounting_admin'   => ['ACCOUNTING ADMIN PORTAL'],
+                    'accounting_officer' => ['ACCOUNTING PORTAL'],
+                    'cashier'            => ['CASHIER PORTAL'],
+                    'mis_admin'          => ['Users', 'Integrations', 'Security'],
                 ];
                 ?>
                 <li class="nav-item sidebar-group-label">
@@ -176,16 +184,28 @@ $studentNavGroups = [
                                 $pagePerms[$p['slug']] = $p['permission'];
                             }
                         }
+                        $renderedSlugs = [];
                         foreach ($module['groups'] as $groupLabel => $groupSlugs):
+                            if ($navModuleKey === 'payment' && isset($paymentAllowedGroupsByRole[$paymentRoleKey]) && !in_array($groupLabel, $paymentAllowedGroupsByRole[$paymentRoleKey], true)) {
+                                continue;
+                            }
                             $displayGroupLabel = $navModuleKey === 'payment'
                                 ? ($paymentGroupLabelsByRole[$paymentRoleKey][$groupLabel] ?? $groupLabel)
                                 : $groupLabel;
-                            // Filter slugs by permission
+                            // Filter slugs by strict server-side role ceiling + effective permission, and deduplicate
                             $allowedSlugs = [];
                             foreach ($groupSlugs as $slug) {
                                 if ($navModuleKey === 'payment' && in_array($slug, ['accounting/dashboard', 'accounting_manager/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true)) { continue; }
+                                if (isset($renderedSlugs[$slug])) { continue; }
                                 if (!isset($pageTitles[$slug])) { continue; }
-                                if (isset($pagePerms[$slug]) && !userCanAccessModule($pagePerms[$slug])) { continue; }
+                                if (isset($pagePerms[$slug])) {
+                                    if ($navModuleKey === 'payment') {
+                                        if (!paymentRoleAllowsPermission($paymentRoleKey, $pagePerms[$slug]) || !paymentEffectivePermission($paymentRoleKey, $pagePerms[$slug])) { continue; }
+                                    } elseif (!userCanAccessModule($pagePerms[$slug])) {
+                                        continue;
+                                    }
+                                }
+                                $renderedSlugs[$slug] = true;
                                 $allowedSlugs[] = $slug;
                             }
                             if (empty($allowedSlugs)) { continue; }

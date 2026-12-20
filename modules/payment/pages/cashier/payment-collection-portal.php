@@ -142,12 +142,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['process_payment'])) {
 }
 
 $cashierSafeError = PaymentSafeError::takeFlash('cashier-collection');
-$pageTitle    = 'Payment Collection Portal';
+$pageTitle    = $cashierView === 'school-items' ? 'School Sales Portal' : 'Payment Collection Portal';
 $activeModule = 'payment';
-$activePage   = 'cashier/payment-collection-portal';
+$activePage   = $cashierView === 'school-items' ? 'cashier/school-sales' : 'cashier/payment-collection-portal';
 $breadcrumbs  = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
-    ['label' => 'Payment Collection Portal', 'url' => null],
+    ['label' => $pageTitle, 'url' => null],
 ];
 
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
@@ -160,8 +160,13 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     <!-- Page Header -->
     <div class="row mb-4 align-items-center">
         <div class="col-md-8">
-            <h2 class="mb-1 fw-bolder"><i class="fas fa-cash-register text-primary me-2"></i>Cashier Collection Portal</h2>
-            <p class="text-muted mb-0 fs-6">Collect academic fees or approved school items and issue Official Receipts (OR).</p>
+            <?php if ($cashierView === 'school-items'): ?>
+                <h2 class="mb-1 fw-bolder"><i class="fas fa-store text-primary me-2"></i>School Sales Portal</h2>
+                <p class="text-muted mb-0 fs-6">Process Cash-Only School Item sales, issue Official Receipts (OR), log damaged stock / return inspections, and submit Daily Cash Closing.</p>
+            <?php else: ?>
+                <h2 class="mb-1 fw-bolder"><i class="fas fa-cash-register text-primary me-2"></i>Cashier Collection Portal</h2>
+                <p class="text-muted mb-0 fs-6">Collect academic fees or approved school items and issue Official Receipts (OR).</p>
+            <?php endif; ?>
         </div>
     </div>
 

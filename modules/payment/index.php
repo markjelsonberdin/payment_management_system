@@ -9,9 +9,9 @@ $activePage = '';
 $breadcrumbs = [['label' => 'Payment Management', 'url' => null]];
 $role = smsNormalizeRoleKey(getCurrentUserRoleKey());
 $groupByRole = [
-    'accounting_manager' => ['ACCOUNTING MANAGER PORTAL', 'ACCOUNTING PORTAL'],
+    'accounting_manager' => ['ACCOUNTING MANAGER PORTAL'],
     'accounting_officer' => 'ACCOUNTING PORTAL',
-    'accounting_admin' => ['ACCOUNTING PORTAL', 'ACCOUNTING ADMIN PORTAL'],
+    'accounting_admin' => ['ACCOUNTING ADMIN PORTAL'],
     'cashier' => 'CASHIER PORTAL',
     'mis_admin' => ['Users', 'Integrations', 'Security'],
 ];

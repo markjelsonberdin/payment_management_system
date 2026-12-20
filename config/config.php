@@ -182,6 +182,7 @@ $MODULES = [
             ],
             'CASHIER PORTAL' => [
                 'cashier/payment-collection-portal',
+                ...(paymentSchoolSalesSellingEnabled() ? ['cashier/school-sales'] : []),
                 'cashier/dashboard',
                 'cashier/walk-in-transaction-history',
                 'cashier/school-sale-void-requests',
@@ -204,7 +205,7 @@ $MODULES = [
             ['slug' => 'accounting/student-billing-invoicing', 'title' => 'Student Billing & Invoicing', 'permission' => 'billing.individual.process'],
             ['slug' => 'cashier/payment-collection-portal', 'title' => 'Payment Collection Portal', 'permission' => 'payment.collection'],
             ['slug' => 'cashier/dashboard', 'title' => 'Dashboard', 'permission' => 'payment.cashier_dashboard'],
-            ...(paymentSchoolSalesSellingEnabled() ? [['slug' => 'cashier/school-sales', 'title' => 'School Sales', 'permission' => 'payment.school_sales']] : []),
+            ...(paymentSchoolSalesSellingEnabled() ? [['slug' => 'cashier/school-sales', 'title' => 'School Sales Portal', 'permission' => 'payment.school_sales']] : []),
             ['slug' => 'accounting/payment-history-ledger-system', 'title' => 'History', 'permission' => 'ledger.view'],
             ['slug' => 'accounting/collection-reporting-analytics', 'title' => 'Reports', 'permission' => 'report.view'],
             ['slug' => 'accounting_admin/school-sales-catalog', 'title' => 'School Item Configuration', 'permission' => 'school_sales.catalog.view'],
