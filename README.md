@@ -74,6 +74,7 @@ SMS2_system/
 
 ## Key Documentation Entry Points
 
+- **Canonical Business Rules Baseline:** [`docs/specs/SMS2_CANONICAL_BUSINESS_RULES_BASELINE.md`](docs/specs/SMS2_CANONICAL_BUSINESS_RULES_BASELINE.md)
 - **Master Documentation Index:** [`docs/README.md`](docs/README.md)
 - **Pre-January Rebuild Roadmap:** [`docs/roadmap/SMS2_PRE_JANUARY_ROADMAP.md`](docs/roadmap/SMS2_PRE_JANUARY_ROADMAP.md)
 - **Production Cutover & Rollback Runbook:** [`docs/roadmap/SMS2_PRODUCTION_CUTOVER_RUNBOOK.md`](docs/roadmap/SMS2_PRODUCTION_CUTOVER_RUNBOOK.md)

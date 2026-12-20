@@ -33,6 +33,7 @@
 
 | Module | Document | Status |
 |---|---|---|
+| **Canonical Business Rules Baseline** | [specs/SMS2_CANONICAL_BUSINESS_RULES_BASELINE.md](specs/SMS2_CANONICAL_BUSINESS_RULES_BASELINE.md) | **Owner-Locked Master Baseline (`Finalized` / `Implementation` / `Pending`)** |
 | **Accounting Authority & RBAC** | [specs/accounting-authority-and-rbac-decisions.md](specs/accounting-authority-and-rbac-decisions.md) | Approved Baseline (`OR-01`..`OR-05`) |
 | **Overall Billing Process** | [specs/sms2-billing-process.md](specs/sms2-billing-process.md) | Approved Baseline (v1.1) |
 | **Fee Setup** | [specs/sms2-fee-setup-specification.md](specs/sms2-fee-setup-specification.md) | Approved Baseline (v1.1) |
