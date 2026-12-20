@@ -46,6 +46,14 @@ interface PaymentLedgerPosting
      * @throws LedgerPostingException
      */
     public function changePendingStatus(PendingStatusChangeCommand $command): int;
+
+    /**
+     * S0-2d: records a new Pending online gateway payment attempt inside the caller's open transaction.
+     * Returns the newly created payment_id.
+     *
+     * @throws LedgerPostingException
+     */
+    public function createPendingGatewayAttempt(CreatePendingGatewayAttemptCommand $command): int;
 }
 
 /** A refused Ledger command. $errorCode is stable (callers and tests match on it); the message is safe to log. */
@@ -508,28 +516,101 @@ final class PendingStatusChangeCommand
      * found by payment id. Called inside the posting transaction, at the same point as before S0-2a.
      */
     public const ATTACH_PROVIDER_INTENT = 'ATTACH_PROVIDER_INTENT';
+    /** S0-2d: attach PayMongo checkout_session_id (and optional payment_intent_id) to a Pending attempt. */
+    public const ATTACH_CHECKOUT_SESSION = 'ATTACH_CHECKOUT_SESSION';
+    /** S0-2d: attach PayMongo QR payment_intent_id (and optional payment_method_id) to a Pending attempt. */
+    public const ATTACH_QR_INTENT = 'ATTACH_QR_INTENT';
+    /** S0-2d: mark a Pending attempt as Failed when provider initialization fails, with a safe remark. */
+    public const MARK_INIT_FAILED = 'MARK_INIT_FAILED';
 
     public function __construct(
         public readonly string $change,
         public readonly ?int $paymentId = null,
         public readonly ?string $providerReference = null,
-        public readonly ?string $environment = null
+        public readonly ?string $environment = null,
+        public readonly ?string $secondaryReference = null,
+        public readonly ?string $remarks = null
     ) {
-        $known = [self::MARK_FAILED, self::MARK_EXPIRED, self::NOTE_TEST_ATTEMPT_FAILED, self::ATTACH_PROVIDER_INTENT];
+        $known = [
+            self::MARK_FAILED,
+            self::MARK_EXPIRED,
+            self::NOTE_TEST_ATTEMPT_FAILED,
+            self::ATTACH_PROVIDER_INTENT,
+            self::ATTACH_CHECKOUT_SESSION,
+            self::ATTACH_QR_INTENT,
+            self::MARK_INIT_FAILED,
+        ];
         if (!in_array($change, $known, true)) {
             throw new LedgerPostingException('INVALID_COMMAND', 'Unknown pending status change.');
         }
-        $needsReference = $change !== self::NOTE_TEST_ATTEMPT_FAILED;
+        $needsReference = !in_array($change, [self::NOTE_TEST_ATTEMPT_FAILED, self::MARK_INIT_FAILED], true);
         // Follow-up A: NULL, empty and whitespace-only references are refused before any database work.
         if ($needsReference && ($providerReference === null || trim($providerReference) === '')) {
             throw new LedgerPostingException('INVALID_COMMAND', 'A provider reference is required.');
         }
-        $needsPaymentId = in_array($change, [self::NOTE_TEST_ATTEMPT_FAILED, self::ATTACH_PROVIDER_INTENT], true);
+        $needsPaymentId = in_array($change, [
+            self::NOTE_TEST_ATTEMPT_FAILED,
+            self::ATTACH_PROVIDER_INTENT,
+            self::ATTACH_CHECKOUT_SESSION,
+            self::ATTACH_QR_INTENT,
+            self::MARK_INIT_FAILED,
+        ], true);
         if ($needsPaymentId && ($paymentId === null || $paymentId <= 0)) {
             throw new LedgerPostingException('INVALID_COMMAND', 'A payment id is required.');
         }
         if ($change === self::MARK_EXPIRED && !in_array($environment, ['test', 'live'], true)) {
             throw new LedgerPostingException('INVALID_COMMAND', 'The event environment is required.');
         }
+        if ($change === self::MARK_INIT_FAILED && ($remarks === null || trim($remarks) === '')) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A failure remark is required.');
+        }
+    }
+}
+
+/** S0-2d: validated command to create a Pending online gateway payment attempt through the Ledger. */
+final class CreatePendingGatewayAttemptCommand
+{
+    public readonly string $amount;
+    public readonly string $processingFee;
+    public readonly string $checkoutTotal;
+
+    public function __construct(
+        public readonly int $studentId,
+        public readonly int $billingId,
+        public readonly ?int $categoryId,
+        public readonly string $allocationContext,
+        public readonly ?int $billingItemId,
+        mixed $amount,
+        mixed $processingFee,
+        mixed $checkoutTotal,
+        public readonly string $paymentChannel,
+        public readonly string $referenceNumber,
+        public readonly string $environment,
+        public readonly ?int $qrExpiryMinutes = null
+    ) {
+        if ($studentId <= 0 || $billingId <= 0) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A valid student and billing are required.');
+        }
+        if (trim($referenceNumber) === '' || $referenceNumber !== trim($referenceNumber)) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A non-empty reference number is required.');
+        }
+        if (trim($paymentChannel) === '') {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A payment channel label is required.');
+        }
+        if (!in_array($environment, ['test', 'live'], true)) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'Gateway environment must be test or live.');
+        }
+        if ($qrExpiryMinutes !== null && $qrExpiryMinutes <= 0) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'QR expiry minutes must be positive.');
+        }
+        $amountCentavos = LedgerMoney::toCentavos($amount, 'Payment amount');
+        $feeCentavos = LedgerMoney::storedToCentavos($processingFee);
+        $totalCentavos = LedgerMoney::toCentavos($checkoutTotal, 'Checkout total');
+        if ($totalCentavos < $amountCentavos) {
+            throw new LedgerPostingException('INVALID_AMOUNT', 'Checkout total cannot be less than payment amount.');
+        }
+        $this->amount = LedgerMoney::fromCentavos($amountCentavos);
+        $this->processingFee = LedgerMoney::fromCentavos($feeCentavos);
+        $this->checkoutTotal = LedgerMoney::fromCentavos($totalCentavos);
     }
 }

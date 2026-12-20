@@ -42,10 +42,11 @@ By **December 31, 2026**, this branch must deliver:
 
 ## Phase 2 — Financial Core, Billing & Fee Setup Completion (Days 3–5: Dec 22–24)
 
-### Day 3 — Dec 22: Fee Setup Final Alignment + Remaining Float Elimination
-- [ ] Audit & align Fee Setup UI labels and Non-Academic Fee Groups (`Miscellaneous`, `Supplementary`, `Laboratory Fee`, `RFID Fee`, `SSC Membership`) with `docs/sms2-fee-setup-specification.md`.
-- [ ] Eliminate remaining legacy floating-point arithmetic in `FeeSetupService.php`, `PaymentSecurityService.php`, and `ConvenienceFeeService.php` using `PaymentMoney` (exact integer centavos).
-- [ ] Move remaining direct `payments` writers (`api/paymongo/create-qr-payment.php` and internal writers — `S0-2d`) onto `PaymentLedgerPosting`.
+### Phase 2A (Target Dec 22) — Fee Setup Alignment + Remaining Float Elimination + S0-2d Gateway Ledger — **COMPLETED (2026-12-20)**
+- [x] Verified Fee Setup v2 alignment (`Academic`/`Non-Academic`, Mandatory only, Standard/One-Time, `Draft -> Active -> Superseded -> Archived`, Accounting Admin exclusive `fee.activate`, zero auto-billing, `FS-UI-R1` 173/173 + `tabs` 39/39 + `legacy-readonly` 26/26 PASS).
+- [x] Eliminated floating-point arithmetic in `ConvenienceFeeService.php` (verified 0 diffs across 795,208 points `PHP 1.00..50,000.00` x 4 channels x 2 policies), `FeeSetupService.php` (exact DECIMAL strings via `PaymentMoney`), and `PayMongoService.php` (`toCentavos()`).
+- [x] Completed `S0-2d`: moved all 4 direct `payments` writes in `api/paymongo/create-qr-payment.php` onto `PaymentLedgerPosting` (`createPendingGatewayAttempt`, `ATTACH_CHECKOUT_SESSION`, `ATTACH_QR_INTENT`, `MARK_INIT_FAILED`) and deleted dead-code `InternalPendingPaymentService.php`.
+- [x] Verified **12 suites (1,204 checks PASS)** including 5 native MariaDB 11.8.8 suites (`paymongo-webhook` 37, `ledger-contract` 71, `cashier-walkin` 102, `concern-verify` 90, `fee-setup-backend` 55) + `s02d-gateway-convenience-fee` (27) + `no-float` (176).
 
 ### Day 4 — Dec 23: Complete Bulk Billing Lifecycle
 - [ ] Implement configurable Registrar data freshness check (default 24 hours; hold run if stale/unavailable).

@@ -41,6 +41,7 @@ $secrets = ['test' => 'whsec_unit_' . bin2hex(random_bytes(16)), 'live' => 'whse
 $port = random_int(18100, 18999);
 $serverLog = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 's02a-webhook-server-' . $port . '.log';
 $env = array_merge(getenv(), [
+    'APP_ENV' => 'test',
     'PAYMENT_DB_HOST' => $server['host'], 'PAYMENT_DB_PORT' => $server['port'], 'PAYMENT_DB_DATABASE' => ACADEMIC_TERM_TEST_DB,
     'PAYMENT_DB_USER' => $server['user'], 'PAYMENT_DB_PASS' => $server['pass'],
     'PAYMONGO_WHSEC_TEST' => $secrets['test'], 'PAYMONGO_WHSEC_LIVE' => $secrets['live'],

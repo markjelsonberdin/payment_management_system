@@ -169,11 +169,10 @@ expectFeeError('FEE_TYPE_LOCKED', static fn() => $service->updateIdentity($feeId
 ], $actorId));
 
 $editedDraft = $service->updateDraftVersion($versionOne['fee_version_id'], versionInput('2098-2099', '1st', '1350.50'), $actorId);
-// The stored DECIMAL is compared as exact text. The legacy service still returns the amount as a PHP float
-// (FS-T10c finding), so its returned value is compared through its string form, with no float arithmetic here.
+// Both stored and returned amounts use exact DECIMAL text (zero float).
 $storedAmount = $pdo->query('SELECT amount FROM fee_versions WHERE fee_version_id=' . (int) $versionOne['fee_version_id'])->fetchColumn();
 check($storedAmount === '1350.50', 'Draft financial fields are editable (stored amount is exactly 1350.50)');
-check((string) $editedDraft['amount'] === '1350.5', 'Draft financial fields are editable (returned amount is 1350.5)');
+check($editedDraft['amount'] === '1350.50', 'Draft financial fields are editable (returned amount is exact DECIMAL 1350.50)');
 
 expectFeeError('DUPLICATE_APPLICABILITY', static fn() => $service->replaceDraftApplicability(
     $versionOne['fee_version_id'],

@@ -45,6 +45,8 @@ require_once __DIR__ . '/../../includes/paymongo/PayMongoService.php';
 require_once __DIR__ . '/../../includes/PaymentValidationService.php';
 require_once __DIR__ . '/../../includes/ConvenienceFeeService.php';
 require_once __DIR__ . '/../../includes/PaymentChannelService.php';
+require_once __DIR__ . '/../../includes/PaymentMoney.php';
+require_once __DIR__ . '/../../includes/ledger/InProcessPaymentLedger.php';
 
 // 1.6 Rate Limiting (5 requests per minute)
 require_once __DIR__ . '/../../includes/PaymentRateLimiter.php';
@@ -151,47 +153,45 @@ try {
         exit;
     }
 
-    // Fee Calculation
+    // Fee Calculation (exact integer centavos via ConvenienceFeeService::calculateFeeExact)
+    $rawAmount = is_string($amount)
+        ? trim($amount)
+        : (is_int($amount) ? $amount . '.00' : sprintf('%.2f', $amount));
+    $amountMoney = PaymentMoney::fromDecimalString($rawAmount, PaymentMoney::maxCentavosForDecimal(10, 2));
+    $amountDecimal = $amountMoney->toDecimalString();
+
     $stmtFee = $pdo->query("SELECT setting_value FROM payment_gateway_settings WHERE setting_key = 'fee_policy'");
     $feePolicyRow = $stmtFee->fetch(PDO::FETCH_ASSOC);
     $feePolicy = $feePolicyRow ? $feePolicyRow['setting_value'] : 'absorb_by_school';
 
     $feeService = new ConvenienceFeeService();
-    $feeData = $feeService->calculateFee((float)$amount, $channel, $feePolicy);
-    
+    $feeData = $feeService->calculateFeeExact($amountDecimal, $channel, $feePolicy);
+
     $checkoutTotal = $feeData['checkout_total'];
     $referenceNumber = 'PM-' . time() . '-' . random_int(1000, 9999);
     $description = "Payment for Billing ID #$billingId";
 
-    // 4. Persist Placeholder Payment Attempt (Draft)
-    $expiryColumn = ', expires_at, gateway_environment';
-    $expiryExpression = $channel === 'qrph' ? "DATE_ADD(NOW(), INTERVAL {$qrExpiryMinutes} MINUTE)" : 'NULL';
-    $stmtInsert = $pdo->prepare("INSERT INTO payments
-        (student_id, billing_id, category_id, allocation_context, billing_item_id, transaction_type, payment_method, amount, processing_fee, checkout_total, payment_channel, reference_number, payment_status, payment_date{$expiryColumn})
-        VALUES
-        (:student_id, :billing_id, :category_id, :allocation_context, :billing_item_id, 'Online', 'Online', :amount, :processing_fee, :checkout_total, :payment_channel, :reference_number, 'Pending', CURDATE(), {$expiryExpression}, :gateway_environment)");
-    
-    $insertParams = [
-        ':student_id' => $studentId,
-        ':billing_id' => $billingId,
-        ':category_id' => $categoryId ?: null,
-        ':allocation_context' => $allocationContext,
-        ':billing_item_id' => $billingItemId ?: null,
-        ':amount' => $feeData['amount_applied'],
-        ':processing_fee' => $feeData['processing_fee'],
-        ':checkout_total' => $feeData['checkout_total'],
-        ':payment_channel' => $paymentChannelLabels[$channel],
-        ':reference_number' => $referenceNumber,
-        ':gateway_environment' => $env,
-    ];
-    $stmtInsert->execute($insertParams);
-    
-    $paymentId = $pdo->lastInsertId();
+    // 4. Persist Placeholder Payment Attempt through the Ledger contract (S0-2d)
+    $ledger = new InProcessPaymentLedger($pdo);
+    $paymentId = $ledger->createPendingGatewayAttempt(new CreatePendingGatewayAttemptCommand(
+        $studentId,
+        (int) $billingId,
+        $categoryId ? (int) $categoryId : null,
+        (string) $allocationContext,
+        $billingItemId ? (int) $billingItemId : null,
+        $feeData['amount_applied'],
+        $feeData['processing_fee'],
+        $feeData['checkout_total'],
+        $paymentChannelLabels[$channel],
+        $referenceNumber,
+        $env,
+        $channel === 'qrph' ? $qrExpiryMinutes : null
+    ));
 
     // Release unnecessary lock/transaction scope before calling PayMongo API
     $pdo->commit();
     $dbLocked = false;
-    logActivity('online_payment_created', 'Started online payment ' . $referenceNumber . ' for PHP ' . number_format((float) $amount, 2) . ' by ' . $channel, 'payment');
+    logActivity('online_payment_created', 'Started online payment ' . $referenceNumber . ' for PHP ' . LedgerMoney::formatCentavos($amountMoney->toCentavos()) . ' by ' . $channel, 'payment');
 
     // 5. Use the existing QR Payment Intent path for QR Ph. Sandbox wallet
     // and card methods use PayMongo Hosted Checkout; live mode is rejected by
@@ -228,13 +228,23 @@ try {
         $sessionIntentId = $session['data']['attributes']['payment_intent']['id']
             ?? $session['data']['attributes']['payment_intent_id']
             ?? null;
-        $update = $pdo->prepare('UPDATE payments SET checkout_session_id = :session_id, payment_intent_id = :intent_id WHERE payment_id = :payment_id');
         try {
-            $update->execute([':session_id' => $sessionId, ':intent_id' => $sessionIntentId, ':payment_id' => $paymentId]);
-            if ($update->rowCount() !== 1) {
+            $pdo->beginTransaction();
+            $attachedRows = $ledger->changePendingStatus(new PendingStatusChangeCommand(
+                PendingStatusChangeCommand::ATTACH_CHECKOUT_SESSION,
+                (int) $paymentId,
+                $sessionId,
+                null,
+                is_string($sessionIntentId) && $sessionIntentId !== '' ? $sessionIntentId : null
+            ));
+            if ($attachedRows !== 1) {
                 throw new RuntimeException('Checkout session could not be attached to the payment attempt.');
             }
+            $pdo->commit();
         } catch (Throwable $saveError) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             try {
                 $payMongo->expireCheckoutSession($sessionId);
             } catch (Throwable $cleanupError) {
@@ -283,18 +293,17 @@ try {
         throw new Exception("Failed to retrieve QR image from PayMongo attachment response.");
     }
 
-    // 6. Update Payment Attempt with PayMongo Intent ID
+    // 6. Update Payment Attempt with PayMongo Intent ID through the Ledger contract (S0-2d)
     $providerStage = 'save_payment_intent';
-    $paymentMethodAssignment = $hasPaymentMethodColumn ? ', payment_method_id = :payment_method_id' : '';
-    $stmtUpdate = $pdo->prepare("UPDATE payments SET payment_intent_id = :payment_intent_id{$paymentMethodAssignment} WHERE payment_id = :payment_id");
-    $updateParams = [
-        ':payment_intent_id' => $paymentIntentId,
-        ':payment_id' => $paymentId
-    ];
-    if ($hasPaymentMethodColumn) {
-        $updateParams[':payment_method_id'] = $paymentMethodId;
-    }
-    $stmtUpdate->execute($updateParams);
+    $pdo->beginTransaction();
+    $ledger->changePendingStatus(new PendingStatusChangeCommand(
+        PendingStatusChangeCommand::ATTACH_QR_INTENT,
+        (int) $paymentId,
+        (string) $paymentIntentId,
+        null,
+        $hasPaymentMethodColumn ? (string) $paymentMethodId : null
+    ));
+    $pdo->commit();
 
     if ($hasExpiryColumn) {
         $stmtExpiry = $pdo->prepare('SELECT expires_at, UNIX_TIMESTAMP(expires_at) * 1000 AS expires_at_ms, UNIX_TIMESTAMP() * 1000 AS server_now_ms FROM payments WHERE payment_id = :payment_id');
@@ -320,14 +329,25 @@ try {
     if (isset($dbLocked) && $dbLocked && $pdo->inTransaction()) {
         $pdo->rollBack();
     } elseif (isset($paymentId)) {
-        // If PayMongo or subsequent steps failed, safely mark the placeholder as Failed
+        // If PayMongo or subsequent steps failed, safely mark the Pending placeholder as Failed via Ledger (S0-2d)
         try {
-            $stmtFail = $pdo->prepare("UPDATE payments SET payment_status = 'Failed', remarks = :remarks WHERE payment_id = :payment_id");
-            $stmtFail->execute([
-                ':remarks' => 'QR payment initialization failed at ' . $providerStage . '.',
-                ':payment_id' => $paymentId
-            ]);
+            $failLedger = $ledger ?? new InProcessPaymentLedger($pdo);
+            if (!$pdo->inTransaction()) {
+                $pdo->beginTransaction();
+            }
+            $failLedger->changePendingStatus(new PendingStatusChangeCommand(
+                PendingStatusChangeCommand::MARK_INIT_FAILED,
+                (int) $paymentId,
+                null,
+                null,
+                null,
+                'QR payment initialization failed at ' . $providerStage . '.'
+            ));
+            $pdo->commit();
         } catch (Throwable $innerE) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             error_log('Secondary failure while recording the QR checkout error.');
         }
     }

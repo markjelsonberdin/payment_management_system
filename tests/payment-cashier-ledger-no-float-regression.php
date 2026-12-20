@@ -61,12 +61,15 @@ foreach (array_merge(glob($root.'/modules/payment/includes/billing/*.php') ?: []
     $noFloat('AC-20.14 '.basename($file), $code((string)file_get_contents($file)));
 }
 
-// FS-T13b: every Ready-to-Bill workflow PHP file, endpoint, and PaymentMoney core uses exact centavo/DECIMAL money.
+// FS-T13b / OR-03 / Phase 2A: Ready-to-Bill, PaymentMoney, ConvenienceFeeService, FeeSetupService, and create-qr-payment use exact centavo/DECIMAL money.
 foreach (array_merge(glob($root.'/modules/payment/includes/billing/ready/*.php') ?: [], [
     $root.'/modules/payment/api/accounting/ready-to-bill.php',
     $root.'/modules/payment/includes/PaymentMoney.php',
+    $root.'/modules/payment/includes/ConvenienceFeeService.php',
+    $root.'/modules/payment/includes/FeeSetupService.php',
+    $root.'/modules/payment/api/paymongo/create-qr-payment.php',
 ]) as $file) {
-    $noFloat('FS-T13b/OR-03 '.basename($file), $code((string)file_get_contents($file)));
+    $noFloat('FS-T13b/OR-03/Phase2A '.basename($file), $code((string)file_get_contents($file)));
 }
 
 // S0-2b2a: the new allocation code (the enrollment scope total and the several-items branch). The rest of

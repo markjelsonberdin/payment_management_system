@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../PaymentMoney.php';
 /**
  * PayMongoService
  * 
@@ -101,7 +102,7 @@ class PayMongoService {
      */
     public function createCheckoutSession($amount, $description, $referenceNumber, $successUrl, $cancelUrl, $channels = ['card', 'gcash', 'paymaya'], $idempotencyKey = null) {
         // PayMongo requires amount in cents (e.g. 150.00 PHP = 15000 cents)
-        $amountInCents = (int) round($amount * 100);
+        $amountInCents = self::toCentavos($amount);
 
         $payload = [
             'data' => [
@@ -168,7 +169,7 @@ class PayMongoService {
      * Creates a Payment Intent (Server-side, uses Secret Key)
      */
     public function createPaymentIntent($amount, $description, $metadata = [], $idempotencyKey = null) {
-        $amountInCents = (int) round($amount * 100);
+        $amountInCents = self::toCentavos($amount);
         
         $payload = [
             'data' => [
@@ -248,5 +249,16 @@ class PayMongoService {
             // successful response that simply omitted a channel.
             throw $e;
         }
+    }
+
+    /** Convert exact DECIMAL strings (or legacy numeric inputs) to integer centavos without float drift. */
+    private static function toCentavos($amount): int {
+        if (is_string($amount)) {
+            return PaymentMoney::fromDecimalString(trim($amount), PaymentMoney::maxCentavosForDecimal(10, 2))->toCentavos();
+        }
+        if (is_int($amount)) {
+            return PaymentMoney::fromDecimalString($amount . '.00', PaymentMoney::maxCentavosForDecimal(10, 2))->toCentavos();
+        }
+        return PaymentMoney::fromDecimalString(sprintf('%.2f', (float) $amount), PaymentMoney::maxCentavosForDecimal(10, 2))->toCentavos();
     }
 }

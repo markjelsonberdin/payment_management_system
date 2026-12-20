@@ -459,8 +459,84 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
                 );
                 $stmt->execute([':intent_id' => $command->providerReference, ':payment_id' => $command->paymentId]);
                 return $stmt->rowCount();
+
+            case PendingStatusChangeCommand::ATTACH_CHECKOUT_SESSION:
+                $stmt = $this->pdo->prepare(
+                    "UPDATE payments
+                     SET checkout_session_id = :session_id, payment_intent_id = :intent_id
+                     WHERE payment_id = :payment_id AND payment_status = 'Pending'"
+                );
+                $stmt->execute([
+                    ':session_id' => $command->providerReference,
+                    ':intent_id' => $command->secondaryReference,
+                    ':payment_id' => $command->paymentId,
+                ]);
+                return $stmt->rowCount();
+
+            case PendingStatusChangeCommand::ATTACH_QR_INTENT:
+                $hasPaymentMethodColumn = $command->secondaryReference !== null
+                    && (bool) $this->pdo->query("SHOW COLUMNS FROM payments LIKE 'payment_method_id'")->fetch(PDO::FETCH_ASSOC);
+                $pmClause = $hasPaymentMethodColumn ? ', payment_method_id = :payment_method_id' : '';
+                $stmt = $this->pdo->prepare(
+                    "UPDATE payments
+                     SET payment_intent_id = :payment_intent_id{$pmClause}
+                     WHERE payment_id = :payment_id AND payment_status = 'Pending'"
+                );
+                $params = [
+                    ':payment_intent_id' => $command->providerReference,
+                    ':payment_id' => $command->paymentId,
+                ];
+                if ($hasPaymentMethodColumn) {
+                    $params[':payment_method_id'] = $command->secondaryReference;
+                }
+                $stmt->execute($params);
+                return $stmt->rowCount();
+
+            case PendingStatusChangeCommand::MARK_INIT_FAILED:
+                $stmt = $this->pdo->prepare(
+                    "UPDATE payments
+                     SET payment_status = 'Failed', remarks = :remarks
+                     WHERE payment_id = :payment_id AND payment_status = 'Pending'"
+                );
+                $stmt->execute([
+                    ':remarks' => $command->remarks,
+                    ':payment_id' => $command->paymentId,
+                ]);
+                return $stmt->rowCount();
         }
         throw new LedgerPostingException('INVALID_COMMAND', 'Unknown pending status change.');
+    }
+
+    public function createPendingGatewayAttempt(CreatePendingGatewayAttemptCommand $command): int
+    {
+        $this->requireCallerTransaction();
+        $expiryExpression = $command->qrExpiryMinutes !== null
+            ? 'DATE_ADD(NOW(), INTERVAL ' . $command->qrExpiryMinutes . ' MINUTE)'
+            : 'NULL';
+        $stmt = $this->pdo->prepare(
+            "INSERT INTO payments
+                (student_id, billing_id, category_id, allocation_context, billing_item_id,
+                 transaction_type, payment_method, amount, processing_fee, checkout_total,
+                 payment_channel, reference_number, payment_status, payment_date, expires_at, gateway_environment)
+             VALUES
+                (:student_id, :billing_id, :category_id, :allocation_context, :billing_item_id,
+                 'Online', 'Online', :amount, :processing_fee, :checkout_total,
+                 :payment_channel, :reference_number, 'Pending', CURDATE(), {$expiryExpression}, :gateway_environment)"
+        );
+        $stmt->execute([
+            ':student_id' => $command->studentId,
+            ':billing_id' => $command->billingId,
+            ':category_id' => $command->categoryId,
+            ':allocation_context' => $command->allocationContext,
+            ':billing_item_id' => $command->billingItemId,
+            ':amount' => $command->amount,
+            ':processing_fee' => $command->processingFee,
+            ':checkout_total' => $command->checkoutTotal,
+            ':payment_channel' => $command->paymentChannel,
+            ':reference_number' => $command->referenceNumber,
+            ':gateway_environment' => $command->environment,
+        ]);
+        return (int) $this->pdo->lastInsertId();
     }
 
     private function requireCallerTransaction(): void
