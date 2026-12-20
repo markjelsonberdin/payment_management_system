@@ -503,6 +503,49 @@ final class InProcessPaymentLedger implements PaymentLedgerPosting
                     ':payment_id' => $command->paymentId,
                 ]);
                 return $stmt->rowCount();
+
+            case PendingStatusChangeCommand::MARK_CANCELLED:
+                $stmt = $this->pdo->prepare(
+                    "UPDATE payments
+                     SET payment_status = 'Cancelled', payment_date = NOW()
+                     WHERE payment_id = :payment_id AND payment_status = 'Pending'"
+                );
+                $stmt->execute([':payment_id' => $command->paymentId]);
+                return $stmt->rowCount();
+
+            case PendingStatusChangeCommand::MARK_EXPIRED_IF_DUE:
+                $stmt = $this->pdo->prepare(
+                    "UPDATE payments
+                     SET payment_status = 'Expired'
+                     WHERE payment_id = :payment_id
+                       AND payment_status = 'Pending'
+                       AND expires_at <= NOW()"
+                );
+                $stmt->execute([':payment_id' => $command->paymentId]);
+                return $stmt->rowCount();
+
+            case PendingStatusChangeCommand::MARK_EXPIRED_BY_ID:
+                $stmt = $this->pdo->prepare(
+                    "UPDATE payments
+                     SET payment_status = 'Expired'
+                     WHERE payment_id = :payment_id AND payment_status = 'Pending'"
+                );
+                $stmt->execute([':payment_id' => $command->paymentId]);
+                return $stmt->rowCount();
+
+            case PendingStatusChangeCommand::REPLACE_CHECKOUT_SESSION:
+                $stmt = $this->pdo->prepare(
+                    "UPDATE payments
+                     SET checkout_session_id = :cs_id, payment_intent_id = :intent_id, reference_number = :ref
+                     WHERE payment_id = :payment_id AND payment_status = 'Pending'"
+                );
+                $stmt->execute([
+                    ':cs_id' => $command->providerReference,
+                    ':intent_id' => $command->secondaryReference,
+                    ':ref' => $command->replacementReference,
+                    ':payment_id' => $command->paymentId,
+                ]);
+                return $stmt->rowCount();
         }
         throw new LedgerPostingException('INVALID_COMMAND', 'Unknown pending status change.');
     }

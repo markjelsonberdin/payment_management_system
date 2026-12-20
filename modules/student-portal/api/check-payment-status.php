@@ -30,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 smsReleaseSessionLock();
 
 require_once __DIR__ . '/../../payment/database/db_connect.php';
+require_once __DIR__ . '/../../payment/includes/ledger/InProcessPaymentLedger.php'; // S0-2e / S0-8 boundary fix
 
 $paymentIntentId = $_GET['payment_intent_id'] ?? '';
 $referenceNumber = $_GET['reference_number'] ?? '';
@@ -81,14 +82,20 @@ try {
     $statusColumn = $pdo->query("SHOW COLUMNS FROM payments LIKE 'payment_status'")->fetch(PDO::FETCH_ASSOC);
     $supportsExpiredState = stripos((string) ($statusColumn['Type'] ?? ''), "'Expired'") !== false;
     if ($supportsExpiredState) {
-        $stmtExpire = $pdo->prepare(
-            "UPDATE payments
-             SET payment_status = 'Expired'
-             WHERE payment_id = :payment_id
-               AND payment_status = 'Pending'
-               AND expires_at <= NOW()"
-        );
-        $stmtExpire->execute([':payment_id' => $payment['payment_id']]);
+        $ledger = new InProcessPaymentLedger($pdo);
+        $pdo->beginTransaction();
+        try {
+            $ledger->changePendingStatus(new PendingStatusChangeCommand(
+                PendingStatusChangeCommand::MARK_EXPIRED_IF_DUE,
+                (int) $payment['payment_id']
+            ));
+            $pdo->commit();
+        } catch (Throwable $expireErr) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $expireErr;
+        }
     }
 
     $hasEnvironmentColumn = (bool) $pdo->query("SHOW COLUMNS FROM payments LIKE 'gateway_environment'")->fetch(PDO::FETCH_ASSOC);

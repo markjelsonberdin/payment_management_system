@@ -16,7 +16,7 @@ This table tracks every prerequisite from `EXTRACTION_PLAN.md` (`S0-1` to `S0-8`
 |---|---|---|---|---|
 | **S0-1** | `V-00` | Reconcile `main` baseline + consolidate all active feature branches (`s0-7`, `or03-money-core`, `bulk-approval`, `fs-t13b`) onto one rebuild branch | **DONE** | Phase 1 |
 | **S0-2a..d** | `V-01`, `V-03` | Single `PaymentLedgerPosting` contract for PayMongo webhook (`2a`), Cashier walk-in (`2b`/`2b2a`), Concern Verify (`2c`), PayMongo QR creation (`2d`), and dead writer removal | **DONE** | Phase 1–2A |
-| **S0-2e / S0-8** | `V-01`, `V-04` | Move the last 4 direct `payments` writes inside frozen `modules/student-portal/api/*.php` (`cancel-payment`, `check-payment-status`, `resume-payment`) behind `PaymentLedgerPosting::changePendingStatus` — closes `V-01` completely | **NEXT** | Phase 2B |
+| **S0-2e / S0-8** | `V-01`, `V-04` | Move the last 4 direct `payments` writes inside frozen `modules/student-portal/api/*.php` (`cancel-payment`, `check-payment-status`, `resume-payment`) behind `PaymentLedgerPosting::changePendingStatus` — **V-01 100% CLOSED** | **DONE** | Phase 2B |
 | **S0-3** | `V-10` | `PublishedFeeScheduleReader` (`FS-T11`) + `PublishedScheduleBillingWriter` (`FS-T13a`) + `ReadyBillingService` (`FS-T13b`) wired with OR-05 Manager approval; retire legacy direct fee-table billing writers | **IN PROGRESS (90%)** | Phase 2C |
 | **S0-6** | `V-09` | Split shared `payment_gateway_settings` by owning service: Payment Gateway (`PayMongo`), Evidence & OCR (`Google Vision`), and Fee Catalogue & Policy (`PaymentFeePolicy`) | **PLANNED** | Phase 4A |
 | **S0-5** | `V-08`, `V-12` | Per-service outbox tables + durable worker contract (`billing.notification_requested`, `payment.posted`, `evidence.ocr_requested`, per-service audit outbox) | **PLANNED** | Phase 4A |
@@ -45,10 +45,11 @@ This table tracks every prerequisite from `EXTRACTION_PLAN.md` (`S0-1` to `S0-8`
 
 ---
 
-## Phase 2B — Close V-01 Completely (`S0-2e` / `S0-8`) & Remaining Float Audit — **NEXT**
-- [ ] **S0-2e / S0-8 (Close V-01 100%):** Move the last 4 direct `payments` writes inside frozen `modules/student-portal/api/` (`cancel-payment.php`, `check-payment-status.php`, `resume-payment.php`) behind `PaymentLedgerPosting::changePendingStatus` (minimal boundary-only change; no new Student Portal features).
-- [ ] Verify **zero direct `INSERT/UPDATE payments`** remain anywhere outside `InProcessPaymentLedger.php` across the entire repository (automated static regression gate!).
-- [ ] Audit `PaymentSecurityService.php` and `OnlinePaymentValidationService.php` for any remaining float comparisons and convert to exact centavos.
+## Phase 2B — Close V-01 Completely (`S0-2e` / `S0-8`) & Remaining Float Audit — **COMPLETED (2026-12-20)**
+- [x] **S0-2e / S0-8 (V-01 100% CLOSED):** Moved all 4 remaining direct `payments` writes inside frozen `modules/student-portal/api/` (`cancel-payment.php`, `check-payment-status.php`, `resume-payment.php`) onto `InProcessPaymentLedger::changePendingStatus` (`MARK_CANCELLED`, `MARK_EXPIRED_IF_DUE`, `MARK_EXPIRED_BY_ID`, `REPLACE_CHECKOUT_SESSION`).
+- [x] Added permanent repo-wide static gate `tests/payment-s02e-v01-closed-regression.php` proving **zero PHP files outside `InProcessPaymentLedger.php`** execute direct `INSERT/UPDATE/DELETE` on `payments`.
+- [x] Converted `PaymentValidationService.php` to exact integer centavos via `PaymentMoney` (eliminating legacy 1-centavo float-tolerance drift; `no-float` suite now `181/181 PASS`).
+- [x] Verified **10 suites (970/970 checks PASS)** including `s02e-v01-closed` (13), `safe-error-pages` (41), `no-float` (181), and 4 MariaDB 11.8.8 suites (`ledger-contract` 71, `paymongo-webhook` 37, `cashier-walkin` 102, `concern-verify` 90).
 
 ---
 

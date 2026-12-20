@@ -522,6 +522,14 @@ final class PendingStatusChangeCommand
     public const ATTACH_QR_INTENT = 'ATTACH_QR_INTENT';
     /** S0-2d: mark a Pending attempt as Failed when provider initialization fails, with a safe remark. */
     public const MARK_INIT_FAILED = 'MARK_INIT_FAILED';
+    /** S0-2e: student cancels a Pending payment attempt (Pending -> Cancelled). */
+    public const MARK_CANCELLED = 'MARK_CANCELLED';
+    /** S0-2e: expire a Pending payment attempt by id only when expires_at <= NOW(). */
+    public const MARK_EXPIRED_IF_DUE = 'MARK_EXPIRED_IF_DUE';
+    /** S0-2e: expire a Pending payment attempt by id (used when resume-payment sees past expiry). */
+    public const MARK_EXPIRED_BY_ID = 'MARK_EXPIRED_BY_ID';
+    /** S0-2e: replace an expired hosted checkout session on a still-Pending payment attempt. */
+    public const REPLACE_CHECKOUT_SESSION = 'REPLACE_CHECKOUT_SESSION';
 
     public function __construct(
         public readonly string $change,
@@ -529,7 +537,8 @@ final class PendingStatusChangeCommand
         public readonly ?string $providerReference = null,
         public readonly ?string $environment = null,
         public readonly ?string $secondaryReference = null,
-        public readonly ?string $remarks = null
+        public readonly ?string $remarks = null,
+        public readonly ?string $replacementReference = null
     ) {
         $known = [
             self::MARK_FAILED,
@@ -539,11 +548,21 @@ final class PendingStatusChangeCommand
             self::ATTACH_CHECKOUT_SESSION,
             self::ATTACH_QR_INTENT,
             self::MARK_INIT_FAILED,
+            self::MARK_CANCELLED,
+            self::MARK_EXPIRED_IF_DUE,
+            self::MARK_EXPIRED_BY_ID,
+            self::REPLACE_CHECKOUT_SESSION,
         ];
         if (!in_array($change, $known, true)) {
             throw new LedgerPostingException('INVALID_COMMAND', 'Unknown pending status change.');
         }
-        $needsReference = !in_array($change, [self::NOTE_TEST_ATTEMPT_FAILED, self::MARK_INIT_FAILED], true);
+        $needsReference = !in_array($change, [
+            self::NOTE_TEST_ATTEMPT_FAILED,
+            self::MARK_INIT_FAILED,
+            self::MARK_CANCELLED,
+            self::MARK_EXPIRED_IF_DUE,
+            self::MARK_EXPIRED_BY_ID,
+        ], true);
         // Follow-up A: NULL, empty and whitespace-only references are refused before any database work.
         if ($needsReference && ($providerReference === null || trim($providerReference) === '')) {
             throw new LedgerPostingException('INVALID_COMMAND', 'A provider reference is required.');
@@ -554,6 +573,10 @@ final class PendingStatusChangeCommand
             self::ATTACH_CHECKOUT_SESSION,
             self::ATTACH_QR_INTENT,
             self::MARK_INIT_FAILED,
+            self::MARK_CANCELLED,
+            self::MARK_EXPIRED_IF_DUE,
+            self::MARK_EXPIRED_BY_ID,
+            self::REPLACE_CHECKOUT_SESSION,
         ], true);
         if ($needsPaymentId && ($paymentId === null || $paymentId <= 0)) {
             throw new LedgerPostingException('INVALID_COMMAND', 'A payment id is required.');
@@ -563,6 +586,9 @@ final class PendingStatusChangeCommand
         }
         if ($change === self::MARK_INIT_FAILED && ($remarks === null || trim($remarks) === '')) {
             throw new LedgerPostingException('INVALID_COMMAND', 'A failure remark is required.');
+        }
+        if ($change === self::REPLACE_CHECKOUT_SESSION && ($replacementReference === null || trim($replacementReference) === '')) {
+            throw new LedgerPostingException('INVALID_COMMAND', 'A replacement reference number is required.');
         }
     }
 }

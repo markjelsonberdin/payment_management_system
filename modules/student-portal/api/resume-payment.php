@@ -13,6 +13,7 @@ require_once __DIR__ . '/../../payment/includes/paymongo/PayMongoService.php';
 require_once __DIR__ . '/../../payment/includes/PaymentValidationService.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once __DIR__ . '/../../payment/includes/PaymentSafeError.php';   // D-1c security fix (frozen module)
+require_once __DIR__ . '/../../payment/includes/ledger/InProcessPaymentLedger.php'; // S0-2e / S0-8 boundary fix
 
 // Force student login
 requireAuth();
@@ -75,8 +76,20 @@ try {
         }
 
         if (empty($payment['expires_at']) || strtotime($payment['expires_at']) <= time()) {
-            $stmtExpire = $pdo->prepare("UPDATE payments SET payment_status = 'Expired' WHERE payment_id = :id AND payment_status = 'Pending'");
-            $stmtExpire->execute([':id' => $paymentId]);
+            $ledger = new InProcessPaymentLedger($pdo);
+            $pdo->beginTransaction();
+            try {
+                $ledger->changePendingStatus(new PendingStatusChangeCommand(
+                    PendingStatusChangeCommand::MARK_EXPIRED_BY_ID,
+                    (int) $paymentId
+                ));
+                $pdo->commit();
+            } catch (Throwable $expireErr) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $expireErr;
+            }
             die("This QR payment has expired. Please start a new payment attempt.");
         }
 
@@ -205,18 +218,29 @@ try {
             throw new RuntimeException('PayMongo returned an invalid checkout URL.');
         }
 
-        // Update the internal payment record with the new session ID and reference
-        $updateStmt = $pdo->prepare("
-            UPDATE payments 
-            SET checkout_session_id = :cs_id, payment_intent_id = :intent_id, reference_number = :ref
-            WHERE payment_id = :id
-        ");
-        $updateStmt->execute([
-            ':cs_id' => $newCheckoutSessionId,
-            ':intent_id' => $newIntentId,
-            ':ref' => $referenceNumber,
-            ':id' => $paymentId
-        ]);
+        // Update the internal Pending payment record through the Ledger contract (S0-2e / S0-8)
+        $ledger = new InProcessPaymentLedger($pdo);
+        $pdo->beginTransaction();
+        try {
+            $updated = $ledger->changePendingStatus(new PendingStatusChangeCommand(
+                PendingStatusChangeCommand::REPLACE_CHECKOUT_SESSION,
+                (int) $paymentId,
+                $newCheckoutSessionId,
+                null,
+                is_string($newIntentId) && $newIntentId !== '' ? $newIntentId : null,
+                null,
+                $referenceNumber
+            ));
+            if ($updated !== 1) {
+                throw new RuntimeException('Payment attempt is no longer Pending and cannot be resumed.');
+            }
+            $pdo->commit();
+        } catch (Throwable $replaceErr) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $replaceErr;
+        }
 
         // Redirect to the newly created checkout session
         header("Location: " . $newCheckoutUrl);
