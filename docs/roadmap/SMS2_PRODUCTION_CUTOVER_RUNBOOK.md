@@ -1,52 +1,88 @@
-# SMS2 Payment Management System — Production Cutover, Backup & Rollback Runbook
+# SMS2 Payment Management System — Production Cutover, Staging Preview, Backup & Rollback Runbook
 
-**Version:** 1.0  
+**Version:** 2.0 (Updated with Verified Read-Only HostForge `G0` Platform Facts)  
 **Source Branch:** `full-fcking-rebuild-deadline-before-january`  
-**Target Branch / Environment:** `main` -> HostForge Production (`Asia/Manila`, MariaDB 11.8.x / 10.4.x compatible)  
+**Target Branch / Environment:** `main` -> HostForge Production (`payment.bestlinkSms2portal.com` / Project `sms2-project`, `Asia/Manila`)  
 **Last Updated:** 2026-12-20  
-**Approval Gate:** **Do NOT execute any step in Section 3 or Section 4 against production until the repository owner grants explicit merge and deployment authorization.**
+**Approval Gate:** **Do NOT merge to `main` (Auto-Deploy is ON) or execute Stage A–C against live `pms_core_db` / `payment_db` until backups pass and the repository owner grants explicit cutover authorization.**
 
 ---
 
-## 1. Pre-Cutover Readiness & HostForge `G0` Parity Checklist
+## 1. Verified HostForge `G0` Platform & Parity Baseline (Read-Only Observed 2026-12-20)
 
-Verify every read-only item below before scheduling the cutover maintenance window:
-
-| Check ID | Verification Target | Command / Evidence | Expected State |
+| Check ID | HostForge Area | Verified Fact (Observed Read-Only) | Action / Cutover Impact |
 |---|---|---|---|
-| **G0-01** | Git merge baseline | `git log --oneline origin/main..HEAD` | All Phase 1–6 commits present; working tree clean; zero debug/test-only files in release commit |
-| **G0-08** | Production DB version, SQL mode & timezone | `SELECT VERSION(), @@sql_mode, @@time_zone, @@innodb_snapshot_isolation;` | MariaDB 10.4.32+ or 11.8.8+; `STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION`; `+08:00` (`Asia/Manila`) |
-| **G0-09** | Existing production tables & triggers | `SHOW FULL TABLES;` and `SHOW TRIGGERS;` on both `pms_core_db` and `pms_payment_db` | No conflicting table/trigger names; every `-preflight.sql` script returns zero blocking rows |
-| **G0-16** | Binary logging status (`@@log_bin`) | `SELECT @@log_bin;` | Expected `0` on HostForge shared DB -> **mandatory full consistent logical backups required before any DDL** |
-| **Q-2** | Multi-app hosting capacity (Phase 5 optional) | HostForge workspace quota check | Confirm whether `services/notification`, `services/ocr-worker`, and `services/fee-catalogue` deploy immediately as separate containers or remain routed in-process behind the Strangler Gateway |
-| **Q-6** | Background worker / cron availability | HostForge scheduler / worker config | Confirm execution mechanism for `php scripts/outbox-worker.php --once` (1-minute cron or supervised `--daemon`) |
-| **Q-11** | PHP runtime version | `php -v` in HostForge container | Confirm PHP 8.2+ with `pdo_mysql`, `mbstring`, `openssl`, `curl`, `json`, `intl` |
-| **Q-12** | Database instance topology | HostForge env `DB_HOST`, `PAYMENT_DB_HOST` | Confirm exact hosts/schemas for `pms_core_db` and `pms_payment_db` |
+| **Live App** | `payment` (`payment-2`) | Repo `markjelsonberdin/payment_management_system`, branch `main`, Deployment **`#179`** (`6b8cdf3`, `running`), Port `8000`, Health check `/health.php`, **Auto-deploy ON** | **Critical:** Merging into `main` triggers immediate Deployment `#180`. Complete full DB backups, migrations, and new app env vars **before** merging `main`. |
+| **Q-2** | Multi-App Hosting Quota | **No limit on Applications** (`2` used: 1 active, 1 archived; `+ New application` & `+ Provision database` enabled). Account storage: `4.8 GB / 10 GB` (`47.81%`). | Supports both an isolated **Staging Preview App** (Section 2) and independent **Phase 5 extraction containers** (`services/notification`, `services/ocr-worker`, `services/fee-catalogue`). |
+| **Q-6** | Background Worker / Cron | **No native Cron / Scheduler tab** in HostForge UI. | Run `scripts/outbox-worker.php --daemon --sleep=3` via a dedicated lightweight HostForge Worker App (`Restart policy: always`, same repo, custom Start command) enabled by `Q-2`. |
+| **Q-11** | PHP / Dockerfile Runtime | Build system = **`dockerfile`** (auto-detected). Root `Dockerfile` and all 3 `services/*/Dockerfile` images consistently use **`FROM php:8.4-apache-bookworm`** on port `8000`. *(HostForge's `8.2` overview label is only the non-Dockerfile runtime preset.)* | Verified consistent across monolith and extraction packages. |
+| **Q-12** | Database Instances | **Running (2):** `pms_core_db` (`mariadb-snbybduq.internal:38777`), **`payment_db`** (`mariadb-bfim0j6t.internal:32565`).<br>**Stopped Legacy (2):** `sms2_db`, `crad_db`. | **Critical DB Name Notice:** Live Payment DB is named **`payment_db`** (not `pms_payment_db`). See Section 4 Target-Database Guard Notice before running Stage B migrations. |
+| **G0-08 / G0-09** | Live MariaDB Version, Triggers & Schema Parity | Exact MariaDB minor version is not shown in the HostForge UI list; must be checked via `SELECT VERSION(), @@sql_mode, @@time_zone, @@innodb_snapshot_isolation;` from the HostForge Terminal / DB client immediately prior to backup. | All rebuild migrations are verified on both MariaDB **11.8.8 (`snap=ON`)** and **10.4.32**. |
+| **G0-16** | Binary Logging (`@@log_bin`) | Previously owner-verified `@@log_bin = 0` (`ALL PRIVILEGES` incl. `TRIGGER` on deploy user). | **No point-in-time recovery** -> full consistent `mariadb-dump` backups of BOTH `pms_core_db` and `payment_db` are mandatory before any DDL. |
+
+### Observed App-Level vs Missing Cutover Environment Variables (`payment-2`)
+- **Already present (33 keys):** `APP_BASE_URL`, `APP_ENV`, `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_CLOUD_PROJECT`, `PAYMENT_DB_*`, `PAYMENT_PRIVATE_RECEIPT_ROOT`, `PAYMENT_SCHOOL_SALES_SELLING_ENABLED`, `PAYMONGO_*` (live/test PK/SK/WHSEC), `SMS2_APP_KEY`, `SMS2_DB_*`, `SMS2_MAIL_*`, `SMS2_SMTP_*`, `SMS2_TURNSTILE_*`, `TRUSTED_PROXY_CIDRS`.
+- **New keys required before cutover:**
+  1. `PAYMENT_SERVICE_KEYS` — JSON HMAC-SHA256 client key map for `/api/v1` & `/internal/v1` (see `docs/api/SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md`).
+  2. `PAYMENT_SCHOOL_SALES_VOID_ENABLED=true` — activates Cashier School Sale Void Maker-Checker queue on Manager dashboard after `cashier-sale-void-approval` migration passes.
+  3. `PAYMENT_FEE_SETUP_TABS_ENABLED=true` — activates Fee Setup v2 Academic Terms / Catalogue / Schedule tabs.
+  4. `PAYMENT_REGISTRAR_FRESHNESS_HOURS=24` — configurable Registrar freshness window (optional; defaults to `24`).
+- **Workspace-level hygiene note (non-blocking):** Workspace `/environment-variables` still holds 23 legacy keys (`CRAD_DB_*`, `DATABASE_URL`, `DB_CONNECTION`, `DB_HOST`, old `PAYMONGO_SECRET_KEY`). Clean these up after cutover once verified unused by any other app.
 
 ---
 
-## 2. Mandatory Pre-Migration Full Backups (`@@log_bin = 0`)
+## 2. HostForge Staging Preview Rehearsal (Zero Impact on `main` or Live Production)
 
-Because HostForge MariaDB runs without binary logs (`@@log_bin = 0`), point-in-time recovery is unavailable. **Both databases must be dumped cleanly with single-transaction consistency and verified before running any migration SQL.**
+Because `Q-2` confirms unlimited applications and `5.2 GB` free storage in `sms2-project`, rehearse the complete rebuild live on HostForge **before** touching `main` or production `payment_db`:
+
+1. **Provision Isolated Staging Databases** (`/databases` -> `+ Provision database`):
+   - `pms_core_db_staging_test` (MariaDB)
+   - `pms_payment_db_staging_test` (MariaDB)
+   *(Using `_test` suffix matches every existing dev/test migration guard cleanly without editing any SQL guard!)*
+2. **Load Sanitized / Schema-Only Baseline into Staging DBs:**
+   - Export schema-only (or sanitized copy) from live `pms_core_db` & `payment_db` into `pms_core_db_staging_test` & `pms_payment_db_staging_test`.
+   - Execute **Stage A (`A-01`..`A-11`)** on `pms_core_db_staging_test` and **Stage B (`B-01`..`B-14`)** on `pms_payment_db_staging_test` in exact order (Section 4).
+3. **Create Staging Preview App** (`sms2-project` -> `+ New application`):
+   - Name: `payment-staging`
+   - Repository: `markjelsonberdin/payment_management_system`
+   - Branch: **`full-fcking-rebuild-deadline-before-january`** (NOT `main`)
+   - Build system: `dockerfile`, Root directory: `.`, Port: `8000`, Health check: `/health.php`
+   - Env vars: point `SMS2_DB_*` to `pms_core_db_staging_test`, `PAYMENT_DB_*` to `pms_payment_db_staging_test`, set `APP_ENV=staging`, `PAYMENT_SERVICE_KEYS=<staging-hmac-keys>`, `PAYMENT_SCHOOL_SALES_VOID_ENABLED=true`, `PAYMENT_FEE_SETUP_TABS_ENABLED=true`, `PAYMENT_SCHOOL_SALES_SELLING_ENABLED=true`, plus test PayMongo/SMTP keys.
+4. **(Optional) Staging Outbox Worker App:**
+   - Create `payment-staging-worker` pointing to the same repo/branch, Start command: `php scripts/outbox-worker.php --daemon --sleep=3`, Restart policy: `always`.
+5. **Run Full 6-Role Live Browser UAT & `/api/v1` Smoke Tests** (Section 6) against `payment-staging`. Only after Staging passes 100% proceed to Section 3 (Production Cutover).
+
+---
+
+## 3. Mandatory Production Pre-Migration Full Backups (`@@log_bin = 0`)
+
+Because HostForge MariaDB runs with `@@log_bin = 0`, point-in-time recovery is unavailable. **Both live databases (`pms_core_db` and `payment_db`) must be dumped cleanly with single-transaction consistency and verified before any DDL.**
 
 ```bash
 export TS=$(date +%Y%m%d_%H%M%S)
 mkdir -p ./backups/${TS}
 
-# 1. Backup Core DB (RBAC, Users, Audit Logs, Sessions)
-mariadb-dump \
-  --host="${DB_HOST}" --port="${DB_PORT:-3306}" --user="${DEPLOY_DB_USER}" --password \
-  --single-transaction --routines --triggers --events --hex-blob \
-  "${DB_NAME}" > "./backups/${TS}/pms_core_db_${TS}.sql"
+# 1. Read-only G0-08/G0-09 verification on both live instances
+mariadb --host="${SMS2_DB_HOST}" --port="${SMS2_DB_PORT}" --user="${DEPLOY_CORE_USER}" --password \
+  "${SMS2_DB_DATABASE}" -e "SELECT DATABASE(), VERSION(), @@sql_mode, @@time_zone, @@log_bin;"
 
-# 2. Backup Payment DB (Financial Ledger, Billing, Fee Setup, School Sales, Concerns, Bank Recon)
-mariadb-dump \
-  --host="${PAYMENT_DB_HOST}" --port="${PAYMENT_DB_PORT:-3306}" --user="${DEPLOY_DB_USER}" --password \
-  --single-transaction --routines --triggers --events --hex-blob \
-  "${PAYMENT_DB_NAME}" > "./backups/${TS}/pms_payment_db_${TS}.sql"
+mariadb --host="${PAYMENT_DB_HOST}" --port="${PAYMENT_DB_PORT}" --user="${DEPLOY_PAY_USER}" --password \
+  "${PAYMENT_DB_DATABASE}" -e "SELECT DATABASE(), VERSION(), @@sql_mode, @@time_zone, @@innodb_snapshot_isolation, @@log_bin;"
 
-# 3. Verify non-empty dumps and generate SHA-256 checksums
-sha256sum "./backups/${TS}/pms_core_db_${TS}.sql" "./backups/${TS}/pms_payment_db_${TS}.sql" > "./backups/${TS}/SHA256SUMS.txt"
+# 2. Full consistent backup of Core DB (pms_core_db)
+mariadb-dump \
+  --host="${SMS2_DB_HOST}" --port="${SMS2_DB_PORT}" --user="${DEPLOY_CORE_USER}" --password \
+  --single-transaction --routines --triggers --events --hex-blob \
+  "${SMS2_DB_DATABASE}" > "./backups/${TS}/pms_core_db_${TS}.sql"
+
+# 3. Full consistent backup of Payment DB (payment_db)
+mariadb-dump \
+  --host="${PAYMENT_DB_HOST}" --port="${PAYMENT_DB_PORT}" --user="${DEPLOY_PAY_USER}" --password \
+  --single-transaction --routines --triggers --events --hex-blob \
+  "${PAYMENT_DB_DATABASE}" > "./backups/${TS}/payment_db_${TS}.sql"
+
+# 4. Verify non-empty dumps and generate SHA-256 checksums
+sha256sum "./backups/${TS}/pms_core_db_${TS}.sql" "./backups/${TS}/payment_db_${TS}.sql" > "./backups/${TS}/SHA256SUMS.txt"
 cat "./backups/${TS}/SHA256SUMS.txt"
 ```
 
@@ -54,9 +90,13 @@ Do not proceed if either dump is empty or exits non-zero.
 
 ---
 
-## 3. Ordered Additive Database Migration Sequence
+## 4. Ordered Additive Database Migration Sequence
 
-Run every migration using the **deploy/DDL database credential** (`D-4`), strictly in the order below. For every migration pack that includes `-preflight.sql`, `-migration.sql`, and `-validation.sql`, run them in that exact 3-step sequence and halt immediately if preflight or validation fails.
+> **Target-Database Guard Notice (`payment_db`):** As a built-in safety lock against accidental production execution, 10 Payment DB migration packs (`billing-schedule-snapshot`, `payment-allocation-selection`, `payment-posting-keys`, `ready-billing`, `ready-billing-or05`, `or03-ledger-credit`, `school-sales-inventory-closing`, `payment-concern-rebuild`, `bank-reconciliation-rebuild`, `s0-6-s0-5-decoupling`) currently allow only `pms_payment_db` and `*_test` database names.
+> - On **HostForge Staging** (`pms_payment_db_staging_test`): all guards pass **as-is**.
+> - On **HostForge Production (`payment_db`)**: explicitly add `'payment_db'` to those guard allow-lists **only** in the owner-approved production cutover step immediately after Section 3 backups are verified.
+
+Run every migration using the **deploy/DDL database credential** (`D-4`), strictly in the order below. Halt immediately if any `-preflight.sql` or `-validation.sql` fails.
 
 ### Stage A — Core Database (`pms_core_db`)
 
@@ -74,7 +114,7 @@ Run every migration using the **deploy/DDL database credential** (`D-4`), strict
 | **A-10** | — | `database/migrations/payment_reconciliation_granular_permissions.sql` | — | Phase 3C `payment.reconciliation.*` explicit grants (`accounting_officer`) |
 | **A-11** | `database/migrations/payment-retired-permission-grants-preflight.sql` | `database/migrations/payment-retired-permission-grants-migration.sql` | `database/migrations/payment-retired-permission-grants-validation.sql` | Retire obsolete legacy permission grants |
 
-### Stage B — Payment Database (`pms_payment_db`)
+### Stage B — Payment Database (`payment_db` in Prod / `pms_payment_db_staging_test` in Staging)
 
 All files below live under `modules/payment/database/migrations/`.
 
@@ -97,62 +137,49 @@ All files below live under `modules/payment/database/migrations/`.
 
 ### Stage C — Least-Privilege Runtime DB User Split (`D-4`)
 
-Follow `database/migrations/d4-least-privilege-db-users-runbook.md` and execute `database/migrations/d4-least-privilege-db-users.sql` (with strong rotated passwords substituted for placeholders) so the web runtime connects with DML-only grants (`SELECT`, `INSERT`, `UPDATE`, `DELETE` — no `DROP`, `ALTER`, `TRIGGER`, or `GRANT OPTION`).
+Follow `database/migrations/d4-least-privilege-db-users-runbook.md` and execute `database/migrations/d4-least-privilege-db-users.sql` (substituting strong rotated passwords and target DB `payment_db` / `pms_core_db`) so the web runtime connects with DML-only grants (`SELECT`, `INSERT`, `UPDATE`, `DELETE` — no `DROP`, `ALTER`, `TRIGGER`, or `GRANT OPTION`).
 
 ---
 
-## 4. Application Deployment, Environment Configuration & Workers
+## 5. Production Application Deployment & Worker Activation
 
-1. **Merge & Deploy Release:**
-   - Merge `full-fcking-rebuild-deadline-before-january` into `main` only after explicit owner approval.
-   - Deploy `main` on HostForge.
-2. **Required Environment Variables:**
-   - `APP_ENV=production`
-   - `PAYMENT_REGISTRAR_FRESHNESS_HOURS=24`
-   - `PAYMENT_SERVICE_KEYS` — JSON key map issuing distinct HMAC-SHA256 secrets and scopes per external caller (`student-portal`, `registrar`, `enrollment`, `sms2-core`, and internal service adapters) as documented in `docs/SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md`.
-   - Existing PayMongo (`PAYMONGO_SECRET_KEY`, `PAYMONGO_WEBHOOK_SECRET`), Google Vision OCR, and SMTP mail variables remain configured via environment / service-owned config tables.
-3. **Health Probes:**
-   - **Liveness Probe (HostForge default):** `GET /health.php` — fast zero-DB HTTP `200`.
-   - **Readiness Probe (post-deploy verification):** `GET /health.php?mode=ready` — verifies Core DB, Payment DB, `service_event_outbox` backlog health, and worker heartbeat freshness.
-4. **Outbox Worker Activation (`S0-5`):**
-   - Configure a 1-minute cron or background worker executing:
-     ```bash
-     php scripts/outbox-worker.php --once
-     ```
-     *(or supervised `php scripts/outbox-worker.php --daemon --sleep=3` if HostForge supports dedicated workers per `Q-6`).*
-5. **Phase 5 Microservice Container Rollout (Optional / Post-Cutover Strangler Switch):**
-   - `services/notification/`, `services/ocr-worker/`, and `services/fee-catalogue/` each ship with a standalone `Dockerfile`, `/health.php`, and contract-parity endpoints.
-   - Until HostForge `Q-2`/`Q-6` multi-container routing is switched on, all routes run cleanly in-process behind `/api/v1` and `/internal/v1` with zero downtime. Switching a service out—or rolling it back—requires only a Strangler Gateway route toggle.
+1. **Add Required Env Vars on HostForge `payment-2` FIRST** (Section 1: `PAYMENT_SERVICE_KEYS`, `PAYMENT_SCHOOL_SALES_VOID_ENABLED=true`, `PAYMENT_FEE_SETUP_TABS_ENABLED=true`, `PAYMENT_REGISTRAR_FRESHNESS_HOURS=24`, plus rotated `D-4` runtime DB user once Stage C completes).
+2. **Merge `full-fcking-rebuild-deadline-before-january` into `main`** only after explicit owner approval -> HostForge Auto-Deploy builds Deployment `#180` automatically from root `Dockerfile` (`php:8.4-apache-bookworm`, port `8000`).
+3. **Verify Health Probes:**
+   - Liveness: `GET /health.php` -> `200 OK`
+   - Readiness: `GET /health.php?mode=ready` -> `200 OK` (verifies `pms_core_db`, `payment_db`, outbox backlog, and worker heartbeats)
+4. **Activate Outbox Worker (`Q-6`):**
+   - Deploy dedicated HostForge app `payment-outbox-worker` in `sms2-project` using the same repo & `main` branch with `Start command: php scripts/outbox-worker.php --daemon --sleep=3` and `Restart policy: always`.
+5. **Optional Phase 5 Microservice Container Rollout (Post-Cutover Strangler Switch):**
+   - Deploy `services/notification/`, `services/ocr-worker/`, and `services/fee-catalogue/` as independent HostForge apps (`Root directory: services/<name>`, each ships with `Dockerfile` on `php:8.4-apache-bookworm` + `/health.php`). Rollback = route back in Strangler Gateway.
 
 ---
 
-## 5. Post-Cutover Production Smoke Verification (6-Role Matrix)
+## 6. Post-Cutover Smoke Verification (6-Role Matrix + `/api/v1`)
 
-Execute read-only / controlled smoke checks immediately after deployment:
-
-1. **Health & Security:** `GET /health.php` -> `200`; `GET /health.php?mode=ready` -> `200`; direct HTTP request to `/services/notification/worker.php` or `/scripts/outbox-worker.php` -> `403 Forbidden`.
-2. **MIS Admin (`mis_admin`):** Login succeeds; Personnel Management lists all 5 staff roles including `accounting_manager`; Permission Matrix loads with `billing.bulk.approve` protected for `accounting_manager`.
-3. **Accounting Admin (`accounting_admin`):** Fee Setup v2 loads Academic Terms, Fee Catalogue, and Schedule Versions; Admin cannot approve Bulk Billing runs.
-4. **Accounting Officer (`accounting_officer`):** Ready-to-Bill workspace loads; Payment Concern split workspace loads with Availability toggle (`Available`/`Busy`/`Offline`) and Manual Scan Only OCR; Bank Reconciliation workspace loads Statement Overview and row review modal.
-5. **Accounting Manager (`accounting_manager`):** Financial Oversight dashboard loads Bulk Billing approval queue (OR-05), Billing Correction approval queue (OR-03), and Cashier Void approval queue (OR-04); Manager cannot self-create or process Officer runs.
-6. **Cashier (`cashier`):** Walk-in Payment Collection, Cash-Only School Sales checkout, and Daily Cash Closing load with exact `₱` formatting (`SMS2MoneyFormat`) and `smsPopup` notifications.
+1. **Health & `.htaccess` Security:** `GET /health.php` -> `200`; `GET /health.php?mode=ready` -> `200`; direct HTTP requests to `/services/notification/worker.php`, `/scripts/outbox-worker.php`, `/api/v1/controllers/StudentPortalRestController.php` -> `403 Forbidden`.
+2. **MIS Admin (`mis_admin`):** Login succeeds; Personnel Management lists all 5 staff roles including `accounting_manager`; Permission Matrix protects `billing.bulk.approve` for `accounting_manager`.
+3. **Accounting Admin (`accounting_admin`):** Fee Setup v2 tabs load; School Sales Catalog, Flexible Categories (`SS-BR-01`) & Inventory Movement Ledger (`SS-BR-06`) load; Admin cannot approve Bulk Billing.
+4. **Accounting Officer (`accounting_officer`):** Ready-to-Bill workspace, Payment Concern Split Workspace (Availability toggle + Manual Scan Only OCR), Bank Reconciliation workspace, and Separated School Sales & Daily Cash Closing verification load cleanly.
+5. **Accounting Manager (`accounting_manager`):** Financial Oversight dashboard loads all 4 queues: OR-05 Bulk Billing, OR-04 Cashier Voids, OR-03 Posted Billing Corrections, and SS-BR-11 Escalated Cash Discrepancies + Payment Concerns read-only view.
+6. **Cashier (`cashier`):** Walk-in Payment Collection, Cash-Only School Sales POS, Void Request page, Daily Cash Closing, Damage Report & Physical Return Inspection load cleanly.
 7. **External REST Gateway (`/api/v1` & `/internal/v1`):**
-   - Unsigned request to `/api/v1/notifications` -> `401 SERVICE_AUTH_REQUIRED`.
-   - Valid HMAC-signed request with `notifications:read` -> `200 OK` (confirms `V-07` closure).
-   - Valid HMAC-signed Student Portal request to `/api/v1/me/billing` with `X-Student-Ref` -> `200 OK`.
+   - Unsigned `GET /api/v1/notifications` -> `401 SERVICE_AUTH_REQUIRED`.
+   - HMAC-signed `GET /api/v1/notifications` (`notifications:read`) -> `200 OK` (`V-07` closed).
+   - HMAC-signed `GET /api/v1/me/billing` (`student:self` + `X-Student-Ref`) -> `200 OK`.
 
 ---
 
-## 6. Rollback Procedure
+## 7. Rollback Procedure
 
 ### Scenario 1 — Application Defect Only (Schema Healthy)
-1. Redeploy the previous `main` commit (`6b8cdf3b`) on HostForge.
-2. Because all Phase 2–4 migrations are strictly **additive** (no dropped production columns or destructive table renames), the previous release continues reading existing tables safely while the issue is investigated.
+1. Redeploy Deployment `#179` (`6b8cdf3b`) directly from HostForge `Deployments` tab (or revert `main` to `6b8cdf3b`).
+2. Because all Phase 2–4 migrations are strictly **additive**, Deployment `#179` continues operating safely while the defect is investigated.
 
 ### Scenario 2 — Full Schema & Application Rollback Required
-1. Put the application in maintenance mode and stop `scripts/outbox-worker.php`.
-2. Redeploy previous `main` commit (`6b8cdf3b`).
+1. Put the app in maintenance mode and stop `payment-outbox-worker`.
+2. Roll back HostForge app to Deployment `#179` (`6b8cdf3b`).
 3. Either:
-   - **Preferred (Cleanest under `@@log_bin = 0` when no post-cutover financial transactions occurred):** Restore the verified pre-cutover logical backups `./backups/${TS}/pms_core_db_${TS}.sql` and `./backups/${TS}/pms_payment_db_${TS}.sql`.
-   - **Targeted Additive Rollback (if post-cutover traffic must be preserved):** Run each `-rollback.sql` script strictly in **reverse order** (`B-14` down to `B-01`, then `A-11` down to `A-01`), verifying zero orphaned triggers or foreign keys after each step.
-4. Verify `GET /health.php?mode=ready` returns `200` and re-open application traffic.
+   - **Preferred (Cleanest under `@@log_bin = 0` if no post-cutover financial postings occurred):** Restore `./backups/${TS}/pms_core_db_${TS}.sql` and `./backups/${TS}/payment_db_${TS}.sql`.
+   - **Targeted Additive Rollback (if post-cutover transactions must be preserved):** Run each `-rollback.sql` strictly in **reverse order** (`B-14` down to `B-01`, then `A-11` down to `A-01`), verifying zero orphaned triggers/FKs.
+4. Confirm `GET /health.php?mode=ready` -> `200 OK` and reopen traffic.
