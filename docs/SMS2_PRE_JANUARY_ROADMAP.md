@@ -64,10 +64,11 @@ This table tracks every prerequisite from `EXTRACTION_PLAN.md` (`S0-1` to `S0-8`
 
 ---
 
-## Phase 2D — OR-03 Atomic Adjustment Posting, Student Credit Ledger & As-Of Reporting
-- [ ] Upgrade `BillingCorrectionRequestService` from approval-intent-only to full atomic append-only compensating adjustment posting upon `accounting_manager` approval (Maker-Checker, zero threshold, immutable originals).
-- [ ] Add `student_credit` append-only ledger (owned by Payment & Ledger per `G-3`, separate from outstanding balances, never auto-expires, aging & unclaimed credit report, no automatic cross-bill application).
-- [ ] Implement shared exact-centavo balance read model consumed consistently across SOA, Cashier, Online Payment, Student Account (per-term + consolidated + credit), and Historical As-Of Reporting (`Asia/Manila`).
+## Phase 2D — OR-03 Atomic Adjustment Posting, Student Credit Ledger & As-Of Reporting — **COMPLETED (2026-12-20)**
+- [x] Added additive MariaDB migration set `or03-ledger-credit-{preflight,migration,validation,rollback}.sql` + `or03-ledger-credit-schema-impact.md` (`billing_adjustments`, `billing_allocation_reversals`, `student_credit_ledger`, all protected by `BEFORE UPDATE`/`BEFORE DELETE` append-only triggers).
+- [x] Upgraded `BillingCorrectionRequestService` to 100% `PaymentMoney` exact integer centavos, mandatory OR-03 evidence (`evidence_reference`, `evidence_file_ref`, `reason`), `source_module` (`BILLING`|`LEDGER`|`PAYMENT_CONCERN`), and atomic idempotent `postApprovedAdjustment()` + `decideAndPost()` (appending immutable Debit/Credit adjustments and transferring excess allocated payments atomically to `student_credit_ledger` without ever mutating original `billing_items` or `payment_allocations`).
+- [x] Built `StudentCreditLedgerService` (`G-3` Payment & Ledger owned: separate from outstanding balances, never auto-expires, never auto-applied across bills, Maker-Checker enforced on applications/refunds, FIFO aging & unclaimed credit report) and `StudentBalanceReadModelService` (single exact-centavo balance read model across multi-term Student Account + Historical As-Of Reporting in `Asia/Manila`).
+- [x] Wired `api/accounting/billing-corrections.php`, `api/accounting/financial-position-asof.php`, and Manager UI `billing-correction-approvals.js` (`SMS2MoneyFormat` + `smsPopup`). Verified 10 suites (**908/908 checks PASS**, incl. `or03-ledger-credit-asof` 47 on MariaDB 11.8.8, `or03-workflow` 21, and `no-float` 206).
 
 ---
 

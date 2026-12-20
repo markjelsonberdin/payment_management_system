@@ -68,6 +68,11 @@ foreach (array_merge(glob($root.'/modules/payment/includes/billing/ready/*.php')
     $root.'/modules/payment/includes/ConvenienceFeeService.php',
     $root.'/modules/payment/includes/FeeSetupService.php',
     $root.'/modules/payment/includes/PaymentValidationService.php',
+    $root.'/modules/payment/includes/BillingCorrectionRequestService.php',
+    $root.'/modules/payment/includes/StudentCreditLedgerService.php',
+    $root.'/modules/payment/includes/StudentBalanceReadModelService.php',
+    $root.'/modules/payment/api/accounting/billing-corrections.php',
+    $root.'/modules/payment/api/accounting/financial-position-asof.php',
     $root.'/modules/payment/api/paymongo/create-qr-payment.php',
 ]) as $file) {
     $noFloat('FS-T13b/OR-03/Phase2A '.basename($file), $code((string)file_get_contents($file)));
