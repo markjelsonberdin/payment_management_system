@@ -2,7 +2,7 @@
 
 **Repository:** `markjelsonberdin/payment_management_system`  
 **Active Rebuild Branch:** `full-fcking-rebuild-deadline-before-january`  
-**Last Updated:** 2026-12-20  
+**Last Updated:** 2026-12-21  
 **Language Policy:** All repository documentation (`.md` files) is maintained strictly in professional English.
 
 ---
@@ -13,8 +13,8 @@
 |---|---|
 | [../CLAUDE.md](../CLAUDE.md) | Permanent engineering rules, 6-role RBAC baseline, financial integrity invariants, security standards, and Git/production safety rules. |
 | [../README.md](../README.md) | Repository directory architecture showing clean separation of REST APIs, Portal APIs, Domain Services, and Extraction Packages. |
-| [roadmap/SMS2_REBUILD_MASTER_VISION.md](roadmap/SMS2_REBUILD_MASTER_VISION.md) | End-to-end rebuild architecture vision and Phase 1–6 completion inventory. |
-| [roadmap/SMS2_PRE_JANUARY_ROADMAP.md](roadmap/SMS2_PRE_JANUARY_ROADMAP.md) | Unified Phase-based Pre-January Rebuild & Microservices Transition Roadmap (`S0-1..S0-8`, `V-00..V-14`, Phases 1–6 completed & verified). |
+| [roadmap/SMS2_REBUILD_MASTER_VISION.md](roadmap/SMS2_REBUILD_MASTER_VISION.md) | End-to-end rebuild architecture vision and Phase 1–7 completion inventory (v3.1). |
+| [roadmap/SMS2_PRE_JANUARY_ROADMAP.md](roadmap/SMS2_PRE_JANUARY_ROADMAP.md) | Unified Phase-based Pre-January Rebuild & Microservices Transition Roadmap (`S0-1..S0-8`, `V-00..V-14`, Phases 1–7 completed & live on Staging). |
 | [roadmap/SMS2_PRODUCTION_CUTOVER_RUNBOOK.md](roadmap/SMS2_PRODUCTION_CUTOVER_RUNBOOK.md) | Ordered production migration, pre-migration backup (`@@log_bin = 0`), HostForge `G0` parity, 6-role smoke verification, and rollback runbook. |
 
 ---
@@ -40,6 +40,7 @@
 | **School Sales** | [specs/school-sales-business-rules.md](specs/school-sales-business-rules.md) | Approved Baseline (v1.1) |
 | **Payment Concerns & OCR** | [specs/sms2-payment-concern-specification.md](specs/sms2-payment-concern-specification.md) | Approved Baseline (v1.1, Option A) |
 | **Google OCR Boundary** | [specs/google-ocr-rest-migration-boundary.md](specs/google-ocr-rest-migration-boundary.md) | Approved Baseline |
+| **UI/UX & Responsive Design System** | [specs/SMS2_MASTER_UI_UX_DESIGN_SYSTEM.md](specs/SMS2_MASTER_UI_UX_DESIGN_SYSTEM.md) | Approved Baseline (Production MIS Admin UI + `smsPopup` zero-banner rules) |
 
 ---
 

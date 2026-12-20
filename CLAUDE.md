@@ -5,7 +5,7 @@ These instructions define the engineering standards, business rules, architectur
 
 You MUST follow these rules throughout the project. Do not ignore, override, or silently reinterpret them.
 
-**Working location & active rebuild branch (updated 2026-12-20):** Active rebuild development runs on branch `full-fcking-rebuild-deadline-before-january` in `C:\xampp\htdocs\SMS2_system` (cut from `rebuild/future-payment-system` @ `7271b102`). Production `main` (`6b8cdf3b`) remains untouched until all rebuild modules, migrations, and regression tests are complete. Authoritative English documentation is indexed in `docs/README.md`, with the unified rebuild roadmap in `docs/SMS2_REBUILD_MASTER_VISION.md`.
+**Working location & active rebuild branch (updated 2026-12-21):** Active rebuild development runs on branch `full-fcking-rebuild-deadline-before-january` in `C:\xampp\htdocs\SMS2_system` (cut from `rebuild/future-payment-system` @ `7271b102`, deployed to isolated HostForge Staging `payment-staging`). Production `main` (`6b8cdf3b`) remains untouched until owner staging sign-off and explicit Step 3 cutover authorization. Authoritative English documentation is indexed in `docs/README.md`, with the unified rebuild roadmap in `docs/roadmap/SMS2_REBUILD_MASTER_VISION.md` and locked canonical rules in `docs/specs/SMS2_CANONICAL_BUSINESS_RULES_BASELINE.md`.
 
 ---
 
@@ -113,7 +113,7 @@ Primary technologies include:
 
 Payment integration:
 - PayMongo QR Ph is the supported online payment method for academic/student portal payments.
-- School Sales is strictly **CASH ONLY**; PayMongo QR Ph and other digital payment methods are excluded from School Sales (`docs/school-sales-business-rules.md`).
+- School Sales is strictly **CASH ONLY**; PayMongo QR Ph and other digital payment methods are excluded from School Sales (`docs/specs/school-sales-business-rules.md`).
 - Do not introduce direct card, GCash, or Maya integrations without explicit approval.
 - A verified signed PayMongo webhook is authoritative for online payment confirmation.
 - Implement idempotency to prevent duplicate payment posting.
@@ -121,14 +121,14 @@ Payment integration:
 - Preserve transaction references and payment traceability.
 
 OCR and Bank Verification:
-- Google Vision uses `DOCUMENT_TEXT_DETECTION` for document text extraction and is strictly **Manual Scan Only** (never auto-scan upon student upload; triggered manually by authorized Accounting Staff when needed, per `docs/sms2-payment-concern-specification.md`).
+- Google Vision uses `DOCUMENT_TEXT_DETECTION` for document text extraction and is strictly **Manual Scan Only** (never auto-scan upon student upload; triggered manually by authorized Accounting Staff when needed, per `docs/specs/sms2-payment-concern-specification.md`).
 - AUB bank records and imported AUB CSV data are the authoritative source of truth for bank-side payment verification.
 - OCR output and uploaded receipts are supporting evidence only; OCR must never auto-populate Accounting-verified fields or independently authorize, resolve, or post a payment.
 - Keep OCR disabled until its configuration, security, quota, and operational readiness are established.
 
 # 5. Canonical Roles and RBAC
 
-Use these **six** canonical roles (authoritative decision record: `docs/accounting-authority-and-rbac-decisions.md`, OR-01 through OR-05):
+Use these **six** canonical roles (authoritative decision record: `docs/specs/accounting-authority-and-rbac-decisions.md`, OR-01 through OR-05):
 
 | Role | Responsibility |
 |---|---|
@@ -147,7 +147,7 @@ Rules:
 - Accounting Admin owns Fee Version activation (OR-02) and must **not** approve Bulk Billing (OR-05) or override Accounting Manager approval.
 - Accounting Officer is the operational Maker and cannot approve their own Bulk Billing runs or OR-03 posted corrections.
 - Cashier cannot approve their own refund or void requests (OR-04) or edit School Sales product prices.
-- Payment Concerns use granular capability-based permissions (`payment_concern.*`, see `docs/sms2-payment-concern-specification.md`).
+- Payment Concerns use granular capability-based permissions (`payment_concern.*`, see `docs/specs/sms2-payment-concern-specification.md`).
 
 Every sensitive backend action must enforce server-side authorization.
 
@@ -205,7 +205,7 @@ Do not arbitrarily modify:
 - Existing paid amounts.
 - Financial transaction history.
 
-Do not introduce a reversal, refund, or correction workflow outside the approved OR-03 / OR-04 financial design (`docs/or03-financial-adjustment-technical-specification.md` and `docs/sms2-billing-process.md`).
+Do not introduce a reversal, refund, or correction workflow outside the approved OR-03 / OR-04 financial design (`docs/or03/or03-financial-adjustment-technical-specification.md` and `docs/specs/sms2-billing-process.md`).
 
 Posted Financial Correction Boundary (Owner-Approved Option A — 2026-12-20):
 - Every financial correction affecting an **already-posted** financial record (including Billing, Ledger, and Payment Concern posted-record adjustments) requires **Accounting Manager** independent approval (Maker-Checker, zero monetary threshold, append-only compensating adjustment with mandatory evidence).
@@ -215,7 +215,7 @@ Posted Financial Correction Boundary (Owner-Approved Option A — 2026-12-20):
 
 # 8. Fee Setup Rules
 
-Authoritative specification: `docs/sms2-fee-setup-specification.md`.
+Authoritative specification: `docs/specs/sms2-fee-setup-specification.md`.
 
 Approved Fee Setup hierarchy:
 

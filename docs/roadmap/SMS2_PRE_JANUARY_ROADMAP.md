@@ -1,7 +1,8 @@
 # SMS2 Payment Management System — Unified Pre-January Rebuild & Microservices Transition Roadmap
 
-**Version:** 3.0 (All Phases 1–6 Complete & Verified — Ready for Owner Cutover Authorization)  
-**Branch:** `full-fcking-rebuild-deadline-before-january`  
+**Version:** 3.1 (Phases 1–7 Complete & Live on HostForge Staging Preview — Ready for Step 3 Production Cutover Authorization)  
+**Branch:** `full-fcking-rebuild-deadline-before-january` (pushed to `origin`)  
+**Last Updated:** 2026-12-21  
 **Target Window:** Completed ahead of January 1, 2027 (Ready for cross-group SMS2 integration & controlled `main` cutover)  
 **Architecture Direction:** ADR-001 Hybrid — **Microservices-First** (*Contract first -> Process split second -> Data split last*; Strangler pattern through `/api/v1` and `/internal/v1`; Billing & Ledger co-deployed as Financial Core and never extracted first).  
 **Production Safety Rule:** `main` (`6b8cdf3b`) and HostForge production remain completely untouched until the owner grants explicit merge/deploy authorization.
@@ -74,7 +75,7 @@ This table tracks every prerequisite from `EXTRACTION_PLAN.md` (`S0-1` to `S0-8`
 
 ## Phase 4B — Strangler API Gateway (`/api/v1` & `/internal/v1`) + `S0-7` Auth — **COMPLETED (`c8b63076`)**
 - [x] Built `ServiceGatewayMiddleware.php` (HMAC-SHA256 auth + sliding-window `429` rate limiter + `X-Student-Ref` resolver), `StranglerGatewayRouter.php` (routing all `/api/v1` Student Portal, Registrar, Enrollment, SMS2 Core notifications closing `V-07`, and `/internal/v1` contracts via `InProcessPaymentLedger` so `V-01` stays 100% closed), and `InternalHttpAdapters.php`.
-- [x] Published `docs/SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md` for immediate cross-group SMS2 integration.
+- [x] Published `docs/api/SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md` for immediate cross-group SMS2 integration (and separated controllers under `api/v1/controllers/` & `internal/v1/controllers/` in `39e147e4`).
 
 ## Phase 5 — Low-Risk Microservice Extraction Packages & Security Hardening — **COMPLETED (`5d78438f`)**
 - [x] Packaged container-ready extraction apps under `services/notification/`, `services/ocr-worker/`, and `services/fee-catalogue/` (each with `Dockerfile`, `/health.php`, entrypoint/worker, `README.md`).
@@ -83,16 +84,23 @@ This table tracks every prerequisite from `EXTRACTION_PLAN.md` (`S0-1` to `S0-8`
 ## Phase 6 — Full MariaDB 11.8.8 + 10.4.32 UAT Matrix, Cutover Runbook & Readiness Gate — **COMPLETED (2026-12-20)**
 - [x] Executed full consolidated **35-suite regression & concurrency stress matrix** on **MariaDB 11.8.8 (`innodb_snapshot_isolation = ON`)**: **35/35 suites PASS (2,599+ assertions, 0 failures)** — including direct PHP-CGI RBAC, 25/25 truly parallel Academic Term races, 5,265/5,265 concurrent Published Fee Schedule reads, 10-round Payment Concern Verify ledger concurrency, PayMongo webhook & Cashier walk-in ledger tests, and snapshot-isolation conflict checks.
 - [x] Executed cross-version compatibility matrix on an isolated **MariaDB 10.4.32** instance covering all 8 rebuild MariaDB migration/service suites (Phases 2C–5): **8/8 suites PASS (382/382 assertions, 0 failures)**.
-- [x] Authored ordered production cutover, backup (`@@log_bin = 0`), HostForge `G0` parity, and rollback runbook: `docs/SMS2_PRODUCTION_CUTOVER_RUNBOOK.md`.
-- [x] Ready for explicit owner authorization to push `full-fcking-rebuild-deadline-before-january`, merge into `main`, and execute controlled HostForge cutover.
+- [x] Authored ordered production cutover, backup (`@@log_bin = 0`), HostForge `G0` parity, and rollback runbook: `docs/roadmap/SMS2_PRODUCTION_CUTOVER_RUNBOOK.md`.
+- [x] Completed read-only HostForge `G0` platform verification (`Q-2`, `Q-6`, `Q-11`, `Q-12`) and updated Cutover Runbook to v2.0 (`c9cb404b`).
+
+## Phase 7 — Canonical Rules Lock, Live HostForge Staging Preview, UI/RBAC Alignment & Pre-Cutover Fixes — **COMPLETED (2026-12-20..21)**
+- [x] Locked owner-approved `Finalized` / `Implementation` / `Pending` classification across all domains in `docs/specs/SMS2_CANONICAL_BUSINESS_RULES_BASELINE.md` (`24394821`).
+- [x] Provisioned isolated HostForge Staging Preview (`payment-staging`) backed by `pms_core_db_staging_test` & `pms_payment_db_staging_test` (`97` tables, `43` triggers, 6 synthetic `stg_*` accounts) via zero-PII `staging_payment_schema.sql` & `scripts/bootstrap-staging-db.php` (`a04d7610`).
+- [x] Hardened strict role-scoped sidebar RBAC (`includes/sidebar.php`, `modules/payment/index.php`), added Cashier School Sales Portal nav, and moved Full Financial Insights + stacked Digital/Cash Collection Movement bar chart to Accounting Manager (`9f592be8`, `0a66081d`).
+- [x] Built live MariaDB Accounting Admin (`Fee Setup & Term Readiness`) and Accounting Officer (`Billing & Payment Operations`) dashboards and unified all role dashboards with Production MIS Admin's rounded-card header & `3px` top-accent KPI visual system (`6f447944`, `fdec7a09`, `91f43624`, `docs/specs/SMS2_MASTER_UI_UX_DESIGN_SYSTEM.md`).
+- [x] Fixed `AccountingReportingPeriod::fromRequest` `period=year` `cal_days_in_month` HTTP 500 bug (`6f447944`), fixed `MisOverviewService` 4-role `IN (?,?,?)` SQL placeholder bug, and removed inline alert banners in favor of `smsPopup.notify()` per `CLAUDE.md §14` (`995bb2fc`).
 
 ---
 
-# 3. Remaining External / Post-Cutover Dependencies
+# 3. Remaining Pre-Cutover & External Dependencies
 
 | Category | Item | Owner / Trigger |
 |---|---|---|
-| **Cutover Approval** | Push rebuild branch, open PR / merge to `main`, execute `docs/SMS2_PRODUCTION_CUTOVER_RUNBOOK.md` on HostForge | Repository owner explicit approval |
-| **HostForge Platform (`G0`)** | Confirm `Q-2` (multi-app containers), `Q-6` (worker/cron), `Q-11` (PHP version), `Q-12` (DB map) and live read-only preflight (`G0-08`/`G0-09`) | Owner + HostForge console |
-| **External SMS2 Groups** | Live integration wiring from Student Portal, Registrar, Enrollment, and SMS2 Core using `docs/SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md` | Cross-group teams (January integration) |
-| **Deferred Domain Specs** | Per-unit tuition `FS-T16` (waits on Curriculum Dept units API) & Departmental Fees billing (`DEP-2..4`) | Post-integration roadmap |
+| **Staging Sign-Off** | Complete final 6-role visual & workflow review on live HostForge Staging (`payment-staging`) | Repository owner |
+| **Step 3 Production Cutover** | Run live `G0-08`/`G0-09` check & mandatory `mariadb-dump` backups (`@@log_bin = 0`), add `'payment_db'` to 10 Stage B guards, execute Stage A/B/C migrations, add 4 env vars on `payment-2`, merge into `main` (Deployment `#180`), and start `payment-outbox-worker` (`docs/roadmap/SMS2_PRODUCTION_CUTOVER_RUNBOOK.md`) | Explicit owner cutover authorization |
+| **External SMS2 Groups** | Live integration wiring from Student Portal, Registrar, Enrollment, and SMS2 Core using `docs/api/SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md` | Cross-group teams (January integration) |
+| **Deferred Governance / Specs** | `FS-03` (Pending in Canonical Baseline), BIR OR series format, `Q-13` legacy modules, per-unit tuition `FS-T16` (Curriculum Dept), Departmental Fees (`DEP-2..4`) | Post-cutover roadmap |
