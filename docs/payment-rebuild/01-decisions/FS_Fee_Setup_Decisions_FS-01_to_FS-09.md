@@ -1,3 +1,5 @@
+> **2026-12-20 Business Rules Alignment Notice:** This file is preserved as the historical technical decision register for `FS-01` through `FS-09`. For authoritative business rules, hierarchy terminology (`Academic Year + Semester -> Fee Category -> Fee Group -> Fee Type -> Fee Version`), Non-Academic Fee Groups (`Miscellaneous`, `Supplementary`, `Laboratory Fee`, `RFID Fee`, `SSC Membership`), and role boundaries (Accounting Admin exclusively manages and activates Fee Versions; `accounting_manager` approves Bulk Billing under OR-05), refer to [`docs/sms2-fee-setup-specification.md`](../../sms2-fee-setup-specification.md) and [`docs/accounting-authority-and-rbac-decisions.md`](../../accounting-authority-and-rbac-decisions.md). Where earlier wording in this file conflicts with the 2026-12-20 Master Specification, the Master Specification governs.
+
 # SMS2 Payment Management System
 # Fee Setup Decisions (FS-01 to FS-09)
 

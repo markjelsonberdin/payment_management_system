@@ -1,3 +1,5 @@
+> **2026-12-20 Business Rules Alignment Notice:** Technical ledger invariants in this file (`PaymentLedgerPosting`, `S0-2a`/`S0-2b`/`S0-2c`, centavo precision, idempotency) remain active engineering references. **Authority Update:** Rule `L-15` (earlier "second Accounting Officer" proposal for reversals/refunds) is **superseded** by OR-01/OR-03/OR-04: **`accounting_manager`** is the active, mandatory independent approval authority for all reversals, refunds, Cashier/School Sales voids, and posted financial corrections across all modules (including Payment Concern posted-record adjustments under Option A). Student Credit never automatically expires. Refer to [`docs/sms2-billing-process.md`](../../sms2-billing-process.md), [`docs/or03-financial-calculation-foundation.md`](../../or03-financial-calculation-foundation.md), and [`docs/accounting-authority-and-rbac-decisions.md`](../../accounting-authority-and-rbac-decisions.md).
+
 # SPEC-30 — Payment History and Ledger
 
 | Field | Value |

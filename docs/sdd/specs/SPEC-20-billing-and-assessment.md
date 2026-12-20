@@ -1,3 +1,5 @@
+> **2026-12-20 Business Rules Alignment Notice:** Technical data-model invariants in this file (immutable `billing_items` snapshots, `one_time_fee_ledger`, `FS-T12`/`FS-T13`/`FS-T14`) remain valuable engineering references. For authoritative operational business rules—including Bulk Billing run-level approval by the active **`accounting_manager`** role (OR-05), 24-hour configurable Registrar freshness, frozen submission snapshots, 7-day approval expiration, atomic all-or-nothing posting, Supplemental Bulk Billing runs, and OR-03 posted financial corrections—refer to [`docs/sms2-billing-process.md`](../../sms2-billing-process.md) and [`docs/accounting-authority-and-rbac-decisions.md`](../../accounting-authority-and-rbac-decisions.md). Where this November 2026 spec conflicts with the 2026-12-20 baseline, the 2026-12-20 baseline governs.
+
 # SPEC-20 — Billing and Assessment
 
 | Field | Value |

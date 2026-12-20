@@ -1,7 +1,13 @@
 # Payment Rebuild Documentation Index
 
-## Current guide
-`MASTER_REBUILD_PLAN.md` is the current rebuild guide. `IMPLEMENTATION_EXECUTION_PLAN.docx` contains the execution reference. Earlier Blueprint and supplied inventories are historical/supporting sources under `00-baseline/` and do not replace current verification.
+## Current Authoritative Guide (Updated 2026-12-20)
+The authoritative documentation index is [`docs/README.md`](../README.md), and the active rebuild blueprint is [`docs/SMS2_REBUILD_MASTER_VISION.md`](../SMS2_REBUILD_MASTER_VISION.md). The four locked business-rule specifications are:
+- [`docs/sms2-billing-process.md`](../sms2-billing-process.md)
+- [`docs/sms2-fee-setup-specification.md`](../sms2-fee-setup-specification.md)
+- [`docs/school-sales-business-rules.md`](../school-sales-business-rules.md)
+- [`docs/sms2-payment-concern-specification.md`](../sms2-payment-concern-specification.md)
+
+The earlier October 2026 `MASTER_REBUILD_PLAN.md`, `00-baseline/REBUILD_BLUEPRINT.md`, `01-decisions/PERMISSION_CATALOG.md`, and `01-decisions/RBAC_MATRIX_DRAFT.md` were deleted as superseded 4-role drafts. Technical evidence, test reports (`03-tests/`), architecture specs (`05-architecture/`), and historical Phase 0 records remain below for reference.
 
 ## Phase 0 status
 - P0-A source baseline: complete as a local snapshot.

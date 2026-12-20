@@ -1,6 +1,6 @@
 # Google OCR integration boundary for the future REST API
 
-Status: planning note only. The current Student Portal remains in place; this document does not authorize its removal or add API endpoints.
+Status: aligned architecture and integration boundary note (updated 2026-12-20 to align with `docs/sms2-payment-concern-specification.md`). The current Student Portal remains in place until the `/api/v1` migration is verified; this document does not authorize its premature removal.
 
 ## Configuration ownership
 
@@ -20,7 +20,7 @@ These remain shared Payment backend responsibilities and must not be duplicated 
 - `ReceiptParserService` and `ReceiptEvidenceService`: normalized payment evidence and duplicate/discrepancy indicators.
 - `OcrTechnicalStatusService`: shared MIS Admin and dashboard readiness reporting.
 
-Accounting remains the human decision-maker. OCR evidence may support a concern review, but it must never automatically verify, reject, hold, or post a payment.
+Accounting remains the human decision-maker. **Google Vision OCR is strictly Manual Scan Only** — receipts must never be scanned automatically on student upload or concern submission; authorized Accounting Staff manually trigger `Run Google Vision OCR Scan` (and optional reruns) when needed. AUB bank records and imported AUB CSV data are the authoritative source of truth for bank-side payment verification. OCR evidence supports human review only and must never auto-populate Accounting-verified fields or automatically verify, reject, hold, or post a payment. Any adjustment to an already-posted financial record initiated from a Payment Concern requires Accounting Manager approval under OR-03 (Option A).
 
 ## Current Student Portal dependencies
 
@@ -42,7 +42,7 @@ When the Student Portal is replaced, the API should:
 6. For any future authorized scan route, enforce actor/concern permissions and rate limits, then call `ReceiptOcrProcessor` so reservation, quota, cache, idempotency, audit, and evidence rules cannot be bypassed.
 7. Return only the minimum OCR evidence and review indicators needed by the authorized caller. Receipt bytes, raw provider payloads, credential material, and storage paths remain private.
 
-Use API authentication scopes/claims that map to existing Payment permissions: student concern operations must be limited to the authenticated student's own concern; staff receipt/OCR evidence operations require the existing evidence-review authority; approval, rejection, hold, and verification retain their distinct decision permissions. Do not introduce a broader OCR permission that grants payment-decision authority.
+Use API authentication scopes/claims that map to the approved granular Payment Concern permissions (`payment_concern.view`, `payment_concern.review`, `payment_concern.verify`, `payment_concern.request_information`, `payment_concern.resolve`, `payment_concern.reject`, `payment_concern.reassign`, `payment_concern.escalate`, `payment_concern.financial_correction`, `payment_concern.bank_link`). Student concern operations must be limited to the authenticated student's own concern; staff OCR scans require review authority (`payment_concern.review` / legacy `payment.concern.evidence.review`); unposted bank-verified billing applications (`Apply to Billing`) require `payment_concern.verify`; and corrections to already-posted records require `payment_concern.financial_correction` plus independent Accounting Manager approval (OR-03 Option A). Do not introduce a broader OCR permission that grants payment-decision authority.
 
 ## Database and migration boundary
 

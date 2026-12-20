@@ -5,7 +5,7 @@ These instructions define the engineering standards, business rules, architectur
 
 You MUST follow these rules throughout the project. Do not ignore, override, or silently reinterpret them.
 
-**Working location (owner, 2026-11-13):** future Claude Code sessions for the Payment rebuild run from `D:\Payment-Rebuild-Lab\workspace\payment-future-system`. The rebuild decision records live in `docs/payment-rebuild/` of this worktree. The copy of this file in `C:\xampp\htdocs\SMS2_system` stays in place for the main-line working copy.
+**Working location & active rebuild branch (updated 2026-12-20):** Active rebuild development runs on branch `full-fcking-rebuild-deadline-before-january` in `C:\xampp\htdocs\SMS2_system` (cut from `rebuild/future-payment-system` @ `7271b102`). Production `main` (`6b8cdf3b`) remains untouched until all rebuild modules, migrations, and regression tests are complete. Authoritative English documentation is indexed in `docs/README.md`, with the unified rebuild roadmap in `docs/SMS2_REBUILD_MASTER_VISION.md`.
 
 ---
 
@@ -112,38 +112,42 @@ Primary technologies include:
 - Google Cloud Vision OCR
 
 Payment integration:
-- PayMongo QR Ph is the supported online payment method.
+- PayMongo QR Ph is the supported online payment method for academic/student portal payments.
+- School Sales is strictly **CASH ONLY**; PayMongo QR Ph and other digital payment methods are excluded from School Sales (`docs/school-sales-business-rules.md`).
 - Do not introduce direct card, GCash, or Maya integrations without explicit approval.
 - A verified signed PayMongo webhook is authoritative for online payment confirmation.
 - Implement idempotency to prevent duplicate payment posting.
 - Never trust a frontend success response as proof of payment.
 - Preserve transaction references and payment traceability.
 
-OCR:
-- Google Vision uses `DOCUMENT_TEXT_DETECTION` for document text extraction.
-- OCR must not independently authorize or approve a payment.
-- OCR results require the appropriate verification workflow.
+OCR and Bank Verification:
+- Google Vision uses `DOCUMENT_TEXT_DETECTION` for document text extraction and is strictly **Manual Scan Only** (never auto-scan upon student upload; triggered manually by authorized Accounting Staff when needed, per `docs/sms2-payment-concern-specification.md`).
+- AUB bank records and imported AUB CSV data are the authoritative source of truth for bank-side payment verification.
+- OCR output and uploaded receipts are supporting evidence only; OCR must never auto-populate Accounting-verified fields or independently authorize, resolve, or post a payment.
 - Keep OCR disabled until its configuration, security, quota, and operational readiness are established.
 
 # 5. Canonical Roles and RBAC
 
-Use these canonical roles:
+Use these **six** canonical roles (authoritative decision record: `docs/accounting-authority-and-rbac-decisions.md`, OR-01 through OR-05):
 
 | Role | Responsibility |
 |---|---|
-| `mis_admin` | Technical administration, system configuration, integration, and authorized user access management |
-| `accounting_admin` | Fee and financial policy authority, configuration, and financial oversight |
-| `accounting_officer` | Billing, invoicing, payment concerns, and routine reconciliation |
-| `cashier` | Walk-in collections, receipts, and school item sales |
-| `student` | Student-facing payment information and authorized payment functions |
+| `mis_admin` | Technical administration, system configuration, integrations (PayMongo, OCR), security monitoring, and authorized staff user access management |
+| `accounting_admin` | Fee policy and catalog ownership (Fee Categories, Fee Groups, Fee Types, Fee Versions, Fee Version activation under OR-02, Academic Terms), School Sales catalog/pricing/inventory configuration, and Payment Concern availability overrides |
+| `accounting_manager` | **Active required canonical role (OR-01).** Independent financial Checker and approval authority: approves Bulk Billing runs in one action (`billing.bulk.approve`, OR-05), approves OR-03 posted financial corrections across all modules (including Payment Concern posted-record adjustments under Option A), approves refunds/reversals and Cashier/School Sales void/refund requests (OR-04), and handles escalated cash reconciliation discrepancies |
+| `accounting_officer` | Operational Maker: Individual Billing, Bulk Billing Draft preparation/submission/resubmission, Payment Concern investigation/verification/unposted billing application, AUB Bank Reconciliation, School Sales daily cash reconciliation verification, and OR-03 correction requests |
+| `cashier` | Front-counter walk-in payment collections, official receipts, Cash-Only School Sales checkout and physical release, refund/void request submission, and daily cash closing |
+| `student` | Student-facing self-service: view open-term & consolidated balances, Student Credit, payment history, digital receipts, PayMongo QR Ph payments, and Payment Concern submissions |
 
 Rules:
 - Do not reintroduce deprecated roles such as `finance` or `payment_admin` as authoritative PMS roles.
-- MIS Admin manages authorized Accounting Admin, Accounting Officer, and Cashier accounts.
+- `accounting_manager` is a required, active canonical role across all modules (never substitute `accounting_admin` or `accounting_officer` as a fallback approver).
+- MIS Admin manages authorized staff accounts and has zero financial approval authority.
 - Student is not part of the staff Roles & Permissions management interface.
-- Accounting Admin is not responsible for routine reconciliation or bulk-run approval.
-- Accounting Officer owns operational billing work.
-- Cashier permissions must remain limited to authorized collection and sales functions.
+- Accounting Admin owns Fee Version activation (OR-02) and must **not** approve Bulk Billing (OR-05) or override Accounting Manager approval.
+- Accounting Officer is the operational Maker and cannot approve their own Bulk Billing runs or OR-03 posted corrections.
+- Cashier cannot approve their own refund or void requests (OR-04) or edit School Sales product prices.
+- Payment Concerns use granular capability-based permissions (`payment_concern.*`, see `docs/sms2-payment-concern-specification.md`).
 
 Every sensitive backend action must enforce server-side authorization.
 
@@ -201,19 +205,28 @@ Do not arbitrarily modify:
 - Existing paid amounts.
 - Financial transaction history.
 
-Do not introduce a reversal, refund, or correction workflow without the appropriate approved financial design.
+Do not introduce a reversal, refund, or correction workflow outside the approved OR-03 / OR-04 financial design (`docs/or03-financial-adjustment-technical-specification.md` and `docs/sms2-billing-process.md`).
 
-For future billing corrections, preserve the original billing records and use append-only adjustment and credit records rather than silently rewriting historical transactions.
+Posted Financial Correction Boundary (Owner-Approved Option A — 2026-12-20):
+- Every financial correction affecting an **already-posted** financial record (including Billing, Ledger, and Payment Concern posted-record adjustments) requires **Accounting Manager** independent approval (Maker-Checker, zero monetary threshold, append-only compensating adjustment with mandatory evidence).
+- Routine Payment Concern handling and applying a newly verified **unposted** bank payment (`Apply to Billing`) do not require second-person approval.
+- Student Credit is maintained separately from outstanding balances, never automatically expires, and is never automatically applied to unrelated bills.
+- Historical as-of financial reporting must reconstruct official posted/verified state as of the selected timestamp in `Asia/Manila`.
 
 # 8. Fee Setup Rules
 
-Fee Setup must maintain a clear separation between:
+Authoritative specification: `docs/sms2-fee-setup-specification.md`.
 
-1. Master Fee (`fees`): stable fee identity.
-2. Fee Version (`fee_versions`): term-specific fee configuration.
-3. Fee Applicability (`fee_applicability`): students or groups covered by a fee.
+Approved Fee Setup hierarchy:
 
-Do not mix these responsibilities.
+`Academic Year + Semester -> Fee Category -> Fee Group -> Fee Type -> Fee Version`
+
+- **Fee Categories:** Only `Academic` and `Non-Academic`.
+- **Non-Academic Fee Groups:** Include `Miscellaneous`, `Supplementary`, `Laboratory Fee`, `RFID Fee`, and `SSC Membership`.
+- **Fee Requirement:** All applicable fees in current operational scope are **Mandatory** (no Optional fees, no active Discounts, no Scholarships; historical discount rows remain preserved read-only).
+- **Fee Behavior:** `Standard` or `One-Time` (once per student lifetime; incomplete historical One-Time evidence places the affected student on hold pending verification).
+- **Fee Version Lifecycle:** `DRAFT -> ACTIVE -> SUPERSEDED -> ARCHIVED`. Only Accounting Admin manages and activates Fee Versions (`fee.view`, `fee.manage`, `fee.activate`, OR-02); no separate Manager activation approval exists; activation never auto-assesses students.
+- **Terminology Mapping (Legacy Tables -> UI Labels):** `fee_groups` = Fee Category, `fee_categories` = Fee Group, `fees` = Fee Type.
 
 Keep these concepts separate:
 
@@ -221,12 +234,10 @@ Keep these concepts separate:
 |---|---|
 | Behavior | Standard or One-Time |
 | Calculation Basis | Fixed or Per Unit |
-| Required Status | Required or Optional |
+| Requirement | Mandatory only (no Optional fees in active scope) |
 | Applicability | Who is eligible or covered |
 | Allocation Priority | Which fee receives payment allocation first |
 | Display Order | How fees appear in the interface |
-
-> **2026-11-13 note:** the "Required Status: Required or Optional" row above is **superseded by J4** for new fee configuration: every Fee Breakdown is mandatory, Optional is removed from the new editor (FS-T10), and legacy Optional data stays frozen (OD-1). See `docs/payment-rebuild/01-decisions/FS_Fee_Setup_Decisions_FS-01_to_FS-09.md`. The rule below that `is_required` never represents applicability still applies.
 
 Important:
 - `is_required` must never be used to represent student applicability.
