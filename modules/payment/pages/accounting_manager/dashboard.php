@@ -31,8 +31,9 @@ renderBreadcrumbs($breadcrumbs);
     </header>
     <nav class="d-flex flex-wrap gap-2 mb-4" aria-label="Accounting Manager financial oversight">
         <a class="btn btn-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php', ENT_QUOTES, 'UTF-8') ?>">Bulk Billing Approvals</a>
-        <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/collection-reporting-analytics.php', ENT_QUOTES, 'UTF-8') ?>">Collection Reports</a>
+        <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/collection-reporting-analytics.php', ENT_QUOTES, 'UTF-8') ?>">Collection &amp; School Sales Reports</a>
         <a class="btn btn-outline-primary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-history-ledger-system.php', ENT_QUOTES, 'UTF-8') ?>">Transaction History</a>
+        <a class="btn btn-outline-secondary" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-concern-portal.php', ENT_QUOTES, 'UTF-8') ?>">Payment Concerns (Read-Only)</a>
     </nav>
     <section class="card border-0 shadow-sm" id="managerReadyRunsWidget"
         data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/ready-to-bill.php', ENT_QUOTES, 'UTF-8') ?>"
@@ -71,6 +72,17 @@ renderBreadcrumbs($breadcrumbs);
             <div id="billingCorrectionApprovalList" aria-live="polite">Loading correction requests…</div>
         </div>
     </section>
+    <section class="card border-0 shadow-sm mt-4" id="managerCashClosingEscalationApp"
+        data-closing-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sales-daily-closing.php', ENT_QUOTES, 'UTF-8') ?>"
+        data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+        <div class="card-header bg-white">
+            <h2 class="h5 mb-1">Escalated School Sales Cash Discrepancies (SS-BR-11)</h2>
+            <p class="small text-muted mb-0">Resolve Officer-escalated daily cash closing variances with mandatory documented remarks.</p>
+        </div>
+        <div class="card-body">
+            <div id="managerCashClosingEscalationList" aria-live="polite">Loading escalated discrepancies…</div>
+        </div>
+    </section>
 </div>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script>
@@ -95,4 +107,5 @@ renderBreadcrumbs($breadcrumbs);
 </script>
 <?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=1"></script><?php endif; ?>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=1"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=1"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

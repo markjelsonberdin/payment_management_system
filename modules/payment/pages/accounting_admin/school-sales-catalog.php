@@ -35,9 +35,59 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php'; require_once ROOT_PATH . '
    </div>
   </section>
  </div>
+ <section class="mt-4 pt-3 border-top" id="schoolSalesAdminOps"
+  data-categories-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/school-sales-categories.php', ENT_QUOTES, 'UTF-8') ?>"
+  data-inventory-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/school-sales-inventory.php', ENT_QUOTES, 'UTF-8') ?>"
+  data-csrf="<?= htmlspecialchars(generateCsrfToken(), ENT_QUOTES, 'UTF-8') ?>"
+  data-can-manage="<?= $canManage ? '1' : '0' ?>">
+  <div class="row g-4">
+   <div class="col-12 col-xl-5">
+    <div class="card border-0 shadow-sm h-100">
+     <div class="card-header bg-body"><h2 class="h6 mb-1">Flexible Product Categories (SS-BR-01)</h2><small class="text-muted">Configure non-hardcoded School Sales categories.</small></div>
+     <div class="card-body">
+      <?php if ($canManage): ?>
+      <div class="row g-2 mb-3">
+       <div class="col-4"><input id="ssCatCode" class="form-control form-control-sm" type="text" placeholder="Code (e.g. LAB_KIT)"></div>
+       <div class="col-5"><input id="ssCatName" class="form-control form-control-sm" type="text" placeholder="Category name"></div>
+       <div class="col-3"><input id="ssCatSort" class="form-control form-control-sm" type="number" value="100" min="1" aria-label="Sort order"></div>
+       <div class="col-12"><button id="ssBtnCreateCategory" type="button" class="btn btn-sm btn-primary"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Category</button></div>
+      </div>
+      <?php endif; ?>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Code</th><th>Category</th><th>Sort</th><th>Status</th><th class="text-end">Action</th></tr></thead><tbody id="ssAdminCategoriesBody"><tr><td colspan="5" class="text-muted small">Loading categories…</td></tr></tbody></table></div>
+     </div>
+    </div>
+   </div>
+   <div class="col-12 col-xl-7">
+    <div class="card border-0 shadow-sm h-100">
+     <div class="card-header bg-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div><h2 class="h6 mb-1">School Sales Inventory &amp; Movement Ledger (SS-BR-06)</h2><small class="text-muted">Live stock on hand, low-stock alerts, and append-only audit movements.</small></div>
+      <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="ssInvLowOnly"><label class="form-check-label small" for="ssInvLowOnly">Low stock only</label></div>
+     </div>
+     <div class="card-body">
+      <div class="table-responsive mb-3"><table class="table table-sm align-middle mb-0"><thead><tr><th>Item / Variant</th><th>Category</th><th class="text-end">On Hand</th><th class="text-end">Alert</th><th>Updated</th><th class="text-end">Actions</th></tr></thead><tbody id="ssAdminInventoryBody"><tr><td colspan="6" class="text-muted small">Loading inventory…</td></tr></tbody></table></div>
+      <?php if ($canManage): ?>
+      <div class="border rounded p-3 bg-light-subtle mb-3" id="ssInvActionCard">
+       <div class="small fw-semibold mb-2">Stock Update Action — Selected Variant: <span id="ssInvSelectedLabel" class="text-primary">Select a variant above</span></div>
+       <input type="hidden" id="ssInvVariantId" value="">
+       <div class="row g-2">
+        <div class="col-md-4"><select id="ssInvActionType" class="form-select form-select-sm"><option value="stock_in">Stock-In (+Qty)</option><option value="configure_initial">Configure Initial Stock</option><option value="manual_adjustment">Manual Adjustment (+/-Qty)</option></select></div>
+        <div class="col-md-3"><input id="ssInvQty" class="form-control form-control-sm" type="number" placeholder="Qty / Delta"></div>
+        <div class="col-md-3"><input id="ssInvThreshold" class="form-control form-control-sm" type="number" min="0" placeholder="Low threshold (opt)"></div>
+        <div class="col-md-2"><button id="ssBtnSubmitInventory" type="button" class="btn btn-sm btn-primary w-100">Apply</button></div>
+        <div class="col-12"><input id="ssInvReason" class="form-control form-control-sm" type="text" placeholder="Mandatory documented reason for audit trail"></div>
+       </div>
+      </div>
+      <?php endif; ?>
+      <div id="ssInvMovementsBody" class="small text-muted">Click <strong>Ledger</strong> on any variant to inspect its append-only movement history.</div>
+     </div>
+    </div>
+   </div>
+  </div>
+ </section>
 </main>
 <div class="modal fade" id="catalogEditorModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 id="catalogEditorTitle" class="modal-title fs-5"></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div id="catalogEditorBody" class="modal-body"></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button id="catalogEditorSave" type="button" class="btn btn-primary">Save</button></div></div></div></div>
 <div class="modal fade" id="catalogConfirmModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h2 id="catalogConfirmTitle" class="modal-title fs-5">Confirm action</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><p id="catalogConfirmText" class="mb-0"></p></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button id="catalogConfirmRun" type="button" class="btn btn-danger">Continue</button></div></div></div></div>
 <script>window.SCHOOL_SALES_CATALOG_BOOTSTRAP = <?= json_encode($catalogBootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-catalog.js?v=1"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=1"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

@@ -377,6 +377,40 @@ require_once ROOT_PATH . '/includes/layout-start.php';
         <p class="pms-note mb-0">The Excel export contains the same transactions as the list above. Generated <?= $esc((new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('M j, Y g:i A')) ?> PHT.</p>
       </div>
     </section>
+
+    <?php
+    $ssRole = getCurrentUserRoleKey();
+    $ssCanVerifyClosing = paymentEffectivePermission($ssRole, 'payment.reconciliation.view');
+    $ssTodayPht = (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('Y-m-d');
+    ?>
+    <section class="pms-panel pms-no-print mt-4" id="schoolSalesReportAndVerificationApp"
+      data-closing-api="<?= $esc(BASE_URL . '/modules/payment/api/cashier/school-sales-daily-closing.php') ?>"
+      data-report-api="<?= $esc(BASE_URL . '/modules/payment/api/accounting/school-sales-reports.php') ?>"
+      data-csrf="<?= $esc(generateCsrfToken()) ?>"
+      data-can-verify="<?= $ssCanVerifyClosing ? '1' : '0' ?>">
+      <div class="pms-panel__head">
+        <div>
+          <h2 class="pms-panel__title"><i class="ti ti-shopping-bag" aria-hidden="true"></i>Separated School Sales &amp; Daily Cash Closing Reconciliation (SS-BR-11 / SS-BR-12)</h2>
+          <p class="small text-muted mb-0">Strictly separated from Student Tuition &amp; Assessment collections.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <input type="date" id="ssRepStart" class="form-control form-control-sm" value="<?= $esc($ssTodayPht) ?>" aria-label="School sales report start date">
+          <input type="date" id="ssRepEnd" class="form-control form-control-sm" value="<?= $esc($ssTodayPht) ?>" aria-label="School sales report end date">
+          <button type="button" id="ssBtnRefreshReport" class="btn btn-sm btn-outline-primary">Refresh</button>
+        </div>
+      </div>
+      <div class="pms-panel__body">
+        <div id="ssSeparatedReportBox" class="mb-3 small text-muted">Loading separated School Sales summary…</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Closing</th><th class="text-end">Opening</th><th class="text-end">Expected</th><th class="text-end">Actual</th><th class="text-end">Variance</th><th>Status</th><th class="text-end">Verification / Notes</th></tr></thead>
+            <tbody id="ssOfficerClosingsBody"><tr><td colspan="7" class="text-muted small">Loading daily cash closings…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   <?php endif; ?>
 </main>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=1"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

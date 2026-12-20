@@ -3,6 +3,58 @@
  <div class="col-lg-8"><div class="card border-0 shadow-sm"><div class="card-body"><div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-3"><div><h5 class="mb-1">2. Approved School Items</h5><p class="small text-muted mb-0">Items are filtered by the selected student's program and year level.</p></div><input id="catalogSearch" class="form-control" style="max-width:260px" placeholder="Search school items" disabled></div><div id="catalogState" class="small text-muted mb-0">Search a student to load eligible school items.</div><div id="catalogItems" class="table-responsive d-none"><table class="table align-middle"><thead><tr><th>Category</th><th>Item / Variant</th><th class="text-end">Price</th><th style="width:110px">Qty</th></tr></thead><tbody id="catalogRows"></tbody></table></div><div class="row mt-3"><div class="col-md-4"><label class="form-label">Sale Total</label><input id="saleTotal" class="form-control fw-bold" readonly value="0.00"></div><div class="col-md-4"><label class="form-label">Cash Received</label><input name="cash_received" id="saleCash" class="form-control" type="number" min="0" step="0.01" required></div><div class="col-md-4"><label class="form-label">Change</label><input id="saleChange" class="form-control" readonly value="0.00"></div></div><div class="mt-3"><label class="form-label">Remarks</label><textarea name="remarks" class="form-control" rows="2" placeholder="Optional sale notes"></textarea></div><button class="btn btn-success mt-3" id="completeSale" disabled><i class="ti ti-printer me-1"></i>Complete Sale & Issue OR</button></div></div></div></div></form>
 </div>
 <div class="container-fluid pb-4"><div class="card border-0 shadow-sm"><div class="card-body"><div class="d-flex justify-content-between"><h5 class="mb-3">My Recent School Sales</h5><small class="text-muted">Only transactions processed by your account</small></div><?php if ($salesHistoryUnavailable): ?><div class="alert alert-warning mb-0">Recent school sales are temporarily unavailable.</div><?php else: ?><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>OR</th><th>Student</th><th>Items</th><th>Date</th><th class="text-end">Total</th><th></th></tr></thead><tbody><?php if ($recentSales): foreach ($recentSales as $sale): ?><tr><td class="fw-bold"><?= htmlspecialchars($sale['receipt_number']) ?></td><td><?= htmlspecialchars($sale['full_name']) ?><small class="d-block text-muted"><?= htmlspecialchars($sale['student_number']) ?></small></td><td><?= htmlspecialchars($sale['items']) ?></td><td><?= htmlspecialchars($sale['sold_at']) ?></td><td class="text-end">₱<?= number_format((float)$sale['total_amount'],2) ?></td><td><a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="print-receipt.php?cash_sale_id=<?= (int)$sale['cash_sale_id'] ?>"><i class="ti ti-printer"></i></a></td></tr><?php endforeach; else: ?><tr><td colspan="6" class="text-center text-muted py-4">No school sales recorded yet.</td></tr><?php endif; ?></tbody></table></div><?php endif; ?></div></div></div>
+<div class="container-fluid pb-4" id="cashierSchoolSalesClosingApp"
+ data-closing-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sales-daily-closing.php', ENT_QUOTES, 'UTF-8') ?>"
+ data-inventory-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/school-sales-inventory.php', ENT_QUOTES, 'UTF-8') ?>"
+ data-csrf="<?= htmlspecialchars(generateCsrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+ <div class="row g-4">
+  <div class="col-12 col-xl-7">
+   <div class="card border-0 shadow-sm h-100">
+    <div class="card-header bg-white"><h5 class="mb-1">Daily Cash Closing (SS-BR-11 · Cash-Only)</h5><p class="small text-muted mb-0">Expected Cash = Opening Cash + Cash Sales &minus; Approved Refunds. Independent Accounting Officer verification follows submission.</p></div>
+    <div class="card-body">
+     <div class="row g-2 mb-3">
+      <div class="col-md-4"><label class="form-label small mb-1" for="ssOpenDate">Business Date</label><input id="ssOpenDate" class="form-control form-control-sm" type="date" value="<?= htmlspecialchars((new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>"></div>
+      <div class="col-md-4"><label class="form-label small mb-1" for="ssOpenCash">Opening Cash (₱)</label><input id="ssOpenCash" class="form-control form-control-sm" type="text" value="0.00"></div>
+      <div class="col-md-4 d-flex align-items-end"><button type="button" id="ssBtnOpenShift" class="btn btn-sm btn-outline-primary w-100">Open Daily Shift</button></div>
+     </div>
+     <div class="row g-2 mb-3 p-2 bg-light rounded">
+      <div class="col-md-3"><label class="form-label small mb-1" for="ssCloseShiftId">Closing ID</label><input id="ssCloseShiftId" class="form-control form-control-sm" type="number" min="1" placeholder="Select below"></div>
+      <div class="col-md-3"><label class="form-label small mb-1" for="ssCloseActualCash">Actual Counted (₱)</label><input id="ssCloseActualCash" class="form-control form-control-sm" type="text" placeholder="0.00"></div>
+      <div class="col-md-4"><label class="form-label small mb-1" for="ssCloseRemarks">Remarks</label><input id="ssCloseRemarks" class="form-control form-control-sm" type="text" placeholder="Optional count notes"></div>
+      <div class="col-md-2 d-flex align-items-end"><button type="button" id="ssBtnSubmitClosing" class="btn btn-sm btn-primary w-100">Submit</button></div>
+     </div>
+     <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Shift</th><th class="text-end">Opening</th><th class="text-end">Expected</th><th class="text-end">Actual</th><th class="text-end">Variance</th><th>Status</th><th class="text-end">Action</th></tr></thead><tbody id="ssCashierClosingsBody"><tr><td colspan="7" class="text-muted small">Loading shifts…</td></tr></tbody></table></div>
+    </div>
+   </div>
+  </div>
+  <div class="col-12 col-xl-5">
+   <div class="card border-0 shadow-sm h-100">
+    <div class="card-header bg-white"><h5 class="mb-1">Damage Report &amp; Return Inspection (SS-BR-06 / SS-BR-10)</h5><p class="small text-muted mb-0">Log damaged stock or complete mandatory physical inspection after Manager-approved item void.</p></div>
+    <div class="card-body">
+     <div class="small fw-semibold mb-2">Report Damaged / Discrepant Stock</div>
+     <div class="row g-2 mb-3">
+      <div class="col-4"><input id="ssDmgVariantId" class="form-control form-control-sm" type="number" min="1" placeholder="Variant ID"></div>
+      <div class="col-3"><input id="ssDmgQty" class="form-control form-control-sm" type="number" min="1" placeholder="Qty"></div>
+      <div class="col-5"><button type="button" id="ssBtnReportDamage" class="btn btn-sm btn-outline-danger w-100">Log Damage</button></div>
+      <div class="col-12"><input id="ssDmgReason" class="form-control form-control-sm" type="text" placeholder="Documented damage/discrepancy reason"></div>
+     </div>
+     <hr class="my-3">
+     <div class="small fw-semibold mb-2">Physical Return Inspection (Post-Approved Void)</div>
+     <div class="row g-2">
+      <div class="col-4"><input id="ssRetVoidId" class="form-control form-control-sm" type="number" min="1" placeholder="Void ID"></div>
+      <div class="col-4"><input id="ssRetVariantId" class="form-control form-control-sm" type="number" min="1" placeholder="Variant ID"></div>
+      <div class="col-4"><input id="ssRetQty" class="form-control form-control-sm" type="number" min="1" placeholder="Qty"></div>
+      <div class="col-6"><select id="ssRetResult" class="form-select form-select-sm"><option value="RESELLABLE">RESELLABLE (Restock)</option><option value="NON_RESELLABLE">NON_RESELLABLE (No Restock)</option></select></div>
+      <div class="col-6"><button type="button" id="ssBtnInspectReturn" class="btn btn-sm btn-outline-primary w-100">Record Inspection</button></div>
+      <div class="col-12"><input id="ssRetNotes" class="form-control form-control-sm" type="text" placeholder="Mandatory physical condition inspection notes"></div>
+     </div>
+    </div>
+   </div>
+  </div>
+ </div>
+</div>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=1"></script>
 <script>
 const findBtn=document.getElementById('findSaleStudent'),studentInput=document.getElementById('saleStudentNumber'),studentId=document.getElementById('saleStudentId'),studentName=document.getElementById('saleStudentName'),studentMeta=document.getElementById('saleStudentMeta'),studentInfo=document.getElementById('saleStudentInfo'),saleTotal=document.getElementById('saleTotal'),saleItems=document.getElementById('saleItemsJson'),saleCash=document.getElementById('saleCash'),saleChange=document.getElementById('saleChange'),completeSale=document.getElementById('completeSale'),catalogState=document.getElementById('catalogState'),catalogItems=document.getElementById('catalogItems'),catalogRows=document.getElementById('catalogRows'),catalogSearch=document.getElementById('catalogSearch');
 const esc=value=>String(value??'').replace(/[&<>'"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
