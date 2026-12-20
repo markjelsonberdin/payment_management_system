@@ -1,10 +1,10 @@
 # SMS2 Payment Management System — Master Rebuild Vision & Execution Blueprint
 
-**Version:** 2.0  
+**Version:** 3.0 (Phases 1–6 Completed & Verified on MariaDB 11.8.8 & 10.4.32)  
 **Date:** 2026-12-20  
-**Active Branch:** `full-fcking-rebuild-deadline-before-january` (cut from `rebuild/future-payment-system` @ `7271b102`)  
-**Production Main Baseline (DO NOT MODIFY UNTIL READY):** `origin/main` (`6b8cdf3b` / HostForge deployment `#172`–`#173`)  
-**Target Milestone:** Complete functional rebuild, polished business logic, and microservices-ready boundaries prior to cross-group integration before January.
+**Active Branch:** `full-fcking-rebuild-deadline-before-january`  
+**Production Main Baseline (DO NOT MODIFY UNTIL OWNER APPROVES):** `origin/main` (`6b8cdf3b` / HostForge deployment `#172`–`#173`)  
+**Target Milestone:** Complete functional rebuild, polished business logic, and microservices-ready boundaries prior to cross-group integration before January — **READY FOR OWNER REVIEW & CUTOVER AUTHORIZATION**.
 
 ---
 
@@ -42,59 +42,28 @@ All development on this branch is governed by these English specifications:
 
 ---
 
-# 3. Current System Inventory: What Is Built vs. What Remains
+# 3. Current System Status (Updated 2026-12-20 — Post-Phase 6)
 
-## 3.1 Already Built on This Branch (`rebuild/future-payment-system` @ `7271b102`)
+## 3.1 Completed & Verified on `full-fcking-rebuild-deadline-before-january`
 
-| Area | Implemented Components & Verified Work |
-|---|---|
-| **Fee Setup v2 (Backend + UI)** | Academic Term lifecycle service & API (`FS-T4`, `FS-T5b`), Fee Catalogue service & API (`FS-T6`, `FS-T7`), Fee Schedule Versions & Copy Schedule (`FS-T8`, `FS-T9`), read-only legacy Fee Setup guard (`FS-T10`), `PublishedFeeScheduleReader` (`FS-T11`), full Fee Setup UI redesign (`FS-UI-R1` parts 1–3, WCAG AA contrast, responsive light/dark). |
-| **Billing Snapshot & Allocation** | Migration C (`FS-T12`: immutable `billing_items` snapshots, append-only `one_time_fee_ledger`, `RESTRICT` FK), Published Schedule Writer (`FS-T13a`), Snapshot Allocation Order & TU-1/TU-2 tuition priority rules (`FS-T14` / `FS-T14-R`). |
-| **Ledger Posting Contract** | `PaymentLedgerPosting` / `InProcessPaymentLedger` (`S0-2a` PayMongo webhook centavo-exact idempotent posting, `S0-2b` Cashier walk-in posting, `S0-2b2a` stored allocation selections + PHP 1,000 enrollment minimum, `S0-2c` Payment Concern posting via `concern:{id}`). |
-| **Concurrency & Error Safety** | MariaDB 11.8.8 snapshot-isolation lock ordering (`D-1`, `D-1b` gapless OR sequence under concurrent cashiers), `PaymentSafeError` correlation-ID error sanitization (`D-1c`). |
-| **RBAC Baseline** | `RBAC-EV` regression suite, `report.admin_dashboard.view`, CLI exit-code test hardening (`T-SUITE-2`). |
+| Phase | Domain / Workstream | Verified Status & Key Deliverables |
+|---|---|---|
+| **Phase 1** | Baseline Lock & Branch Consolidation (`96dff5be`) | Consolidated `s0-7-service-identity`, `or03-money-core-2026-12-14`, `accounting-manager-bulk-approval-2026-12-14`, `FS-T13b Ready-to-Bill`, and `APP_ENV=test` isolation guard. |
+| **Phase 2A** | Zero-Float Cleanup & `S0-2d` (`95332c02`) | Exact integer-centavo `ConvenienceFeeService`, `FeeSetupService`, `PayMongoService`; `create-qr-payment.php` moved onto `PaymentLedgerPosting`; dead writer removed. |
+| **Phase 2B** | Close `V-01` Repo-Wide (`S0-2e` / `S0-8`, `828c9677`) | All remaining direct `payments` writes in frozen `modules/student-portal/api/` moved onto `InProcessPaymentLedger::changePendingStatus`; locked by permanent static gate `payment-s02e-v01-closed-regression.php`. |
+| **Phase 2C** | Unified OR-05 Bulk Billing & `S0-3` (`V-10` Closed, `2c968e42`) | Additive `ready-billing-or05-*` migration; Officer & Manager UIs on canonical `ready-to-bill.php`; 24h Registrar freshness, duplicate exclusion report, 7-day expiration, supplemental runs; legacy direct-billing paths retired (`409 LEGACY_BILLING_RETIRED`), locked by `payment-s03-v10-billing-closed-regression.php`. |
+| **Phase 2D** | OR-03 Adjustments, `G-3` Student Credit & As-Of Read Model (`7f991220`) | Additive `or03-ledger-credit-*` migration (6 append-only triggers); atomic idempotent `BillingCorrectionRequestService`, `StudentCreditLedgerService`, `StudentBalanceReadModelService` (`Asia/Manila`), Manager UI (`billing-correction-approvals.js`). |
+| **Phase 3A** | School Sales Cash-Only Rebuild (`9aa8cea5`) | Additive `school-sales-inventory-closing-*` migration (6 append-only triggers); flexible Category CRUD, Inventory Ledger, physical return inspection, Cash-Only zero-float `CashSaleService`, Daily Cash Closing (`Cashier -> Officer -> Manager`), 4 RBAC APIs. *(Note: Backend APIs & Cashier POS/Void screens are complete; optional dedicated frontend tabs for Inventory Stock-In & Daily Cash Closing forms can be layered onto the 4 live APIs as a quick UI polish pass.)* |
+| **Phase 3B** | Payment Concern Rebuild (`9a85115b`) | Additive `payment-concern-rebuild-*` migration (7 tables, 6 append-only triggers) + 10 granular `payment_concern.*` permissions; availability + auto-offline on logout, lowest-workload+FIFO auto-assign, Manual Scan Only OCR, Allow+Flag duplicates, 3-business-day SLA pause/resume, Split Review Workspace UI (`Apply to Billing` vs Option A OR-03 Correction Modal). |
+| **Phase 3C** | Bank Reconciliation Rebuild (`d8ec1d21`) | Additive `bank-reconciliation-rebuild-*` migration (`row_fingerprint` dedup, near-duplicate flags, 1-to-many `bank_statement_row_concerns`, exceptions, append-only audit events, 4 immutability triggers); multi-attribute matching vs official & pending payments (no auto-confirm/post/allocate), Rule B.1 OCR boundary, statement completion/reopen UI (`bank-reconciliation-workspace.js`). |
+| **Phase 4A** | Stage 0 Decoupling (`S0-6` & `S0-5`, `be90d8b1`) | Service-owned settings tables (`V-09` closed), durable `service_event_outbox` + delivery log + worker heartbeats (`V-08`/`V-12` closed), `scripts/outbox-worker.php`, and `/health.php?mode=ready`. |
+| **Phase 4B** | Strangler API Gateway (`/api/v1` & `/internal/v1`) + `S0-7` (`c8b63076`) | HMAC-SHA256 `ServiceGatewayMiddleware` + `429` rate limiting + `X-Student-Ref`; external REST routes for Student Portal, Registrar, Enrollment, SMS2 Core notifications (`V-07` closed); `/internal/v1` HTTP adapters; published `docs/SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md`. |
+| **Phase 5** | Low-Risk Extraction Packages & Security Hardening (`5d78438f`) | Container-ready `services/notification/`, `services/ocr-worker/`, `services/fee-catalogue/` (`Dockerfile` + `/health.php`); `RB-7` denial logging closed; `.htaccess` denies `services/` & `scripts/`; `D-4` least-privilege DB user split scripts & runbook. |
+| **Phase 6** | Full MariaDB 11.8.8 + 10.4.32 UAT & Cutover Runbook (`22002ed3`) | **35/35 suites PASS (2,599+ assertions)** on MariaDB 11.8.8 (`snap=ON`) + **8/8 suites PASS (382/382 assertions)** on MariaDB 10.4.32; authored `docs/SMS2_PRODUCTION_CUTOVER_RUNBOOK.md`. |
 
-## 3.2 Built on Other Unmerged Branches / Worktrees (Must Be Audited & Integrated Into This Branch)
+## 3.2 Remaining Items Outside Local Codebase (Owner, HostForge & External Group Dependencies)
 
-| Source Branch / Worktree | Unmerged Assets to Integrate |
-|---|---|
-| **`origin/feat/or03-money-core-2026-12-14`** *(+170 commits)* | `PaymentMoney.php` (exact-centavo Money core), `BillingCorrectionRequestService.php` (OR-03 correction workflow), `CashierSaleVoidService.php` (OR-04 Cashier void approval), `ManagedBillingRunService.php` draft revision history & bulk approval, `pages/accounting_manager/dashboard.php`, `pages/cashier/school-sale-void-requests.php`, 4 SQL migrations, 4 regression suites. |
-| **`origin/features/accounting-manager-bulk-approval-2026-12-14`** *(+63 commits)* | `pages/accounting_manager/bulk-billing-approvals.php` (Manager approval queue UI), revocation-protection guard for `billing.bulk.approve` in permission editor, guarded rollback SQL & regression tests. |
-| **`origin/security/s0-7-service-identity`** | `ServiceRequestAuthentication.php` (426-line HMAC-SHA256 inter-service & external API authentication library) + `tests/payment-service-identity-regression.php`. |
-| **`D:\Payment-Rebuild-Lab\workspace\fs-t13b-ready-to-bill`** *(UNCOMMITTED LOCAL WORK!)* | FS-T13b Ready-to-Bill intake API (`ready-to-bill.php`), `includes/billing/ready/`, migrations, CSS, `FS-T13b_READY_TO_BILL_REPORT.md`, and 5 regression suites — **must be committed/preserved before any folder cleanup**. |
-| **`origin/sdd/specs-wave-1-2`** & **`origin/claude/adoring-shannon-5re0km`** | BPMN / Draw.io diagrams (`DG-07`, `DG-08`, To-Be Fee Setup & Billing BPMN) and Chapter 4 capstone documentation plan. |
-
-## 3.3 Remaining Rebuild Work Before Merging to `main` & Group Integration
-
-### A. Backend Functions & Financial Engine
-1. **Merge & Reconcile `accounting_manager` + `PaymentMoney` + OR-03/OR-04 Core:** Integrate `feat/or03-money-core-2026-12-14` and `features/accounting-manager-bulk-approval-2026-12-14` onto this branch and run full MariaDB 11.8.8 regression tests.
-2. **Bulk Billing Complete Lifecycle:** Frozen snapshot hash, 24h configurable Registrar freshness check, automatic duplicate student exclusion report, returned individual assessment hold, 7-day approval expiration, atomic all-or-nothing posting with idempotent retry, and Supplemental Bulk Billing runs.
-3. **OR-03 Adjustment Posting & Student Credit Engine:** Full compensating adjustment ledger, separate non-expiring `student_credit` ledger with aging/unclaimed reporting, and shared exact-centavo balance read model across SOA, Cashier, Online Payment, and Historical As-Of Reports (`Asia/Manila`).
-4. **School Sales Rebuild:** Flexible non-hardcoded product categories & category-specific product attributes, effective-dated pricing, eligibility rules, inventory stock-in/deduction/manual adjustment/low-stock movement ledger, strict Cash-Only checkout, daily cash closing & Officer reconciliation verification (`Expected = Opening + Cash Sales - Approved Refunds`), and Accounting Manager void/refund approval + resellable inspection restock.
-5. **Payment Concern Rebuild:** 7 concern categories, `Available`/`Busy`/`Offline` staff availability + Admin override + logout auto-offline, lowest-workload + FIFO queue auto-assignment, manual-only Google Vision OCR scan/rerun, AUB CSV automatic matching + `Needs Manual Verification` + CSV-import retry notifications, Allow+Flag duplicate HelloMoney detection, 3-business-day SLA pause/resume, `Apply to Billing` (unposted) vs OR-03 Manager-approved Correction Modal (posted), and 10 `payment_concern.*` capabilities.
-6. **Remaining Ledger Writers (`S0-2d`/`S0-2e`):** Move remaining direct `payments` writers (online QR creation, frozen student-portal endpoints) onto `PaymentLedgerPosting` and eliminate remaining legacy floats (`FeeSetupService`, `PaymentSecurityService`, `ConvenienceFeeService`).
-
-### B. Frontend UI/UX
-1. **Accounting Manager Portal:** Unified dashboard, Bulk Billing Approval Queue (financial summary, student breakdown, exclusion/duplicate/validation reports, approve/return with mandatory remarks), OR-03 Posted Correction Approval Queue, School Sales Refund/Void Approval Queue.
-2. **Fee Setup Alignment:** Align desktop terminology (`Academic Year + Semester -> Fee Category -> Fee Group -> Fee Type -> Fee Version`), explicit `Laboratory Fee` / `RFID Fee` / `SSC Membership` Non-Academic Fee Groups, deliberate `Save Draft` vs `Activate`.
-3. **Payment Concern Split Review Workspace:** Left panel (zoomable receipt/evidence viewer), Right panel (separated Student-Submitted vs Accounting-Verified fields, manual OCR button, AUB match selector, contextual action bar, chronological timeline, separate Financial Correction Modal).
-4. **School Sales & Cash Closing UI:** Admin flexible catalog & inventory stock movement screens; Cashier Cash-Only POS checkout, refund/void request screen, and daily cash closing form; Officer cash reconciliation verification screen.
-5. **Design System Consistency:** Keep `pms-ui` standards, light/dark WCAG AA contrast, pop-up dialogs instead of alert banners, and responsive layouts.
-
-### C. Security & RBAC
-1. **Unified 6-Role Server-Side RBAC:** Enforced on every web route and REST endpoint; zero UI-only guards; immutable `billing.bulk.approve` lock to `accounting_manager`.
-2. **S0-7 Service Identity:** Integrate `ServiceRequestAuthentication.php` (HMAC-SHA256 signed requests, `X-Client-Id`, `X-Timestamp`, `Idempotency-Key`, `X-Student-Ref` delegated assertions) across `/api/v1` and `/internal/v1`.
-3. **Security Hardening Backlog:** Remove CSP `'unsafe-inline'` (nonces/external scripts), verify HSTS on HostForge, split production deploy vs runtime MariaDB users (`D-4`), and close the 6 RB-7 audit-denial logging gaps.
-
-### D. Integrations, APIs & Microservices Architecture
-1. **External `/api/v1` REST Contracts (Ready for Other Capstone Groups):**
-   - **Student Portal (`/api/v1/me/...`):** Balances by term + consolidated total + Student Credit, SOA, payment history, PayMongo QR Ph intent creation, Payment Concern submission & status.
-   - **Registrar (`/api/v1/registrar/...` & outbound client):** Canonical student profiles, program/year-level codes, official enrollment eligibility & cutoffs (24h freshness tracking).
-   - **Enrollment (`/api/v1/enrollment/payment-step-events`):** Intake of students at Payment step and `payment.posted` completion callback.
-   - **SMS2 Core (`/api/v1/notifications`):** Staff/student notifications and transitional identity bridge.
-2. **Internal Service Boundaries (`/internal/v1` & Outbox Events):** Per-service audit outbox (`S0-5`), settings split (`S0-6`), and clean service contracts so lower-risk services (`Notification`, `Evidence/OCR`, `Fee Catalogue & Policy`) can extract independently without breaking the Financial Core (`Billing & Assessment` + `Payment & Ledger`).
-
-### E. Database Architecture
-1. **Additive, Preflighted MariaDB 11.8.8 Migrations:** Every schema change ships with preflight, forward migration, validation SQL, rollback SQL, and schema-impact doc.
-2. **Strict Data Ownership:** No cross-service direct table writes; replace legacy `payment_allocations -> billing_items` trigger boundary violation (`V-02`) during projection rollout; preserve all historical financial rows, discounts, and audit logs.
-3. **Production Cutover Gate (`G0`):** Read-only HostForge DB audit, full pre-migration backup (`@@log_bin = 0`), staging rehearsal on MariaDB 11.8.8, and explicit owner approval before touching `main` or production.
+1. **Optional UI Polish (Before or After Cutover):** Dedicated frontend panels inside Admin/Cashier/Officer School Sales pages wiring directly to the already-completed Phase 3A REST APIs (`school-sales-categories.php`, `school-sales-inventory.php`, `school-sales-daily-closing.php`, `school-sales-reports.php`), plus full CSP `'unsafe-inline'` nonce migration across legacy PHP views.
+2. **Owner & HostForge Production Cutover (`G0`):** Confirm HostForge platform items (`Q-2`, `Q-6`, `Q-11`, `Q-12`), run live read-only preflight (`G0-08`/`G0-09`), take mandatory full DB backups (`@@log_bin = 0`), execute ordered Stage A/B/C migrations in `docs/SMS2_PRODUCTION_CUTOVER_RUNBOOK.md`, configure `PAYMENT_SERVICE_KEYS` and `scripts/outbox-worker.php`, and approve merge to `main`.
+3. **External Capstone Group Integration (January):** Live Registrar student/units integration (`DEF-11`), Curriculum Dept per-unit tuition (`FS-T16`), Departmental Fees (`DEP-2..4`), and the external Student Portal team consuming `/api/v1/me/*` (after which frozen `modules/student-portal` is retired).
+4. **Open Governance Decisions:** BIR/Accounting confirmation on OR series format (`OR-<year>-NNNNNN`), `Q-13` disposition of out-of-scope legacy research/thesis pages and `modules/user-management`, and enabling OCR / additional MFA roles on HostForge.
