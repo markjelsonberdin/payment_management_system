@@ -194,7 +194,13 @@ $currentTerm = (string) ($scope['academic_year'] ?? '') . '|' . (string) ($scope
 
     <!-- Full Financial Insights & Charts (owned exclusively by Accounting Manager) -->
     <?php if ($dashboardError !== null): ?>
-        <div class="alert alert-warning mb-4" role="alert"><i class="ti ti-alert-circle me-1" aria-hidden="true"></i><?= htmlspecialchars($dashboardError, ENT_QUOTES, 'UTF-8') ?></div>
+        <section class="pms-panel mb-4" aria-label="Financial insights status">
+            <div class="payment-empty-state">
+                <i class="ti ti-chart-bar-off" aria-hidden="true"></i>
+                <h2 class="h6 fw-bold mb-1">No Financial Cohort Selected Yet</h2>
+                <p class="small text-muted mb-0"><?= htmlspecialchars($dashboardError, ENT_QUOTES, 'UTF-8') ?></p>
+            </div>
+        </section>
     <?php else: ?>
         <section class="accounting-dashboard__filters" aria-label="Dashboard filters">
             <div class="accounting-dashboard__periods" role="group" aria-label="Collection period">

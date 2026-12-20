@@ -438,8 +438,12 @@ document.addEventListener('DOMContentLoaded', () => {
       stateEl.textContent = `AY ${data.scope.academic_year.replace('-', '–')} · ${data.scope.semester} Semester · Live operational metrics`;
       bindQuickActions();
     } catch {
-      stateEl.className = 'small text-danger fw-semibold';
-      stateEl.textContent = 'Operational dashboard is temporarily unavailable.';
+      stateEl.textContent = 'Operational dashboard data could not be loaded.';
+      window.smsPopup?.notify({
+        type: 'error',
+        title: 'Dashboard unavailable',
+        message: 'Operational dashboard is temporarily unavailable. Please try again.',
+      });
     }
   }
 

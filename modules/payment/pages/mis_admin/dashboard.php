@@ -25,7 +25,6 @@ renderBreadcrumbs($breadcrumbs);
   </div>
 
 
-  <div id="dashboardNotice" class="d-none" role="status" aria-live="polite"></div>
   <section class="mis-dashboard-kpis" id="adminKpis" aria-label="MIS Admin summary" aria-live="polite"></section>
 
   <div class="mis-dashboard-main-grid">
@@ -69,5 +68,5 @@ window.MIS_SECURITY_API = <?= json_encode(BASE_URL . '/modules/payment/api/mis_a
 window.MIS_PAYMONGO_STATUS_API = <?= json_encode(BASE_URL . '/modules/payment/api/paymongo/status.php') ?>;
 window.MIS_OVERVIEW_LINKS = <?= json_encode(['users' => BASE_URL . '/modules/payment/pages/mis_admin/payment-user-management.php', 'security' => BASE_URL . '/modules/payment/pages/mis_admin/security-monitoring.php', 'paymongo' => BASE_URL . '/modules/payment/pages/mis_admin/online-payment-integration.php', 'ocr' => BASE_URL . '/modules/payment/pages/mis_admin/google-ocr-integration.php']) ?>;
 </script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-admin-dashboard.js?v=12"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-admin-dashboard.js?v=13"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

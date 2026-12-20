@@ -12,6 +12,7 @@ $core = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMOD
 $core->exec('CREATE TABLE users (role_key TEXT, status TEXT, failed_login_attempts INTEGER, locked_until TEXT)');
 $insert = $core->prepare('INSERT INTO users VALUES (?, ?, ?, ?)');
 $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Manila'));
+$insert->execute(['accounting_manager', 'active', 0, null]);
 $insert->execute(['accounting_admin', 'active', 2, null]);
 $insert->execute(['accounting_officer', 'inactive', 3, $now->modify('+1 hour')->format('Y-m-d H:i:s')]);
 $insert->execute(['cashier', 'active', 1, $now->modify('-1 hour')->format('Y-m-d H:i:s')]);
@@ -23,11 +24,11 @@ $technical->exec('CREATE TABLE payment_gateway_settings (setting_key TEXT, setti
 $technical->exec("INSERT INTO payment_gateway_settings VALUES ('gateway_mode', 'live'), ('fee_policy', 'private-financial-policy')");
 $service = new MisOverviewService($core, $technical, ['live' => ['api' => true, 'webhook' => false]]);
 $data = $service->load();
-checkMis($data['accounts']['total'] === 3, 'Only three managed staff roles counted');
-checkMis($data['accounts']['active'] === 2 && $data['accounts']['inactive'] === 1, 'Account status counts');
+checkMis($data['accounts']['total'] === 4, 'Only four managed staff roles counted');
+checkMis($data['accounts']['active'] === 3 && $data['accounts']['inactive'] === 1, 'Account status counts');
 checkMis($data['accounts']['locked'] === 1, 'Only unexpired managed-account locks counted');
 checkMis($data['accounts']['failed_attempts'] === 6, 'Only managed failed attempt counters summed');
-checkMis($data['accounts']['by_role'] === ['accounting_admin' => 1, 'accounting_officer' => 1, 'cashier' => 1], 'Fixed role counts');
+checkMis($data['accounts']['by_role'] === ['accounting_manager' => 1, 'accounting_admin' => 1, 'accounting_officer' => 1, 'cashier' => 1], 'Fixed role counts');
 checkMis(!array_key_exists('activity', $data) && !array_key_exists('activity', $data['section_status']), 'MIS Overview no longer loads or exposes the removed administrative activity feed');
 checkMis(!str_contains(json_encode($data), 'private-financial-policy'), 'Financial settings excluded');
 checkMis($data['paymongo']['environment'] === 'live' && $data['paymongo']['api_credentials'] === true && $data['paymongo']['webhook_secret'] === false, 'Only selected-environment presence flags');
@@ -50,7 +51,7 @@ checkMis(str_contains($dashboardScript, "paymongoStatus?.webhook?.status === 're
 $paymongoStatusApi = file_get_contents(__DIR__ . '/../modules/payment/api/paymongo/status.php');
 checkMis(str_contains($paymongoStatusApi, '$statusCacheTtlSeconds = 300') && str_contains($paymongoStatusApi, '$cacheAge <= $statusCacheTtlSeconds'), 'Provider readiness cache expires and refreshes to catch external webhook changes');
 $partial = (new MisOverviewService($core))->load();
-checkMis($partial['section_status']['paymongo'] === 'error' && $partial['accounts']['total'] === 3, 'Technical DB failure retains account information');
+checkMis($partial['section_status']['paymongo'] === 'error' && $partial['accounts']['total'] === 4, 'Technical DB failure retains account information');
 $core->exec('DELETE FROM users');
 $empty = $service->load();
 checkMis($empty['accounts']['total'] === 0 && $empty['accounts']['locked'] === 0, 'Empty accounts have real zero counts');

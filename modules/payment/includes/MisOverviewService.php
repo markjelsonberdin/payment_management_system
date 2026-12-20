@@ -24,7 +24,8 @@ final class MisOverviewService
         $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Manila'));
         $result = ['ok' => true, 'generated_at' => $now->format(DATE_ATOM), 'section_status' => []];
         $this->section($result, 'accounts', function () use ($now): array {
-            $stmt = $this->core->prepare('SELECT role_key, status, failed_login_attempts, locked_until FROM users WHERE role_key IN (?, ?, ?)');
+            $placeholders = implode(', ', array_fill(0, count(self::ROLES), '?'));
+            $stmt = $this->core->prepare("SELECT role_key, status, failed_login_attempts, locked_until FROM users WHERE role_key IN ({$placeholders})");
             $stmt->execute(self::ROLES);
             $counts = ['total' => 0, 'active' => 0, 'inactive' => 0, 'locked' => 0, 'failed_attempts' => 0,
                 'by_role' => array_fill_keys(self::ROLES, 0)];

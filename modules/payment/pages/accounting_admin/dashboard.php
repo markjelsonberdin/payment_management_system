@@ -258,7 +258,7 @@ renderBreadcrumbs($breadcrumbs);
 ?>
 <link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=3', ENT_QUOTES, 'UTF-8') ?>">
 
-<main class="container-fluid payment-page pms-ui ap-dash py-4">
+<main class="container-fluid payment-page pms-ui ap-dash py-4" id="adminTermReadinessApp" data-load-error="<?= htmlspecialchars((string) ($loadError ?? ''), ENT_QUOTES, 'UTF-8') ?>">
     <header class="ap-header">
         <div>
             <span class="pms-head__badge"><i class="ti ti-settings" aria-hidden="true"></i>Accounting Admin · Configuration &amp; Term Readiness</span>
@@ -270,18 +270,6 @@ renderBreadcrumbs($breadcrumbs);
             <span>Go to Fee Setup</span>
         </a>
     </header>
-
-    <?php if ($loadError !== null): ?>
-        <div class="ap-card mb-4 p-3">
-            <div class="ap-notice ap-notice--error" role="alert">
-                <i class="ti ti-alert-circle fs-5" aria-hidden="true"></i>
-                <div>
-                    <p class="ap-notice-title">Term Readiness Notice</p>
-                    <p class="ap-notice-sub"><?= htmlspecialchars($loadError, ENT_QUOTES, 'UTF-8') ?></p>
-                </div>
-            </div>
-        </div>
-    <?php endif; ?>
 
     <!-- Academic Term Bar -->
     <section class="ap-card ap-term-bar" aria-label="Academic Term Selection">
