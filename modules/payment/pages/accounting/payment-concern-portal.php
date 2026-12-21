@@ -95,13 +95,32 @@ $concernSafeError = PaymentSafeError::takeFlash('concern-portal');
 $pageTitle    = $isManagerReadOnly ? 'Payment Concerns Oversight' : 'Payment Concern Portal';
 $activeModule = 'payment';
 $activePage   = 'accounting/payment-concerns';
-if ($isManagerReadOnly) {
-    $extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
-}
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
 $breadcrumbs  = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => $pageTitle, 'url' => null],
 ];
+
+// Officer operational KPI counts (live MariaDB data).
+$offKpis = ['pending' => 0, 'waiting_bank' => 0, 'on_hold' => 0, 'verified' => 0];
+if (!$isManagerReadOnly && !isset($dbError)) {
+    foreach ($concernsList as $cRow) {
+        $vs = (string) ($cRow['verification_status'] ?? 'Pending');
+        if ($vs === 'Verified') {
+            $offKpis['verified']++;
+        } elseif ($vs === 'On Hold') {
+            $offKpis['on_hold']++;
+        } elseif ($vs === 'Pending') {
+            $offKpis['pending']++;
+        }
+    }
+    try {
+        $wbStmt = $pdo->query("SELECT COUNT(*) FROM payment_concern_workflows WHERE workflow_status = 'Waiting for Bank Verification'");
+        $offKpis['waiting_bank'] = (int) ($wbStmt ? $wbStmt->fetchColumn() : 0);
+    } catch (Throwable $e) {
+        error_log('Officer concern waiting-bank KPI count: ' . $e->getMessage());
+    }
+}
 
 // Read-only Manager Oversight dataset (Phase 3B workflow overview + safe legacy fallback).
 $mgrOverviewRows = [];
@@ -565,277 +584,414 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
 <?php else: ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-operational-tables.css">
 
-<div class="container-fluid payment-page py-4">
-    <!-- Header -->
-    <header class="payment-page-header">
-        <div class="payment-page-header-text">
-            <h1 class="h3 payment-page-title"><i class="fas fa-headset me-2" aria-hidden="true"></i>Payment Concern Portal</h1>
-            <p>Review student-submitted receipts and use Google OCR as supporting evidence.</p>
-        </div>
-        <div class="payment-page-actions">
-            <div class="d-inline-flex align-items-center gap-2 me-2">
-                <span class="badge rounded-pill bg-secondary px-3 py-2" id="pcwStaffAvailabilityBadge">Status: Active</span>
-                <button type="button" class="btn btn-sm btn-outline-success" onclick="pcwSetAvailability('Available')">Set Available</button>
-                <button type="button" class="btn btn-sm btn-outline-warning" onclick="pcwSetAvailability('Busy')">Set Busy</button>
+<main class="container-fluid payment-page pms-ui accounting-dashboard py-4">
+    <!-- Compact MIS/Stitch Header -->
+    <header class="mgr-header">
+        <div class="mgr-header__title-group">
+            <span class="mgr-header__icon"><i class="ti ti-message-check" aria-hidden="true"></i></span>
+            <div>
+                <div class="mgr-header__title-row">
+                    <h1>Payment Concern Review</h1>
+                    <span class="mgr-code-pill">Officer Workspace</span>
+                </div>
+                <p class="mgr-header__sub">Review student-submitted receipts, verify AUB bank matches, and run manual Google OCR evidence checks.</p>
             </div>
-            <a href="payment-concern-portal.php" class="btn btn-outline-secondary" title="Refresh review queue">Refresh</a>
-            <a href="bank-reconciliation.php" class="btn btn-outline-primary" title="Bank Reconciliation" aria-label="Bank Reconciliation">
-                <i class="fas fa-university" aria-hidden="true"></i>
+        </div>
+        <div class="mgr-header__actions">
+            <div class="d-inline-flex align-items-center gap-1 flex-wrap">
+                <span class="mgr-status-pill is-info" id="pcwStaffAvailabilityBadge">Status: Active</span>
+                <button type="button" class="btn btn-sm btn-outline-success" onclick="pcwSetAvailability('Available')">
+                    <i class="ti ti-circle-check me-1" aria-hidden="true"></i>Available
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-warning" onclick="pcwSetAvailability('Busy')">
+                    <i class="ti ti-clock-pause me-1" aria-hidden="true"></i>Busy
+                </button>
+            </div>
+            <a href="bank-reconciliation.php" class="btn btn-sm btn-outline-primary" title="Open AUB Bank Reconciliation">
+                <i class="ti ti-building-bank me-1" aria-hidden="true"></i>Bank Recon
             </a>
-            <div class="input-group w-auto shadow-sm">
-                <span class="input-group-text bg-white border-end-0"><i class="ti ti-search text-muted"></i></span>
-                <input type="text" class="form-control border-start-0 ps-0 table-live-search-input" data-table-target="#concernsTable" placeholder="Search concerns" aria-label="Search payment concerns">
+            <a href="payment-concern-portal.php" class="accounting-dashboard__refresh-button text-decoration-none" title="Refresh review queue">
+                <i class="ti ti-refresh" aria-hidden="true"></i>
+                <span>Refresh</span>
+            </a>
+            <div class="input-group input-group-sm" style="min-width:210px;max-width:250px">
+                <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
+                <input type="search" class="form-control table-live-search-input" data-table-target="#concernsTable" placeholder="Search concerns…" aria-label="Search payment concerns">
             </div>
         </div>
     </header>
 
     <?php if (isset($_GET['success'])): ?>
-        <p class="small text-success mb-3" role="status"><i class="ti ti-circle-check me-2"></i> Payment concern successfully updated.</p>
+        <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
+                window.smsPopup.notify('success', 'Payment Concern Updated', 'Your verification decision has been saved and logged.');
+            }
+        });
+        </script>
     <?php endif; ?>
     <?= PaymentSafeError::popupScript($concernSafeError) /* D-1b: pop-up only; ?error= text is never shown */ ?>
-    <?php if (isset($dbError)): ?>
-        <div class="alert alert-danger">The payment concern review queue is temporarily unavailable.</div>
-    <?php endif; ?>
 
-    <!-- Table of Concerns -->
-    <div class="card shadow-sm border-0 rounded-4 overflow-hidden payment-operational-table">
-        <div class="card-body p-0">
-            <div class="table-responsive">
+    <?php if (isset($dbError)): ?>
+        <section class="accounting-panel mb-4" role="status">
+            <div class="mgr-modal-empty">
+                <span class="mgr-modal-empty__icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>
+                <h3>Payment Concern Queue Temporarily Unavailable</h3>
+                <p>The payment concern review queue could not be loaded right now. Try refreshing in a moment.</p>
+            </div>
+        </section>
+    <?php else: ?>
+        <!-- 4 Operational KPI Cards -->
+        <section class="mgr-kpi-4grid" aria-label="Officer payment concern queue summary">
+            <article class="accounting-kpi">
+                <div class="accounting-kpi__top">
+                    <span class="accounting-kpi__label">Pending Review</span>
+                    <span class="accounting-kpi__icon"><i class="ti ti-inbox" aria-hidden="true"></i></span>
+                </div>
+                <p class="accounting-kpi__value mgr-tabular" id="offConcernKpiPending"><?= number_format($offKpis['pending']) ?></p>
+                <div class="accounting-kpi__foot"><span>Awaiting officer decision</span></div>
+            </article>
+            <article class="accounting-kpi">
+                <div class="accounting-kpi__top">
+                    <span class="accounting-kpi__label">Waiting for Bank Verification</span>
+                    <span class="accounting-kpi__icon"><i class="ti ti-clock-pause" aria-hidden="true"></i></span>
+                </div>
+                <p class="accounting-kpi__value mgr-tabular" id="offConcernKpiWaitingBank"><?= number_format($offKpis['waiting_bank']) ?></p>
+                <div class="accounting-kpi__foot"><span>SLA paused pending AUB CSV</span></div>
+            </article>
+            <article class="accounting-kpi">
+                <div class="accounting-kpi__top">
+                    <span class="accounting-kpi__label">On Hold / Investigating</span>
+                    <span class="accounting-kpi__icon"><i class="ti ti-hourglass-high" aria-hidden="true"></i></span>
+                </div>
+                <p class="accounting-kpi__value mgr-tabular" id="offConcernKpiHold"><?= number_format($offKpis['on_hold']) ?></p>
+                <div class="accounting-kpi__foot"><span>Follow-up or manual verification</span></div>
+            </article>
+            <article class="accounting-kpi">
+                <div class="accounting-kpi__top">
+                    <span class="accounting-kpi__label">Verified Concerns</span>
+                    <span class="accounting-kpi__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
+                </div>
+                <p class="accounting-kpi__value mgr-tabular" id="offConcernKpiVerified"><?= number_format($offKpis['verified']) ?></p>
+                <div class="accounting-kpi__foot"><span>Confirmed against bank proof</span></div>
+            </article>
+        </section>
+
+        <!-- Table & Responsive Mobile Cards of Concerns -->
+        <section class="accounting-panel payment-operational-table" aria-labelledby="offConcernsTitle">
+            <div class="accounting-panel__heading flex-wrap">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <h2 id="offConcernsTitle" class="mb-0">Assigned &amp; Active Payment Concerns</h2>
+                    <span class="mgr-status-pill is-neutral"><?= number_format(count($concernsList)) ?> records</span>
+                </div>
+                <p class="mb-0">Manual OCR is supporting evidence only — verify against receipt image &amp; AUB statement before deciding.</p>
+            </div>
+
+            <div class="table-responsive mgr-desktop-table">
                 <table class="table table-hover align-middle mb-0 text-nowrap" id="concernsTable">
-                    <thead class="bg-light text-uppercase text-secondary" style="font-size: 0.75rem; letter-spacing: 0.5px;">
+                    <thead>
                         <tr>
-                            <th class="ps-4 py-3">ID #</th>
-                            <th class="py-3">Student Details</th>
-                            <th class="py-3">Payment Info</th>
-                            <th class="py-3">Google OCR Extracted Data</th>
-                            <th class="py-3 text-center">OCR Status</th>
-                            <th class="py-3 text-center">Verification</th>
-                            <th class="text-end pe-4 py-3">Actions</th>
+                            <th>ID #</th>
+                            <th>Student Details</th>
+                            <th>Payment Info</th>
+                            <th>Google OCR Extracted Data</th>
+                            <th class="text-center">OCR Status</th>
+                            <th class="text-center">Verification</th>
+                            <th class="text-end">Actions</th>
                         </tr>
                     </thead>
-                    <tbody class="border-top-0">
+                    <tbody>
                         <?php if (count($concernsList) > 0): ?>
                             <?php foreach ($concernsList as $row): ?>
+                                <?php
+                                $vTone = match ($row['verification_status']) {
+                                    'Verified' => 'is-success',
+                                    'Rejected' => 'is-danger',
+                                    'On Hold' => 'is-info',
+                                    default => 'is-warning',
+                                };
+                                $ocrTone = match ((string) ($row['ocr_status'] ?? 'Pending')) {
+                                    'Completed' => 'is-success',
+                                    'Failed' => 'is-danger',
+                                    default => 'is-neutral',
+                                };
+                                ?>
                                 <tr>
-                                    <td class="ps-4 fw-bold text-primary">#<?= $row['concern_id'] ?></td>
+                                    <td class="fw-bold text-primary mgr-tabular">#<?= (int) $row['concern_id'] ?></td>
                                     <td>
                                         <div class="payment-table-primary"><?= htmlspecialchars($row['full_name']) ?></div>
-                                        <small class="payment-table-secondary"><?= htmlspecialchars($row['student_number']) ?></small>
+                                        <small class="payment-table-secondary mgr-tabular"><?= htmlspecialchars($row['student_number']) ?></small>
                                     </td>
                                     <td>
-                                        <div class="payment-table-money text-start"><?= $row['payment_amount'] !== null ? '₱ ' . number_format((float)$row['payment_amount'], 2) : 'Not linked' ?></div>
-                                        <small class="payment-table-secondary"><?= htmlspecialchars((string)($row['payment_channel'] ?? 'N/A')) ?></small>
+                                        <div class="payment-table-money text-start mgr-tabular"><?= $row['payment_amount'] !== null ? '₱ ' . number_format((float) $row['payment_amount'], 2) : 'Not linked' ?></div>
+                                        <small class="payment-table-secondary"><?= htmlspecialchars((string) ($row['payment_channel'] ?? 'N/A')) ?></small>
                                     </td>
                                     <td>
-                                        <?php if ($canConcernEvidence): ?><div class="payment-table-primary small"><strong>Bank:</strong> <?= htmlspecialchars($row['bank_name'] ?? 'N/A') ?></div>
-                                        <div class="payment-table-secondary"><strong>OCR Ref:</strong> <?= htmlspecialchars($row['ocr_ref'] ?? 'N/A') ?></div>
-                                        <div class="payment-table-secondary">Confidence: <?= $row['confidence_score'] ? $row['confidence_score'] . '%' : 'N/A' ?></div>
-                                    <?php else: ?><span class="text-muted small">Evidence review permission required</span><?php endif; ?></td>
-                                    <td class="text-center">
-                                        <?php if ($canConcernEvidence): ?><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1 mb-1"><?= htmlspecialchars($row['ocr_status']) ?></span>
-                                        <?php if (isset($row['rule_status'])): ?>
-                                            <div class="small fw-bold <?= $row['rule_status'] === 'READY_FOR_REVIEW' ? 'text-success' : 'text-danger' ?>">
-                                                <i class="fas <?= $row['rule_status'] === 'READY_FOR_REVIEW' ? 'fa-check-circle' : 'fa-exclamation-triangle' ?>"></i>
-                                                <?= htmlspecialchars($row['rule_status']) ?>
-                                            </div>
+                                        <?php if ($canConcernEvidence): ?>
+                                            <div class="payment-table-primary small"><strong>Bank:</strong> <?= htmlspecialchars($row['bank_name'] ?? 'N/A') ?></div>
+                                            <div class="payment-table-secondary mgr-tabular"><strong>OCR Ref:</strong> <?= htmlspecialchars($row['ocr_ref'] ?? 'N/A') ?></div>
+                                            <div class="payment-table-secondary">Confidence: <?= $row['confidence_score'] ? $row['confidence_score'] . '%' : 'N/A' ?></div>
+                                        <?php else: ?>
+                                            <span class="text-muted small">Evidence review permission required</span>
                                         <?php endif; ?>
-                                    <?php else: ?><span class="text-muted small">Restricted</span><?php endif; ?></td>
-                                    <td class="text-center">
-                                        <?php 
-                                        $vStatus = match($row['verification_status']) {
-                                            'Verified' => 'bg-success',
-                                            'Rejected' => 'bg-danger',
-                                            'On Hold' => 'bg-info text-dark',
-                                            default => 'bg-warning text-dark'
-                                        };
-                                        ?>
-                                        <span class="badge rounded-pill <?= $vStatus ?> px-3 py-1">
-                                            <?= htmlspecialchars($row['verification_status']) ?>
-                                        </span>
                                     </td>
-                                    <td class="text-end pe-4">
-                                        <button type="button" class="btn btn-sm btn-outline-primary" title="Review payment concern #<?= (int)$row['concern_id'] ?>" aria-label="Review payment concern #<?= (int)$row['concern_id'] ?>" data-bs-toggle="modal" data-bs-target="#reviewModal<?= $row['concern_id'] ?>" onclick="pcwLoadWorkspaceDetail(<?= (int)$row['concern_id'] ?>)">
-                                            <i class="ti ti-clipboard-check" aria-hidden="true"></i>
+                                    <td class="text-center">
+                                        <?php if ($canConcernEvidence): ?>
+                                            <span class="mgr-status-pill <?= $ocrTone ?> mb-1"><?= htmlspecialchars($row['ocr_status']) ?></span>
+                                            <?php if (isset($row['rule_status'])): ?>
+                                                <div class="small fw-semibold <?= $row['rule_status'] === 'READY_FOR_REVIEW' ? 'text-success' : 'text-danger' ?>">
+                                                    <i class="ti <?= $row['rule_status'] === 'READY_FOR_REVIEW' ? 'ti-circle-check' : 'ti-alert-triangle' ?> me-1" aria-hidden="true"></i><?= htmlspecialchars($row['rule_status']) ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <span class="text-muted small">Restricted</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-center">
+                                        <span class="mgr-status-pill <?= $vTone ?>"><?= htmlspecialchars($row['verification_status']) ?></span>
+                                    </td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" title="Review payment concern #<?= (int) $row['concern_id'] ?>" aria-label="Review payment concern #<?= (int) $row['concern_id'] ?>" data-bs-toggle="modal" data-bs-target="#reviewModal<?= (int) $row['concern_id'] ?>" onclick="pcwLoadWorkspaceDetail(<?= (int) $row['concern_id'] ?>)">
+                                            <i class="ti ti-clipboard-check me-1" aria-hidden="true"></i>Review
                                         </button>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="7" class="payment-table-empty">
-                                    <i class="ti ti-circle-check fs-3 mb-2 text-success opacity-50 d-block"></i>
-                                    No pending payment concerns to review.
+                                <td colspan="7">
+                                    <div class="mgr-modal-empty">
+                                        <span class="mgr-modal-empty__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
+                                        <h3>All caught up</h3>
+                                        <p>No pending payment concerns to review right now.</p>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
             </div>
-        </div>
-    </div>
-</div>
+
+            <div id="offConcernMobileCards" class="mgr-mobile-cards" aria-label="Officer payment concerns mobile list">
+                <?php if (count($concernsList) > 0): ?>
+                    <?php foreach ($concernsList as $row): ?>
+                        <?php
+                        $vTone = match ($row['verification_status']) {
+                            'Verified' => 'is-success',
+                            'Rejected' => 'is-danger',
+                            'On Hold' => 'is-info',
+                            default => 'is-warning',
+                        };
+                        ?>
+                        <div class="mgr-mobile-card">
+                            <div class="mgr-mobile-card__row">
+                                <strong class="text-primary mgr-tabular">Concern #<?= (int) $row['concern_id'] ?></strong>
+                                <span class="mgr-status-pill <?= $vTone ?>"><?= htmlspecialchars($row['verification_status']) ?></span>
+                            </div>
+                            <div class="fw-semibold mt-1"><?= htmlspecialchars($row['full_name']) ?> <small class="text-muted mgr-tabular">(<?= htmlspecialchars($row['student_number']) ?>)</small></div>
+                            <div class="mgr-mobile-card__meta">
+                                <?= $row['payment_amount'] !== null ? '₱ ' . number_format((float) $row['payment_amount'], 2) : 'Not linked' ?>
+                                · <?= htmlspecialchars((string) ($row['payment_channel'] ?? 'N/A')) ?>
+                                · OCR: <?= htmlspecialchars($row['ocr_status']) ?>
+                            </div>
+                            <div class="mgr-mobile-card__row mt-2">
+                                <small class="text-muted mgr-tabular">Ref: <?= htmlspecialchars($row['ocr_ref'] ?? 'Pending') ?></small>
+                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#reviewModal<?= (int) $row['concern_id'] ?>" onclick="pcwLoadWorkspaceDetail(<?= (int) $row['concern_id'] ?>)">
+                                    <i class="ti ti-clipboard-check me-1" aria-hidden="true"></i>Review
+                                </button>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <div class="mgr-modal-empty">
+                        <span class="mgr-modal-empty__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
+                        <h3>All caught up</h3>
+                        <p>No pending payment concerns to review right now.</p>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </section>
+    <?php endif; ?>
+</main>
 
 <!-- Render Modals Outside Table -->
 <?php if (count($concernsList) > 0): ?>
     <?php foreach ($concernsList as $row): ?>
-        <div class="modal fade" id="reviewModal<?= $row['concern_id'] ?>" tabindex="-1" aria-hidden="true">
+        <div class="modal fade" id="reviewModal<?= (int) $row['concern_id'] ?>" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
-                <div class="modal-content border-0 shadow-lg">
-                    <div class="modal-header bg-primary text-white border-0">
-                        <h5 class="modal-title fw-bold"><i class="ti ti-receipt me-2"></i>Review Payment Concern #<?= $row['concern_id'] ?></h5>
-                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <div class="modal-content mgr-modal">
+                    <div class="modal-header mgr-modal-header">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="mgr-header__icon" style="width:36px;height:36px;font-size:1.1rem"><i class="ti ti-receipt" aria-hidden="true"></i></span>
+                            <div>
+                                <h5 class="modal-title fw-bold mb-0">Review Payment Concern #<?= (int) $row['concern_id'] ?></h5>
+                                <small class="text-muted"><?= htmlspecialchars($row['full_name']) ?> · <?= htmlspecialchars($row['student_number']) ?></small>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    
-                    <div class="modal-body bg-light text-start p-0">
+
+                    <div class="modal-body mgr-modal-body text-start p-0">
                         <div class="row g-0">
                             <!-- LEFT COLUMN: Image & OCR Scan -->
-                            <div class="col-lg-4 border-end p-4 bg-white d-flex flex-column">
+                            <div class="col-lg-4 border-end p-4 d-flex flex-column">
                                 <div class="d-flex justify-content-between align-items-center mb-3">
-                                    <h6 class="fw-bold text-muted mb-0"><i class="fas fa-image me-2"></i>Receipt Image</h6>
+                                    <h6 class="fw-bold text-muted mb-0"><i class="ti ti-photo me-2" aria-hidden="true"></i>Receipt Image</h6>
                                     <div class="btn-group btn-group-sm" role="group" aria-label="Receipt zoom controls">
-                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= (int)$row['concern_id'] ?>, 0.25)" title="Zoom in">+</button>
-                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= (int)$row['concern_id'] ?>, -0.25)" title="Zoom out">-</button>
-                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= (int)$row['concern_id'] ?>, 0)" title="Reset zoom">100%</button>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= (int) $row['concern_id'] ?>, 0.25)" title="Zoom in">+</button>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= (int) $row['concern_id'] ?>, -0.25)" title="Zoom out">-</button>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= (int) $row['concern_id'] ?>, 0)" title="Reset zoom">100%</button>
                                         <?php if ($canConcernEvidence && !empty($row['receipt_path'])): ?>
-                                            <a class="btn btn-outline-primary" href="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= (int)$row['concern_id'] ?>&amp;download=1" download title="Download receipt"><i class="ti ti-download" aria-hidden="true"></i></a>
+                                            <a class="btn btn-outline-primary" href="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= (int) $row['concern_id'] ?>&amp;download=1" download title="Download receipt"><i class="ti ti-download" aria-hidden="true"></i></a>
                                         <?php endif; ?>
                                     </div>
                                 </div>
-                                <div class="text-center bg-light rounded border flex-grow-1 d-flex align-items-center justify-content-center overflow-auto position-relative" style="min-height: 400px; max-height: 600px;">
+                                <div class="mgr-drawer-section text-center flex-grow-1 d-flex align-items-center justify-content-center overflow-auto position-relative mb-0" style="min-height: 380px; max-height: 580px;">
                                     <?php if ($canConcernEvidence && !empty($row['receipt_path'])): ?>
-                                        <img id="receipt_img_<?= (int)$row['concern_id'] ?>" src="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= (int)$row['concern_id'] ?>" alt="Receipt" class="img-fluid" style="object-fit: contain; max-height: 600px; transition: transform 0.15s ease;" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+                                        <img id="receipt_img_<?= (int) $row['concern_id'] ?>" src="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= (int) $row['concern_id'] ?>" alt="Receipt" class="img-fluid" style="object-fit: contain; max-height: 560px; transition: transform 0.15s ease;" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
                                         <span class="text-muted p-3" hidden><i class="ti ti-photo-off fs-3 d-block mb-2" aria-hidden="true"></i>The receipt file is no longer available. Ask the student to send it again.</span>
                                     <?php else: ?>
-                                        <span class="text-muted"><i class="ti ti-ban fs-3 d-block mb-2"></i>No image attached</span>
+                                        <span class="text-muted"><i class="ti ti-ban fs-3 d-block mb-2" aria-hidden="true"></i>No image attached</span>
                                     <?php endif; ?>
                                 </div>
                                 <div class="small text-muted mt-3">
                                     <div><strong>Student:</strong> <?= htmlspecialchars($row['full_name']) ?> (<?= htmlspecialchars($row['student_number']) ?>)</div>
                                     <div><strong>Concern submitted:</strong> <?= htmlspecialchars($row['submitted_at']) ?></div>
-                                    <div><strong>Linked payment:</strong> <?= $row['payment_id'] ? '#' . (int)$row['payment_id'] . ' · ₱' . number_format((float)$row['payment_amount'], 2) : 'None yet' ?></div>
+                                    <div><strong>Linked payment:</strong> <?= $row['payment_id'] ? '#' . (int) $row['payment_id'] . ' · ₱' . number_format((float) $row['payment_amount'], 2) : 'None yet' ?></div>
                                 </div>
                                 <?php if ($canConcernEvidence): ?>
                                     <div class="mt-3">
-                                        <button class="btn btn-outline-primary w-100 fw-bold" onclick="scanConcernOCR(<?= $row['concern_id'] ?>, this, <?= $row['ocr_status'] === 'Failed' ? 'true' : 'false' ?>)" <?= in_array($row['verification_status'], ['Pending', 'On Hold'], true) ? '' : 'disabled' ?>>
-                                            <i class="fas fa-robot me-2"></i><?= $row['ocr_status'] === 'Failed' ? 'Retry Google Vision OCR' : 'Run Google Vision OCR Scan' ?>
+                                        <button type="button" class="btn btn-outline-primary w-100 fw-semibold" onclick="scanConcernOCR(<?= (int) $row['concern_id'] ?>, this, <?= $row['ocr_status'] === 'Failed' ? 'true' : 'false' ?>)" <?= in_array($row['verification_status'], ['Pending', 'On Hold'], true) ? '' : 'disabled' ?>>
+                                            <i class="ti ti-scan me-2" aria-hidden="true"></i><?= $row['ocr_status'] === 'Failed' ? 'Retry Google Vision OCR' : 'Run Google Vision OCR Scan' ?>
                                         </button>
                                     </div>
                                 <?php endif; ?>
                             </div>
-                            
+
                             <!-- RIGHT COLUMN: Data & Verification -->
                             <div class="col-lg-8 p-4 d-flex flex-column">
                                 <?php $canDecide = in_array($row['verification_status'], ['Pending', 'On Hold'], true) && ($canConcernDecision || $canConcernVerify); ?>
                                 <form action="" method="POST" class="d-flex flex-column h-100">
                                     <?= csrfField(); ?>
-                                    <input type="hidden" name="concern_id" value="<?= $row['concern_id'] ?>">
-                                    <?php if ($row['payment_id']): ?><input type="hidden" name="billing_id" value="<?= (int)$row['billing_id'] ?>"><?php endif; ?>
+                                    <input type="hidden" name="concern_id" value="<?= (int) $row['concern_id'] ?>">
+                                    <?php if ($row['payment_id']): ?><input type="hidden" name="billing_id" value="<?= (int) $row['billing_id'] ?>"><?php endif; ?>
 
-                                    <h6 class="fw-bold text-muted mb-3"><i class="fas fa-clipboard-check me-2"></i>Extracted Data & Verification</h6>
-                                    <div id="pcw_detail_panel_<?= (int)$row['concern_id'] ?>" class="mb-3"></div>
-                                    
-                                    <div class="bg-white p-3 rounded shadow-sm border mb-4">
+                                    <h6 class="fw-bold text-muted mb-3"><i class="ti ti-clipboard-check me-2" aria-hidden="true"></i>Extracted Data &amp; Verification</h6>
+                                    <div id="pcw_detail_panel_<?= (int) $row['concern_id'] ?>" class="mb-3"></div>
+
+                                    <div class="mgr-drawer-section mb-3">
                                         <div class="row mb-2">
                                             <div class="col-6 text-muted small fw-bold">Student</div>
-                                            <div class="col-6 text-dark fw-bold"><?= htmlspecialchars($row['full_name']) ?> <small class="text-muted fw-normal">(<?= htmlspecialchars($row['student_number']) ?>)</small></div>
+                                            <div class="col-6 fw-bold"><?= htmlspecialchars($row['full_name']) ?> <small class="text-muted fw-normal mgr-tabular">(<?= htmlspecialchars($row['student_number']) ?>)</small></div>
                                         </div>
                                         <div class="row mb-2">
                                             <div class="col-6 text-muted small fw-bold">Linked Payment Amount</div>
-                                            <div class="col-6 text-primary fw-bold"><?= $row['payment_amount'] !== null ? '₱' . number_format((float)$row['payment_amount'], 2) : 'No linked payment' ?></div>
+                                            <div class="col-6 text-primary fw-bold mgr-tabular"><?= $row['payment_amount'] !== null ? '₱ ' . number_format((float) $row['payment_amount'], 2) : 'No linked payment' ?></div>
                                         </div>
-                                        <hr class="my-2">
-                                        
-                                        <?php if ($canConcernEvidence): ?><!-- OCR Result placeholders -->
-                                        <div class="row mb-2">
-                                            <div class="col-6 text-muted small fw-bold">OCR Status</div>
-                                            <div class="col-6"><span class="badge bg-secondary" id="ocr_status_badge_<?= $row['concern_id'] ?>"><?= htmlspecialchars($row['ocr_status']) ?></span></div>
-                                        </div>
-                                        <div class="row mb-2">
-                                            <div class="col-6 text-muted small fw-bold">OCR Extracted Amount</div>
-                                            <div class="col-6 text-success fw-bold" id="ocr_amount_<?= $row['concern_id'] ?>"><?= $row['extracted_amount'] !== null ? '₱' . number_format((float)$row['extracted_amount'], 2) : 'Not extracted' ?></div>
-                                        </div>
-                                        <div class="row mb-3">
-                                            <div class="col-6 text-muted small fw-bold">OCR Reference No.</div>
-                                            <div class="col-6 text-dark fw-bold" id="ocr_ref_<?= (int)$row['concern_id'] ?>"><?= htmlspecialchars($row['ocr_ref'] ?? 'Pending Scan') ?></div>
-                                        </div>
-                                        <div class="row mb-0"><div class="col-6 text-muted small fw-bold">Automated assessment</div><div class="col-6"><span class="badge bg-light text-dark border" id="ocr_assessment_<?= (int)$row['concern_id'] ?>"><?= htmlspecialchars($row['rule_status'] ?? 'OCR pending') ?></span></div></div>
+                                        <?php if ($canConcernEvidence): ?>
+                                            <hr class="my-2">
+                                            <div class="row mb-2">
+                                                <div class="col-6 text-muted small fw-bold">OCR Status</div>
+                                                <div class="col-6"><span class="mgr-status-pill is-neutral" id="ocr_status_badge_<?= (int) $row['concern_id'] ?>"><?= htmlspecialchars($row['ocr_status']) ?></span></div>
+                                            </div>
+                                            <div class="row mb-2">
+                                                <div class="col-6 text-muted small fw-bold">OCR Extracted Amount</div>
+                                                <div class="col-6 text-success fw-bold mgr-tabular" id="ocr_amount_<?= (int) $row['concern_id'] ?>"><?= $row['extracted_amount'] !== null ? '₱ ' . number_format((float) $row['extracted_amount'], 2) : 'Not extracted' ?></div>
+                                            </div>
+                                            <div class="row mb-2">
+                                                <div class="col-6 text-muted small fw-bold">OCR Reference No.</div>
+                                                <div class="col-6 fw-bold mgr-tabular" id="ocr_ref_<?= (int) $row['concern_id'] ?>"><?= htmlspecialchars($row['ocr_ref'] ?? 'Pending Scan') ?></div>
+                                            </div>
+                                            <div class="row mb-0">
+                                                <div class="col-6 text-muted small fw-bold">Automated assessment</div>
+                                                <div class="col-6"><span class="mgr-status-pill is-neutral" id="ocr_assessment_<?= (int) $row['concern_id'] ?>"><?= htmlspecialchars($row['rule_status'] ?? 'OCR pending') ?></span></div>
+                                            </div>
+                                        <?php endif; ?>
                                     </div>
 
-                                    <?php endif; ?><?php if ($canConcernEvidence): ?><div class="row g-3 mb-3">
-                                        <div class="col-md-6">
-                                            <div class="bg-white border rounded-3 p-3 h-100">
-                                                <h6 class="fw-bold">Google OCR evidence</h6>
-                                                <div class="small"><strong>Status:</strong> <span id="ocr_evidence_status_<?= (int)$row['concern_id'] ?>"><?= htmlspecialchars($row['extraction_status'] ?? $row['ocr_status']) ?></span></div>
-                                                <div class="small"><strong>Reference:</strong> <span id="ocr_evidence_ref_<?= (int)$row['concern_id'] ?>"><?= htmlspecialchars($row['ocr_ref'] ?? 'Not extracted') ?></span></div>
-                                                <div class="small"><strong>Amount:</strong> <span id="ocr_evidence_amount_<?= (int)$row['concern_id'] ?>"><?= $row['extracted_amount'] !== null ? '₱' . number_format((float)$row['extracted_amount'], 2) : 'Not extracted' ?></span></div>
-                                                <div class="small"><strong>Date:</strong> <span id="ocr_evidence_date_<?= (int)$row['concern_id'] ?>"><?= htmlspecialchars($row['transaction_date'] ?? 'Not extracted') ?></span></div>
-                                                <div class="small"><strong>Time:</strong> <span id="ocr_evidence_time_<?= (int)$row['concern_id'] ?>"><?= htmlspecialchars($row['transaction_time'] ?? 'Not extracted') ?></span></div>
-                                                <div class="small"><strong>Receipt channel:</strong> <span id="ocr_evidence_channel_<?= (int)$row['concern_id'] ?>"><?= htmlspecialchars($row['bank_name'] ?? 'Not extracted') ?></span></div>
-                                                <div class="small"><strong>Confidence:</strong> <span id="ocr_evidence_confidence_<?= (int)$row['concern_id'] ?>"><?= $row['confidence_score'] !== null ? htmlspecialchars((string)$row['confidence_score']) . '%' : 'Not available' ?></span></div>
-                                                <div class="small"><strong>Review indicators:</strong> <span id="ocr_evidence_indicators_<?= (int)$row['concern_id'] ?>">Run OCR or review the receipt manually.</span></div>
-                                                <div class="small mt-2 text-muted">OCR values are evidence only. Compare them with the original receipt before deciding.</div>
+                                    <?php if ($canConcernEvidence): ?>
+                                        <div class="row g-3 mb-3">
+                                            <div class="col-md-6">
+                                                <div class="mgr-drawer-section h-100 mb-0">
+                                                    <h6 class="mgr-drawer-section__title">Google OCR Evidence</h6>
+                                                    <div class="small"><strong>Status:</strong> <span id="ocr_evidence_status_<?= (int) $row['concern_id'] ?>"><?= htmlspecialchars($row['extraction_status'] ?? $row['ocr_status']) ?></span></div>
+                                                    <div class="small"><strong>Reference:</strong> <span class="mgr-tabular" id="ocr_evidence_ref_<?= (int) $row['concern_id'] ?>"><?= htmlspecialchars($row['ocr_ref'] ?? 'Not extracted') ?></span></div>
+                                                    <div class="small"><strong>Amount:</strong> <span class="mgr-tabular" id="ocr_evidence_amount_<?= (int) $row['concern_id'] ?>"><?= $row['extracted_amount'] !== null ? '₱ ' . number_format((float) $row['extracted_amount'], 2) : 'Not extracted' ?></span></div>
+                                                    <div class="small"><strong>Date:</strong> <span id="ocr_evidence_date_<?= (int) $row['concern_id'] ?>"><?= htmlspecialchars($row['transaction_date'] ?? 'Not extracted') ?></span></div>
+                                                    <div class="small"><strong>Time:</strong> <span id="ocr_evidence_time_<?= (int) $row['concern_id'] ?>"><?= htmlspecialchars($row['transaction_time'] ?? 'Not extracted') ?></span></div>
+                                                    <div class="small"><strong>Receipt channel:</strong> <span id="ocr_evidence_channel_<?= (int) $row['concern_id'] ?>"><?= htmlspecialchars($row['bank_name'] ?? 'Not extracted') ?></span></div>
+                                                    <div class="small"><strong>Confidence:</strong> <span id="ocr_evidence_confidence_<?= (int) $row['concern_id'] ?>"><?= $row['confidence_score'] !== null ? htmlspecialchars((string) $row['confidence_score']) . '%' : 'Not available' ?></span></div>
+                                                    <div class="small"><strong>Review indicators:</strong> <span id="ocr_evidence_indicators_<?= (int) $row['concern_id'] ?>">Run OCR or review the receipt manually.</span></div>
+                                                    <div class="small mt-2 text-muted">OCR values are evidence only. Compare them with the original receipt before deciding.</div>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="mgr-drawer-section h-100 mb-0">
+                                                    <h6 class="mgr-drawer-section__title">Review Indicators</h6>
+                                                    <div class="small"><strong>Assessment:</strong> <span id="ocr_review_assessment_<?= (int) $row['concern_id'] ?>"><?= htmlspecialchars($row['rule_status'] ?? 'Pending OCR') ?></span></div>
+                                                    <div class="small text-muted mt-2" id="ocr_review_indicators_<?= (int) $row['concern_id'] ?>"><?= htmlspecialchars($row['rule_remarks'] ?? 'Run OCR or review the receipt manually.') ?></div>
+                                                </div>
                                             </div>
                                         </div>
-                                        <div class="col-md-6">
-                                            <div class="bg-white border rounded-3 p-3 h-100">
-                                                <h6 class="fw-bold">Review indicators</h6>
-                                                <div class="small"><strong>Assessment:</strong> <span id="ocr_review_assessment_<?= (int)$row['concern_id'] ?>"><?= htmlspecialchars($row['rule_status'] ?? 'Pending OCR') ?></span></div>
-                                                <div class="small text-muted mt-2" id="ocr_review_indicators_<?= (int)$row['concern_id'] ?>"><?= htmlspecialchars($row['rule_remarks'] ?? 'Run OCR or review the receipt manually.') ?></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <?php endif; ?><?php if ($row['verification_status'] === 'On Hold'): ?>
+                                    <?php endif; ?>
+
+                                    <?php if ($row['verification_status'] === 'On Hold'): ?>
                                         <p class="small text-warning-emphasis mb-2"><strong>On hold:</strong> <?= htmlspecialchars($row['hold_reason'] ?? '') ?></p>
                                     <?php endif; ?>
-                                    <?php if ($canConcernEvidence): ?><div class="small text-muted py-2 d-none" id="ocr_scan_notice_<?= (int)$row['concern_id'] ?>" role="status" aria-live="polite"></div><?php endif; ?>
+                                    <?php if ($canConcernEvidence): ?>
+                                        <div class="small text-muted py-2 d-none" id="ocr_scan_notice_<?= (int) $row['concern_id'] ?>" role="status" aria-live="polite"></div>
+                                    <?php endif; ?>
 
                                     <hr class="my-3">
-                                    <h6 class="fw-bold text-primary mb-2"><i class="ti ti-edit me-2"></i>Accounting verified values</h6>
+                                    <h6 class="fw-bold text-primary mb-2"><i class="ti ti-edit me-2" aria-hidden="true"></i>Accounting verified values</h6>
                                     <p class="small text-muted">Confirm these values against the receipt image. OCR does not approve or reject a payment.</p>
                                     <div class="row g-2 mb-3">
                                         <div class="col-md-6">
                                             <label class="form-label small fw-bold text-muted">Verified Amount</label>
                                             <div class="input-group input-group-sm">
                                                 <span class="input-group-text">₱</span>
-                                                <input type="number" step="0.01" min="0.01" name="verified_amount" class="form-control" value="<?= htmlspecialchars((string)($canConcernEvidence ? ($row['extracted_amount'] ?? $row['payment_amount'] ?? '') : ($row['payment_amount'] ?? ''))) ?>">
+                                                <input type="number" step="0.01" min="0.01" name="verified_amount" class="form-control" value="<?= htmlspecialchars((string) ($canConcernEvidence ? ($row['extracted_amount'] ?? $row['payment_amount'] ?? '') : ($row['payment_amount'] ?? ''))) ?>">
                                             </div>
                                         </div>
                                         <div class="col-md-6">
                                             <label class="form-label small fw-bold text-muted">Reference No.</label>
-                                            <input type="text" name="verified_reference" class="form-control form-control-sm" value="<?= htmlspecialchars((string)($canConcernEvidence ? ($row['ocr_ref'] ?? '') : '')) ?>" maxlength="100">
+                                            <input type="text" name="verified_reference" class="form-control form-control-sm" value="<?= htmlspecialchars((string) ($canConcernEvidence ? ($row['ocr_ref'] ?? '') : '')) ?>" maxlength="100">
                                         </div>
                                         <div class="col-md-6">
                                             <label class="form-label small fw-bold text-muted">Payment Channel</label>
-                                            <select name="verified_channel" class="form-select form-select-sm"><option value="">Select channel</option><?php foreach(['Bank Transfer'] as $channel): ?><option value="<?= $channel ?>" <?= $canConcernEvidence && strcasecmp((string)($row['bank_name'] ?? ''), $channel) === 0 ? 'selected' : '' ?>><?= $channel ?></option><?php endforeach; ?></select>
+                                            <select name="verified_channel" class="form-select form-select-sm"><option value="">Select channel</option><?php foreach (['Bank Transfer'] as $channel): ?><option value="<?= $channel ?>" <?= $canConcernEvidence && strcasecmp((string) ($row['bank_name'] ?? ''), $channel) === 0 ? 'selected' : '' ?>><?= $channel ?></option><?php endforeach; ?></select>
                                         </div>
                                         <div class="col-md-6">
                                             <label class="form-label small fw-bold text-muted">Transaction Date</label>
-                                            <input type="date" name="verified_date" class="form-control form-control-sm" value="<?= htmlspecialchars((string)($canConcernEvidence ? ($row['transaction_date'] ?? '') : '')) ?>">
+                                            <input type="date" name="verified_date" class="form-control form-control-sm" value="<?= htmlspecialchars((string) ($canConcernEvidence ? ($row['transaction_date'] ?? '') : '')) ?>">
                                         </div>
                                     </div>
 
                                     <?php if (!$row['payment_id'] && $canDecide): ?>
                                         <div class="mb-3">
                                             <label class="form-label fw-bold small">Apply to Billing — Select Student Billing Record</label>
-                                            <select name="billing_id" class="form-select">
+                                            <select name="billing_id" class="form-select form-select-sm">
                                                 <option value="">Select the student's billing</option>
-                                                <?php foreach ($billingChoices[(int)$row['student_id']] ?? [] as $bill): ?>
-                                                    <option value="<?= (int)$bill['billing_id'] ?>">#<?= (int)$bill['billing_id'] ?> · <?= htmlspecialchars($bill['academic_year']) ?> <?= htmlspecialchars($bill['semester']) ?> · Balance ₱<?= number_format((float)$bill['remaining_balance'], 2) ?></option>
+                                                <?php foreach ($billingChoices[(int) $row['student_id']] ?? [] as $bill): ?>
+                                                    <option value="<?= (int) $bill['billing_id'] ?>">#<?= (int) $bill['billing_id'] ?> · <?= htmlspecialchars($bill['academic_year']) ?> <?= htmlspecialchars($bill['semester']) ?> · Balance ₱<?= number_format((float) $bill['remaining_balance'], 2) ?></option>
                                                 <?php endforeach; ?>
                                             </select>
                                         </div>
                                     <?php endif; ?>
 
-                                    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="review_confirmed" value="1" id="reviewConfirmed<?= (int)$row['concern_id'] ?>"><label class="form-check-label fw-bold" for="reviewConfirmed<?= (int)$row['concern_id'] ?>">I reviewed the original receipt, entered the verified values, and considered any available OCR evidence.</label></div>
+                                    <div class="form-check mb-3">
+                                        <input class="form-check-input" type="checkbox" name="review_confirmed" value="1" id="reviewConfirmed<?= (int) $row['concern_id'] ?>">
+                                        <label class="form-check-label fw-semibold small" for="reviewConfirmed<?= (int) $row['concern_id'] ?>">I reviewed the original receipt, entered the verified values, and considered any available OCR evidence.</label>
+                                    </div>
 
                                     <div class="mb-3">
                                         <label class="form-label fw-bold small text-muted">Review reason / notes (required for Hold or Reject)</label>
-                                        <textarea class="form-control" name="remarks" rows="3" placeholder="Describe your investigation or rejection reason"></textarea>
+                                        <textarea class="form-control form-control-sm" name="remarks" rows="3" placeholder="Describe your investigation or rejection reason"></textarea>
                                     </div>
 
                                     <div class="mb-4">
                                         <label class="form-label fw-bold small text-muted">Decision <span class="text-danger">*</span></label>
-                                        <select class="form-select fw-bold" name="action_concern" required <?= $canDecide ? '' : 'disabled' ?>>
+                                        <select class="form-select fw-semibold" name="action_concern" required <?= $canDecide ? '' : 'disabled' ?>>
                                             <option value="">Select decision</option>
                                             <?php if ($canConcernVerify): ?><option value="Verify">Approve &amp; Verify (Update Ledger)</option><?php endif; ?>
                                             <?php if ($canConcernDecision): ?>
@@ -846,8 +1002,8 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                     </div>
 
                                     <div class="mt-auto pt-3 border-top d-flex gap-2 justify-content-end">
-                                        <button type="button" class="btn btn-light border shadow-sm" data-bs-dismiss="modal">Cancel</button>
-                                        <button type="submit" class="btn btn-primary px-4 fw-bold shadow-sm" <?= $canDecide ? '' : 'disabled' ?>>Submit Decision</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                                        <button type="submit" class="btn btn-primary btn-sm px-4 fw-semibold" <?= $canDecide ? '' : 'disabled' ?>>Submit Decision</button>
                                     </div>
                                 </form>
                             </div>
@@ -892,9 +1048,14 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
                 const element = document.getElementById(suffix + concernId);
                 if (element) element.textContent = value === null || value === undefined || value === '' ? fallback : String(value);
             };
-            const amount = evidence.amount === null || evidence.amount === undefined || evidence.amount === ''
-                ? 'Not extracted'
-                : '\u20B1' + Number(evidence.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const fmtMoney = (val) => {
+                if (val === null || val === undefined || val === '') return 'Not extracted';
+                if (window.SMS2MoneyFormat && typeof window.SMS2MoneyFormat.formatDecimal === 'function') {
+                    return '\u20B1 ' + window.SMS2MoneyFormat.formatDecimal(String(val));
+                }
+                return '\u20B1 ' + String(val);
+            };
+            const amount = fmtMoney(evidence.amount);
             const reviewSummary = indicators.length ? indicators.join(', ') : 'No OCR quality indicators flagged. Accounting review is still required.';
             const assessment = indicators.length ? 'Manual review required' : 'Evidence extracted - Accounting review required';
             setText('ocr_amount_', amount);
@@ -913,17 +1074,24 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
             const badge = document.getElementById('ocr_status_badge_' + concernId);
             if (badge) {
                 badge.textContent = 'Completed';
-                badge.className = 'badge bg-success';
+                badge.className = 'mgr-status-pill is-success';
             }
             btnElement.innerHTML = '<i class="ti ti-circle-check me-2"></i> OCR Scan Complete';
             if (notice) {
                 notice.className = 'small text-success py-2';
                 notice.textContent = 'OCR evidence loaded. Compare every extracted value with the original receipt; OCR does not approve or reject payment.';
             }
+            if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
+                window.smsPopup.notify('success', 'OCR Evidence Extracted', 'Compare extracted values against the receipt image before deciding.');
+            }
         } else {
+            const msg = data.message || data.error || 'OCR could not complete. Manual receipt review remains available.';
             if (notice) {
-                notice.className = 'alert alert-warning py-2';
-                notice.textContent = data.message || data.error || 'OCR could not complete. Manual receipt review remains available.';
+                notice.className = 'small text-warning py-2';
+                notice.textContent = msg;
+            }
+            if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
+                window.smsPopup.notify('warning', 'OCR Scan Incomplete', msg);
             }
             btnElement.innerHTML = originalText;
             btnElement.disabled = false;
@@ -931,9 +1099,13 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
     })
     .catch(err => {
         console.error(err);
+        const msg = err.message || 'Network error during OCR scan.';
         if (notice) {
-            notice.className = 'alert alert-warning py-2';
-            notice.textContent = err.message || 'Network error during OCR scan.';
+            notice.className = 'small text-warning py-2';
+            notice.textContent = msg;
+        }
+        if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
+            window.smsPopup.notify('warning', 'OCR Scan Unavailable', msg);
         }
         btnElement.innerHTML = originalText;
         btnElement.disabled = false;
@@ -944,13 +1116,19 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
 <!-- Dedicated OR-03 Financial Correction Modal (Owner-Approved Option A) -->
 <div class="modal fade" id="pcwOr03CorrectionModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-dark text-white border-0">
-                <h5 class="modal-title fw-bold"><i class="ti ti-scale me-2"></i>Record Financial Correction (OR-03 Manager Approval)</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        <div class="modal-content mgr-modal">
+            <div class="modal-header mgr-modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="mgr-header__icon" style="width:36px;height:36px;font-size:1.1rem"><i class="ti ti-scale" aria-hidden="true"></i></span>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0">Record Financial Correction</h5>
+                        <small class="text-muted">OR-03 · Independent Accounting Manager approval required</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form onsubmit="pcwSubmitOr03Correction(event)">
-                <div class="modal-body bg-light">
+                <div class="modal-body mgr-modal-body">
                     <p class="small text-muted mb-3">Corrections affecting already-posted financial records preserve original transactions and require independent Accounting Manager approval before posting.</p>
                     <input type="hidden" name="concern_id" id="or03ConcernId" value="">
                     <div class="row g-3">
@@ -976,22 +1154,26 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-dark fw-bold">Submit for Accounting Manager Approval</button>
+                <div class="mgr-modal-footer">
+                    <p class="mgr-modal-footer__note mb-0"><i class="ti ti-shield-lock me-1" aria-hidden="true"></i>Original posted records remain immutable.</p>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold">Submit for Accounting Manager Approval</button>
+                    </div>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script>
 window.SMS2_CONCERN_WORKSPACE = {
     apiUrl: '<?= BASE_URL ?>/modules/payment/api/accounting/payment-concern-workspace.php',
     csrfToken: CSRF_TOKEN
 };
 </script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-concern-workspace.js"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-concern-workspace.js?v=2"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-search.js"></script>
 <?php endif; ?>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

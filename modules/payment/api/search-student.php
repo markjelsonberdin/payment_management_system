@@ -25,10 +25,36 @@ try {
     $student = $client->getAndSyncStudent($student_number);
     
     if ($student) {
+        $studentId = (int) ($student['student_id'] ?? 0);
+        $existingBillingId = null;
+        if ($studentId > 0) {
+            try {
+                $bStmt = $pdo->prepare("SELECT billing_id FROM billing WHERE student_id = ? ORDER BY billing_id DESC LIMIT 1");
+                $bStmt->execute([$studentId]);
+                $bId = $bStmt->fetchColumn();
+                if ($bId !== false && (int) $bId > 0) {
+                    $existingBillingId = (int) $bId;
+                }
+            } catch (Throwable) {
+                $existingBillingId = null;
+            }
+        }
+        $rawYear = $student['year_level'] ?? null;
+        $yearInt = null;
+        if ($rawYear !== null && preg_match('/\d+/', (string) $rawYear, $ym)) {
+            $yearInt = (int) $ym[0];
+        }
         echo json_encode([
             'success' => true,
-            'name' => trim($student['full_name'] ?? 'Unknown Student'),
-            'student_id' => $student['student_id'] // Used by Invoicing
+            'name' => trim((string) ($student['full_name'] ?? 'Unknown Student')),
+            'student_id' => $studentId,
+            'student_number' => (string) ($student['student_number'] ?? $student_number),
+            'program_code' => strtoupper(trim((string) ($student['course'] ?? $student['program_code'] ?? ''))),
+            'year_level' => $yearInt,
+            'year_level_label' => (string) ($rawYear ?? ''),
+            'student_type' => (string) ($student['student_type'] ?? 'Continuing'),
+            'enrollment_status' => (string) ($student['enrollment_status'] ?? $student['status'] ?? 'Enrolled'),
+            'existing_billing_id' => $existingBillingId,
         ]);
         exit;
     }

@@ -394,4 +394,170 @@
     $('rbRefreshRuns')?.addEventListener('click', () => loadRuns());
     $('rbRunStatusFilter')?.addEventListener('change', () => loadRuns());
     load();
+
+    // -------------------------------------------------------------------------
+    // Phase 11C: Individual Student Billing Controller (published-schedule-billing.php)
+    // -------------------------------------------------------------------------
+    const individualApi = app.dataset.individualApi || '';
+    const searchApi = app.dataset.searchApi || '';
+    const soaBaseUrl = app.dataset.soaUrl || 'view-soa.php';
+    const indForm = $('indStudentSearchForm');
+    if (indForm && app.dataset.individual === '1' && individualApi && searchApi) {
+        let indStudent = null;
+
+        async function callIndividual(action, context) {
+            if (!state.term || !state.term.academic_term_id) {
+                throw new Error('No open academic term is currently loaded. Refresh the page and try again.');
+            }
+            const res = await fetch(individualApi, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': app.dataset.csrf
+                },
+                body: JSON.stringify({
+                    scope: 'student',
+                    action,
+                    academic_term_id: Number(state.term.academic_term_id),
+                    context
+                })
+            });
+            const body = await res.json();
+            if (!res.ok || !body.ok) {
+                throw new Error(body.message || body.error || 'Individual billing request failed.');
+            }
+            return body.data;
+        }
+
+        function buildStudentContext() {
+            if (!indStudent || !state.term) return null;
+            return {
+                student_id: Number(indStudent.student_id),
+                student_number: indStudent.student_number,
+                academic_year: state.term.ay_code,
+                semester: state.term.semester_type,
+                program_code: indStudent.program_code,
+                year_level: indStudent.year_level,
+                student_type: indStudent.student_type || 'Continuing',
+                enrollment_status: indStudent.enrollment_status || 'Enrolled',
+                financially_eligible: true
+            };
+        }
+
+        indForm.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const snum = ($('indStudentSearch')?.value || '').trim().toUpperCase();
+            if (!/^S\d{9}$/i.test(snum)) {
+                notify('warning', 'Enter a valid canonical student number (e.g., S202600142).');
+                return;
+            }
+            const btn = $('btnIndLookup');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch(searchApi + '?student_number=' + encodeURIComponent(snum), {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' }
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success || !data.student_id) {
+                    throw new Error(data.error || 'Student record not found for ' + snum + '.');
+                }
+                indStudent = data;
+                $('indStudentEmpty')?.classList.add('d-none');
+                $('indStudentContextCard')?.classList.remove('d-none');
+                $('indCtxName').textContent = data.name || 'Unknown Student';
+                $('indCtxNumber').textContent = data.student_number || snum;
+                $('indCtxStatus').textContent = data.enrollment_status || 'Enrolled';
+                $('indCtxProgram').textContent = data.program_code || 'Missing';
+                $('indCtxYear').textContent = data.year_level ? 'Year ' + data.year_level : (data.year_level_label || 'Missing');
+                $('indCtxType').textContent = data.student_type || 'Continuing';
+                $('indCtxSoa').innerHTML = data.existing_billing_id
+                    ? `<a href="${E(soaBaseUrl)}?id=${Number(data.existing_billing_id)}" class="fw-semibold text-primary">Billing #${Number(data.existing_billing_id)} · View SOA</a>`
+                    : '<span class="text-muted">Not yet billed</span>';
+                $('indPreviewPanel').innerHTML = '<div class="mgr-modal-empty py-4"><span class="mgr-modal-empty__icon"><i class="ti ti-file-invoice" aria-hidden="true"></i></span><h3>Student context loaded</h3><p>Click <strong>Preview Published Fees</strong> to compute eligible fees for this term.</p></div>';
+            } catch (err) {
+                notify('error', err.message);
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+
+        $('btnIndPreview')?.addEventListener('click', async () => {
+            const ctx = buildStudentContext();
+            if (!ctx) return;
+            const btn = $('btnIndPreview');
+            btn.disabled = true;
+            $('indPreviewPanel').innerHTML = '<p class="small text-muted py-3">Calculating published fee schedule preview…</p>';
+            try {
+                const preview = await callIndividual('preview', ctx);
+                const lines = Array.isArray(preview.added_lines || preview.lines) ? (preview.added_lines || preview.lines) : [];
+                const skipped = Array.isArray(preview.skipped) ? preview.skipped : [];
+                const total = preview.added_total ?? preview.total_amount ?? '0.00';
+                const hasBillable = lines.length > 0;
+
+                const lineRows = lines.length
+                    ? lines.map((l) => `<tr>
+                        <td><span class="small text-muted d-block">${E(l.group_name || '')}</span><strong>${E(l.fee_name || l.breakdown_name || 'Fee item')}</strong></td>
+                        <td><span class="mgr-status-pill is-info">${E(l.charge_behavior || l.behavior || 'Standard')}</span></td>
+                        <td class="text-end fw-semibold mgr-tabular">${amount(l.amount)}</td>
+                    </tr>`).join('')
+                    : '<tr><td colspan="3" class="text-center text-muted py-3">No new fees to add for this student in the active term.</td></tr>';
+
+                const skipHtml = skipped.length
+                    ? `<div class="mt-3 pt-3 border-top"><h3 class="h6 small text-uppercase text-muted fw-bold mb-2">Skipped / Already Billed (${skipped.length})</h3><ul class="list-unstyled small mb-0">${skipped.map((s) => `<li class="py-1 border-bottom">${E(s.fee_name || s.breakdown_name || 'Fee')} — <span class="text-muted">${E(s.reason || 'Skipped')}</span></li>`).join('')}</ul></div>`
+                    : '';
+
+                $('indPreviewPanel').innerHTML = `
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead><tr><th>Fee Group &amp; Item</th><th>Behavior</th><th class="text-end">Amount (PHP)</th></tr></thead>
+                            <tbody>${lineRows}</tbody>
+                            <tfoot><tr class="fw-bold"><td colspan="2" class="text-end">Total New Assessment:</td><td class="text-end text-primary fs-6 mgr-tabular">${amount(total)}</td></tr></tfoot>
+                        </table>
+                    </div>
+                    ${skipHtml}
+                    <div class="mgr-decision-bar mt-4">
+                        <small class="text-muted">Active published schedule · ${E(state.term ? termLabel(state.term) : '')}</small>
+                        <div class="d-flex flex-wrap gap-2">
+                            ${indStudent.existing_billing_id ? `<a class="btn btn-outline-primary btn-sm" href="${E(soaBaseUrl)}?id=${Number(indStudent.existing_billing_id)}"><i class="ti ti-file-text me-1" aria-hidden="true"></i>View SOA</a>` : ''}
+                            ${hasBillable ? `<button type="button" class="btn btn-primary btn-sm" id="btnIndGenerate"><i class="ti ti-check me-1" aria-hidden="true"></i>Generate Individual Billing</button>` : ''}
+                        </div>
+                    </div>`;
+
+                $('btnIndGenerate')?.addEventListener('click', async () => {
+                    const confirmMsg = `Generate individual assessment (${amount(total)}) for ${indStudent.name} (${indStudent.student_number}) under ${state.term ? termLabel(state.term) : 'active term'}?`;
+                    if (popup && typeof popup.confirm === 'function') {
+                        const ok = await popup.confirm({ title: 'Generate Individual Student Billing', message: confirmMsg });
+                        if (!ok) return;
+                    }
+                    const genBtn = $('btnIndGenerate');
+                    if (genBtn) genBtn.disabled = true;
+                    try {
+                        const result = await callIndividual('generate', ctx);
+                        const newBillId = result.billing_id || indStudent.existing_billing_id;
+                        if (newBillId) indStudent.existing_billing_id = newBillId;
+                        notify('success', `Individual billing generated (${result.outcome || 'ADDED'}).`);
+                        $('indPreviewPanel').innerHTML = `
+                            <div class="mgr-modal-empty py-4">
+                                <span class="mgr-modal-empty__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
+                                <h3>Individual Billing Posted</h3>
+                                <p class="mb-3">Outcome: <strong>${E(result.outcome || 'ADDED')}</strong> · Student ${E(indStudent.name)} (${E(indStudent.student_number)}).</p>
+                                ${newBillId ? `<a class="btn btn-primary btn-sm" href="${E(soaBaseUrl)}?id=${Number(newBillId)}"><i class="ti ti-file-text me-1" aria-hidden="true"></i>Open Statement of Account (SOA)</a>` : ''}
+                            </div>`;
+                        await load();
+                    } catch (err) {
+                        notify('error', err.message);
+                        if (genBtn) genBtn.disabled = false;
+                    }
+                });
+            } catch (err) {
+                notify('error', err.message);
+                $('indPreviewPanel').innerHTML = `<div class="mgr-modal-empty py-4"><span class="mgr-modal-empty__icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span><h3>Preview Unavailable</h3><p>${E(err.message)}</p></div>`;
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    }
 })();

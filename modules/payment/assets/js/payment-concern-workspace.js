@@ -67,8 +67,8 @@
             const data = await apiPost({ action: 'set_availability', status: status });
             const badge = document.getElementById('pcwStaffAvailabilityBadge');
             if (badge) {
-                badge.textContent = data.availability_status;
-                badge.className = 'badge rounded-pill px-3 py-2 ' + (status === 'Available' ? 'bg-success' : 'bg-warning text-dark');
+                badge.textContent = 'Status: ' + data.availability_status;
+                badge.className = 'mgr-status-pill ' + (status === 'Available' ? 'is-success' : 'is-warning');
             }
             const extra = data.fifo_assigned_concern
                 ? ' Automatically assigned Concern #' + data.fifo_assigned_concern.concern_id + ' from Unassigned Queue (FIFO).'
@@ -122,26 +122,26 @@
 
             panel.innerHTML =
                 '<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">'
-                + '<div><span class="badge bg-primary">' + escapeHtml(detail.workflow_status) + '</span>' + dupBadge + escBadge + '</div>'
+                + '<div><span class="mgr-status-pill is-info">' + escapeHtml(detail.workflow_status) + '</span>' + dupBadge + escBadge + '</div>'
                 + '<div class="small text-muted"><strong>3-Day SLA:</strong> ' + escapeHtml(slaText) + '</div>'
                 + '</div>'
                 + '<div class="row g-2 mb-2">'
-                + '<div class="col-md-6"><div class="border rounded p-2 bg-white h-100">'
-                + '<div class="small fw-bold text-muted mb-1">Student-Submitted Claims (Immutable)</div>'
+                + '<div class="col-md-6"><div class="mgr-drawer-section h-100 mb-0">'
+                + '<div class="mgr-drawer-section__title">Student-Submitted Claims (Immutable)</div>'
                 + '<div class="small"><strong>Category:</strong> ' + escapeHtml(detail.student_submitted.concern_category) + '</div>'
-                + '<div class="small"><strong>HelloMoney Ref:</strong> ' + escapeHtml(detail.student_submitted.hellomoney_reference) + '</div>'
+                + '<div class="small"><strong>HelloMoney Ref:</strong> <span class="mgr-tabular">' + escapeHtml(detail.student_submitted.hellomoney_reference) + '</span></div>'
                 + '<div class="small"><strong>Optional Bank Ref:</strong> ' + escapeHtml(detail.student_submitted.claimed_aub_reference || 'None provided') + '</div>'
-                + '<div class="small"><strong>Claimed Amount:</strong> ' + money(detail.student_submitted.claimed_amount) + ' · ' + escapeHtml(detail.student_submitted.claimed_payment_date) + '</div>'
+                + '<div class="small"><strong>Claimed Amount:</strong> <span class="mgr-tabular">' + money(detail.student_submitted.claimed_amount) + '</span> · ' + escapeHtml(detail.student_submitted.claimed_payment_date) + '</div>'
                 + '</div></div>'
-                + '<div class="col-md-6"><div class="border rounded p-2 bg-white h-100">'
-                + '<div class="small fw-bold text-primary mb-1">Authoritative Bank Match &amp; OR-03 Link</div>'
+                + '<div class="col-md-6"><div class="mgr-drawer-section h-100 mb-0">'
+                + '<div class="mgr-drawer-section__title text-primary">Authoritative Bank Match &amp; OR-03 Link</div>'
                 + linkedHtml + corrHtml
                 + '<div class="mt-2 d-flex flex-wrap gap-1">'
-                + '<button type="button" class="btn btn-xs btn-outline-primary btn-sm" onclick="pcwRunBankMatch(' + concernId + ')">Run Bank Match</button>'
-                + '<button type="button" class="btn btn-xs btn-outline-secondary btn-sm" onclick="pcwOpenOr03Modal(' + concernId + ')">Record Financial Correction (OR-03)</button>'
+                + '<button type="button" class="btn btn-outline-primary btn-sm" onclick="pcwRunBankMatch(' + concernId + ')">Run Bank Match</button>'
+                + '<button type="button" class="btn btn-outline-secondary btn-sm" onclick="pcwOpenOr03Modal(' + concernId + ')">Record Financial Correction (OR-03)</button>'
                 + '</div></div></div></div>'
                 + '<details class="mt-2"><summary class="small fw-bold text-muted">Chronological Activity Timeline (' + (detail.timeline ? detail.timeline.length : 0) + ')</summary>'
-                + '<div class="border rounded bg-white p-2 mt-1" style="max-height: 180px; overflow-y: auto;">' + timelineHtml + '</div></details>';
+                + '<div class="mgr-drawer-section mt-1 mb-0" style="max-height: 180px; overflow-y: auto;">' + timelineHtml + '</div></details>';
         } catch (err) {
             panel.innerHTML = '<div class="small text-muted">Extended workflow record will initialize when submitted through the Phase 3B workflow.</div>';
         }

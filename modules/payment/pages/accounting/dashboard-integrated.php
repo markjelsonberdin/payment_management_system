@@ -14,25 +14,33 @@ $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Accounting Officer Dashboard', 'url' => null],
 ];
+$extraHeadCss = [
+    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
+    BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=3',
+];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=3', ENT_QUOTES, 'UTF-8') ?>">
 
-<main class="container-fluid payment-page pms-ui ap-dash py-4"
+<main class="container-fluid payment-page pms-ui ap-dash accounting-dashboard py-4"
       id="officerDashboard"
       data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/officer-dashboard.php', ENT_QUOTES, 'UTF-8') ?>"
       data-billing-url="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/student-billing-invoicing.php', ENT_QUOTES, 'UTF-8') ?>"
       data-concerns-url="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-concern-portal.php', ENT_QUOTES, 'UTF-8') ?>"
       data-aub-url="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/bank-reconciliation.php', ENT_QUOTES, 'UTF-8') ?>">
 
-    <!-- 1. Header + Academic Year & Semester Filters -->
-    <header class="ap-header">
-        <div>
-            <span class="pms-head__badge"><i class="ti ti-receipt" aria-hidden="true"></i>Accounting Officer · Operational Workspace</span>
-            <h1 class="ap-title">Billing &amp; Payment Operations</h1>
-            <p class="ap-subtitle">Manage student assessments, bulk billing runs, and payment concern resolutions.</p>
+    <!-- 1. Compact Header + Academic Year & Semester Filters -->
+    <header class="mgr-header">
+        <div class="mgr-header__title-group">
+            <span class="mgr-header__icon"><i class="ti ti-receipt" aria-hidden="true"></i></span>
+            <div>
+                <div class="mgr-header__title-row">
+                    <h1>Billing &amp; Payment Operations</h1>
+                    <span class="mgr-code-pill">Accounting Officer</span>
+                </div>
+                <p class="mgr-header__sub">Manage student assessments, bulk billing runs, and payment concern resolutions.</p>
+            </div>
         </div>
         <form id="officerDashboardFilters" class="d-flex flex-wrap align-items-end gap-2">
             <div>
