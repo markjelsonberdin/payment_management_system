@@ -56,7 +56,8 @@ final class SystemHealthService
         }
 
         $identityAuthAvailable = is_file(__DIR__ . '/ServiceRequestAuthentication.php');
-        $serviceIdConfigured = trim((string) getenv('SMS2_SERVICE_ID')) !== '';
+        $serviceKeysConfigured = trim((string) getenv('PAYMENT_SERVICE_KEYS')) !== '';
+        $serviceIdConfigured = trim((string) getenv('SMS2_SERVICE_ID')) !== '' || $serviceKeysConfigured;
 
         $allDepsUp = ($coreCheck['status'] === 'up') && ($paymentCheck['status'] === 'up');
         $httpStatus = $allDepsUp ? 200 : 503;
@@ -74,6 +75,7 @@ final class SystemHealthService
                     'service_identity' => [
                         'status' => $identityAuthAvailable ? 'available' : 'missing',
                         'service_id_configured' => $serviceIdConfigured,
+                        'keys_configured' => $serviceKeysConfigured,
                     ],
                     'settings_split' => $settingsSplit,
                     'outbox' => $outboxMetrics ?? ['status' => 'not_migrated'],

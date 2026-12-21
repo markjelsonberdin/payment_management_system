@@ -32,4 +32,15 @@
 | **Dedicated Background Worker Type** | No dedicated "Workers" app type in HostForge UI. | Run `scripts/outbox-worker.php --daemon --sleep=3 --sweep-interval=60` via a slim Dockerfile Application with custom `Start command` (zero Redis/RabbitMQ). |
 | **Internal Networking (`*.internal`)** | Managed MariaDB instances expose private `*.internal` hostnames (e.g., `mariadb-9shwaua5.internal`, `mariadb-rdnqykst.internal`). Application containers do **not** expose `*.internal` app-to-app hostnames in the UI. | Inter-service HTTP calls on HostForge use each service's HTTPS endpoint authenticated by mandatory **`S0-7` HMAC-SHA256 (`PAYMENT_SERVICE_KEYS`)** over TLS. |
 | **Account Storage Quota (`CRITICAL`)** | **`7.4 GB of 10 GB` (`74.09%`, `2.6 GB` remaining)** across `262` deployments, `1` archived `payment` app, and `2` stopped MariaDB instances (`sms2_db`, `crad_db`). | Keep microservice Docker images ultra-slim (`php:8.4-apache-bookworm` + minimal copied files only) and audit/prune legacy unused apps/stopped DBs before deploying all 10 production containers. |
-| **Staging `PAYMENT_SERVICE_KEYS`** | Generated 48-char Staging-only HMAC key (`staging-gw-2026a`) and stored as a masked Secret on `payment-staging` and staged on `payment-staging-identity` wizard. | Finalizing `CORE_DB_PASS` in the HostForge wizard completes live `payment-staging-identity` container deployment and flips `service_id_configured` to `true`. |
+| **Staging `PAYMENT_SERVICE_KEYS`** | Generated 48-char Staging-only HMAC key (`staging-gw-2026a`) and stored as a masked Secret on BOTH `payment-staging` and `payment-staging-identity`. | **Verified Live:** Standalone `payment-staging-identity` deployed (`#1`, `running`/`healthy`) at `https://payment-staging-identity-payment-bestlinksms2porta.hostforgeplatforms.com`. |
+
+---
+
+## 3. Live Standalone Microservice Deployment Proof (`payment-staging-identity` — Verified 2026-12-21)
+
+- **Deployment:** `#1` (`running` / `healthy`, `services/identity/Dockerfile`, commit `1ec4ec4e`, zero production impact).
+- **`GET /health.php` → HTTP `200`:** `{"status":"ok","service":"sms2-identity-service","mode":"liveness"}`
+- **`GET /health.php?mode=ready` → HTTP `200`:** `{"status":"ready","service":"sms2-identity-service","mode":"readiness","dependencies":{"core_db":{"status":"up","latency_ms":51},"service_identity_keys_configured":true}}`
+- **Unsigned `GET /internal/v1/identity/roles/accounting_manager/permissions` → HTTP `401`:** `{"ok":false,"error":"SERVICE_AUTH_REQUIRED","message":"Authentication rejected.","correlation_id":"99e83247-a343-4ba2-bfe0-be99583a04f4"}` with echoed `X-Correlation-Id` header.
+- **Post-Deploy Storage Footprint:** `7.4 GB of 10 GB` (`73.93%`, `2.6 GB` remaining — negligible disk delta).
+- **Readiness Alignment Fix:** Updated `SystemHealthService.php` so `payment-staging` `/health.php?mode=ready` reports `keys_configured: true` and `service_id_configured: true` whenever `PAYMENT_SERVICE_KEYS` is configured.

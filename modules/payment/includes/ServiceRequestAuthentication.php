@@ -114,6 +114,7 @@ final class EnvServiceKeyStore implements ServiceKeyStore
         'billing:term-activity:read',
         'billing:balance:read',
         'billing:students:read',
+        'billing:approval:write',
         'ledger:close-blockers:read',
         'ledger:payments:write',
         'ledger:pending-status:write',
