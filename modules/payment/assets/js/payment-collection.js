@@ -7,6 +7,24 @@ document.addEventListener("DOMContentLoaded", function () {
     const inputAmountPaid = document.getElementById('inputAmountPaid');
     const lblChangeAmount = document.getElementById('lblChangeAmount');
     const btnProcess = document.getElementById('btnProcessPayment');
+    const lookupErrorEl = document.getElementById('studentLookupError');
+
+    function notify(type, title, message) {
+        if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
+            window.smsPopup.notify(type, title, message);
+        }
+    }
+
+    function setLookupError(msg) {
+        if (!lookupErrorEl) return;
+        if (!msg) {
+            lookupErrorEl.textContent = '';
+            lookupErrorEl.classList.add('d-none');
+            return;
+        }
+        lookupErrorEl.textContent = msg;
+        lookupErrorEl.classList.remove('d-none');
+    }
 
     let activeBalance = '0.00';
     const prefillStudent = new URLSearchParams(window.location.search).get('student_number');
@@ -43,19 +61,20 @@ document.addEventListener("DOMContentLoaded", function () {
                     const breakdownList = document.getElementById('unpaidFeesList');
                     breakdownList.replaceChildren();
 
+                    setLookupError('');
                     if (data.breakdown) {
                         if (data.breakdown.has_error) {
                             const errorNotice = document.createElement('div');
-                            errorNotice.className = 'alert alert-danger p-2 small mb-0';
-                            errorNotice.setAttribute('role', 'alert');
+                            errorNotice.className = 'mgr-drawer-section small text-danger mb-0';
+                            errorNotice.setAttribute('role', 'status');
                             errorNotice.textContent = data.breakdown.error_message || 'Billing details need review.';
                             breakdownList.appendChild(errorNotice);
                             breakdownContainer.classList.remove('d-none');
-                            
+
                             // Prevent payment processing because of inconsistency
                             paymentPanel.style.pointerEvents = 'none';
                             paymentPanel.classList.add('opacity-50');
-                            alert(data.breakdown.error_message);
+                            notify('error', 'Billing Review Required', data.breakdown.error_message || 'Billing details need review.');
                             return;
                         } else if (data.breakdown.categories && data.breakdown.categories.length > 0) {
                             const categorySelect = document.getElementById('inputCategoryId');
@@ -73,19 +92,19 @@ document.addEventListener("DOMContentLoaded", function () {
                                 const categoryTotal = moneyFormat.toCentavos(cat.category_total) ?? 0n;
                                 grandTotal += categoryTotal;
                                 const details = document.createElement('details');
-                                details.className = 'border rounded mb-2 bg-white';
+                                details.className = 'mgr-drawer-section mb-2 p-0';
                                 const summary = document.createElement('summary');
-                                summary.className = 'd-flex justify-content-between align-items-center px-2 py-2 fw-bold';
+                                summary.className = 'd-flex justify-content-between align-items-center px-3 py-2 fw-semibold';
                                 summary.style.cursor = 'pointer';
                                 const categoryName = document.createElement('span');
                                 categoryName.textContent = String(cat.category_name ?? 'Uncategorized');
                                 const categoryAmount = document.createElement('span');
-                                categoryAmount.className = 'text-danger';
+                                categoryAmount.className = 'text-danger mgr-tabular';
                                 categoryAmount.textContent = `₱ ${moneyFormat.formatCentavos(categoryTotal)}`;
                                 summary.append(categoryName, categoryAmount);
                                 details.appendChild(summary);
                                 const feeList = document.createElement('div');
-                                feeList.className = 'border-top px-2 pt-2 pb-1';
+                                feeList.className = 'border-top px-3 pt-2 pb-1';
                                 cat.fees.forEach(fee => {
                                     const row = document.createElement('div');
                                     row.className = 'd-flex justify-content-between gap-2 align-items-start mb-2 small';
@@ -93,11 +112,12 @@ document.addEventListener("DOMContentLoaded", function () {
                                     description.appendChild(document.createTextNode(String(fee.fee_name ?? 'Fee')));
                                     if (fee.source_context) {
                                         const source = document.createElement('span');
-                                        source.className = 'badge bg-light text-secondary border ms-1';
+                                        source.className = 'mgr-status-pill is-neutral ms-1';
                                         source.textContent = String(fee.source_context);
                                         description.appendChild(source);
                                     }
                                     const remaining = document.createElement('strong');
+                                    remaining.className = 'mgr-tabular';
                                     remaining.textContent = `₱ ${moneyFormat.formatDecimal(fee.remaining_amount)}`;
                                     row.append(description, remaining);
                                     feeList.appendChild(row);
@@ -106,12 +126,12 @@ document.addEventListener("DOMContentLoaded", function () {
                                 breakdownList.appendChild(details);
                             });
                             const totalRow = document.createElement('div');
-                            totalRow.className = 'd-flex justify-content-between align-items-center mt-3 pt-2 border-top text-dark';
+                            totalRow.className = 'd-flex justify-content-between align-items-center mt-3 pt-2 border-top';
                             const totalLabel = document.createElement('span');
                             totalLabel.className = 'fw-bolder';
                             totalLabel.textContent = 'TOTAL OUTSTANDING';
                             const totalAmount = document.createElement('span');
-                            totalAmount.className = 'fw-bolder text-danger';
+                            totalAmount.className = 'fw-bolder text-danger mgr-tabular';
                             totalAmount.textContent = `₱ ${moneyFormat.formatCentavos(grandTotal)}`;
                             totalRow.append(totalLabel, totalAmount);
                             breakdownList.appendChild(totalRow);
@@ -132,7 +152,9 @@ document.addEventListener("DOMContentLoaded", function () {
                     lblChangeAmount.textContent = '₱ 0.00';
                     btnProcess.disabled = true;
                 } else {
-                    alert(data.message || "Student record not found.");
+                    const notFoundMsg = data.message || 'Student record not found.';
+                    setLookupError(notFoundMsg);
+                    notify('warning', 'Student Lookup', notFoundMsg);
                     billingInfoBox.classList.add('d-none');
                     paymentPanel.style.pointerEvents = 'none';
                     paymentPanel.classList.add('opacity-50');
@@ -152,7 +174,7 @@ document.addEventListener("DOMContentLoaded", function () {
         
         if (applied <= 0n) {
             lblChangeAmount.textContent = '₱ 0.00';
-            lblChangeAmount.className = 'fw-bolder fs-5 text-dark';
+            lblChangeAmount.className = 'fw-bolder fs-5 mgr-tabular';
             return;
         }
 
@@ -172,10 +194,10 @@ document.addEventListener("DOMContentLoaded", function () {
             }
             let change = cash - applied;
             lblChangeAmount.textContent = '₱ ' + moneyFormat.formatCentavos(change);
-            lblChangeAmount.className = 'fw-bolder fs-5 text-success';
+            lblChangeAmount.className = 'fw-bolder fs-5 text-success mgr-tabular';
         } else {
             lblChangeAmount.textContent = '₱ 0.00';
-            lblChangeAmount.className = 'fw-bolder fs-5 text-dark';
+            lblChangeAmount.className = 'fw-bolder fs-5 mgr-tabular';
         }
 
         // All good
