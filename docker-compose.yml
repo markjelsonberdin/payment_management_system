@@ -56,9 +56,35 @@ services:
       PAYMENT_DB_USER: ${SMS2_DB_USER:-sms2_local}
       PAYMENT_DB_PASS: ${SMS2_DB_PASSWORD:-local_dev_pass_change_me}
       PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+      SVC_IDENTITY_URL: http://svc-identity:8000
       SVC_NOTIFICATION_URL: http://svc-notification:8000
       SVC_FEE_CATALOGUE_URL: http://svc-fee-catalogue:8000
       SVC_OCR_WORKER_URL: http://svc-ocr-worker:8000
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-identity:
+    build:
+      context: .
+      dockerfile: services/identity/Dockerfile
+    container_name: sms2-svc-identity
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      CORE_DB_HOST: mariadb
+      CORE_DB_PORT: "3306"
+      CORE_DB_NAME: ${SMS2_CORE_DB_NAME:-pms_core_db}
+      CORE_DB_USER: ${SMS2_IDENTITY_DB_USER:-sms2_local}
+      CORE_DB_PASS: ${SMS2_IDENTITY_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
     healthcheck:
       test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
       interval: 15s

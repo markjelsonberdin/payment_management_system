@@ -95,6 +95,7 @@ $staticSuites = [
 $mariaSuites = [
     'tests/phase1-outbox-periodic-sweeps-mariadb-regression.php',
     'tests/phase1-d4-privileges-mariadb-regression.php',
+    'tests/phase2-identity-service-mariadb-regression.php',
     'tests/phase4a-s06-s05-decoupling-mariadb-regression.php',
     'tests/phase4b-strangler-gateway-mariadb-regression.php',
     'tests/phase5-microservices-security-mariadb-regression.php',

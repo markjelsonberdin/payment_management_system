@@ -118,6 +118,9 @@ final class EnvServiceKeyStore implements ServiceKeyStore
         'ledger:payments:write',
         'ledger:pending-status:write',
         'ledger:posted-payments:read',
+        'identity:auth:verify',
+        'identity:rbac:read',
+        'identity:users:read',
     ];
 
     private const ID_PATTERN = '/^[a-z0-9][a-z0-9._-]{2,63}$/';
