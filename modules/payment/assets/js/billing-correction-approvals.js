@@ -10,15 +10,16 @@
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const money = (value) => '₱' + (moneyFmt && typeof moneyFmt.formatDecimal === 'function' ? moneyFmt.formatDecimal(String(value ?? '0.00')) : String(value ?? '0.00'));
   const notify = (type, msg) => {
-    if (popup && typeof popup.notify === 'function') popup.notify(type, msg);
+    const mapped = type === 'danger' ? 'error' : type;
+    if (popup && typeof popup.notify === 'function') popup.notify({ type: mapped, message: msg });
     if (notice) {
       notice.textContent = msg;
-      notice.className = 'small mb-2 ' + (type === 'error' ? 'text-danger' : type === 'warning' ? 'text-warning' : 'text-success');
+      notice.className = 'small mb-2 ' + (mapped === 'error' ? 'text-danger' : mapped === 'warning' ? 'text-warning' : 'text-success');
     }
   };
   const confirmAction = async (title, message) => {
     if (popup && typeof popup.confirm === 'function') {
-      return await popup.confirm({ title, message });
+      return await popup.confirm({ title, message, actionLabel: 'Confirm Decision', tone: 'primary' });
     }
     return true;
   };

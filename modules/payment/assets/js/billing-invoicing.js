@@ -16,7 +16,9 @@
     };
     const dialog = $('rbDialog');
     const notify = (type, message) => {
-        if (popup && typeof popup.notify === 'function') popup.notify(type, message);
+        if (popup && typeof popup.notify === 'function') {
+            popup.notify({ type: type === 'danger' ? 'error' : type, message });
+        }
     };
     const label = op => op === 'AddMissing' ? 'Supplemental / Add new fees' : op === 'Reprocess' ? 'Reprocess students' : 'Bulk Billing run';
     const amount = value => value === null || value === undefined ? 'Source correction needed' : '₱' + money.formatDecimal(value);
@@ -436,6 +438,7 @@
             return {
                 student_id: Number(indStudent.student_id),
                 student_number: indStudent.student_number,
+                full_name: indStudent.name || indStudent.full_name || '',
                 academic_year: state.term.ay_code,
                 semester: state.term.semester_type,
                 program_code: indStudent.program_code,
@@ -492,9 +495,13 @@
             $('indPreviewPanel').innerHTML = '<p class="small text-muted py-3">Calculating published fee schedule preview…</p>';
             try {
                 const preview = await callIndividual('preview', ctx);
-                const lines = Array.isArray(preview.added_lines || preview.lines) ? (preview.added_lines || preview.lines) : [];
-                const skipped = Array.isArray(preview.skipped) ? preview.skipped : [];
-                const total = preview.added_total ?? preview.total_amount ?? '0.00';
+                const lines = Array.isArray(preview.items)
+                    ? preview.items
+                    : (Array.isArray(preview.added_lines || preview.lines) ? (preview.added_lines || preview.lines) : []);
+                const skipped = Array.isArray(preview.skipped_items)
+                    ? preview.skipped_items
+                    : (Array.isArray(preview.skipped) ? preview.skipped : []);
+                const total = preview.amount ?? preview.added_total ?? preview.total_amount ?? '0.00';
                 const hasBillable = lines.length > 0;
 
                 const lineRows = lines.length
@@ -506,8 +513,12 @@
                     : '<tr><td colspan="3" class="text-center text-muted py-3">No new fees to add for this student in the active term.</td></tr>';
 
                 const skipHtml = skipped.length
-                    ? `<div class="mt-3 pt-3 border-top"><h3 class="h6 small text-uppercase text-muted fw-bold mb-2">Skipped / Already Billed (${skipped.length})</h3><ul class="list-unstyled small mb-0">${skipped.map((s) => `<li class="py-1 border-bottom">${E(s.fee_name || s.breakdown_name || 'Fee')} — <span class="text-muted">${E(s.reason || 'Skipped')}</span></li>`).join('')}</ul></div>`
+                    ? `<div class="mt-3 pt-3 border-top"><h3 class="h6 small text-uppercase text-muted fw-bold mb-2">Skipped / Already Billed (${skipped.length})</h3><ul class="list-unstyled small mb-0">${skipped.map((s) => `<li class="py-1 border-bottom">${E(s.fee_name || s.breakdown_name || 'Fee')} — <span class="text-muted">${E(s.skipped_reason || s.reason || 'Skipped')}</span></li>`).join('')}</ul></div>`
                     : '';
+
+                const plainTermText = state.term
+                    ? `${state.term.ay_code || ''} · ${state.term.semester_type === '1st' ? '1st semester' : '2nd semester'}`
+                    : 'active term';
 
                 $('indPreviewPanel').innerHTML = `
                     <div class="table-responsive">
@@ -519,7 +530,7 @@
                     </div>
                     ${skipHtml}
                     <div class="mgr-decision-bar mt-4">
-                        <small class="text-muted">Active published schedule · ${E(state.term ? termLabel(state.term) : '')}</small>
+                        <small class="text-muted">Active published schedule · ${state.term ? termLabel(state.term) : ''}</small>
                         <div class="d-flex flex-wrap gap-2">
                             ${indStudent.existing_billing_id ? `<a class="btn btn-outline-primary btn-sm" href="${E(soaBaseUrl)}?id=${Number(indStudent.existing_billing_id)}"><i class="ti ti-file-text me-1" aria-hidden="true"></i>View SOA</a>` : ''}
                             ${hasBillable ? `<button type="button" class="btn btn-primary btn-sm" id="btnIndGenerate"><i class="ti ti-check me-1" aria-hidden="true"></i>Generate Individual Billing</button>` : ''}
@@ -527,9 +538,14 @@
                     </div>`;
 
                 $('btnIndGenerate')?.addEventListener('click', async () => {
-                    const confirmMsg = `Generate individual assessment (${amount(total)}) for ${indStudent.name} (${indStudent.student_number}) under ${state.term ? termLabel(state.term) : 'active term'}?`;
+                    const confirmMsg = `Generate individual assessment (${amount(total)}) for ${indStudent.name} (${indStudent.student_number}) under ${plainTermText}?`;
                     if (popup && typeof popup.confirm === 'function') {
-                        const ok = await popup.confirm({ title: 'Generate Individual Student Billing', message: confirmMsg });
+                        const ok = await popup.confirm({
+                            title: 'Generate Individual Student Billing',
+                            message: confirmMsg,
+                            actionLabel: 'Generate Billing',
+                            tone: 'primary'
+                        });
                         if (!ok) return;
                     }
                     const genBtn = $('btnIndGenerate');

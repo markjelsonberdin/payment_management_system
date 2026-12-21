@@ -5,6 +5,8 @@ RUN docker-php-ext-install -j2 pdo_mysql opcache \
     && sed -ri 's/^Listen 80$/Listen 8000/' /etc/apache2/ports.conf \
     && sed -ri 's/<VirtualHost \*:80>/<VirtualHost *:8000>/' /etc/apache2/sites-available/000-default.conf \
     && sed -ri 's!/var/www/html!/var/www/html/services/integration/public!g' /etc/apache2/sites-available/000-default.conf \
+    && printf '<Directory /var/www/html/services/integration/public>\n    AllowOverride All\n    Require all granted\n</Directory>\n' > /etc/apache2/conf-available/service-public.conf \
+    && a2enconf service-public \
     && a2enmod headers rewrite
 
 RUN { \
@@ -19,6 +21,7 @@ RUN { \
 WORKDIR /var/www/html
 COPY services/_shared /var/www/html/services/_shared
 COPY services/integration /var/www/html/services/integration
+COPY modules/payment/config/env_loader.php /var/www/html/modules/payment/config/env_loader.php
 COPY modules/payment/includes/PaymentMoney.php /var/www/html/modules/payment/includes/PaymentMoney.php
 COPY modules/payment/includes/ServiceSettingsRepository.php /var/www/html/modules/payment/includes/ServiceSettingsRepository.php
 COPY modules/payment/includes/ServiceRequestAuthentication.php /var/www/html/modules/payment/includes/ServiceRequestAuthentication.php

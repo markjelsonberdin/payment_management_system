@@ -112,7 +112,7 @@ final class PaymentLedgerServiceApp
                 $res = $this->service->recordCreditDeposit($req->jsonBody(), $caller->correlationId);
             } catch (StudentCreditException $e) {
                 return ServiceJsonResponse::error($e->httpStatus, $e->errorCode, $e->getMessage(), $caller->correlationId);
-            } catch (InvalidArgumentException $e) {
+            } catch (InvalidArgumentException|OverflowException $e) {
                 return ServiceJsonResponse::error(422, 'INVALID_CREDIT_AMOUNT', $e->getMessage(), $caller->correlationId);
             }
             $replayed = !empty($res['replayed']);

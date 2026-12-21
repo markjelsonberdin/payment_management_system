@@ -11,7 +11,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function notify(type, title, message) {
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-            window.smsPopup.notify(type, title, message);
+            window.smsPopup.notify({ type: type === 'danger' ? 'error' : type, title: title, message: message });
         }
     }
 
@@ -36,7 +36,7 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
-        fetch('../../api/fetch_collection_billing.php?student_number=' + sn)
+        fetch('../../api/fetch_collection_billing.php?student_number=' + encodeURIComponent(sn))
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
@@ -159,8 +159,29 @@ document.addEventListener("DOMContentLoaded", function () {
                     paymentPanel.style.pointerEvents = 'none';
                     paymentPanel.classList.add('opacity-50');
                 }
+            })
+            .catch(() => {
+                const errMsg = 'Unable to reach billing lookup service. Please try again.';
+                setLookupError(errMsg);
+                notify('error', 'Lookup Failed', errMsg);
             });
     });
+
+    const paymentContextSelect = document.getElementById('inputPaymentContext');
+    const categoryWrapper = document.getElementById('categorySelectionWrapper');
+    const categorySelectEl = document.getElementById('inputCategoryId');
+    if (paymentContextSelect && categoryWrapper) {
+        const syncCategoryVisibility = function () {
+            const isCategoryMode = paymentContextSelect.value === 'CATEGORY_PRIORITY';
+            categoryWrapper.classList.toggle('d-none', !isCategoryMode);
+            if (categorySelectEl) {
+                categorySelectEl.required = isCategoryMode;
+                if (!isCategoryMode) categorySelectEl.value = '';
+            }
+        };
+        paymentContextSelect.addEventListener('change', syncCategoryVisibility);
+        syncCategoryVisibility();
+    }
 
     const inputCashReceived = document.getElementById('inputCashReceived');
 

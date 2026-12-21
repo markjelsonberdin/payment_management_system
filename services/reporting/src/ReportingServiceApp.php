@@ -341,7 +341,8 @@ final class ReportingServiceApp
         $escaped = [];
         foreach ($fields as $value) {
             $v = str_replace(["\r\n", "\r", "\n"], ' ', $value);
-            if ($v !== '' && in_array($v[0], ['=', '+', '-', '@', "\t"], true)) {
+            $trimmedLead = ltrim($v, " \t");
+            if ($trimmedLead !== '' && in_array($trimmedLead[0], ['=', '+', '-', '@', '|'], true)) {
                 $v = "'" . $v;
             }
             if (str_contains($v, ',') || str_contains($v, '"')) {

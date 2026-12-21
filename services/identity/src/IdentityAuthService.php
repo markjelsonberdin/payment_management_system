@@ -86,6 +86,8 @@ final class IdentityAuthService
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$user) {
+            // Constant-time mitigation against username enumeration timing side-channel
+            password_verify($password, '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG');
             $lockedUntil = $this->recordFailedThrottle($throttleKey, $clientIp, $maxFailed, $lockoutSeconds, $nowDt);
             return [
                 'authenticated' => false,
@@ -109,18 +111,13 @@ final class IdentityAuthService
             ];
         }
 
-        if ($status !== 'active') {
-            return [
-                'authenticated' => false,
-                'error_code' => 'ACCOUNT_INACTIVE',
-                'message' => 'This account is currently not active. Contact Payment MIS Admin.',
-            ];
-        }
-
         $hash = (string) ($user['password_hash'] ?? '');
         if ($hash === '' || !password_verify($password, $hash)) {
             $lockedUntil = $this->recordFailedThrottle($throttleKey, $clientIp, $maxFailed, $lockoutSeconds, $nowDt);
-            $newAttempts = (int) $user['failed_login_attempts'] + 1;
+            $prevUserAttempts = (!empty($user['locked_until']) && (string) $user['locked_until'] <= $nowStr)
+                ? 0
+                : (int) $user['failed_login_attempts'];
+            $newAttempts = $prevUserAttempts + 1;
             $userLockedUntil = $lockedUntil;
             if ($userLockedUntil === null && $newAttempts >= $maxFailed) {
                 $userLockedUntil = $nowDt->modify('+' . $lockoutSeconds . ' seconds')->format('Y-m-d H:i:s');
@@ -136,6 +133,15 @@ final class IdentityAuthService
                     ? 'Account is temporarily locked due to too many failed sign-in attempts.'
                     : 'Invalid username or password.',
                 'locked_until' => $userLockedUntil,
+            ];
+        }
+
+        // Check active status only AFTER valid password verification to prevent inactive-account enumeration
+        if ($status !== 'active') {
+            return [
+                'authenticated' => false,
+                'error_code' => 'ACCOUNT_INACTIVE',
+                'message' => 'This account is currently not active. Contact Payment MIS Admin.',
             ];
         }
 
@@ -515,26 +521,43 @@ final class IdentityAuthService
         DateTimeImmutable $nowDt
     ): ?string {
         $nowStr = $nowDt->format('Y-m-d H:i:s');
-        $existing = $this->readThrottle($throttleKey);
-        $prevAttempts = ($existing && (empty($existing['locked_until']) || (string) $existing['locked_until'] <= $nowStr))
-            ? (int) $existing['attempts']
-            : 0;
-        $nextAttempts = $prevAttempts + 1;
-        $lockedUntil = $nextAttempts >= $maxFailed
-            ? $nowDt->modify('+' . $lockoutSeconds . ' seconds')->format('Y-m-d H:i:s')
-            : null;
+        $ownsTx = !$this->corePdo->inTransaction();
+        if ($ownsTx) {
+            $this->corePdo->beginTransaction();
+        }
+        try {
+            $stmt = $this->corePdo->prepare('SELECT attempts, locked_until FROM login_throttles WHERE throttle_key = ? LIMIT 1 FOR UPDATE');
+            $stmt->execute([$throttleKey]);
+            $existing = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 
-        $this->corePdo->prepare(
-            'INSERT INTO login_throttles (throttle_key, ip_address, attempts, locked_until, updated_at)
-             VALUES (?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE
-                ip_address = VALUES(ip_address),
-                attempts = VALUES(attempts),
-                locked_until = VALUES(locked_until),
-                updated_at = VALUES(updated_at)'
-        )->execute([$throttleKey, $this->sanitizeIp($clientIp), $nextAttempts, $lockedUntil, $nowStr]);
+            // Reset attempts to 0 once a prior lockout has expired so the user gets a fresh attempt window
+            $priorLockExpired = $existing && !empty($existing['locked_until']) && (string) $existing['locked_until'] <= $nowStr;
+            $prevAttempts = ($existing && !$priorLockExpired) ? (int) $existing['attempts'] : 0;
+            $nextAttempts = $prevAttempts + 1;
+            $lockedUntil = $nextAttempts >= $maxFailed
+                ? $nowDt->modify('+' . $lockoutSeconds . ' seconds')->format('Y-m-d H:i:s')
+                : null;
 
-        return $lockedUntil;
+            $this->corePdo->prepare(
+                'INSERT INTO login_throttles (throttle_key, ip_address, attempts, locked_until, updated_at)
+                 VALUES (?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                    ip_address = VALUES(ip_address),
+                    attempts = VALUES(attempts),
+                    locked_until = VALUES(locked_until),
+                    updated_at = VALUES(updated_at)'
+            )->execute([$throttleKey, $this->sanitizeIp($clientIp), $nextAttempts, $lockedUntil, $nowStr]);
+
+            if ($ownsTx) {
+                $this->corePdo->commit();
+            }
+            return $lockedUntil;
+        } catch (Throwable $e) {
+            if ($ownsTx && $this->corePdo->inTransaction()) {
+                $this->corePdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     private function clearThrottle(string $throttleKey): void

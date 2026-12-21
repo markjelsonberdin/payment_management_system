@@ -6,6 +6,8 @@ RUN docker-php-ext-install -j2 pdo_mysql opcache \
     && sed -ri 's/^Listen 80$/Listen 8000/' /etc/apache2/ports.conf \
     && sed -ri 's/<VirtualHost \*:80>/<VirtualHost *:8000>/' /etc/apache2/sites-available/000-default.conf \
     && sed -ri 's!/var/www/html!/var/www/html/services/notification/public!g' /etc/apache2/sites-available/000-default.conf \
+    && printf '<Directory /var/www/html/services/notification/public>\n    AllowOverride All\n    Require all granted\n</Directory>\n' > /etc/apache2/conf-available/service-public.conf \
+    && a2enconf service-public \
     && a2enmod headers rewrite
 
 RUN { \

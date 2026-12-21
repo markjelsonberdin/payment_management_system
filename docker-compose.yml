@@ -22,8 +22,9 @@ services:
       - "${SMS2_MARIADB_PORT:-3308}:3306"
     volumes:
       - sms2_mariadb_data:/var/lib/mysql
-      - ./database/pms_core_schema.sql:/docker-entrypoint-initdb.d/01-core-schema.sql:ro
-      - ./modules/payment/database/staging_payment_schema.sql:/docker-entrypoint-initdb.d/02-payment-schema.sql:ro
+      - ./docker/mariadb/init/01-init-dbs.sh:/docker-entrypoint-initdb.d/01-init-dbs.sh:ro
+      - ./database/pms_core_schema.sql:/docker-entrypoint-schemas/pms_core_schema.sql:ro
+      - ./modules/payment/database/staging_payment_schema.sql:/docker-entrypoint-schemas/staging_payment_schema.sql:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s

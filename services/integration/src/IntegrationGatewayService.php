@@ -290,7 +290,8 @@ final class IntegrationGatewayService
             );
         }
 
-        $lines = preg_split('/\r\n|\r|\n/', trim($csvContent)) ?: [];
+        $cleanCsv = preg_replace('/^\xEF\xBB\xBF/', '', $csvContent) ?? $csvContent;
+        $lines = preg_split('/\r\n|\r|\n/', trim($cleanCsv)) ?: [];
         if (count($lines) < 2) {
             throw new GatewayRouteException('EMPTY_CSV_ROWS', 'AUB CSV file must contain a header row and at least one transaction row.', 422);
         }

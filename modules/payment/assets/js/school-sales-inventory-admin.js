@@ -20,7 +20,8 @@
 
     function notify(type, title, message) {
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-            window.smsPopup.notify(type, title, message);
+            const mapped = type === 'danger' ? 'error' : type;
+            window.smsPopup.notify({ type: mapped, title: title, message: message });
         }
     }
 

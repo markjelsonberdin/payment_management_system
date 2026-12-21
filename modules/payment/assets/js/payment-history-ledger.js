@@ -174,13 +174,18 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (data.detail_error) {
             allocations.appendChild(make('p', 'ph-detail-note mb-0', 'Allocation items could not be loaded. No allocation values are shown.'));
         } else if (Array.isArray(data.allocations) && data.allocations.length) {
-            let allocationTotal = 0;
+            const moneyFmt = window.SMS2MoneyFormat || null;
+            let allocationTotalCents = 0n;
             data.allocations.forEach(function (item) {
-                const amount = Number(item.allocated_amount);
-                if (Number.isFinite(amount)) allocationTotal += amount;
+                if (moneyFmt && typeof moneyFmt.toCentavos === 'function') {
+                    allocationTotalCents += moneyFmt.toCentavos(item.allocated_amount) ?? 0n;
+                }
                 allocations.appendChild(detailRow(item.fee_name || 'Fee item not named', money(item.allocated_amount), false));
             });
-            allocations.appendChild(detailRow('Total allocation items', money(allocationTotal), true));
+            const formattedTotal = (moneyFmt && typeof moneyFmt.formatCentavos === 'function')
+                ? '₱' + moneyFmt.formatCentavos(allocationTotalCents)
+                : money(0);
+            allocations.appendChild(detailRow('Total allocation items', formattedTotal, true));
         } else {
             allocations.appendChild(make('p', 'ph-detail-note mb-0', data.payment_status === 'Verified'
                 ? 'No allocation rows were returned for this transaction.'

@@ -22,7 +22,8 @@
 
     function notify(type, title, message) {
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-            window.smsPopup.notify(type, title, message);
+            const mapped = type === 'danger' ? 'error' : type;
+            window.smsPopup.notify({ type: mapped, title: title, message: message });
         }
     }
 
@@ -362,7 +363,9 @@
                         if (window.smsPopup && typeof window.smsPopup.confirm === 'function') {
                             const ok = await window.smsPopup.confirm({
                                 title: 'Resolve Escalated Cash Discrepancy',
-                                message: 'Record official Manager resolution for Daily Cash Closing #' + cid + '? This action is appended permanently to the audit log.'
+                                message: 'Record official Manager resolution for Daily Cash Closing #' + cid + '? This action is appended permanently to the audit log.',
+                                actionLabel: 'Resolve & Log',
+                                tone: 'primary'
                             });
                             if (!ok) return;
                         }

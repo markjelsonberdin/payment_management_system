@@ -199,7 +199,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
         <a class="btn btn-outline-primary btn-sm" href="<?= $esc($reportUrl) ?>">Reset the report</a>
       </div>
     </section>
-    <script>window.addEventListener('DOMContentLoaded', () => { if (window.smsPopup && typeof window.smsPopup.notify === 'function') window.smsPopup.notify('error', <?= json_encode($reportError, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>); });</script>
+    <script>window.addEventListener('DOMContentLoaded', () => { if (window.smsPopup && typeof window.smsPopup.notify === 'function') window.smsPopup.notify({ type: 'error', title: 'Report Data Unavailable', message: <?= json_encode($reportError, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> }); });</script>
   <?php else: ?>
     <div class="pms-stats">
       <?= pmsUiStat(['label' => 'Total Collected Amount', 'value' => $peso($summary['total_collections']), 'icon' => 'ti-cash', 'foot' => 'Verified collections', 'footIcon' => 'ti-circle-check']) ?>

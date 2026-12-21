@@ -67,7 +67,18 @@ final class GatewayHttpRequest
                 $requestUri = substr($requestUri, strlen($prefix));
             }
         }
-        $headers = ServiceRequestVerifier::headersFromServer($_SERVER);
+        $headers = [];
+        foreach ($_SERVER as $serverKey => $serverVal) {
+            if (!is_string($serverKey) || !is_string($serverVal) || $serverVal === '') {
+                continue;
+            }
+            if (str_starts_with($serverKey, 'HTTP_')) {
+                $headerName = str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', substr($serverKey, 5)))));
+                $headers[$headerName] = $serverVal;
+            }
+        }
+        // Preserve canonical S0-7 header casing from ServiceRequestVerifier (e.g., X-Client-Id, X-Signature, X-Correlation-Id)
+        $headers = array_merge($headers, ServiceRequestVerifier::headersFromServer($_SERVER));
         $rawBody = (string) file_get_contents('php://input');
         return new self($method, $requestUri, $headers, $rawBody, $_GET);
     }

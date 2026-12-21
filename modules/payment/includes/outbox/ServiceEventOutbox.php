@@ -114,15 +114,17 @@ final class ServiceEventOutbox
     }
 
     /**
-     * Atomically claims a batch of due Pending/Failed events for processing by a CLI worker.
+     * Atomically claims a batch of due Pending/Failed events (and reclaims stale Claimed leases > 5 min)
+     * for processing by a CLI worker.
      *
+     * @param string|list<string>|null $eventType Optional single event_type or allow-list of event_types
      * @return list<array<string,mixed>>
      */
     public function claimBatch(
         string $workerId,
         int $limit = 25,
         ?string $sourceService = null,
-        ?string $eventType = null,
+        string|array|null $eventType = null,
         ?string $nowIso = null
     ): array {
         $workerId = mb_substr(trim($workerId) !== '' ? trim($workerId) : 'worker-default', 0, 100);
@@ -130,13 +132,22 @@ final class ServiceEventOutbox
         $nowStr = $this->normalizeNow($nowIso);
         $lockClause = $this->supportsSkipLocked() ? 'FOR UPDATE SKIP LOCKED' : 'FOR UPDATE';
 
-        $where = ["status IN ('Pending','Failed')", 'next_attempt_at <= ?'];
-        $params = [$nowStr];
+        $where = [
+            "((status IN ('Pending','Failed') AND next_attempt_at <= ?) OR (status = 'Claimed' AND claimed_at <= DATE_SUB(?, INTERVAL 5 MINUTE)))",
+        ];
+        $params = [$nowStr, $nowStr];
         if ($sourceService !== null && $sourceService !== '') {
             $where[] = 'source_service = ?';
             $params[] = $sourceService;
         }
-        if ($eventType !== null && $eventType !== '') {
+        if (is_array($eventType)) {
+            $filtered = array_values(array_filter(array_map('strval', $eventType), static fn(string $t): bool => $t !== ''));
+            if ($filtered === []) {
+                return [];
+            }
+            $where[] = 'event_type IN (' . implode(',', array_fill(0, count($filtered), '?')) . ')';
+            array_push($params, ...$filtered);
+        } elseif ($eventType !== null && $eventType !== '') {
             $where[] = 'event_type = ?';
             $params[] = $eventType;
         }

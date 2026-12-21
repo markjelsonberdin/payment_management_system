@@ -20,7 +20,7 @@
   };
   const notify = (type, title, message) => {
     if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-      window.smsPopup.notify(type, title, message);
+      window.smsPopup.notify({ type: type === 'danger' ? 'error' : type, title: title, message: message });
     }
   };
   const confirmAction = async (opts) => {
@@ -73,7 +73,7 @@
         const ok = await confirmAction({
           title: 'Submit School Sale Void Request',
           message: 'Submit this full-line School Sale cash-refund request for independent Accounting Manager approval?',
-          confirmText: 'Submit Request',
+          actionLabel: 'Submit Request',
           tone: 'warning'
         });
         if (!ok) return;
@@ -176,7 +176,7 @@
         const ok = await confirmAction({
           title: 'Execute Physical Cash Refund',
           message: 'Confirm that the full cash refund is physically ready to be handed back? This records an immutable refund slip and line reversal.',
-          confirmText: 'Confirm Cash Refund',
+          actionLabel: 'Confirm Cash Refund',
           tone: 'danger'
         });
         if (!ok) return;

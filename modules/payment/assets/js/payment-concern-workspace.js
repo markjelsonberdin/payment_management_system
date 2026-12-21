@@ -14,14 +14,14 @@
 
     function notify(type, title, message) {
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-            window.smsPopup.notify(type, title, message);
+            window.smsPopup.notify({ type: type === 'danger' ? 'error' : type, title: title, message: message });
         }
     }
 
     function money(val) {
         if (val === null || val === undefined || val === '') return 'Not recorded';
-        if (window.SMS2MoneyFormat && typeof window.SMS2MoneyFormat.format === 'function') {
-            return window.SMS2MoneyFormat.format(val);
+        if (window.SMS2MoneyFormat && typeof window.SMS2MoneyFormat.formatDecimal === 'function') {
+            return '₱' + window.SMS2MoneyFormat.formatDecimal(String(val));
         }
         return '₱' + String(val);
     }

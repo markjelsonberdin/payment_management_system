@@ -103,7 +103,15 @@ GRANT SELECT, INSERT ON `payment_db`.`payment_posting_keys` TO 'svc_financial_co
 GRANT SELECT, INSERT ON `payment_db`.`payment_allocation_selections` TO 'svc_financial_core'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`payment_selection_items` TO 'svc_financial_core'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`student_credit_ledger` TO 'svc_financial_core'@'%';
--- Outbox publish grant
+-- Outbox publish grant & Academic Finance read-only schedule/term lookups
+GRANT SELECT ON `payment_db`.`academic_years` TO 'svc_financial_core'@'%';
+GRANT SELECT ON `payment_db`.`academic_terms` TO 'svc_financial_core'@'%';
+GRANT SELECT ON `payment_db`.`fee_catalog_groups` TO 'svc_financial_core'@'%';
+GRANT SELECT ON `payment_db`.`fee_group_versions` TO 'svc_financial_core'@'%';
+GRANT SELECT ON `payment_db`.`fee_breakdown_lines` TO 'svc_financial_core'@'%';
+GRANT SELECT ON `payment_db`.`fee_group_version_scopes` TO 'svc_financial_core'@'%';
+GRANT SELECT ON `payment_db`.`fee_breakdown_line_scopes` TO 'svc_financial_core'@'%';
+GRANT SELECT ON `payment_db`.`fee_program_codes` TO 'svc_financial_core'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`service_event_outbox` TO 'svc_financial_core'@'%';
 
 -- ----------------------------------------------------------------------------
@@ -125,6 +133,13 @@ GRANT SELECT, INSERT ON `payment_db`.`school_sales_inventory_movements` TO 'svc_
 GRANT SELECT, INSERT ON `payment_db`.`school_sales_return_inspections` TO 'svc_cashier'@'%';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sales_daily_closings` TO 'svc_cashier'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`school_sales_closing_events` TO 'svc_cashier'@'%';
+GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sale_categories` TO 'svc_cashier'@'%';
+GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sale_items` TO 'svc_cashier'@'%';
+GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sale_item_variants` TO 'svc_cashier'@'%';
+GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sale_variant_prices` TO 'svc_cashier'@'%';
+GRANT SELECT ON `payment_db`.`school_sale_item_types` TO 'svc_cashier'@'%';
+GRANT SELECT ON `payment_db`.`students` TO 'svc_cashier'@'%';
+GRANT SELECT, INSERT ON `payment_db`.`payment_audit_outbox` TO 'svc_cashier'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`service_event_outbox` TO 'svc_cashier'@'%';
 
 -- ----------------------------------------------------------------------------
@@ -135,6 +150,9 @@ GRANT SELECT, INSERT, UPDATE ON `payment_db`.`paymongo_transactions` TO 'svc_gat
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`payment_gateway_config` TO 'svc_gateway'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`payment_settings_audit` TO 'svc_gateway'@'%';
 GRANT SELECT ON `payment_db`.`payment_gateway_settings` TO 'svc_gateway'@'%';
+GRANT SELECT ON `payment_db`.`ocr_service_config` TO 'svc_gateway'@'%';
+GRANT SELECT ON `payment_db`.`bank_statements` TO 'svc_gateway'@'%';
+GRANT SELECT, INSERT, UPDATE ON `payment_db`.`students` TO 'svc_gateway'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`service_event_outbox` TO 'svc_gateway'@'%';
 
 -- ----------------------------------------------------------------------------
@@ -164,6 +182,13 @@ GRANT SELECT, INSERT, UPDATE ON `payment_db`.`ocr_usage_months` TO 'svc_evidence
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`service_event_outbox` TO 'svc_evidence'@'%';
 GRANT INSERT ON `payment_db`.`service_event_delivery_log` TO 'svc_evidence'@'%';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`service_worker_heartbeats` TO 'svc_evidence'@'%';
+-- Scoped read-only lookups & alert delivery (zero direct writes to payments per V-01!)
+GRANT SELECT ON `payment_db`.`students` TO 'svc_evidence'@'%';
+GRANT SELECT ON `payment_db`.`payments` TO 'svc_evidence'@'%';
+GRANT SELECT ON `payment_db`.`billing` TO 'svc_evidence'@'%';
+GRANT SELECT ON `payment_db`.`billing_items` TO 'svc_evidence'@'%';
+GRANT SELECT ON `payment_db`.`billing_correction_requests` TO 'svc_evidence'@'%';
+GRANT INSERT ON `payment_db`.`payment_notifications` TO 'svc_evidence'@'%';
 
 -- ----------------------------------------------------------------------------
 -- 8. Notification Service (`svc_notification` — 1 Payment table + Outbox consumer)
@@ -202,7 +227,10 @@ GRANT SELECT ON `payment_db`.`fee_catalog_groups` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`fee_group_versions` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`fee_versions` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`billing_runs` TO 'svc_reporting'@'%';
+GRANT SELECT ON `payment_db`.`billing_run_assignments` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`ready_billing_runs` TO 'svc_reporting'@'%';
+GRANT SELECT ON `payment_db`.`ready_billing_assignments` TO 'svc_reporting'@'%';
+GRANT SELECT ON `payment_db`.`managed_assessment_headers` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`cashier_sale_void_requests` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`cashier_sale_voids` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`school_sales_inventory` TO 'svc_reporting'@'%';
@@ -224,6 +252,13 @@ GRANT SELECT, INSERT, UPDATE ON `payment_db`.`service_event_outbox` TO 'svc_audi
 GRANT SELECT, INSERT ON `payment_db`.`service_event_delivery_log` TO 'svc_audit'@'%';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`service_worker_heartbeats` TO 'svc_audit'@'%';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`payment_audit_outbox` TO 'svc_audit'@'%';
+-- Outbox worker periodic sweeps & notification dispatch grants
+GRANT SELECT, UPDATE ON `payment_db`.`ready_billing_runs` TO 'svc_audit'@'%';
+GRANT SELECT, INSERT ON `payment_db`.`ready_billing_events` TO 'svc_audit'@'%';
+GRANT SELECT, UPDATE ON `payment_db`.`payment_concern_sla_tracking` TO 'svc_audit'@'%';
+GRANT SELECT, INSERT ON `payment_db`.`payment_notifications` TO 'svc_audit'@'%';
+GRANT SELECT, UPDATE ON `payment_db`.`billing_notification_outbox` TO 'svc_audit'@'%';
+GRANT SELECT ON `payment_db`.`students` TO 'svc_audit'@'%';
 GRANT SELECT, INSERT ON `pms_core_db`.`activity_logs` TO 'svc_audit'@'%';
 GRANT SELECT, INSERT, UPDATE ON `pms_core_db`.`system_settings` TO 'svc_audit'@'%';
 

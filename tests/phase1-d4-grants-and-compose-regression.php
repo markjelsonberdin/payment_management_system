@@ -47,6 +47,27 @@ if (is_file($composePath)) {
     p1InfraAssert(is_file($root . '/database/pms_core_schema.sql') && str_contains($compose, './database/pms_core_schema.sql'), 'docker-compose.yml mounts existing database/pms_core_schema.sql');
     p1InfraAssert(is_file($root . '/modules/payment/database/staging_payment_schema.sql') && str_contains($compose, './modules/payment/database/staging_payment_schema.sql'), 'docker-compose.yml mounts existing staging_payment_schema.sql');
     p1InfraAssert(!preg_match('/^\s*(redis|rabbitmq|kafka|memcached)\s*:/im', $compose), 'docker-compose.yml contains ZERO Redis/RabbitMQ/Kafka brokers');
+
+    $initShPath = $root . '/docker/mariadb/init/01-init-dbs.sh';
+    $initSh = is_file($initShPath) ? (string) file_get_contents($initShPath) : '';
+    p1InfraAssert(
+        is_file($initShPath) && str_contains($initSh, 'pms_core_db') && str_contains($initSh, 'payment_db'),
+        'docker/mariadb/init/01-init-dbs.sh initializes both pms_core_db and payment_db'
+    );
+
+    // Every microservice Dockerfile enables AllowOverride All so .htaccess routes /internal/v1/* to index.php
+    $dockerfiles = glob($root . '/services/*/Dockerfile') ?: [];
+    $missingAllowOverride = [];
+    foreach ($dockerfiles as $df) {
+        $dfSrc = (string) file_get_contents($df);
+        if (!str_contains($dfSrc, 'AllowOverride All')) {
+            $missingAllowOverride[] = basename(dirname($df));
+        }
+    }
+    p1InfraAssert(
+        count($dockerfiles) >= 11 && $missingAllowOverride === [],
+        'All ' . count($dockerfiles) . ' microservice Dockerfiles enable Apache AllowOverride All (' . implode(', ', $missingAllowOverride) . ')'
+    );
 }
 
 // ============================================================================

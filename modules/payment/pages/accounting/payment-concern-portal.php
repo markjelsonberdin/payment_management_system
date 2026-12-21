@@ -625,7 +625,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
         <script>
         document.addEventListener('DOMContentLoaded', function () {
             if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-                window.smsPopup.notify('success', 'Payment Concern Updated', 'Your verification decision has been saved and logged.');
+                window.smsPopup.notify({ type: 'success', title: 'Payment Concern Updated', message: 'Your verification decision has been saved and logged.' });
             }
         });
         </script>
@@ -730,7 +730,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                         <?php if ($canConcernEvidence): ?>
                                             <div class="payment-table-primary small"><strong>Bank:</strong> <?= htmlspecialchars($row['bank_name'] ?? 'N/A') ?></div>
                                             <div class="payment-table-secondary mgr-tabular"><strong>OCR Ref:</strong> <?= htmlspecialchars($row['ocr_ref'] ?? 'N/A') ?></div>
-                                            <div class="payment-table-secondary">Confidence: <?= $row['confidence_score'] ? $row['confidence_score'] . '%' : 'N/A' ?></div>
+                                            <div class="payment-table-secondary">Confidence: <?= $row['confidence_score'] ? htmlspecialchars((string) $row['confidence_score'], ENT_QUOTES, 'UTF-8') . '%' : 'N/A' ?></div>
                                         <?php else: ?>
                                             <span class="text-muted small">Evidence review permission required</span>
                                         <?php endif; ?>
@@ -783,7 +783,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                             default => 'is-warning',
                         };
                         ?>
-                        <div class="mgr-mobile-card">
+                        <div class="mgr-mobile-card" data-search="<?= htmlspecialchars(strtolower('#' . $row['concern_id'] . ' ' . $row['full_name'] . ' ' . $row['student_number'] . ' ' . ($canConcernEvidence ? ($row['ocr_ref'] ?? '') : '') . ' ' . ($row['verification_status'] ?? '')), ENT_QUOTES, 'UTF-8') ?>">
                             <div class="mgr-mobile-card__row">
                                 <strong class="text-primary mgr-tabular">Concern #<?= (int) $row['concern_id'] ?></strong>
                                 <span class="mgr-status-pill <?= $vTone ?>"><?= htmlspecialchars($row['verification_status']) ?></span>
@@ -792,10 +792,10 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                             <div class="mgr-mobile-card__meta">
                                 <?= $row['payment_amount'] !== null ? '₱ ' . number_format((float) $row['payment_amount'], 2) : 'Not linked' ?>
                                 · <?= htmlspecialchars((string) ($row['payment_channel'] ?? 'N/A')) ?>
-                                · OCR: <?= htmlspecialchars($row['ocr_status']) ?>
+                                <?php if ($canConcernEvidence): ?>· OCR: <?= htmlspecialchars($row['ocr_status']) ?><?php endif; ?>
                             </div>
                             <div class="mgr-mobile-card__row mt-2">
-                                <small class="text-muted mgr-tabular">Ref: <?= htmlspecialchars($row['ocr_ref'] ?? 'Pending') ?></small>
+                                <small class="text-muted mgr-tabular"><?= $canConcernEvidence ? 'Ref: ' . htmlspecialchars($row['ocr_ref'] ?? 'Pending') : 'Evidence restricted' ?></small>
                                 <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#reviewModal<?= (int) $row['concern_id'] ?>" onclick="pcwLoadWorkspaceDetail(<?= (int) $row['concern_id'] ?>)">
                                     <i class="ti ti-clipboard-check me-1" aria-hidden="true"></i>Review
                                 </button>
@@ -817,9 +817,9 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
 <!-- Render Modals Outside Table -->
 <?php if (count($concernsList) > 0): ?>
     <?php foreach ($concernsList as $row): ?>
-        <div class="modal fade" id="reviewModal<?= (int) $row['concern_id'] ?>" tabindex="-1" aria-hidden="true">
+        <div class="modal fade mgr-modal" id="reviewModal<?= (int) $row['concern_id'] ?>" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
-                <div class="modal-content mgr-modal">
+                <div class="modal-content">
                     <div class="modal-header mgr-modal-header">
                         <div class="d-flex align-items-center gap-2">
                             <span class="mgr-header__icon" style="width:36px;height:36px;font-size:1.1rem"><i class="ti ti-receipt" aria-hidden="true"></i></span>
@@ -1082,7 +1082,7 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
                 notice.textContent = 'OCR evidence loaded. Compare every extracted value with the original receipt; OCR does not approve or reject payment.';
             }
             if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-                window.smsPopup.notify('success', 'OCR Evidence Extracted', 'Compare extracted values against the receipt image before deciding.');
+                window.smsPopup.notify({ type: 'success', title: 'OCR Evidence Extracted', message: 'Compare extracted values against the receipt image before deciding.' });
             }
         } else {
             const msg = data.message || data.error || 'OCR could not complete. Manual receipt review remains available.';
@@ -1091,7 +1091,7 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
                 notice.textContent = msg;
             }
             if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-                window.smsPopup.notify('warning', 'OCR Scan Incomplete', msg);
+                window.smsPopup.notify({ type: 'warning', title: 'OCR Scan Incomplete', message: msg });
             }
             btnElement.innerHTML = originalText;
             btnElement.disabled = false;
@@ -1105,18 +1105,29 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
             notice.textContent = msg;
         }
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-            window.smsPopup.notify('warning', 'OCR Scan Unavailable', msg);
+            window.smsPopup.notify({ type: 'warning', title: 'OCR Scan Unavailable', message: msg });
         }
         btnElement.innerHTML = originalText;
         btnElement.disabled = false;
     });
 }
+document.addEventListener('DOMContentLoaded', function () {
+    const searchEl = document.querySelector('.table-live-search-input[data-table-target="#concernsTable"]');
+    if (!searchEl) return;
+    searchEl.addEventListener('input', function () {
+        const q = (searchEl.value || '').trim().toLowerCase();
+        document.querySelectorAll('#offConcernMobileCards .mgr-mobile-card').forEach(function (card) {
+            const hay = card.dataset.search || card.textContent.toLowerCase();
+            card.classList.toggle('d-none', Boolean(q) && !hay.includes(q));
+        });
+    });
+});
 </script>
 
 <!-- Dedicated OR-03 Financial Correction Modal (Owner-Approved Option A) -->
-<div class="modal fade" id="pcwOr03CorrectionModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade mgr-modal" id="pcwOr03CorrectionModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content mgr-modal">
+        <div class="modal-content">
             <div class="modal-header mgr-modal-header">
                 <div class="d-flex align-items-center gap-2">
                     <span class="mgr-header__icon" style="width:36px;height:36px;font-size:1.1rem"><i class="ti ti-scale" aria-hidden="true"></i></span>

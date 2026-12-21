@@ -283,6 +283,8 @@ final class SchoolSalesServiceApp
                         $caller->correlationId
                     );
                 }
+            } catch (PDOException $e) {
+                throw $e;
             } catch (SchoolSalesInventoryException $e) {
                 return ServiceJsonResponse::error($e->httpStatus, $e->errorCode, $e->getMessage(), $caller->correlationId);
             } catch (InvalidArgumentException $e) {

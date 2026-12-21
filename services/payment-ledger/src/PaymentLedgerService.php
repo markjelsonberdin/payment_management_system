@@ -94,7 +94,7 @@ final class PaymentLedgerService
         try {
             $res = $this->ledger->postPayment($command);
 
-            if (!$res->replayed && $res->status === 'Verified') {
+            if (!$res->replayed && $res->status === 'Verified' && $res->allocationApplied) {
                 $channel = match ($source) {
                     PostPaymentCommand::SOURCE_CASHIER => 'Walk-in Cash',
                     PostPaymentCommand::SOURCE_CONCERN => 'Bank Transfer',

@@ -75,7 +75,7 @@
     const key = warnings.join('|');
     if (key !== '' && key !== state.notifiedWarningKey && popup && typeof popup.notify === 'function') {
       state.notifiedWarningKey = key;
-      popup.notify('warning', warnings[0]);
+      popup.notify({ type: 'warning', title: 'Financial Oversight Notice', message: warnings[0] });
     }
   }
 

@@ -437,9 +437,9 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
 </main>
 
 <!-- Single Reusable Bank Transaction Review Modal -->
-<div class="modal fade" id="brRowReviewModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade mgr-modal" id="brRowReviewModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
-        <div class="modal-content mgr-modal">
+        <div class="modal-content">
             <div class="modal-header mgr-modal-header">
                 <div class="d-flex align-items-center gap-2">
                     <span class="mgr-header__icon" style="width:36px;height:36px;font-size:1.1rem"><i class="ti ti-building-bank" aria-hidden="true"></i></span>
@@ -460,9 +460,9 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
 </div>
 
 <!-- Mandatory Reason Modal (Unlink / Not Applicable / Reopen Statement) -->
-<div class="modal fade" id="brReasonModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade mgr-modal" id="brReasonModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content mgr-modal">
+        <div class="modal-content">
             <div class="modal-header mgr-modal-header">
                 <div class="d-flex align-items-center gap-2">
                     <span class="mgr-header__icon" style="width:36px;height:36px;font-size:1.1rem"><i class="ti ti-clipboard-text" aria-hidden="true"></i></span>

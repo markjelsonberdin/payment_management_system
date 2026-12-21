@@ -359,9 +359,9 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
         </div>
     </div>
 
-<div class="modal fade" id="paymentReviewModal" tabindex="-1" aria-labelledby="paymentReviewTitle" aria-hidden="true">
+<div class="modal fade mgr-modal" id="paymentReviewModal" tabindex="-1" aria-labelledby="paymentReviewTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content mgr-modal">
+    <div class="modal-content">
       <div class="modal-header mgr-modal-header">
         <div class="d-flex align-items-center gap-2">
           <span class="mgr-header__icon" style="width:36px;height:36px;font-size:1.1rem"><i class="ti ti-receipt" aria-hidden="true"></i></span>

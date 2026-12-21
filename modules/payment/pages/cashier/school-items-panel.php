@@ -289,15 +289,19 @@
     const esc = (value) => String(value ?? '').replace(/[&<>'"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[ch]));
     const notify = (type, title, msg) => {
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-            window.smsPopup.notify(type, title, msg);
+            window.smsPopup.notify({ type: type === 'danger' ? 'error' : type, title: title, message: msg });
         }
     };
     const fmtPrice = (val) => moneyFmt ? moneyFmt.formatDecimal(String(val ?? '0.00')) : String(val ?? '0.00');
-    const variantQuantities = new Map();
+    const variantCart = new Map();
 
-    function syncQuantity(variantId, val) {
+    function syncQuantity(variantId, priceStr, val) {
         const cleanQty = Math.max(0, Math.min(100, parseInt(val, 10) || 0));
-        variantQuantities.set(variantId, cleanQty);
+        if (cleanQty > 0) {
+            variantCart.set(variantId, { qty: cleanQty, priceStr: String(priceStr ?? '0.00') });
+        } else {
+            variantCart.delete(variantId);
+        }
         document.querySelectorAll('.sale-quantity[data-id="' + variantId + '"]').forEach((el) => {
             if (String(el.value) !== String(cleanQty)) el.value = String(cleanQty);
         });
@@ -307,16 +311,11 @@
     function calc() {
         let totalCents = 0n;
         const items = [];
-        const seen = new Set();
-        document.querySelectorAll('.sale-quantity').forEach((input) => {
-            const vid = Number(input.dataset.id);
-            if (seen.has(vid)) return;
-            seen.add(vid);
-            const qty = variantQuantities.get(vid) || 0;
-            if (qty > 0) {
-                const unitCents = moneyFmt ? (moneyFmt.toCentavos(input.dataset.price) ?? 0n) : 0n;
-                totalCents += BigInt(qty) * unitCents;
-                items.push({ sale_variant_id: vid, quantity: qty });
+        variantCart.forEach((entry, vid) => {
+            if (entry.qty > 0) {
+                const unitCents = moneyFmt ? (moneyFmt.toCentavos(entry.priceStr) ?? 0n) : 0n;
+                totalCents += BigInt(entry.qty) * unitCents;
+                items.push({ sale_variant_id: vid, quantity: entry.qty });
             }
         });
         saleTotal.value = moneyFmt ? moneyFmt.formatCentavos(totalCents) : '0.00';
@@ -346,7 +345,7 @@
                     count++;
                     const vid = Number(variant.variant_id);
                     const priceStr = String(variant.current_price.amount ?? '0.00');
-                    const savedQty = variantQuantities.get(vid) || 0;
+                    const savedQty = variantCart.get(vid)?.qty || 0;
                     const row = document.createElement('tr');
                     row.innerHTML = '<td><span class="mgr-status-pill is-neutral">' + esc(item.category.category_name) + '</span></td>'
                         + '<td><strong>' + esc(item.item_name) + '</strong><small class="d-block text-muted">' + esc(variant.variant_name) + (variant.size_label ? ' · ' + esc(variant.size_label) : '') + '</small></td>'
@@ -373,7 +372,7 @@
             catalogState.classList.add('d-none');
             catalogItems.classList.remove('d-none');
             document.querySelectorAll('.sale-quantity').forEach((input) => {
-                input.addEventListener('input', () => syncQuantity(Number(input.dataset.id), input.value));
+                input.addEventListener('input', () => syncQuantity(Number(input.dataset.id), input.dataset.price, input.value));
             });
             calc();
         } catch (error) {
@@ -387,7 +386,7 @@
         const n = studentInput.value.trim();
         if (!n) return;
         findBtn.disabled = true;
-        variantQuantities.clear();
+        variantCart.clear();
         try {
             const r = await fetch('../../api/fetch_cash_sale_student.php?student_number=' + encodeURIComponent(n), { credentials: 'same-origin' });
             const d = await r.json();

@@ -75,6 +75,7 @@ require_once $root . '/services/school-sales/src/SchoolSalesServiceApp.php';
 require_once $root . '/services/reporting/src/ReportingServiceApp.php';
 require_once $root . '/database/migration-foundation/FinancialControlTotals.php';
 require_once $root . '/database/migration-foundation/LegacyAnomalyAuditor.php';
+require_once $root . '/modules/payment/includes/outbox/OutboxDispatcher.php';
 require_once __DIR__ . '/helpers/published-billing-test-db.php';
 
 $srv = academicTestServer();
@@ -445,6 +446,47 @@ try {
         && ($afterSnapshot['financial_centavos']['cash_sales_total'] ?? 0) === 25100
         && ($afterSnapshot['financial_centavos']['billing_remaining_balance'] ?? 0) === 50000,
         'Drill 6: Restored control totals independently verify 150000 payments, 150000 allocations, 25100 school sales, 50000 remaining'
+    );
+
+    // =========================================================================
+    // DRILL 7: Code-Review Regression Guards (Webhook Header & Outbox Scoping)
+    // =========================================================================
+    $origServer = $_SERVER;
+    try {
+        $_SERVER = array_merge($origServer, [
+            'REQUEST_METHOD' => 'POST',
+            'REQUEST_URI' => '/internal/v1/integration/webhooks/paymongo',
+            'HTTP_PAYMONGO_SIGNATURE' => 't=1700000000,te=abcdef123456,li=',
+            'HTTP_X_SMS2_CORRELATION_ID' => 'cid-p12-webhook-hdr',
+        ]);
+        $globalReq = GatewayHttpRequest::fromGlobals();
+        p12Assert(
+            ($globalReq->headers['Paymongo-Signature'] ?? '') === 't=1700000000,te=abcdef123456,li=',
+            'Drill 7: GatewayHttpRequest::fromGlobals() preserves non-SMS2 Paymongo-Signature webhook header'
+        );
+    } finally {
+        $_SERVER = $origServer;
+    }
+
+    // Foreign event `evidence.ocr_requested` MUST remain Pending when OutboxDispatcher runs default handlers
+    $p12Outbox = new ServiceEventOutbox($payPdo);
+    $p12Outbox->publish(
+        ServiceEventOutbox::SERVICE_EVIDENCE_OCR,
+        ServiceEventOutbox::EVENT_EVIDENCE_OCR_REQUESTED,
+        'p12-ocr-scope-guard',
+        'payment_concern',
+        '99999',
+        ['concern_id' => 99999, 'evidence_path' => 'uploads/test.jpg'],
+        'cid-p12-ocr-scope'
+    );
+    $dispatcher = new OutboxDispatcher($payPdo);
+    $dispatcher->dispatchOnce('p12-worker', 50);
+    $ocrRowStmt = $payPdo->prepare("SELECT status FROM service_event_outbox WHERE idempotency_key = 'p12-ocr-scope-guard' LIMIT 1");
+    $ocrRowStmt->execute();
+    $ocrStatus = (string) $ocrRowStmt->fetchColumn();
+    p12Assert(
+        $ocrStatus === 'Pending',
+        'Drill 7: OutboxDispatcher only claims registered event types and leaves evidence.ocr_requested Pending for OCR worker (got: ' . $ocrStatus . ')'
     );
 
     echo "\nPhase 12 Full System E2E & Backup-Restore Drill Summary: {$pass} passed, {$fail} failed.\n";

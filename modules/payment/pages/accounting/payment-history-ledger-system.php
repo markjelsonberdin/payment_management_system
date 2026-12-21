@@ -228,7 +228,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
                 <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $currentPage]), ENT_QUOTES, 'UTF-8') ?>">Retry</a>
             </div>
         </section>
-        <script>window.addEventListener('DOMContentLoaded', () => { if (window.smsPopup && typeof window.smsPopup.notify === 'function') window.smsPopup.notify('error', <?= json_encode($dbError, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>); });</script>
+        <script>window.addEventListener('DOMContentLoaded', () => { if (window.smsPopup && typeof window.smsPopup.notify === 'function') window.smsPopup.notify({ type: 'error', title: 'Payment History Unavailable', message: <?= json_encode($dbError, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> }); });</script>
     <?php endif; ?>
 
     <div class="row g-3 mb-4">
@@ -475,7 +475,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                     </td>
                                     <td class="text-end pe-4"><div class="payment-table-actions">
                                         <?php if ($cashierHistoryMode && ($pay['transaction_type'] ?? '') === 'Walk-in' && strtolower((string) ($pay['payment_channel'] ?? '')) === 'cash' && ($pay['payment_status'] ?? '') === 'Verified'): ?>
-                                            <a class="btn btn-sm btn-light text-success border shadow-sm text-nowrap" target="_blank" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/cashier/print-receipt.php?payment_id=' . (int) $pay['payment_id']) ?>"><i class="ti ti-printer me-1"></i>Receipt</a>
+                                            <a class="btn btn-sm btn-light text-success border shadow-sm text-nowrap" target="_blank" rel="noopener noreferrer" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/cashier/print-receipt.php?payment_id=' . (int) $pay['payment_id']) ?>"><i class="ti ti-printer me-1"></i>Receipt</a>
                                         <?php endif; ?>
                                         <button type="button"
                                             class="btn btn-sm btn-light text-primary border shadow-sm js-view-ledger text-nowrap"
@@ -533,7 +533,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                 <strong class="mgr-tabular"><?= htmlspecialchars($hc['amount'], ENT_QUOTES, 'UTF-8') ?></strong>
                                 <div class="d-flex gap-1">
                                     <?php if (!empty($hc['receipt_url'])): ?>
-                                        <a class="btn btn-sm btn-outline-success" target="_blank" href="<?= htmlspecialchars($hc['receipt_url'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-printer" aria-hidden="true"></i></a>
+                                        <a class="btn btn-sm btn-outline-success" target="_blank" rel="noopener noreferrer" href="<?= htmlspecialchars($hc['receipt_url'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-printer" aria-hidden="true"></i></a>
                                     <?php endif; ?>
                                     <button type="button" class="btn btn-sm btn-outline-primary js-view-ledger" aria-controls="ledgerDetailPanel" aria-expanded="false" data-ledger="<?= htmlspecialchars($hc['payload'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-eye me-1" aria-hidden="true"></i>Inspect</button>
                                 </div>

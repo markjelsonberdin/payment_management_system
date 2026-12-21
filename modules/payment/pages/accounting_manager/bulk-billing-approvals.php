@@ -205,23 +205,24 @@ renderBreadcrumbs($breadcrumbs);
 
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const fmt = (v) => (v === null || v === undefined ? '—' : '₱' + (money ? money.formatDecimal(String(v)) : String(v)));
-    const notify = (type, msg) => { if (popup && typeof popup.notify === 'function') popup.notify(type, msg); };
+    const notify = (type, msg) => {
+        if (popup && typeof popup.notify === 'function') {
+            popup.notify({ type: type === 'danger' ? 'error' : type, message: msg });
+        }
+    };
 
-    // Exact integer-centavo parser/formatter to avoid float drift in KPI totals.
+    // Exact BigInt centavo parser/formatter to avoid float drift in KPI totals.
     function toCentavos(val) {
-        const clean = String(val ?? '0').replace(/[^0-9.\-]/g, '');
-        if (!clean || clean === '-' || clean === '.') return 0;
-        const neg = clean.startsWith('-');
-        const parts = (neg ? clean.slice(1) : clean).split('.');
-        const pesos = parseInt(parts[0] || '0', 10) || 0;
-        const cents = parseInt((parts[1] || '00').padEnd(2, '0').slice(0, 2), 10) || 0;
-        return (neg ? -1 : 1) * (pesos * 100 + cents);
+        if (money && typeof money.toCentavos === 'function') {
+            return Number(money.toCentavos(String(val ?? '0.00')) ?? 0n);
+        }
+        return 0;
     }
     function fromCentavos(centavos) {
-        const neg = centavos < 0;
-        const abs = Math.abs(Math.trunc(centavos));
-        const str = `${neg ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
-        return fmt(str);
+        if (money && typeof money.formatCentavos === 'function') {
+            return '₱' + money.formatCentavos(BigInt(Math.trunc(centavos)));
+        }
+        return fmt('0.00');
     }
 
     function statusPill(rawStatus, extraLabel = '') {
@@ -268,7 +269,7 @@ renderBreadcrumbs($breadcrumbs);
 
     async function confirmAction(title, message) {
         if (popup && typeof popup.confirm === 'function') {
-            return await popup.confirm({ title, message });
+            return await popup.confirm({ title, message, actionLabel: 'Confirm', tone: 'primary' });
         }
         return true;
     }

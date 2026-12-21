@@ -109,6 +109,8 @@ final class BankReconciliationServiceApp
                     $caller->correlationId,
                     201
                 );
+            } catch (PDOException|Error $e) {
+                throw $e;
             } catch (Throwable $e) {
                 $msg = $e->getMessage();
                 if (stripos($msg, 'already been uploaded') !== false) {

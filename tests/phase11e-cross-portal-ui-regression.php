@@ -162,16 +162,49 @@ p11eAssert(
     'Cross-portal role boundaries ($isManagerReadOnly, $cashierHistoryMode, Admin Term Readiness) remain strictly enforced'
 );
 
-// 6. Native CSS stylesheet defines responsive breakpoints for tablet/mobile and dark-mode variables
+// 6. Native CSS stylesheet defines responsive breakpoints for tablet/mobile, 3x2 KPI grid, and dark-mode variables
 $dashCss = (string) file_get_contents($root . '/modules/payment/assets/css/accounting-admin-dashboard.css');
 p11eAssert(
     str_contains($dashCss, '.mgr-header')
     && str_contains($dashCss, '.mgr-mobile-cards')
     && str_contains($dashCss, '.mgr-desktop-table')
     && str_contains($dashCss, '.mgr-modal')
+    && str_contains($dashCss, '.mgr-kpi-3x2')
     && str_contains($dashCss, '@media'),
-    'Shared native accounting-admin-dashboard.css enforces consistent desktop/tablet/mobile breakpoints & modal tokens'
+    'Shared native accounting-admin-dashboard.css enforces consistent desktop/tablet/mobile breakpoints, .mgr-kpi-3x2 & modal tokens'
 );
+
+// 7. Code-review regression guard: smsPopup.notify() ALWAYS takes an object { type, title, message } (no positional strings, no tone:)
+//    and smsPopup.confirm() ALWAYS supplies actionLabel
+$popupNotifyViolations = [];
+$popupConfirmViolations = [];
+foreach (array_merge($portalPages, $portalJs) as $rel) {
+    $src = (string) file_get_contents($root . '/' . $rel);
+    // Catch positional string call: smsPopup.notify('...' or smsPopup.notify("..."
+    if (preg_match('/smsPopup\.notify\s*\(\s*[\'"]/', $src)) {
+        $popupNotifyViolations[] = "positional:{$rel}";
+    }
+    // Catch wrong `tone:` property inside smsPopup.notify({ ... })
+    if (preg_match_all('/smsPopup\.notify\s*\(\s*\{([\s\S]*?)\}\s*\)/', $src, $nm)) {
+        foreach ($nm[1] as $body) {
+            if (preg_match('/\btone\s*:/', $body)) {
+                $popupNotifyViolations[] = "tone-key:{$rel}";
+                break;
+            }
+        }
+    }
+    // Verify every smsPopup.confirm({ ... }) contains actionLabel
+    if (preg_match_all('/smsPopup\.confirm\s*\(\s*\{([\s\S]*?)\}\s*\)/', $src, $cm)) {
+        foreach ($cm[1] as $body) {
+            if (!preg_match('/\bactionLabel\s*:/', $body)) {
+                $popupConfirmViolations[] = "missing-actionLabel:{$rel}";
+                break;
+            }
+        }
+    }
+}
+p11eAssert($popupNotifyViolations === [], 'All smsPopup.notify() calls across 29 portal files pass canonical object signature without tone: (' . implode(', ', $popupNotifyViolations) . ')');
+p11eAssert($popupConfirmViolations === [], 'All smsPopup.confirm() calls across 29 portal files specify actionLabel (' . implode(', ', $popupConfirmViolations) . ')');
 
 echo "\nPhase 11E Cross-Portal UI Consistency Summary: {$pass} passed, {$fail} failed.\n";
 exit($fail === 0 ? 0 : 1);

@@ -41,9 +41,14 @@ final class ServiceDataMigrator
         if ($cleanTarget === '') {
             throw new InvalidArgumentException('REFUSED: targetDatabaseName is required.');
         }
-        if (!$allowProtectedTarget && in_array($cleanTarget, self::PROTECTED_TARGETS, true)) {
-            throw new InvalidArgumentException("REFUSED: direct migration into protected database '{$cleanTarget}' is blocked without explicit cutover authorization.");
+        $actualTargetDb = strtolower(trim((string) $targetPdo->query('SELECT DATABASE()')->fetchColumn()));
+        if ($actualTargetDb === '' || $actualTargetDb !== $cleanTarget) {
+            throw new InvalidArgumentException("REFUSED: targetPdo active database '{$actualTargetDb}' does not match declared target '{$cleanTarget}'.");
         }
+        if (!$allowProtectedTarget && (in_array($cleanTarget, self::PROTECTED_TARGETS, true) || in_array($actualTargetDb, self::PROTECTED_TARGETS, true))) {
+            throw new InvalidArgumentException("REFUSED: direct migration into protected database '{$actualTargetDb}' is blocked without explicit cutover authorization.");
+        }
+        $targetPdo->exec("SET SESSION sql_mode = CONCAT(@@SESSION.sql_mode, ',NO_AUTO_VALUE_ON_ZERO')");
 
         $results = [];
         $allPassed = true;

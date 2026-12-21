@@ -16,14 +16,14 @@
 
     function notify(type, title, message) {
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-            window.smsPopup.notify(type, title, message);
+            window.smsPopup.notify({ type: type === 'danger' ? 'error' : type, title: title, message: message });
         }
     }
 
     function money(val) {
         if (val === null || val === undefined || val === '') return '₱0.00';
-        if (window.SMS2MoneyFormat && typeof window.SMS2MoneyFormat.format === 'function') {
-            return window.SMS2MoneyFormat.format(val);
+        if (window.SMS2MoneyFormat && typeof window.SMS2MoneyFormat.formatDecimal === 'function') {
+            return '₱' + window.SMS2MoneyFormat.formatDecimal(String(val));
         }
         return '₱' + String(val);
     }
@@ -185,33 +185,35 @@
                 const linked = r.matched_payment_id
                     ? '<span class="payment-table-primary mgr-tabular">Payment #' + r.matched_payment_id + '</span><small class="payment-table-secondary d-block">' + esc(r.match_target_type || '') + '</small>'
                     : (Number(r.linked_concern_count) > 0 ? '<span class="mgr-status-pill is-info">' + r.linked_concern_count + ' Concern(s)</span>' : '<span class="mgr-status-pill is-neutral">Unlinked</span>');
+                const rowNum = Number(r.id);
                 return '<tr>'
-                    + '<td class="fw-bold mgr-tabular">#' + r.id + '</td>'
+                    + '<td class="fw-bold mgr-tabular">#' + rowNum + '</td>'
                     + '<td>' + esc(r.filename) + '</td>'
                     + '<td><span class="payment-table-primary mgr-tabular">' + esc(r.reference_number || '') + '</span>' + badges.join('') + '<small class="payment-table-secondary d-block text-truncate" style="max-width:220px;">' + esc(r.description || '') + '</small></td>'
                     + '<td class="payment-table-money text-end mgr-tabular">' + money(r.amount) + '</td>'
                     + '<td class="mgr-tabular">' + esc(r.transaction_date) + '</td>'
                     + '<td>' + statusPill(r.status) + '</td>'
                     + '<td>' + linked + '</td>'
-                    + '<td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(' + r.id + ')">Review</button></td>'
+                    + '<td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(' + rowNum + ')">Review</button></td>'
                     + '</tr>';
             }).join('');
 
             if (mobileWrap) {
                 mobileWrap.innerHTML = data.items.map(function (r) {
+                    const rowNum = Number(r.id);
                     const flags = [];
                     if (Number(r.is_near_duplicate) === 1) flags.push('<span class="mgr-status-pill is-warning">Near-Dup</span>');
                     if (Number(r.has_amount_discrepancy) === 1 && !r.discrepancy_resolved_at) flags.push('<span class="mgr-status-pill is-danger">Discrepancy</span>');
                     return '<div class="mgr-mobile-card">'
                         + '<div class="mgr-mobile-card__row">'
-                        + '<strong class="text-primary mgr-tabular">Row #' + r.id + ' · ' + esc(r.reference_number || '') + '</strong>'
+                        + '<strong class="text-primary mgr-tabular">Row #' + rowNum + ' · ' + esc(r.reference_number || '') + '</strong>'
                         + statusPill(r.status)
                         + '</div>'
                         + (flags.length ? '<div class="d-flex flex-wrap gap-1 mt-1">' + flags.join('') + '</div>' : '')
                         + '<div class="mgr-mobile-card__meta">' + esc(r.filename) + ' · ' + esc(r.transaction_date) + '</div>'
                         + '<div class="mgr-mobile-card__row mt-2">'
                         + '<strong class="mgr-tabular">' + money(r.amount) + '</strong>'
-                        + '<button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(' + r.id + ')">Review</button>'
+                        + '<button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(' + rowNum + ')">Review</button>'
                         + '</div>'
                         + '</div>';
                 }).join('');
@@ -239,30 +241,38 @@
             const concerns = detail.linked_concerns || [];
             const events = detail.audit_events || [];
 
+            const rowIdNum = Number(row.id);
+            const hasAnyDiscrepancy = candidates.some(function (c) { return Boolean(c.has_amount_discrepancy); });
             const candHtml = candidates.length === 0
                 ? '<p class="small text-muted mb-2">No automatic payment candidates found. Use Payment Search below to investigate.</p>'
                 : candidates.map(function (c) {
+                    const payIdNum = Number(c.payment_id);
                     const discTag = c.has_amount_discrepancy
                         ? ' <span class="mgr-status-pill is-danger">Diff: ' + money(c.discrepancy_amount) + '</span>'
                         : ' <span class="mgr-status-pill is-success">Exact Amount</span>';
                     return '<div class="mgr-drawer-section mb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">'
-                        + '<div class="small"><strong>Payment #' + c.payment_id + '</strong> (' + esc(c.target_type) + ' · ' + esc(c.payment_status) + ')' + discTag
+                        + '<div class="small"><strong>Payment #' + payIdNum + '</strong> (' + esc(c.target_type) + ' · ' + esc(c.payment_status) + ')' + discTag
                         + '<br>Student: ' + esc(c.student_name) + ' (<span class="mgr-tabular">' + esc(c.student_number) + '</span>) · Ref: <span class="mgr-tabular">' + esc(c.reference_number || 'N/A') + '</span> · <span class="mgr-tabular">' + money(c.amount) + '</span> · ' + esc(c.payment_date) + '</div>'
-                        + (row.matched_payment_id ? '' : '<button type="button" class="btn btn-sm btn-primary" onclick="brConfirmMatch(' + row.id + ',' + c.payment_id + ',' + (c.has_amount_discrepancy ? 'true' : 'false') + ')">Confirm Match</button>')
+                        + (row.matched_payment_id ? '' : '<button type="button" class="btn btn-sm btn-primary" onclick="brConfirmMatch(' + rowIdNum + ',' + payIdNum + ',' + (c.has_amount_discrepancy ? 'true' : 'false') + ')">Confirm Match</button>')
                         + '</div>';
                 }).join('');
 
+            const discrepancyNotesHtml = (hasAnyDiscrepancy && !row.matched_payment_id)
+                ? '<div class="mgr-drawer-section mb-3"><label class="form-label small fw-bold mb-1" for="brDiscrepancyNotes">Discrepancy Resolution Notes <span class="text-danger">*</span></label>'
+                  + '<input type="text" id="brDiscrepancyNotes" class="form-control form-control-sm" maxlength="500" placeholder="Required before confirming a candidate with an amount discrepancy"></div>'
+                : '';
+
             const unlinkBtn = row.matched_payment_id
-                ? '<button type="button" class="btn btn-sm btn-outline-danger" onclick="brPromptUnlink(' + row.id + ')">Unlink Confirmed Match</button>'
+                ? '<button type="button" class="btn btn-sm btn-outline-danger" onclick="brPromptUnlink(' + rowIdNum + ')">Unlink Confirmed Match</button>'
                 : '';
             const naBtn = (!row.matched_payment_id && row.status !== 'Not Applicable')
-                ? '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="brPromptNotApplicable(' + row.id + ')">Mark Not Applicable</button>'
+                ? '<button type="button" class="btn btn-sm btn-outline-secondary" onclick="brPromptNotApplicable(' + rowIdNum + ')">Mark Not Applicable</button>'
                 : '';
 
             body.innerHTML =
                 '<div class="mgr-drawer-section mb-3">'
                 + '<div class="d-flex justify-content-between flex-wrap gap-2 mb-2">'
-                + '<div><strong>Bank Row #' + row.id + '</strong> · Ref: <code class="mgr-tabular">' + esc(row.reference_number) + '</code> · <strong class="mgr-tabular">' + money(row.amount) + '</strong></div>'
+                + '<div><strong>Bank Row #' + rowIdNum + '</strong> · Ref: <code class="mgr-tabular">' + esc(row.reference_number) + '</code> · <strong class="mgr-tabular">' + money(row.amount) + '</strong></div>'
                 + '<div>' + statusPill(row.status) + '</div>'
                 + '</div>'
                 + '<div class="small text-muted">Date/Time: <span class="mgr-tabular">' + esc(row.transaction_date) + ' ' + esc(row.transaction_time || '') + '</span> · Statement: ' + esc(row.filename) + '</div>'
@@ -272,17 +282,18 @@
                 + '<div class="mt-2 d-flex flex-wrap gap-2">' + unlinkBtn + naBtn + '</div>'
                 + '</div>'
                 + '<h6 class="fw-bold small text-uppercase text-muted mb-2">Matching Candidates (Official &amp; Pending Payments)</h6>'
+                + discrepancyNotesHtml
                 + candHtml
                 + '<div class="mgr-drawer-section mt-3">'
                 + '<h6 class="mgr-drawer-section__title">Exception Investigation &amp; Shared Concern Linking</h6>'
                 + '<div class="row g-2 mb-2">'
                 + '<div class="col-md-8"><input type="text" id="brSearchPayInput" class="form-control form-control-sm" placeholder="Search SMS2 payment by student number, name, or reference"></div>'
-                + '<div class="col-md-4"><button type="button" class="btn btn-sm btn-outline-primary w-100" onclick="brSearchPayments(' + row.id + ')">Search Payments</button></div>'
+                + '<div class="col-md-4"><button type="button" class="btn btn-sm btn-outline-primary w-100" onclick="brSearchPayments(' + rowIdNum + ')">Search Payments</button></div>'
                 + '</div>'
                 + '<div id="brSearchPayResults" class="mb-2"></div>'
                 + '<div class="row g-2">'
                 + '<div class="col-md-8"><input type="number" min="1" id="brLinkConcernId" class="form-control form-control-sm" placeholder="Existing Payment Concern ID to link (1 bank row supports multiple concerns)"></div>'
-                + '<div class="col-md-4"><button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="brLinkConcern(' + row.id + ')">Link Concern</button></div>'
+                + '<div class="col-md-4"><button type="button" class="btn btn-sm btn-outline-secondary w-100" onclick="brLinkConcern(' + rowIdNum + ')">Link Concern</button></div>'
                 + '</div>'
                 + '<div class="small text-muted mt-2">Linked Concerns (' + concerns.length + '): ' + (concerns.length ? concerns.map(function (x) { return '#' + x.concern_id; }).join(', ') : 'None') + '</div>'
                 + '</div>'
@@ -341,9 +352,11 @@
                 return;
             }
             box.innerHTML = hits.slice(0, 8).map(function (p) {
+                const pid = Number(p.payment_id);
+                const rid = Number(bankRowId);
                 return '<div class="small border rounded p-2 mb-1 d-flex justify-content-between align-items-center">'
-                    + '<span><strong>#' + p.payment_id + '</strong> (' + esc(p.payment_status) + ') · ' + esc(p.student_number) + ' · ' + money(p.amount) + ' · ' + esc(p.reference_number || 'N/A') + '</span>'
-                    + '<button type="button" class="btn btn-xs btn-sm btn-outline-primary" onclick="brConfirmMatch(' + bankRowId + ',' + p.payment_id + ',false)">Confirm Match</button>'
+                    + '<span><strong>#' + pid + '</strong> (' + esc(p.payment_status) + ') · ' + esc(p.student_number) + ' · ' + money(p.amount) + ' · ' + esc(p.reference_number || 'N/A') + '</span>'
+                    + '<button type="button" class="btn btn-xs btn-sm btn-outline-primary" onclick="brConfirmMatch(' + rid + ',' + pid + ',false)">Confirm Match</button>'
                     + '</div>';
             }).join('');
         } catch (err) {

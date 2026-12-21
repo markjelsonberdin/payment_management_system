@@ -50,7 +50,9 @@ final class OutboxDispatcher
         ?string $eventType = null,
         ?string $nowIso = null
     ): array {
-        $batch = $this->outbox->claimBatch($workerId, $limit, $sourceService, $eventType, $nowIso);
+        // Only claim event types handled by this worker (never steal evidence.ocr_requested or dead-letter foreign consumers)
+        $claimFilter = $eventType !== null && $eventType !== '' ? $eventType : array_keys($this->handlers);
+        $batch = $this->outbox->claimBatch($workerId, $limit, $sourceService, $claimFilter, $nowIso);
         $processed = 0;
         $delivered = 0;
         $failed = 0;
@@ -163,5 +165,22 @@ final class OutboxDispatcher
             }
             return 'Reconciliation completion event acknowledged for Statement #' . $sid;
         };
+
+        // 5. Domain lifecycle & audit broadcast events (Phases 4-9; evidence.ocr_requested stays owned by svc-ocr-worker)
+        foreach ([
+            'billing.run.approved',
+            'billing.run.returned',
+            'registrar.student.synced',
+            'concern.submitted',
+            'concern.decided',
+            'reconciliation.statement_imported',
+            'school_sales.sale_completed',
+            'school_sales.void_executed',
+        ] as $domainEventType) {
+            $this->handlers[$domainEventType] = static function (array $event) use ($domainEventType): string {
+                $aggId = (string) ($event['aggregate_id'] ?? 'unknown');
+                return "Domain event {$domainEventType} acknowledged for aggregate #{$aggId}";
+            };
+        }
     }
 }

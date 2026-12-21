@@ -30,12 +30,14 @@
     function notify(message, type='success', retry=null) {
         const mapped = type === 'danger' ? 'error' : type;
         if (popup && typeof popup.notify === 'function') {
-            popup.notify(mapped, message);
+            popup.notify({ type: mapped, message: message });
         }
         if (retry && popup && typeof popup.confirm === 'function') {
             popup.confirm({
                 title: 'Connection Interrupted',
-                message: message + ' Retry the exact same request safely?'
+                message: message + ' Retry the exact same request safely?',
+                actionLabel: 'Retry Request',
+                tone: 'warning'
             }).then(async (ok) => {
                 if (!ok) return;
                 try {

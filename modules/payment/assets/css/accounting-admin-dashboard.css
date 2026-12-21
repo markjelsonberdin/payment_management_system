@@ -796,6 +796,29 @@
   gap: 1rem;
   margin-bottom: 1.15rem;
 }
+.mgr-kpi-3x2 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.15rem;
+}
+.modal-content.mgr-modal {
+  background: var(--acct-panel);
+  color: var(--acct-ink);
+  border: 1px solid var(--acct-border);
+  border-radius: .9rem;
+  overflow: hidden;
+}
+@media (max-width: 1199.98px) {
+  .mgr-kpi-3x2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767.98px) {
+  .mgr-kpi-3x2 {
+    grid-template-columns: 1fr;
+  }
+}
 .mgr-decision-bar {
   display: flex;
   flex-wrap: wrap;

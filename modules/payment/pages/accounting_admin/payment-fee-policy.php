@@ -318,7 +318,9 @@ renderBreadcrumbs($breadcrumbs);
             ev.preventDefault();
             const ok = await window.smsPopup.confirm({
                 title: 'Confirm Fee Policy Change',
-                message: `Change online processing fee responsibility from "${fromLabel}" to "${toLabel}"? This takes effect immediately for new PayMongo / online checkout sessions and is recorded in the audit log.`
+                message: `Change online processing fee responsibility from "${fromLabel}" to "${toLabel}"? This takes effect immediately for new PayMongo / online checkout sessions and is recorded in the audit log.`,
+                actionLabel: 'Save Fee Policy',
+                tone: 'primary'
             });
             if (ok) {
                 confirmedSubmit = true;
@@ -330,12 +332,12 @@ renderBreadcrumbs($breadcrumbs);
     window.addEventListener('DOMContentLoaded', () => {
         <?php if (is_string($error) && $error !== ''): ?>
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-            window.smsPopup.notify('error', <?= json_encode($error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
+            window.smsPopup.notify({ type: 'error', title: 'Fee Policy Error', message: <?= json_encode($error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> });
         }
         <?php endif; ?>
         <?php if (is_array($saved)): ?>
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
-            window.smsPopup.notify('success', <?= json_encode('Fee policy saved: ' . ($policyShortLabels[$saved['policy']] ?? 'Updated') . ' (Audit: ' . strtoupper((string) $saved['audit_status']) . ').', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>);
+            window.smsPopup.notify({ type: 'success', title: 'Fee Policy Saved', message: <?= json_encode('Fee policy saved: ' . ($policyShortLabels[$saved['policy']] ?? 'Updated') . ' (Audit: ' . strtoupper((string) $saved['audit_status']) . ').', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> });
         }
         <?php endif; ?>
     });
