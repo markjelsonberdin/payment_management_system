@@ -1,0 +1,81 @@
+---
+title: SMS2 Payment Management System — Clean Microservices Rebuild Hub
+date: 2026-12-21
+status: in-progress
+branch: full-fcking-rebuild-deadline-before-january
+production_main_commit: 6b8cdf3b
+completed_phases: 8
+total_phases: 14
+tags:
+  - sms2/rebuild
+  - sms2/microservices
+  - sms2/architecture
+  - hostforge
+aliases:
+  - SMS2 Rebuild Hub
+  - PMS Clean Rebuild Tracker
+---
+
+# SMS2 Payment Management System — Clean Microservices Rebuild Hub
+
+> [!success] Current Milestone — Phase 7 Complete (`8 / 14` Phases Verified on MariaDB 11.8.8)
+> All completed microservices pass the unified CI gate (`scripts/run-phase-gate.php --with-mariadb`) with **zero failures** and **zero production mutations** (`origin/main` locked at `6b8cdf3b`).
+
+> [!warning] HostForge Storage & Cutover Guard
+> Account-wide HostForge storage is currently `7.4 GB / 10 GB` (`2.6 GB` remaining). Keep microservice Dockerfiles ultra-slim and prune approved legacy/archived resources before full 10-service production rollout. See [[P1_04_HOSTFORGE_STAGING_VERIFICATION|P1-04 HostForge Staging Verification]].
+
+## Rebuild Phase Progress (`0–13`)
+
+| Phase | Bounded Context / Milestone | Status | Primary Vault Reference |
+| --- | --- | --- | --- |
+| **Phase 0** | Existing System Audit & Preparation (`110` tables) | ✅ Complete | [[PHASE_0_REPOSITORY_AUDIT\|Repository Audit]] · [[LEGACY_TO_NEW_DATA_MAPPING\|110-Table Mapping]] |
+| **Phase 1** | Architecture, Shared Toolkit, Outbox Daemon, `D-4` Grants & CI Gate | ✅ Complete | [[PHASE_1_IMPLEMENTATION_BACKLOG\|Phase 1 Backlog]] · [[P1_04_HOSTFORGE_STAGING_VERIFICATION\|HostForge P1-04]] |
+| **Phase 2** | Identity & Access Service (`services/identity`) — **Live on Staging** | ✅ Complete | [[PHASE_0_SECURITY_AUDIT\|Security Audit]] |
+| **Phase 3** | Database Migration Foundation (`₱0.01` Parity Gate & Anomaly Audit) | ✅ Complete | [[DATABASE_PRESERVATION_PLAN\|Database Preservation Plan]] |
+| **Phase 4** | Academic Finance Service (`services/academic-finance`) | ✅ Complete | [[PROPOSED_MICROSERVICES_ARCHITECTURE\|ADR-001 Architecture]] |
+| **Phase 5** | Payment & Ledger Service (`services/payment-ledger`, `V-01` Closed) | ✅ Complete | [[PROPOSED_MICROSERVICES_ARCHITECTURE\|ADR-001 Architecture]] |
+| **Phase 6** | Integration Service (`services/integration` — PayMongo, OCR, AUB, Registrar) | ✅ Complete | [[PROPOSED_MICROSERVICES_ARCHITECTURE\|ADR-001 Architecture]] |
+| **Phase 7** | Payment Concern Service (`services/payment-concern`) | ✅ Complete | [[PHASE_0_BUSINESS_RULE_COMPLIANCE\|Business Rules Compliance]] |
+| **Phase 8** | Bank Reconciliation Service (`services/bank-reconciliation`) | ⏳ Next | [[PHASE_0_BUSINESS_RULE_COMPLIANCE\|Business Rules Compliance]] |
+| **Phase 9** | School Sales Service (`services/school-sales`) | ⬜ Pending | [[PHASE_0_BUSINESS_RULE_COMPLIANCE\|Business Rules Compliance]] |
+| **Phase 10** | Reporting & Analytics Service (`services/reporting`) | ⬜ Pending | [[PROPOSED_MICROSERVICES_ARCHITECTURE\|ADR-001 Architecture]] |
+| **Phase 11** | Complete Frontend Integration & Responsive UI/UX | ⬜ Pending | [[PHASE_0_FRONTEND_AUDIT\|Frontend Audit]] |
+| **Phase 12** | Full System Testing & Staging UAT (5 E2E Workflows) | ⬜ Pending | [[PHASE_0_RISK_REGISTER\|Risk Register]] |
+| **Phase 13** | Production Deployment & Cutover to `origin/main` | ⬜ Final Gate | [[DATABASE_PRESERVATION_PLAN\|Database Preservation Plan]] |
+
+## Live Microservices Topology (Built vs Remaining)
+
+```mermaid
+flowchart LR
+    GW["Edge API Gateway & Web BFF\n(S0-7 HMAC · X-Correlation-Id)"]
+    ID["Phase 2: Identity & Access\nLIVE on HostForge Staging ✅"]
+    AF["Phase 4: Academic Finance ✅"]
+    PL["Phase 5: Payment & Ledger (V-01) ✅"]
+    IN["Phase 6: Integration Service ✅"]
+    PC["Phase 7: Payment Concern ✅"]
+    BR["Phase 8: Bank Reconciliation ⏳"]
+    SS["Phase 9: School Sales ⬜"]
+    RP["Phase 10: Reporting ⬜"]
+    OB[("MariaDB 11.8.8 Outbox\n(Zero Redis/RabbitMQ)")]
+
+    GW --> ID
+    GW --> AF
+    GW --> PL
+    GW --> IN
+    GW --> PC
+    GW --> BR
+    GW --> SS
+    GW --> RP
+    AF -. events .-> OB
+    PL -. events .-> OB
+    IN -. events .-> OB
+    PC -. events .-> OB
+```
+
+> [!todo] Remaining Checklist Before Merging to `origin/main`
+> - [ ] Phase 8: Bank Reconciliation Service (`services/bank-reconciliation`)
+> - [ ] Phase 9: School Sales Service (`services/school-sales`)
+> - [ ] Phase 10: Reporting Service (`services/reporting`)
+> - [ ] Phase 11: Complete Frontend Integration & Zero-Banner Legacy Cleanup
+> - [ ] Phase 12: 5 End-to-End Workflows & Backup-Restore Drill on Staging
+> - [ ] Phase 13: Production Backup, `D-4` Least-Privilege Cutover & `₱0.00` Parity Verification

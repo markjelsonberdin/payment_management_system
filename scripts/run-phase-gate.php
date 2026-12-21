@@ -101,6 +101,7 @@ $mariaSuites = [
     'tests/phase4-academic-finance-service-mariadb-regression.php',
     'tests/phase5-payment-ledger-service-mariadb-regression.php',
     'tests/phase6-integration-service-mariadb-regression.php',
+    'tests/phase7-payment-concern-service-mariadb-regression.php',
     'tests/phase4a-s06-s05-decoupling-mariadb-regression.php',
     'tests/phase4b-strangler-gateway-mariadb-regression.php',
     'tests/phase5-microservices-security-mariadb-regression.php',

@@ -1402,7 +1402,7 @@ final class PaymentConcernWorkflowService
                     sla.is_paused AS sla_is_paused, sla.pause_reason AS sla_pause_reason, sla.paused_at AS sla_paused_at,
                     sla.waiting_student_seconds, sla.waiting_bank_seconds, sla.total_paused_seconds, sla.completed_at AS sla_completed_at,
                     bcr.status AS correction_status, bcr.requested_amount AS correction_requested_amount,
-                    bcr.reason AS correction_reason, bcr.approved_by_name AS correction_reviewer_name, bcr.posted_at AS correction_posted_at,
+                    bcr.reason AS correction_reason, bcr.approved_by_name AS correction_reviewer_name, bcr.decided_at AS correction_posted_at,
                     bsr.reference_number AS linked_bank_reference, bsr.amount AS linked_bank_amount,
                     bsr.transaction_date AS linked_bank_date, bsr.transaction_time AS linked_bank_time, bsr.description AS linked_bank_description
              FROM payment_concern_workflows pcw
