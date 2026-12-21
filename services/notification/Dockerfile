@@ -16,6 +16,7 @@ RUN { \
     } > /usr/local/etc/php/conf.d/service-production.ini
 
 WORKDIR /var/www/html
+COPY services/_shared /var/www/html/services/_shared
 COPY services/notification /var/www/html/services/notification
 COPY modules/payment/includes/ServiceRequestAuthentication.php /var/www/html/modules/payment/includes/ServiceRequestAuthentication.php
 COPY modules/payment/includes/gateway/ServiceGatewayMiddleware.php /var/www/html/modules/payment/includes/gateway/ServiceGatewayMiddleware.php

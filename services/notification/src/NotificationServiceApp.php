@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../../../modules/payment/includes/gateway/ServiceGatewayMiddleware.php';
+require_once __DIR__ . '/../../_shared/bootstrap.php';
 require_once __DIR__ . '/../../../modules/payment/includes/outbox/OutboxDispatcher.php';
 
 /**
@@ -44,7 +44,7 @@ final class NotificationServiceApp
     {
         $method = strtoupper($request->method);
         $path = rtrim($request->path(), '/') ?: '/';
-        $cid = (string) ($request->headers['X-Correlation-Id'] ?? $request->headers['x-correlation-id'] ?? '');
+        $cid = $request->correlationId();
 
         try {
             if ($method === 'GET' && $path === '/api/v1/notifications') {
@@ -156,6 +156,6 @@ final class NotificationServiceApp
 
     private function error(int $status, string $code, string $message, string $cid): GatewayHttpResponse
     {
-        return new GatewayHttpResponse($status, ['ok' => false, 'error' => $code, 'message' => $message, 'correlation_id' => $cid !== '' ? $cid : null]);
+        return ServiceJsonResponse::error($status, $code, $message, $cid !== '' ? $cid : ServiceCorrelation::generateUuidV4());
     }
 }

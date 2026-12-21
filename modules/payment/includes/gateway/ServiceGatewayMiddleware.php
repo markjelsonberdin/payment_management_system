@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/ServiceRequestAuthentication.php';
+require_once dirname(__DIR__, 4) . '/services/_shared/ServiceCorrelation.php';
 
 /**
  * Phase 4B (S0-7 Slice 2): Reusable HMAC-SHA256 Authentication & Rate-Limit Middleware
@@ -31,6 +32,11 @@ final class GatewayHttpRequest
     {
         $pos = strpos($this->pathWithQuery, '?');
         return $pos === false ? $this->pathWithQuery : substr($this->pathWithQuery, 0, $pos);
+    }
+
+    public function correlationId(): string
+    {
+        return ServiceCorrelation::resolveFromHeaders($this->headers);
     }
 
     /** @return array<string,mixed> */

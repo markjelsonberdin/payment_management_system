@@ -21,6 +21,9 @@ $bodyClass = $bodyClass ?? '';
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="description" content="<?= e(APP_NAME) ?> - <?= e(INSTITUTION) ?>">
+    <?php if (session_status() === PHP_SESSION_ACTIVE): ?>
+    <meta name="csrf-token" content="<?= e(csrfToken()) ?>">
+    <?php endif; ?>
     <title><?= e($pageTitle) ?> | <?= e(APP_SHORT_NAME) ?></title>
     <link rel="icon" type="image/png" href="<?= BASE_URL ?>/images/bcp-logo-source.png">
 

@@ -205,17 +205,23 @@ try {
         null,
         2 // max_attempts = 2
     );
-    $r1 = $dispatcher->dispatchOnce('test-worker-1', 10, null, 'test.flaky', '2026-12-20 23:00:00');
+    $t0 = new DateTimeImmutable('+1 minute', new DateTimeZone('Asia/Manila'));
+    $t0Str = $t0->format('Y-m-d H:i:s');
+    $t0Plus30Str = $t0->modify('+30 seconds')->format('Y-m-d H:i:s');
+    $t0Plus31Str = $t0->modify('+31 seconds')->format('Y-m-d H:i:s');
+    $t0Plus5mStr = $t0->modify('+5 minutes')->format('Y-m-d H:i:s');
+
+    $r1 = $dispatcher->dispatchOnce('test-worker-1', 10, null, 'test.flaky', $t0Str);
     $st1 = $pdo->query('SELECT status, attempt_count, next_attempt_at FROM service_event_outbox WHERE event_id = ' . $flaky['event_id'])->fetch(PDO::FETCH_ASSOC);
-    s0Check($r1['failed'] === 1 && $st1['status'] === 'Failed' && (int) $st1['attempt_count'] === 1 && $st1['next_attempt_at'] === '2026-12-20 23:00:30', 'S0-5: 1st failure scheduled 30s exponential backoff');
+    s0Check($r1['failed'] === 1 && $st1['status'] === 'Failed' && (int) $st1['attempt_count'] === 1 && $st1['next_attempt_at'] === $t0Plus30Str, 'S0-5: 1st failure scheduled 30s exponential backoff');
 
     // Dispatch at +31s -> attempt 2 reaches max_attempts=2 -> DeadLetter!
-    $r2 = $dispatcher->dispatchOnce('test-worker-1', 10, null, 'test.flaky', '2026-12-20 23:00:31');
+    $r2 = $dispatcher->dispatchOnce('test-worker-1', 10, null, 'test.flaky', $t0Plus31Str);
     $st2 = (string) $pdo->query('SELECT status FROM service_event_outbox WHERE event_id = ' . $flaky['event_id'])->fetchColumn();
     s0Check($r2['dead_lettered'] === 1 && $st2 === 'DeadLetter', 'S0-5: Max attempts transitions event to DeadLetter');
 
     // Requeue dead-letter event -> returns to Pending!
-    $requeued = $outbox->requeueDeadLetter($flaky['event_id'], 'operator-1', 'Downstream SMTP recovered', '2026-12-20 23:05:00');
+    $requeued = $outbox->requeueDeadLetter($flaky['event_id'], 'operator-1', 'Downstream SMTP recovered', $t0Plus5mStr);
     $st3 = (string) $pdo->query('SELECT status FROM service_event_outbox WHERE event_id = ' . $flaky['event_id'])->fetchColumn();
     s0Check($requeued && $st3 === 'Pending', 'S0-5: DeadLetter requeue resets status to Pending and logs immutable delivery record');
 

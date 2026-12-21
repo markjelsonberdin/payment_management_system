@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ServiceGatewayMiddleware.php';
+require_once dirname(__DIR__, 4) . '/services/_shared/ServiceStructuredLogger.php';
 require_once dirname(__DIR__, 4) . '/api/v1/controllers/StudentPortalRestController.php';
 require_once dirname(__DIR__, 4) . '/api/v1/controllers/RegistrarRestController.php';
 require_once dirname(__DIR__, 4) . '/api/v1/controllers/EnrollmentRestController.php';
@@ -42,7 +43,8 @@ final class StranglerGatewayRouter
     {
         $method = strtoupper($request->method);
         $path = rtrim($request->path(), '/') ?: '/';
-        $correlationId = (string) ($request->headers['X-Correlation-Id'] ?? $request->headers['x-correlation-id'] ?? '');
+        $correlationId = $request->correlationId();
+        $logger = new ServiceStructuredLogger('sms2-api-gateway');
 
         try {
             // =================================================================
@@ -123,7 +125,7 @@ final class StranglerGatewayRouter
 
             return $this->error(404, 'ROUTE_NOT_FOUND', 'The requested gateway endpoint does not exist.', $correlationId);
         } catch (ServiceAuthException $e) {
-            error_log('Gateway auth failure [' . $e->errorCode . ']: ' . $e->reason);
+            $logger->warning('Gateway auth failure', $correlationId, ['error_code' => $e->errorCode, 'reason' => $e->reason]);
             return $this->error($e->httpStatus, $e->errorCode, $this->safeAuthMessage($e->errorCode), $correlationId);
         } catch (GatewayRouteException $e) {
             return $this->error($e->httpStatus, $e->errorCode, $e->getMessage(), $correlationId);
@@ -135,7 +137,7 @@ final class StranglerGatewayRouter
         } catch (LedgerPostingException $e) {
             return $this->error($e->httpStatus, $e->errorCode, $e->getMessage(), $correlationId);
         } catch (Throwable $e) {
-            error_log('Gateway unexpected error [' . get_class($e) . ']: ' . $e->getMessage());
+            $logger->error('Gateway unexpected error', $correlationId, ['exception_class' => get_class($e), 'code' => $e->getCode()]);
             return $this->error(500, 'INTERNAL_GATEWAY_ERROR', 'Unable to process the gateway request.', $correlationId);
         }
     }

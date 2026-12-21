@@ -19,6 +19,7 @@ RUN { \
     } > /usr/local/etc/php/conf.d/service-production.ini
 
 WORKDIR /var/www/html
+COPY services/_shared /var/www/html/services/_shared
 COPY services/ocr-worker /var/www/html/services/ocr-worker
 COPY modules/payment/includes/ServiceSettingsRepository.php /var/www/html/modules/payment/includes/ServiceSettingsRepository.php
 COPY modules/payment/includes/PaymentMoney.php /var/www/html/modules/payment/includes/PaymentMoney.php
