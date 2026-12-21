@@ -4,7 +4,7 @@ date: 2026-12-21
 status: in-progress
 branch: full-fcking-rebuild-deadline-before-january
 production_main_commit: 6b8cdf3b
-completed_phases: 10
+completed_phases: 11
 total_phases: 14
 tags:
   - sms2/rebuild
@@ -18,8 +18,8 @@ aliases:
 
 # SMS2 Payment Management System — Clean Microservices Rebuild Hub
 
-> [!success] Current Milestone — Phase 9 Complete (`10 / 14` Phases Verified on MariaDB 11.8.8)
-> All completed microservices pass the unified **27-suite** CI gate (`scripts/run-phase-gate.php --with-mariadb`) with **zero failures** and **zero production mutations** (`origin/main` locked at `6b8cdf3b`).
+> [!success] Current Milestone — Phase 10 Complete (`11 / 14` Phases Verified on MariaDB 11.8.8)
+> **All 8 core backend microservices are complete!** The unified **28-suite** CI gate (`scripts/run-phase-gate.php --with-mariadb`) passes with **zero failures**, **engine-enforced `SELECT`-only `svc_reporting`**, and **zero production mutations** (`origin/main` locked at `6b8cdf3b`).
 
 > [!warning] HostForge Storage & Cutover Guard
 > Account-wide HostForge storage is currently `7.4 GB / 10 GB` (`2.6 GB` remaining). Keep microservice Dockerfiles ultra-slim and prune approved legacy/archived resources before full 10-service production rollout. See [[P1_04_HOSTFORGE_STAGING_VERIFICATION|P1-04 HostForge Staging Verification]].
@@ -38,8 +38,8 @@ aliases:
 | **Phase 7** | Payment Concern Service (`services/payment-concern`) | ✅ Complete | [[PHASE_0_BUSINESS_RULE_COMPLIANCE\|Business Rules Compliance]] |
 | **Phase 8** | Bank Reconciliation Service (`services/bank-reconciliation`) | ✅ Complete | [[PHASE_0_BUSINESS_RULE_COMPLIANCE\|Business Rules Compliance]] |
 | **Phase 9** | School Sales Service (`services/school-sales`) | ✅ Complete | [[PHASE_0_BUSINESS_RULE_COMPLIANCE\|Business Rules Compliance]] |
-| **Phase 10** | Reporting & Analytics Service (`services/reporting`) | ⏳ Next | [[PROPOSED_MICROSERVICES_ARCHITECTURE\|ADR-001 Architecture]] |
-| **Phase 11** | Complete Frontend Integration & Responsive UI/UX | ⬜ Pending | [[PHASE_0_FRONTEND_AUDIT\|Frontend Audit]] |
+| **Phase 10** | Reporting & Analytics Service (`services/reporting` — `SELECT`-only) | ✅ Complete | [[PROPOSED_MICROSERVICES_ARCHITECTURE\|ADR-001 Architecture]] |
+| **Phase 11** | Complete Frontend Integration & Responsive UI/UX | ⏳ Next | [[PHASE_0_FRONTEND_AUDIT\|Frontend Audit]] |
 | **Phase 12** | Full System Testing & Staging UAT (5 E2E Workflows) | ⬜ Pending | [[PHASE_0_RISK_REGISTER\|Risk Register]] |
 | **Phase 13** | Production Deployment & Cutover to `origin/main` | ⬜ Final Gate | [[DATABASE_PRESERVATION_PLAN\|Database Preservation Plan]] |
 
@@ -55,7 +55,7 @@ flowchart LR
     PC["Phase 7: Payment Concern ✅"]
     BR["Phase 8: Bank Reconciliation ✅"]
     SS["Phase 9: School Sales ✅"]
-    RP["Phase 10: Reporting ⏳"]
+    RP["Phase 10: Reporting (SELECT-only) ✅"]
     OB[("MariaDB 11.8.8 Outbox\n(Zero Redis/RabbitMQ)")]
 
     GW --> ID
@@ -77,7 +77,7 @@ flowchart LR
 > [!todo] Remaining Checklist Before Merging to `origin/main`
 > - [x] Phase 8: Bank Reconciliation Service (`services/bank-reconciliation`)
 > - [x] Phase 9: School Sales Service (`services/school-sales`)
-> - [ ] Phase 10: Reporting Service (`services/reporting`)
+> - [x] Phase 10: Reporting Service (`services/reporting`)
 > - [ ] Phase 11: Complete Frontend Integration & Zero-Banner Legacy Cleanup
 > - [ ] Phase 12: 5 End-to-End Workflows & Backup-Restore Drill on Staging
 > - [ ] Phase 13: Production Backup, `D-4` Least-Privilege Cutover & `₱0.00` Parity Verification

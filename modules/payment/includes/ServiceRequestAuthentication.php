@@ -136,6 +136,11 @@ final class EnvServiceKeyStore implements ServiceKeyStore
         'school-sales:inventory:write',
         'school-sales:pos:write',
         'school-sales:approval:write',
+        'reporting:manager:read',
+        'reporting:officer:read',
+        'reporting:admin:read',
+        'reporting:school-sales:read',
+        'reporting:reconciliation:read',
     ];
 
     private const ID_PATTERN = '/^[a-z0-9][a-z0-9._-]{2,63}$/';
