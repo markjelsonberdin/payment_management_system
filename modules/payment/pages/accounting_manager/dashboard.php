@@ -117,7 +117,7 @@ $pageTitle = 'Financial Oversight — Accounting Manager';
 $activeModule = 'payment';
 $activePage = 'accounting_manager/dashboard';
 $loadChartJs = true;
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=6'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Financial Oversight', 'url' => null],
@@ -407,7 +407,10 @@ $managerCsrf = csrfToken();
             <div class="modal-content">
                 <div class="modal-header">
                     <div>
-                        <h2 class="modal-title h5 mb-0" id="modalBillingCorrectionsLabel">Billing Correction Requests (OR-03)</h2>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <h2 class="modal-title h5 mb-0" id="modalBillingCorrectionsLabel">Billing Correction Requests</h2>
+                            <span class="mgr-code-pill">OR-03</span>
+                        </div>
                         <p class="small text-muted mb-0">Review Officer-submitted posted financial corrections. Every decision requires documented remarks.</p>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -417,6 +420,10 @@ $managerCsrf = csrfToken();
                      data-csrf="<?= htmlspecialchars($managerCsrf, ENT_QUOTES, 'UTF-8') ?>">
                     <div id="billingCorrectionApprovalNotice" class="small mb-2" aria-live="polite"></div>
                     <div id="billingCorrectionApprovalList" aria-live="polite">Loading correction requests…</div>
+                </div>
+                <div class="mgr-modal-footer">
+                    <p class="mgr-modal-footer__note">Audit Trail: All posted corrections are logged under Manager ID.</p>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
@@ -428,8 +435,11 @@ $managerCsrf = csrfToken();
             <div class="modal-content">
                 <div class="modal-header">
                     <div>
-                        <h2 class="modal-title h5 mb-0" id="modalCashierVoidsLabel">Cashier School Sale Void Requests (OR-04)</h2>
-                        <p class="small text-muted mb-0">Approve or reject full-line School Sale cash-refund requests. The requesting Cashier executes only after approval.</p>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <h2 class="modal-title h5 mb-0" id="modalCashierVoidsLabel">Cashier School Sale Void Requests</h2>
+                            <span class="mgr-code-pill">OR-04</span>
+                        </div>
+                        <p class="small text-muted mb-0">Approve or reject full-line School Sale cash refund requests. The requesting Cashier executes the refund only after approval.</p>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -442,8 +452,16 @@ $managerCsrf = csrfToken();
                             <div id="cashierVoidApprovalList" aria-live="polite">Loading Cashier void requests…</div>
                         </div>
                     <?php else: ?>
-                        <p class="small text-muted mb-0">Cashier item voids are disabled until <code>PAYMENT_SCHOOL_SALES_VOID_ENABLED=true</code> is enabled.</p>
+                        <div class="mgr-modal-empty">
+                            <span class="mgr-modal-empty__icon"><i class="ti ti-lock" aria-hidden="true"></i></span>
+                            <h3>Void Workflow Disabled</h3>
+                            <p>Cashier item voids are disabled until <code>PAYMENT_SCHOOL_SALES_VOID_ENABLED=true</code> is enabled.</p>
+                        </div>
                     <?php endif; ?>
+                </div>
+                <div class="mgr-modal-footer">
+                    <p class="mgr-modal-footer__note">Cashier executes physical cash payout only after Manager approval.</p>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
@@ -455,7 +473,10 @@ $managerCsrf = csrfToken();
             <div class="modal-content">
                 <div class="modal-header">
                     <div>
-                        <h2 class="modal-title h5 mb-0" id="modalCashDiscrepanciesLabel">Escalated School Sales Cash Discrepancies (SS-BR-11)</h2>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <h2 class="modal-title h5 mb-0" id="modalCashDiscrepanciesLabel">Escalated School Sales Cash Discrepancies</h2>
+                            <span class="mgr-code-pill">SS-BR-11</span>
+                        </div>
                         <p class="small text-muted mb-0">Resolve Officer-escalated daily cash closing variances with mandatory documented remarks.</p>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -464,6 +485,10 @@ $managerCsrf = csrfToken();
                      data-closing-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sales-daily-closing.php', ENT_QUOTES, 'UTF-8') ?>"
                      data-csrf="<?= htmlspecialchars($managerCsrf, ENT_QUOTES, 'UTF-8') ?>">
                     <div id="managerCashClosingEscalationList" aria-live="polite">Loading escalated discrepancies…</div>
+                </div>
+                <div class="mgr-modal-footer">
+                    <p class="mgr-modal-footer__note">Resolution logs are permanently attached to the Shift Closing Report.</p>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
@@ -474,7 +499,7 @@ $managerCsrf = csrfToken();
 <script>window.ACCOUNTING_ADMIN_DASHBOARD_BOOTSTRAP = <?= json_encode($report, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
 <script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-admin-dashboard.js?v=3', ENT_QUOTES, 'UTF-8') ?>" defer></script>
 <?php endif; ?>
-<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=2"></script><?php endif; ?>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=2"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=2"></script>
+<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=3"></script><?php endif; ?>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=3"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=3"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

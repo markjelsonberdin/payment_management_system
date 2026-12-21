@@ -184,7 +184,7 @@ $breadcrumbs  = [
 
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/accounting/payment-history.css?v=8'], true);
+paymentUiUseSharedCss(['css/accounting/payment-history.css?v=8', 'css/accounting-admin-dashboard.css?v=7'], true);
 require_once __DIR__ . '/../../../../includes/layout-start.php';
 
 $fromRow = $totalRows === 0 ? 0 : $offset + 1;
@@ -193,20 +193,31 @@ $toRow = min($offset + count($paymentList), $totalRows);
 
 <?php renderBreadcrumbs($breadcrumbs); ?>
 
-<div class="container-fluid py-4 ph-ledger payment-page pms-ui">
-    <div class="payment-page-header">
-        <div class="payment-page-header-text">
-            <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i><?= $cashierHistoryMode ? 'Walk-in transactions' : 'RBAC scoped: ledger.view · Payment records' ?></span>
-            <h1 class="payment-page-title"><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
-            <p class="payment-page-lede"><?= $cashierHistoryMode ? 'Review walk-in transactions processed by your account.' : 'Search payment transactions, review official receipts, and inspect student ledger allocations.' ?></p>
+<div class="container-fluid py-4 ph-ledger payment-page pms-ui accounting-dashboard">
+    <header class="mgr-header">
+        <div class="mgr-header__title-group">
+            <span class="mgr-header__icon"><i class="ti ti-receipt" aria-hidden="true"></i></span>
+            <div>
+                <h1><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></h1>
+                <p class="mgr-header__sub"><?= $cashierHistoryMode ? 'Review walk-in transactions processed by your account.' : 'Search official payment records, verify receipts, and inspect student fee allocations.' ?></p>
+            </div>
         </div>
-        <div class="payment-page-actions">
+        <div class="mgr-header__actions">
             <?php if ($canExportHistory && $dataLoaded): ?>
-                <?php if ($totalRows + 7 <= \SimpleXlsxWriter::MAX_WORKSHEET_ROWS): ?><a href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary fw-bold shadow-sm" id="btnExportHistory"><i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i><?= $totalRows > 10000 ? 'Export all ' . number_format($totalRows) : 'Export Excel' ?></a>
-                <?php else: ?><button type="button" class="btn btn-outline-secondary fw-bold shadow-sm" id="btnExportHistory" disabled aria-describedby="exportScopeNote"><i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i>Too many rows for one sheet</button><?php endif; ?>
+                <div class="text-end">
+                    <?php if ($totalRows + 7 <= \SimpleXlsxWriter::MAX_WORKSHEET_ROWS): ?>
+                        <a href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary btn-sm fw-semibold d-inline-flex align-items-center gap-1" id="btnExportHistory">
+                            <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+                            <span><?= $totalRows > 10000 ? 'Export all ' . number_format($totalRows) : 'Export Excel Snapshot' ?></span>
+                        </a>
+                    <?php else: ?>
+                        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="btnExportHistory" disabled aria-describedby="exportScopeNote"><i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i>Too many rows for one sheet</button>
+                    <?php endif; ?>
+                    <div class="small text-muted mt-1 mgr-tabular" id="exportScopeNote" role="status"><?= number_format($totalRows) ?> matching records</div>
+                </div>
             <?php endif; ?>
         </div>
-    </div>
+    </header>
 
     <?php if (isset($dbError)): ?>
         <section class="pms-panel mb-4" role="status">
@@ -309,11 +320,6 @@ $toRow = min($offset + count($paymentList), $totalRows);
 
     <?php if ($activeFilterLabels): ?><div class="ph-active-filters mb-3" aria-label="Active filters"><span class="small fw-semibold text-muted">Active filters:</span><?php foreach ($activeFilterLabels as $activeFilter): ?><span class="badge text-bg-light border"><?= htmlspecialchars($activeFilter, ENT_QUOTES, 'UTF-8') ?></span><?php endforeach; ?><a class="small" href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE, ENT_QUOTES, 'UTF-8') ?>">Clear all</a></div><?php endif; ?>
     <div id="historyLoadingState" class="small text-muted mb-2 d-none" role="status" aria-live="polite"></div>
-    <?php if ($canExportHistory && $dataLoaded): ?>
-        <p class="ph-export-scope small text-muted mb-3" id="exportScopeNote" role="status">
-            <?php if ($totalRows + 7 > \SimpleXlsxWriter::MAX_WORKSHEET_ROWS): ?>The matching set exceeds Excel's per-sheet row limit; narrow the filters and export separate ranges.<?php else: ?><?= number_format($totalRows) ?> matching records will be included in a consistent read-only snapshot export.<?php endif; ?>
-        </p>
-    <?php endif; ?>
 
     <div class="row g-3 align-items-start ph-history-layout">
     <div class="col-12 ph-history-main">
@@ -325,7 +331,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
             </div>
         </div>
         <div class="card-body p-0">
-            <div class="table-responsive">
+            <div class="table-responsive mgr-desktop-table">
                 <table class="table table-hover table-sm align-middle mb-0 text-nowrap" id="historyTable">
                     <caption class="visually-hidden">Payment transactions matching the active filters</caption>
                     <thead class="bg-light text-uppercase text-secondary">
@@ -382,6 +388,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
                         </tr>
                     </thead>
                     <tbody class="border-top-0">
+                        <?php $mobileHistoryCards = []; ?>
                         <?php if (isset($dbError)): ?>
                             <tr><td colspan="9" class="text-center py-5 text-danger">Unable to load matching transactions. Use Retry above.</td></tr>
                         <?php elseif (count($paymentList) > 0): ?>
@@ -475,10 +482,21 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                             aria-label="View payment details for <?= htmlspecialchars((string) ($pay['full_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>, reference <?= htmlspecialchars((string) ($pay['reference_number'] ?? 'unavailable'), ENT_QUOTES, 'UTF-8') ?>"
                                             aria-controls="ledgerDetailPanel" aria-expanded="false"
                                             data-ledger="<?= htmlspecialchars(json_encode($modalPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8') ?>">
-                                            <i class="ti ti-eye me-1" aria-hidden="true"></i> View
+                                            <i class="ti ti-eye me-1" aria-hidden="true"></i> Inspect
                                         </button></div>
                                     </td>
                                 </tr>
+                                <?php $mobileHistoryCards[] = [
+                                    'receipt' => $receiptLabel,
+                                    'name' => (string) ($pay['full_name'] ?? ''),
+                                    'snum' => (string) ($pay['student_number'] ?? ''),
+                                    'channel' => (string) ($pay['payment_channel'] ?? $pay['payment_method'] ?? ''),
+                                    'amount' => $amtApplied !== null ? paymentHistoryMoney($amtApplied) : 'Not posted',
+                                    'badge' => $statusBadge,
+                                    'date' => !empty($pay['recorded_at']) ? date('M d, Y · h:i A', strtotime($pay['recorded_at'])) : '—',
+                                    'payload' => json_encode($modalPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT),
+                                    'receipt_url' => $modalPayload['receipt_url'],
+                                ]; ?>
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
@@ -498,6 +516,31 @@ $toRow = min($offset + count($paymentList), $totalRows);
                         <?php endif; ?>
                     </tbody>
                 </table>
+            </div>
+            <div class="mgr-mobile-cards" aria-label="Payment history mobile list">
+                <?php if ($mobileHistoryCards === []): ?>
+                    <div class="p-4 text-center text-muted small">No payment history found.</div>
+                <?php else: ?>
+                    <?php foreach ($mobileHistoryCards as $hc): ?>
+                        <div class="mgr-mobile-card">
+                            <div class="mgr-mobile-card__row">
+                                <strong class="text-primary mgr-tabular">#<?= htmlspecialchars($hc['receipt'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                <?= $hc['badge'] ?>
+                            </div>
+                            <div class="fw-semibold mt-1"><?= htmlspecialchars($hc['name'], ENT_QUOTES, 'UTF-8') ?> <small class="text-muted mgr-tabular">(<?= htmlspecialchars($hc['snum'], ENT_QUOTES, 'UTF-8') ?>)</small></div>
+                            <div class="mgr-mobile-card__meta"><?= htmlspecialchars($hc['channel'], ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars($hc['date'], ENT_QUOTES, 'UTF-8') ?></div>
+                            <div class="mgr-mobile-card__row mt-2">
+                                <strong class="mgr-tabular"><?= htmlspecialchars($hc['amount'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                <div class="d-flex gap-1">
+                                    <?php if (!empty($hc['receipt_url'])): ?>
+                                        <a class="btn btn-sm btn-outline-success" target="_blank" href="<?= htmlspecialchars($hc['receipt_url'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-printer" aria-hidden="true"></i></a>
+                                    <?php endif; ?>
+                                    <button type="button" class="btn btn-sm btn-outline-primary js-view-ledger" aria-controls="ledgerDetailPanel" aria-expanded="false" data-ledger="<?= htmlspecialchars($hc['payload'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-eye me-1" aria-hidden="true"></i>Inspect</button>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
             </div>
         </div>
             <div class="card-footer bg-white border-top py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
@@ -555,5 +598,6 @@ $toRow = min($offset + count($paymentList), $totalRows);
     <div class="ph-detail-backdrop" id="ledgerDetailBackdrop" aria-hidden="true"></div>
 </div>
 
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=11"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=12"></script>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

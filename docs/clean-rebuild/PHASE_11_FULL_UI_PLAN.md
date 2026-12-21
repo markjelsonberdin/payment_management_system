@@ -1,0 +1,69 @@
+---
+title: Phase 11 — Complete Frontend Integration & Responsive UI/UX Master Plan
+date: 2026-12-21
+status: in-progress
+branch: full-fcking-rebuild-deadline-before-january
+tags:
+  - sms2/phase-11
+  - sms2/ui-ux
+  - sms2/accounting-manager
+  - sms2/accounting-admin
+  - sms2/accounting-officer
+  - sms2/cashier
+aliases:
+  - Phase 11 Full UI Plan
+  - SMS2 Frontend Integration Plan
+---
+
+# Phase 11 — Complete Frontend Integration & Responsive UI/UX Master Plan
+
+> [!success] Phase 11A Complete (`6 / 6` Accounting Manager Stitch Screens Integrated)
+> All 6 Accounting Manager screens (`Financial Oversight`, `Bulk Billing Approvals OR-05`, `Payment Concerns Read-Only Oversight`, `Approval Modal Workspaces OR-03/04/SS-BR-11`, `Collection & School Sales Reports`, and `Payment History & Ledger`) are ported into SMS2's native `--sms-*` / Bootstrap 5 / Tabler Icons design system with zero protected layout modifications and full server-side RBAC hardening. Linked from [[SMS2_REBUILD_PROGRESS_HUB|SMS2 Rebuild Progress Hub]].
+
+## Portal Rollout Sequence
+
+```mermaid
+flowchart LR
+    REF["MIS Admin Portal\n(Visual Reference)"]
+    P11A["Phase 11A ✅\nAccounting Manager\n(6/6 Screens)"]
+    P11B["Phase 11B ⏳\nAccounting Admin\n(Audit → Approval → Build)"]
+    P11C["Phase 11C ⬜\nAccounting Officer"]
+    P11D["Phase 11D ⬜\nCashier Portal"]
+    P11E["Phase 11E ⬜\nCross-Portal Verification"]
+
+    REF -. design tokens .-> P11A --> P11B --> P11C --> P11D --> P11E
+```
+
+## Portal-by-Portal Checklist
+
+- [x] **Phase 11A — Accounting Manager Portal**
+  - [x] Financial Oversight Dashboard (`accounting_manager/dashboard.php`)
+  - [x] Bulk Billing Approvals `OR-05` (`accounting_manager/bulk-billing-approvals.php`)
+  - [x] Payment Concerns Read-Only Oversight + `set_availability` RBAC fix (`accounting/payment-concern-portal.php`, `api/accounting/payment-concern-workspace.php`)
+  - [x] Approval Modal Workspaces `OR-03`, `OR-04`, `SS-BR-11` (`dashboard.php`, `billing-correction-approvals.js`, `cashier-void-approvals.js`, `school-sales-closing-workspace.js`)
+  - [x] Collection & Separated School Sales Reports (`accounting/collection-reporting-integrated.php`)
+  - [x] Payment History & Ledger (`accounting/payment-history-ledger-system.php`, `payment-history-ledger.js`)
+- [ ] **Phase 11B — Accounting Admin Portal** (Audit → Approval → TDD Build)
+  - [ ] Fee Setup & Term Readiness Dashboard (`accounting_admin/dashboard.php`)
+  - [ ] Fee Policies & Academic Terms (`accounting_admin/payment-fee-policy.php`)
+  - [ ] Fee Setup & Versioning (`accounting/fee-setup-configuration.php`)
+  - [ ] School Sales Catalog (`accounting_admin/school-sales-catalog.php`)
+- [ ] **Phase 11C — Accounting Officer Portal** (Audit → Approval → TDD Build)
+  - [ ] Billing & Payment Operations Dashboard (`accounting/dashboard.php`)
+  - [ ] Student Billing & Bulk Run Preparation (`accounting/student-billing-invoicing.php`)
+  - [ ] Payment Concern Investigation Workspace (`accounting/payment-concern-portal.php` Officer branch)
+  - [ ] Bank Reconciliation (`accounting/bank-reconciliation.php`)
+- [ ] **Phase 11D — Cashier Portal** (Audit → Approval → TDD Build)
+  - [ ] Cashier Dashboard (`cashier/dashboard.php`)
+  - [ ] Walk-in Collection Portal (`cashier/payment-collection-portal.php`)
+  - [ ] School Sales POS & Daily Closing (`cashier/school-sales.php`, `cashier/school-items-panel.php`)
+  - [ ] School Sale Void Requests (`cashier/school-sale-void-requests.php`)
+  - [ ] Walk-in History & Printable Receipt (`cashier/walk-in-transaction-history.php`, `cashier/print-receipt.php`)
+- [ ] **Phase 11E — Cross-Portal Consistency, Responsive (`1440/1200/768/390px`) & Full Regression**
+
+## Locked Non-Negotiable Rules
+
+1. **Protected files remain untouched:** `includes/sidebar.php`, `header.php`, `footer.php`, `layout-*`, `breadcrumbs.php`, `scripts.php`, `config.php`, `authentication.php`, `modules/payment/pages/mis_admin/*`.
+2. **Native SMS2 palette only (`--sms-*`):** Zero Tailwind CDN, zero Material Symbols CDN, zero top inline alert banners, zero raw `alert()`/`confirm()`.
+3. **Exact financial precision:** Tabular `₱` PHP values, `SMS2MoneyFormat.formatDecimal()`, zero PHP floats.
+4. **Shared-page role safety:** `accounting_manager` read-only (`payment_concern.view`), `accounting_officer` operational investigation, `cashier` walk-in scoped history (`$cashierHistoryMode`).

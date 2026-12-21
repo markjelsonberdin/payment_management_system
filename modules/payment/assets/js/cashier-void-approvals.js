@@ -48,22 +48,22 @@
   const render = (requests) => {
     if (badge) badge.textContent = `${requests.length} Pending`;
     if (!requests.length) {
-      list.innerHTML = '<div class="text-center text-muted py-4"><i class="ti ti-circle-check d-block fs-3 mb-2" aria-hidden="true"></i><p class="mb-0">No pending Cashier School Sale void requests.</p></div>';
+      list.innerHTML = '<div class="mgr-modal-empty"><span class="mgr-modal-empty__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span><h3>All caught up</h3><p>All caught up — no pending School Sale void requests awaiting Manager decision.</p></div>';
       return;
     }
     list.innerHTML = `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
-      <thead><tr><th>Request / Sale</th><th>Student</th><th>Cashier</th><th>Item</th><th class="text-end">Refund</th><th>Cashier Reason</th><th>Manager Decision</th></tr></thead>
+      <thead><tr><th>Request # &amp; Original OR #</th><th>Student Name &amp; ID</th><th>Requesting Cashier</th><th>School Item &amp; Variant (Qty)</th><th class="text-end">Refund Total</th><th>Cashier Reason</th><th>Manager Decision</th></tr></thead>
       <tbody>${requests.map((request) => `<tr>
-        <td><strong>#${Number(request.request_id)}</strong><small class="d-block text-muted">OR ${esc(request.receipt_number)} · ${esc(request.sold_at)}</small></td>
-        <td>${esc(request.student_number)}<small class="d-block text-muted">${esc(request.full_name)}</small></td>
-        <td>#${Number(request.requesting_cashier_user_id)}</td>
-        <td>${esc(request.item_name_snapshot)}${request.variant_name_snapshot ? '<small class="d-block text-muted">' + esc(request.variant_name_snapshot) + '</small>' : ''}<small class="d-block text-muted">Full line · Qty ${Number(request.quantity_snapshot)}</small></td>
-        <td class="text-end fw-semibold">${money(request.refund_total)}</td>
+        <td><strong>#SV-${Number(request.request_id)}</strong><small class="d-block text-muted mgr-tabular">${esc(request.receipt_number)} · ${esc(request.sold_at)}</small></td>
+        <td><strong>${esc(request.full_name)}</strong><small class="d-block text-muted mgr-tabular">${esc(request.student_number)}</small></td>
+        <td class="small">Cashier #${Number(request.requesting_cashier_user_id)}</td>
+        <td><div class="fw-medium">${esc(request.item_name_snapshot)}</div>${request.variant_name_snapshot ? '<small class="d-block text-muted">' + esc(request.variant_name_snapshot) + ' (Qty: ' + Number(request.quantity_snapshot) + ')</small>' : '<small class="d-block text-muted">Full line · Qty ' + Number(request.quantity_snapshot) + '</small>'}</td>
+        <td class="text-end fw-semibold mgr-tabular">${money(request.refund_total)}</td>
         <td class="small">${esc(request.reason)}</td>
         <td style="min-width:230px">
-          <input class="form-control form-control-sm mb-2" maxlength="500" data-void-note="${Number(request.request_id)}" placeholder="Optional approval note / required rejection reason">
+          <input class="form-control form-control-sm mb-2" maxlength="500" data-void-note="${Number(request.request_id)}" placeholder="Optional approval note / mandatory reject reason">
           <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-sm btn-primary" data-void-approve="${Number(request.request_id)}">Approve</button>
+            <button type="button" class="btn btn-sm btn-primary flex-grow-1" data-void-approve="${Number(request.request_id)}">Approve</button>
             <button type="button" class="btn btn-sm btn-outline-danger" data-void-reject="${Number(request.request_id)}">Reject</button>
           </div>
         </td>

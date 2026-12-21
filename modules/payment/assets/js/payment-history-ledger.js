@@ -125,6 +125,17 @@ document.addEventListener('DOMContentLoaded', function () {
             ? 'OR ' + data.receipt_number
             : 'Reference ' + (data.reference_number || 'Not available');
 
+        const hero = make('div', 'ph-detail-hero');
+        const heroTop = make('div', 'ph-detail-hero__top');
+        heroTop.append(
+            make('span', '', 'Applied Allocation Amount'),
+            make('span', '', data.payment_status || 'Recorded')
+        );
+        const heroVal = make('div', 'ph-detail-hero__val', data.amount === null ? 'Not posted' : money(data.amount));
+        const heroSub = make('div', 'ph-detail-hero__sub', (data.receipt_number ? 'OR ' + data.receipt_number : 'No OR') + ' · ' + (data.reference_number || 'No reference'));
+        hero.append(heroTop, heroVal, heroSub);
+        panelBody.appendChild(hero);
+
         const student = section('Student & billing information');
         const studentGrid = make('div', 'row g-3');
         studentGrid.append(

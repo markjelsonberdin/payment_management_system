@@ -18,8 +18,8 @@ aliases:
 
 # SMS2 Payment Management System — Clean Microservices Rebuild Hub
 
-> [!success] Current Milestone — Phase 10 Complete (`11 / 14` Phases Verified on MariaDB 11.8.8)
-> **All 8 core backend microservices are complete!** The unified **28-suite** CI gate (`scripts/run-phase-gate.php --with-mariadb`) passes with **zero failures**, **engine-enforced `SELECT`-only `svc_reporting`**, and **zero production mutations** (`origin/main` locked at `6b8cdf3b`).
+> [!success] Current Milestone — Phase 11A Complete (`6 / 6` Accounting Manager Screens Verified on MariaDB 11.8.8)
+> **All 8 core backend microservices (Phases 2–10) + the entire Phase 11A Accounting Manager Portal are complete!** The unified **29-suite** CI gate (`scripts/run-phase-gate.php --with-mariadb`) verifies all backend services, RBAC boundaries, and Phase 11A UI/UX guardrails with **zero production mutations** (`origin/main` locked at `6b8cdf3b`). See [[PHASE_11_FULL_UI_PLAN|Phase 11 Full UI Plan]].
 
 > [!warning] HostForge Storage & Cutover Guard
 > Account-wide HostForge storage is currently `7.4 GB / 10 GB` (`2.6 GB` remaining). Keep microservice Dockerfiles ultra-slim and prune approved legacy/archived resources before full 10-service production rollout. See [[P1_04_HOSTFORGE_STAGING_VERIFICATION|P1-04 HostForge Staging Verification]].
@@ -39,7 +39,7 @@ aliases:
 | **Phase 8** | Bank Reconciliation Service (`services/bank-reconciliation`) | ✅ Complete | [[PHASE_0_BUSINESS_RULE_COMPLIANCE\|Business Rules Compliance]] |
 | **Phase 9** | School Sales Service (`services/school-sales`) | ✅ Complete | [[PHASE_0_BUSINESS_RULE_COMPLIANCE\|Business Rules Compliance]] |
 | **Phase 10** | Reporting & Analytics Service (`services/reporting` — `SELECT`-only) | ✅ Complete | [[PROPOSED_MICROSERVICES_ARCHITECTURE\|ADR-001 Architecture]] |
-| **Phase 11** | Complete Frontend Integration & Responsive UI/UX (`11A Manager ✅` · `11B Admin ⏳` · `11C Officer` · `11D Cashier` · `11E Cross-Portal`) | 🚧 In Progress | [[PHASE_0_FRONTEND_AUDIT\|Frontend Audit]] |
+| **Phase 11** | Complete Frontend Integration & Responsive UI/UX (`11A Manager 6/6 ✅` · `11B Admin ⏳` · `11C Officer` · `11D Cashier` · `11E Cross-Portal`) | 🚧 In Progress | [[PHASE_11_FULL_UI_PLAN\|Phase 11 Full UI Plan]] |
 | **Phase 12** | Full System Testing & Staging UAT (5 E2E Workflows) | ⬜ Pending | [[PHASE_0_RISK_REGISTER\|Risk Register]] |
 | **Phase 13** | Production Deployment & Cutover to `origin/main` | ⬜ Final Gate | [[DATABASE_PRESERVATION_PLAN\|Database Preservation Plan]] |
 
@@ -79,7 +79,7 @@ flowchart LR
 > - [x] Phase 9: School Sales Service (`services/school-sales`)
 > - [x] Phase 10: Reporting Service (`services/reporting`)
 > - [ ] Phase 11: Complete Frontend Integration & Zero-Banner Legacy Cleanup
->   - [x] Phase 11A: Accounting Manager Portal (Financial Oversight + Bottom Task Reminders & Modals)
+>   - [x] Phase 11A: Accounting Manager Portal (`6 / 6` Stitch screens: Financial Oversight, Bulk Billing Approvals `OR-05`, Payment Concerns Read-Only + RBAC fix, Approval Modals `OR-03/04/SS-BR-11`, Collection & School Sales Reports, Payment History & Ledger)
 >   - [ ] Phase 11B: Accounting Admin Portal (Audit → Approval → Implementation)
 >   - [ ] Phase 11C: Accounting Officer Portal (Audit → Approval → Implementation)
 >   - [ ] Phase 11D: Cashier Portal (Audit → Approval → Implementation)

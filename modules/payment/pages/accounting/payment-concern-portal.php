@@ -9,6 +9,7 @@ require_once __DIR__ . '/../../../../includes/audit.php';
 require_once __DIR__ . '/../../database/db_connect.php';
 require_once __DIR__ . '/../../includes/PaymentConcernService.php';
 require_once __DIR__ . '/../../includes/PaymentConcernVerificationService.php';
+require_once __DIR__ . '/../../includes/PaymentConcernWorkflowService.php';
 require_once __DIR__ . '/../../includes/PaymentSafeError.php';
 
 requireAuth();
@@ -18,9 +19,12 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $reviewer_id = getCurrentUserId();
-$canConcernEvidence = paymentEffectivePermission(getCurrentUserRoleKey(), 'payment.concern.evidence.review');
-$canConcernDecision = paymentEffectivePermission(getCurrentUserRoleKey(), 'payment.concern.decision');
-$canConcernVerify = paymentEffectivePermission(getCurrentUserRoleKey(), 'payment.concern.verify');
+$currentRoleKey = smsNormalizeRoleKey(getCurrentUserRoleKey());
+$canConcernEvidence = paymentEffectivePermission($currentRoleKey, 'payment.concern.evidence.review');
+$canConcernDecision = paymentEffectivePermission($currentRoleKey, 'payment.concern.decision');
+$canConcernVerify = paymentEffectivePermission($currentRoleKey, 'payment.concern.verify');
+$isManagerReadOnly = ($currentRoleKey === 'accounting_manager')
+    || (!$canConcernEvidence && !$canConcernDecision && !$canConcernVerify);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_concern'])) {
     requireCsrf();
@@ -88,19 +92,477 @@ try {
 }
 
 $concernSafeError = PaymentSafeError::takeFlash('concern-portal');
-$pageTitle    = 'Payment Concern Portal';
+$pageTitle    = $isManagerReadOnly ? 'Payment Concerns Oversight' : 'Payment Concern Portal';
 $activeModule = 'payment';
 $activePage   = 'accounting/payment-concerns';
+if ($isManagerReadOnly) {
+    $extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
+}
 $breadcrumbs  = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
-    ['label' => 'Payment Concern Portal', 'url' => null],
+    ['label' => $pageTitle, 'url' => null],
 ];
+
+// Read-only Manager Oversight dataset (Phase 3B workflow overview + safe legacy fallback).
+$mgrOverviewRows = [];
+$mgrKpis = ['open' => 0, 'waiting_bank' => 0, 'manual_verification' => 0, 'overdue' => 0];
+if ($isManagerReadOnly && !isset($dbError)) {
+    try {
+        $wfService = new PaymentConcernWorkflowService($pdo);
+        $wfOverview = $wfService->getQueueOverview(null, null);
+        $wfItems = is_array($wfOverview['items'] ?? null) ? $wfOverview['items'] : [];
+        $staffIds = array_values(array_unique(array_filter(array_map(static fn (array $r): int => (int) ($r['assigned_staff_id'] ?? 0), $wfItems))));
+        $staffNames = [];
+        if ($staffIds !== []) {
+            try {
+                $uStmt = db()->prepare('SELECT id, full_name FROM users WHERE id IN (' . implode(',', array_fill(0, count($staffIds), '?')) . ')');
+                $uStmt->execute($staffIds);
+                $staffNames = array_column($uStmt->fetchAll(PDO::FETCH_ASSOC), 'full_name', 'id');
+            } catch (Throwable $e) {
+                error_log('Payment concern oversight staff lookup: ' . $e->getMessage());
+            }
+        }
+        $nowTs = time();
+        $closedStatuses = ['Resolved', 'Rejected', 'Closed'];
+        foreach ($wfItems as $item) {
+            $wStatus = (string) ($item['workflow_status'] ?? 'Submitted');
+            $isClosed = in_array($wStatus, $closedStatuses, true);
+            $isPaused = !empty($item['sla_is_paused']);
+            $dueAt = (string) ($item['sla_due_at'] ?? '');
+            $isOverdue = !$isClosed && !$isPaused && $dueAt !== '' && strtotime($dueAt) !== false && strtotime($dueAt) < $nowTs;
+            if (!$isClosed) {
+                $mgrKpis['open']++;
+            }
+            if ($wStatus === 'Waiting for Bank Verification') {
+                $mgrKpis['waiting_bank']++;
+            }
+            if ($wStatus === 'Needs Manual Verification') {
+                $mgrKpis['manual_verification']++;
+            }
+            if ($isOverdue) {
+                $mgrKpis['overdue']++;
+            }
+            $sid = (int) ($item['assigned_staff_id'] ?? 0);
+            $mgrOverviewRows[] = [
+                'concern_id' => (int) $item['concern_id'],
+                'concern_code' => 'PC-' . str_pad((string) $item['concern_id'], 4, '0', STR_PAD_LEFT),
+                'full_name' => (string) ($item['full_name'] ?? ''),
+                'student_number' => (string) ($item['student_number_snapshot'] ?? ''),
+                'category' => (string) ($item['concern_category'] ?? 'Payment Inquiry'),
+                'claimed_amount' => $item['claimed_amount'],
+                'hellomoney_ref' => (string) ($item['hellomoney_reference'] ?? '—'),
+                'assigned_officer' => $sid > 0 ? (string) ($staffNames[$sid] ?? ('Officer #' . $sid)) : 'Unassigned Queue',
+                'workflow_status' => $wStatus,
+                'sla_state' => $isClosed ? 'Completed' : ($isOverdue ? 'Overdue' : ($isPaused ? 'Paused' : 'On Track')),
+                'sla_due_at' => $dueAt,
+                'submitted_at' => (string) ($item['submitted_at'] ?? ''),
+                'ocr_status' => (string) ($item['ocr_status'] ?? 'Pending'),
+                'is_workflow_row' => true,
+            ];
+        }
+        // Append any legacy concerns not yet in payment_concern_workflows so visibility is complete.
+        $seenIds = array_flip(array_column($mgrOverviewRows, 'concern_id'));
+        foreach ($concernsList as $legacy) {
+            $cid = (int) ($legacy['concern_id'] ?? 0);
+            if ($cid <= 0 || isset($seenIds[$cid])) {
+                continue;
+            }
+            $vStatus = (string) ($legacy['verification_status'] ?? 'Pending');
+            $mapped = match ($vStatus) {
+                'Verified' => 'Resolved',
+                'Rejected' => 'Rejected',
+                'On Hold' => 'Needs Manual Verification',
+                default => 'Submitted',
+            };
+            if (!in_array($mapped, $closedStatuses, true)) {
+                $mgrKpis['open']++;
+            }
+            if ($mapped === 'Needs Manual Verification') {
+                $mgrKpis['manual_verification']++;
+            }
+            $mgrOverviewRows[] = [
+                'concern_id' => $cid,
+                'concern_code' => 'PC-' . str_pad((string) $cid, 4, '0', STR_PAD_LEFT),
+                'full_name' => (string) ($legacy['full_name'] ?? ''),
+                'student_number' => (string) ($legacy['student_number'] ?? ''),
+                'category' => 'Student Payment Concern',
+                'claimed_amount' => $legacy['payment_amount'] ?? $legacy['extracted_amount'] ?? null,
+                'hellomoney_ref' => (string) ($legacy['ocr_ref'] ?? '—'),
+                'assigned_officer' => 'Accounting Officer Queue',
+                'workflow_status' => $mapped,
+                'sla_state' => in_array($mapped, $closedStatuses, true) ? 'Completed' : 'On Track',
+                'sla_due_at' => '',
+                'submitted_at' => (string) ($legacy['submitted_at'] ?? ''),
+                'ocr_status' => (string) ($legacy['ocr_status'] ?? 'Pending'),
+                'is_workflow_row' => false,
+            ];
+        }
+    } catch (Throwable $e) {
+        error_log('Manager Payment Concerns oversight load: ' . $e->getMessage());
+    }
+}
 
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
 require_once __DIR__ . '/../../../../includes/layout-start.php';
 ?>
 
 <?php renderBreadcrumbs($breadcrumbs); ?>
+
+<?php if ($isManagerReadOnly): ?>
+<main class="container-fluid payment-page pms-ui py-4 accounting-dashboard">
+    <!-- 1. Compact Header + Inline Toolbar (Stitch Read-Only Oversight) -->
+    <header class="mgr-header">
+        <div class="mgr-header__title-group">
+            <span class="mgr-header__icon"><i class="ti ti-message-report" aria-hidden="true"></i></span>
+            <div>
+                <div class="mgr-header__title-row">
+                    <h1>Payment Concerns Oversight</h1>
+                    <span class="mgr-code-pill"><i class="ti ti-eye" aria-hidden="true"></i>Read-Only Visibility</span>
+                </div>
+                <p class="mgr-header__sub">Monitor active student payment investigations, SLA timers, and assigned Accounting Officers.</p>
+            </div>
+        </div>
+        <div class="mgr-header__actions">
+            <div class="input-group input-group-sm" style="min-width:220px;max-width:270px">
+                <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
+                <input type="search" id="mgrConcernSearch" class="form-control" placeholder="Search student, HelloMoney ref, or #…" aria-label="Search payment concerns">
+            </div>
+            <select id="mgrConcernStatusFilter" class="form-select form-select-sm" style="min-width:190px" aria-label="Filter concern workflow status">
+                <option value="">All Statuses</option>
+                <option value="Submitted">Submitted</option>
+                <option value="Waiting for Bank Verification">Waiting for Bank Verification</option>
+                <option value="Waiting for Student">Waiting for Student</option>
+                <option value="Needs Manual Verification">Needs Manual Verification</option>
+                <option value="Resolved">Resolved</option>
+                <option value="Rejected">Rejected</option>
+            </select>
+            <a href="payment-concern-portal.php" class="accounting-dashboard__refresh-button text-decoration-none">
+                <i class="ti ti-refresh" aria-hidden="true"></i>
+                <span>Refresh</span>
+            </a>
+        </div>
+    </header>
+
+    <?php if (isset($dbError)): ?>
+        <section class="accounting-panel mb-4" role="status">
+            <div class="mgr-modal-empty">
+                <span class="mgr-modal-empty__icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>
+                <h3>Payment Concerns Temporarily Unavailable</h3>
+                <p>Unable to load concern oversight data right now. Try refreshing in a moment.</p>
+            </div>
+        </section>
+    <?php else: ?>
+        <!-- 2. 4 Compact SLA & Queue KPI Cards (3px top accent) -->
+        <section class="mgr-kpi-4grid" aria-label="Payment concern SLA summary">
+            <article class="accounting-kpi">
+                <div class="accounting-kpi__top">
+                    <span class="accounting-kpi__label">Open Concerns</span>
+                    <span class="accounting-kpi__icon"><i class="ti ti-folder-open" aria-hidden="true"></i></span>
+                </div>
+                <p class="accounting-kpi__value mgr-tabular" id="mgrConcernKpiOpen"><?= number_format($mgrKpis['open']) ?></p>
+                <div class="accounting-kpi__foot"><span>Active investigations</span></div>
+            </article>
+            <article class="accounting-kpi">
+                <div class="accounting-kpi__top">
+                    <span class="accounting-kpi__label">Waiting for Bank Verification</span>
+                    <span class="accounting-kpi__icon"><i class="ti ti-clock-pause" aria-hidden="true"></i></span>
+                </div>
+                <p class="accounting-kpi__value mgr-tabular" id="mgrConcernKpiWaitingBank"><?= number_format($mgrKpis['waiting_bank']) ?></p>
+                <div class="accounting-kpi__foot"><span>SLA Paused</span></div>
+            </article>
+            <article class="accounting-kpi">
+                <div class="accounting-kpi__top">
+                    <span class="accounting-kpi__label">Needs Manual Verification</span>
+                    <span class="accounting-kpi__icon"><i class="ti ti-checklist" aria-hidden="true"></i></span>
+                </div>
+                <p class="accounting-kpi__value mgr-tabular" id="mgrConcernKpiManual"><?= number_format($mgrKpis['manual_verification']) ?></p>
+                <div class="accounting-kpi__foot"><span>Attention</span></div>
+            </article>
+            <article class="accounting-kpi is-danger">
+                <div class="accounting-kpi__top">
+                    <span class="accounting-kpi__label">Overdue (&gt; 3 Business Days SLA)</span>
+                    <span class="accounting-kpi__icon"><i class="ti ti-clock-exclamation" aria-hidden="true"></i></span>
+                </div>
+                <p class="accounting-kpi__value mgr-tabular" id="mgrConcernKpiOverdue"><?= number_format($mgrKpis['overdue']) ?></p>
+                <div class="accounting-kpi__foot"><span>Exceeds 3-day threshold</span></div>
+            </article>
+        </section>
+
+        <!-- 3. Active & Recent Payment Concerns Monitoring Table + Mobile Cards -->
+        <section class="accounting-panel" aria-labelledby="mgrConcernsTableTitle">
+            <div class="accounting-panel__heading flex-wrap">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <h2 id="mgrConcernsTableTitle" class="mb-0">Active &amp; Recent Payment Concerns</h2>
+                    <span class="mgr-status-pill is-neutral" id="mgrConcernCountPill"><?= number_format(count($mgrOverviewRows)) ?> records</span>
+                </div>
+                <p class="mb-0">Click "Inspect Read-Only" to view investigation summary &amp; audit trail</p>
+            </div>
+
+            <div class="table-responsive mgr-desktop-table">
+                <table class="table table-hover align-middle mb-0" id="mgrConcernsTable">
+                    <thead>
+                        <tr>
+                            <th>Concern #</th>
+                            <th>Student Name &amp; ID</th>
+                            <th>Category &amp; Claimed Amount</th>
+                            <th>HelloMoney Ref</th>
+                            <th>Assigned Officer</th>
+                            <th>SLA Status</th>
+                            <th>Workflow Status</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mgrConcernTableBody">
+                        <?php if (count($mgrOverviewRows) === 0): ?>
+                            <tr>
+                                <td colspan="8">
+                                    <div class="mgr-modal-empty">
+                                        <span class="mgr-modal-empty__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
+                                        <h3>All caught up</h3>
+                                        <p>No student payment concerns are currently recorded.</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($mgrOverviewRows as $item): ?>
+                                <?php
+                                $slaTone = match ($item['sla_state']) {
+                                    'Overdue' => 'is-danger',
+                                    'Paused' => 'is-info',
+                                    'Completed' => 'is-neutral',
+                                    default => 'is-success',
+                                };
+                                $wfTone = match ($item['workflow_status']) {
+                                    'Resolved' => 'is-success',
+                                    'Rejected' => 'is-danger',
+                                    'Needs Manual Verification' => 'is-warning',
+                                    'Waiting for Bank Verification', 'Waiting for Student' => 'is-info',
+                                    default => 'is-neutral',
+                                };
+                                $searchHay = strtolower($item['concern_code'] . ' #' . $item['concern_id'] . ' ' . $item['full_name'] . ' ' . $item['student_number'] . ' ' . $item['hellomoney_ref'] . ' ' . $item['assigned_officer'] . ' ' . $item['category']);
+                                ?>
+                                <tr class="js-mgr-concern-row" data-status="<?= htmlspecialchars($item['workflow_status'], ENT_QUOTES, 'UTF-8') ?>" data-search="<?= htmlspecialchars($searchHay, ENT_QUOTES, 'UTF-8') ?>">
+                                    <td class="fw-bold text-primary mgr-tabular"><?= htmlspecialchars($item['concern_code'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td>
+                                        <div class="fw-semibold"><?= htmlspecialchars($item['full_name'], ENT_QUOTES, 'UTF-8') ?></div>
+                                        <small class="text-muted mgr-tabular"><?= htmlspecialchars($item['student_number'], ENT_QUOTES, 'UTF-8') ?></small>
+                                    </td>
+                                    <td>
+                                        <div class="small"><?= htmlspecialchars($item['category'], ENT_QUOTES, 'UTF-8') ?></div>
+                                        <div class="fw-semibold mgr-tabular"><?= $item['claimed_amount'] !== null && $item['claimed_amount'] !== '' ? '₱ ' . number_format((float) $item['claimed_amount'], 2) : '—' ?></div>
+                                    </td>
+                                    <td class="small mgr-tabular"><?= htmlspecialchars($item['hellomoney_ref'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td class="small"><?= htmlspecialchars($item['assigned_officer'], ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><span class="mgr-status-pill <?= $slaTone ?>"><?= htmlspecialchars($item['sla_state'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                                    <td><span class="mgr-status-pill <?= $wfTone ?>"><?= htmlspecialchars($item['workflow_status'], ENT_QUOTES, 'UTF-8') ?></span></td>
+                                    <td class="text-end">
+                                        <button type="button" class="btn btn-outline-primary btn-sm js-mgr-inspect-concern"
+                                            data-concern-id="<?= (int) $item['concern_id'] ?>"
+                                            data-concern-summary="<?= htmlspecialchars(json_encode($item, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8') ?>">
+                                            <i class="ti ti-eye me-1" aria-hidden="true"></i>Inspect Read-Only
+                                        </button>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+
+            <div id="mgrConcernMobileCards" class="mgr-mobile-cards" aria-label="Payment concerns mobile list">
+                <?php if (count($mgrOverviewRows) === 0): ?>
+                    <div class="mgr-modal-empty">
+                        <span class="mgr-modal-empty__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
+                        <h3>All caught up</h3>
+                        <p>No student payment concerns are currently recorded.</p>
+                    </div>
+                <?php else: ?>
+                    <?php foreach ($mgrOverviewRows as $item): ?>
+                        <?php
+                        $slaTone = match ($item['sla_state']) {
+                            'Overdue' => 'is-danger',
+                            'Paused' => 'is-info',
+                            'Completed' => 'is-neutral',
+                            default => 'is-success',
+                        };
+                        $wfTone = match ($item['workflow_status']) {
+                            'Resolved' => 'is-success',
+                            'Rejected' => 'is-danger',
+                            'Needs Manual Verification' => 'is-warning',
+                            'Waiting for Bank Verification', 'Waiting for Student' => 'is-info',
+                            default => 'is-neutral',
+                        };
+                        $searchHay = strtolower($item['concern_code'] . ' #' . $item['concern_id'] . ' ' . $item['full_name'] . ' ' . $item['student_number'] . ' ' . $item['hellomoney_ref'] . ' ' . $item['assigned_officer'] . ' ' . $item['category']);
+                        ?>
+                        <div class="mgr-mobile-card js-mgr-concern-row" data-status="<?= htmlspecialchars($item['workflow_status'], ENT_QUOTES, 'UTF-8') ?>" data-search="<?= htmlspecialchars($searchHay, ENT_QUOTES, 'UTF-8') ?>">
+                            <div class="mgr-mobile-card__row">
+                                <strong class="text-primary mgr-tabular"><?= htmlspecialchars($item['concern_code'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                <span class="mgr-status-pill <?= $slaTone ?>"><?= htmlspecialchars($item['sla_state'], ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+                            <div class="fw-semibold mt-1"><?= htmlspecialchars($item['full_name'], ENT_QUOTES, 'UTF-8') ?> <small class="text-muted mgr-tabular">(<?= htmlspecialchars($item['student_number'], ENT_QUOTES, 'UTF-8') ?>)</small></div>
+                            <div class="mgr-mobile-card__meta"><?= htmlspecialchars($item['category'], ENT_QUOTES, 'UTF-8') ?> · Ref: <?= htmlspecialchars($item['hellomoney_ref'], ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars($item['assigned_officer'], ENT_QUOTES, 'UTF-8') ?></div>
+                            <div class="mgr-mobile-card__row mt-2">
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <strong class="mgr-tabular"><?= $item['claimed_amount'] !== null && $item['claimed_amount'] !== '' ? '₱ ' . number_format((float) $item['claimed_amount'], 2) : '—' ?></strong>
+                                    <span class="mgr-status-pill <?= $wfTone ?>"><?= htmlspecialchars($item['workflow_status'], ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                                <button type="button" class="btn btn-outline-primary btn-sm js-mgr-inspect-concern"
+                                    data-concern-id="<?= (int) $item['concern_id'] ?>"
+                                    data-concern-summary="<?= htmlspecialchars(json_encode($item, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8') ?>">
+                                    Inspect
+                                </button>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
+        </section>
+    <?php endif; ?>
+
+    <!-- 4. Right-Side Read-Only Investigation Summary Drawer -->
+    <div class="offcanvas offcanvas-end" tabindex="-1" id="mgrConcernReadOnlyDrawer" aria-labelledby="mgrConcernDrawerTitle" style="width:min(480px, 100vw)">
+        <div class="offcanvas-header border-bottom">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <h2 class="offcanvas-title h6 fw-bold mb-0" id="mgrConcernDrawerTitle">Concern Investigation Summary</h2>
+                    <span class="mgr-status-pill is-neutral">Read-Only</span>
+                </div>
+                <p class="small text-muted mb-0 mgr-tabular" id="mgrConcernDrawerSub">Select a concern to inspect</p>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body" id="mgrConcernDrawerBody">
+            <div class="mgr-modal-empty">
+                <span class="mgr-modal-empty__icon"><i class="ti ti-eye" aria-hidden="true"></i></span>
+                <h3>Select a concern</h3>
+                <p>Choose Inspect Read-Only on any row to view evidence, bank links, and SLA history.</p>
+            </div>
+        </div>
+        <div class="mgr-modal-footer">
+            <p class="mgr-modal-footer__note"><i class="ti ti-lock me-1" aria-hidden="true"></i>Read-only oversight mode (payment_concern.view)</p>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Close</button>
+        </div>
+    </div>
+</main>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
+<script>
+(() => {
+    'use strict';
+    const apiUrl = <?= json_encode(BASE_URL . '/modules/payment/api/accounting/payment-concern-workspace.php', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const searchInput = document.getElementById('mgrConcernSearch');
+    const statusFilter = document.getElementById('mgrConcernStatusFilter');
+    const countPill = document.getElementById('mgrConcernCountPill');
+    const drawerEl = document.getElementById('mgrConcernReadOnlyDrawer');
+    const drawerSub = document.getElementById('mgrConcernDrawerSub');
+    const drawerBody = document.getElementById('mgrConcernDrawerBody');
+    const moneyFmt = window.SMS2MoneyFormat || null;
+
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmt = (v) => (v === null || v === undefined || v === '' ? 'Not recorded' : '₱ ' + (moneyFmt && typeof moneyFmt.formatDecimal === 'function' ? moneyFmt.formatDecimal(String(v)) : String(v)));
+
+    function applyFilter() {
+        const q = (searchInput?.value || '').trim().toLowerCase();
+        const st = (statusFilter?.value || '').trim();
+        let visibleDesktop = 0;
+        document.querySelectorAll('.js-mgr-concern-row').forEach((node) => {
+            const matchText = !q || (node.dataset.search || '').includes(q);
+            const matchStatus = !st || node.dataset.status === st;
+            const show = matchText && matchStatus;
+            node.classList.toggle('d-none', !show);
+            if (show && node.tagName === 'TR') visibleDesktop++;
+        });
+        if (countPill) countPill.textContent = `${visibleDesktop} ${visibleDesktop === 1 ? 'record' : 'records'}`;
+    }
+    searchInput?.addEventListener('input', applyFilter);
+    statusFilter?.addEventListener('change', applyFilter);
+
+    async function inspectConcern(summary) {
+        if (!drawerEl || !drawerBody) return;
+        drawerSub.textContent = `${summary.concern_code} · ${summary.full_name} (${summary.student_number})`;
+        drawerBody.innerHTML = '<p class="small text-muted py-3">Loading read-only investigation summary…</p>';
+        if (window.bootstrap && window.bootstrap.Offcanvas) {
+            window.bootstrap.Offcanvas.getOrCreateInstance(drawerEl).show();
+        }
+        try {
+            const res = await fetch(`${apiUrl}?action=detail&concern_id=${encodeURIComponent(String(summary.concern_id))}`, {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            });
+            const payload = await res.json();
+            if (!res.ok || !payload.success || !payload.data) {
+                throw new Error(payload.message || 'Extended workflow details unavailable.');
+            }
+            const d = payload.data;
+            const claimed = d.student_submitted || {};
+            const ocr = d.ocr_evidence || {};
+            const bank = d.accounting_verified?.linked_bank_transaction || null;
+            const corr = d.financial_outcome || {};
+            const sla = d.sla || {};
+            const timeline = Array.isArray(d.timeline) ? d.timeline : [];
+
+            drawerBody.innerHTML = `
+                <div class="mgr-drawer-section">
+                    <h3 class="mgr-drawer-section__title">Student Claimed Information (Immutable)</h3>
+                    <div class="small mb-1"><strong>Student:</strong> ${esc(summary.full_name)} (${esc(summary.student_number)})</div>
+                    <div class="small mb-1"><strong>Category:</strong> ${esc(claimed.concern_category || summary.category)}</div>
+                    <div class="small mb-1"><strong>Claimed Amount:</strong> <span class="fw-semibold mgr-tabular">${fmt(claimed.claimed_amount ?? summary.claimed_amount)}</span></div>
+                    <div class="small mb-1"><strong>Claimed Date:</strong> ${esc(claimed.claimed_payment_date || 'Not recorded')}</div>
+                    <div class="small mb-0"><strong>HelloMoney Ref:</strong> <code class="small">${esc(claimed.hellomoney_reference || summary.hellomoney_ref)}</code></div>
+                </div>
+                <div class="mgr-drawer-section">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h3 class="mgr-drawer-section__title mb-0">OCR Evidence</h3>
+                        <span class="mgr-status-pill is-neutral">Supporting Evidence Only</span>
+                    </div>
+                    <div class="small mb-1"><strong>Status:</strong> ${esc(ocr.status || summary.ocr_status || 'Pending')}</div>
+                    <div class="small mb-1"><strong>Extracted Ref:</strong> ${esc(ocr.reference_number || 'Not extracted')}</div>
+                    <div class="small mb-1"><strong>Extracted Amount:</strong> <span class="mgr-tabular">${fmt(ocr.extracted_amount)}</span></div>
+                    <div class="small mb-0"><strong>Confidence:</strong> ${ocr.confidence_score !== null && ocr.confidence_score !== undefined ? esc(ocr.confidence_score) + '%' : 'Not available'}</div>
+                </div>
+                <div class="mgr-drawer-section">
+                    <h3 class="mgr-drawer-section__title">Linked AUB Bank Transaction &amp; OR-03 Link</h3>
+                    ${bank
+                        ? `<div class="small mb-1 text-success fw-semibold">Linked Bank Row #${Number(bank.bank_row_id)} · Ref: ${esc(bank.reference_number)}</div>
+                           <div class="small mb-0 mgr-tabular">Amount: ${fmt(bank.amount)} · Date: ${esc(bank.transaction_date || '—')}</div>`
+                        : '<div class="small text-muted">No AUB bank transaction linked yet.</div>'}
+                    ${corr.correction_request_id
+                        ? `<div class="small mt-2 pt-2 border-top"><strong>OR-03 Correction #${Number(corr.correction_request_id)}:</strong> <span class="mgr-status-pill is-info">${esc(corr.correction_status || 'PendingManagerReview')}</span> · Requested ${fmt(corr.correction_requested_amount)}</div>`
+                        : ''}
+                </div>
+                <div class="mgr-drawer-section">
+                    <h3 class="mgr-drawer-section__title">SLA &amp; Audit Timeline (${timeline.length})</h3>
+                    <div class="small mb-2"><strong>Workflow Status:</strong> <span class="mgr-status-pill is-info">${esc(d.workflow_status || summary.workflow_status)}</span> · <strong>Assigned:</strong> ${esc(summary.assigned_officer)}</div>
+                    <div class="small text-muted mb-2"><strong>SLA:</strong> ${sla.is_paused ? 'Paused (' + esc(sla.pause_reason || 'Waiting') + ')' : (sla.is_overdue ? 'Overdue' : 'On Track')} ${sla.sla_due_at ? '· Due ' + esc(sla.sla_due_at) : ''}</div>
+                    ${timeline.length
+                        ? '<ul class="list-unstyled small mb-0">' + timeline.map((ev) => `<li class="border-top py-2"><div class="fw-semibold text-primary">${esc(ev.event_type)}</div><div class="text-muted">${esc(ev.created_at || '')}</div><div>${esc(ev.summary || '')}</div></li>`).join('') + '</ul>'
+                        : '<p class="small text-muted mb-0">No timeline events recorded yet.</p>'}
+                </div>
+            `;
+        } catch (_) {
+            drawerBody.innerHTML = `
+                <div class="mgr-drawer-section">
+                    <h3 class="mgr-drawer-section__title">Concern Summary (Legacy Record)</h3>
+                    <div class="small mb-1"><strong>Concern #:</strong> ${esc(summary.concern_code)}</div>
+                    <div class="small mb-1"><strong>Student:</strong> ${esc(summary.full_name)} (${esc(summary.student_number)})</div>
+                    <div class="small mb-1"><strong>Claimed Amount:</strong> ${fmt(summary.claimed_amount)}</div>
+                    <div class="small mb-1"><strong>Workflow Status:</strong> ${esc(summary.workflow_status)}</div>
+                    <div class="small mb-1"><strong>Assigned Officer:</strong> ${esc(summary.assigned_officer)}</div>
+                    <div class="small mb-0"><strong>Submitted:</strong> ${esc(summary.submitted_at || 'Not recorded')}</div>
+                </div>
+            `;
+        }
+    }
+
+    document.querySelectorAll('.js-mgr-inspect-concern').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            try {
+                inspectConcern(JSON.parse(btn.dataset.concernSummary || '{}'));
+            } catch (_) {}
+        });
+    });
+})();
+</script>
+<?php else: ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-operational-tables.css">
 
 <div class="container-fluid payment-page py-4">
@@ -531,4 +993,5 @@ window.SMS2_CONCERN_WORKSPACE = {
 </script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-concern-workspace.js"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-search.js"></script>
+<?php endif; ?>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

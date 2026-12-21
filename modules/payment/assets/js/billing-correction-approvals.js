@@ -44,7 +44,7 @@
         badge.textContent = `${pendingCount} Pending`;
       }
       if (!rows.length) {
-        list.innerHTML = '<div class="text-center text-muted py-4"><i class="ti ti-circle-check d-block fs-3 mb-2" aria-hidden="true"></i><p class="mb-0">No pending or awaiting-posting OR-03 billing correction requests.</p></div>';
+        list.innerHTML = '<div class="mgr-modal-empty"><span class="mgr-modal-empty__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span><h3>All caught up</h3><p>All caught up — no pending items awaiting Manager decision.</p></div>';
         return;
       }
       const html = rows.map((r) => {
@@ -53,26 +53,27 @@
         try {
           const after = JSON.parse(r.requested_after_snapshot || '{}');
           if (after.projected_student_credit_deposit_centavos > 0) {
-            creditNote = `<small class="d-block text-primary">Credit transfer: ${money(after.projected_student_credit_deposit)}</small>`;
+            creditNote = `<div class="mt-1"><span class="mgr-delta-pill">Student Credit Transfer · ${money(after.projected_student_credit_deposit)}</span></div>`;
           }
         } catch (_) {}
+        const deltaStr = String(r.requested_delta ?? '0.00');
+        const isNeg = deltaStr.trim().startsWith('-');
         return '<tr>' +
-          '<td><strong>#' + esc(r.correction_request_id) + '</strong><small class="d-block text-muted">' + esc(r.source_module || 'BILLING') + ' · ' + esc(r.status) + '</small></td>' +
-          '<td>' + esc(r.student_number) + '<small class="d-block text-muted">' + esc(r.full_name) + '</small></td>' +
+          '<td><strong>#BC-' + esc(r.correction_request_id) + '</strong><small class="d-block text-muted">' + esc(r.source_module || 'BILLING') + ' · ' + esc(r.status) + '</small></td>' +
+          '<td><strong>' + esc(r.full_name) + '</strong><small class="d-block text-muted mgr-tabular">' + esc(r.student_number) + '</small></td>' +
           '<td>' + esc(r.fee_name_snapshot) + '<small class="d-block text-muted">Item #' + esc(r.billing_item_id) + ' · Billing #' + esc(r.billing_id) + '</small></td>' +
-          '<td class="text-end">' + money(r.original_amount) + '<small class="d-block text-muted">Paid ' + money(r.original_paid_amount) + '</small></td>' +
-          '<td class="text-end fw-semibold">' + money(r.requested_amount) + '<small class="d-block text-muted">Delta ' + money(r.requested_delta) + '</small>' + creditNote + '</td>' +
-          '<td class="text-wrap small" style="min-width:180px">' + esc(r.reason) + '<small class="d-block text-muted">Ref: ' + esc(r.evidence_reference || '—') + '</small></td>' +
-          '<td>' + esc(r.requested_by_name) + '</td>' +
-          '<td style="min-width:220px">' + (isAwaitingPost
-            ? '<button type="button" class="btn btn-sm btn-primary" data-post-id="' + esc(r.correction_request_id) + '">Post Adjustment</button>'
-            : '<input type="text" class="form-control form-control-sm mb-2" data-reason-for="' + esc(r.correction_request_id) + '" maxlength="500" placeholder="Decision reason (required)">' +
-              '<div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-primary" data-decision="approve" data-id="' + esc(r.correction_request_id) + '">Approve &amp; Post</button>' +
+          '<td class="text-end mgr-tabular"><span class="text-muted text-decoration-line-through d-block small">' + money(r.original_amount) + '</span><span class="fw-bold d-block">' + money(r.requested_amount) + '</span><small class="d-block fw-semibold ' + (isNeg ? 'text-danger' : 'text-success') + '">' + (isNeg ? '' : '+') + money(r.requested_delta) + '</small>' + creditNote + '</td>' +
+          '<td class="text-wrap small" style="min-width:180px">' + esc(r.reason) + '<small class="d-block text-primary mt-1">Ref: ' + esc(r.evidence_reference || '—') + '</small></td>' +
+          '<td class="small">' + esc(r.requested_by_name) + '<small class="d-block text-muted">Acct. Officer</small></td>' +
+          '<td style="min-width:230px">' + (isAwaitingPost
+            ? '<button type="button" class="btn btn-sm btn-primary w-100" data-post-id="' + esc(r.correction_request_id) + '">Post Adjustment</button>'
+            : '<input type="text" class="form-control form-control-sm mb-2" data-reason-for="' + esc(r.correction_request_id) + '" maxlength="500" placeholder="Mandatory decision remarks…">' +
+              '<div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-primary flex-grow-1" data-decision="approve" data-id="' + esc(r.correction_request_id) + '">Approve &amp; Post</button>' +
               '<button type="button" class="btn btn-sm btn-outline-danger" data-decision="reject" data-id="' + esc(r.correction_request_id) + '">Reject</button></div>') +
           '</td>' +
           '</tr>';
       }).join('');
-      list.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Request</th><th>Student</th><th>Billing Item</th><th class="text-end">Current</th><th class="text-end">Requested</th><th>Reason &amp; Evidence</th><th>Maker</th><th>Decision</th></tr></thead><tbody>' + html + '</tbody></table></div>';
+      list.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Request # &amp; Source</th><th>Student Name &amp; ID</th><th>Billing Item</th><th class="text-end">Current vs Requested (Delta)</th><th>Officer Reason &amp; Evidence Ref</th><th>Maker Name</th><th>Decision</th></tr></thead><tbody>' + html + '</tbody></table></div>';
 
       list.querySelectorAll('[data-decision]').forEach((button) => button.addEventListener('click', async () => {
         const id = Number(button.dataset.id);

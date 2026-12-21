@@ -125,7 +125,16 @@ try {
 
     switch ($action) {
         case 'set_availability':
-            pcwRequireCapability('payment_concern.view', 'payment.concern.view');
+            if (!paymentEffectivePermission($actorRole, 'payment_concern.review')
+                && !paymentEffectivePermission($actorRole, 'payment.concern.decision')
+                && !paymentEffectivePermission($actorRole, 'payment.concern.verify')) {
+                smsLogAccessDenied('Permission payment_concern.review');
+                pcwRespond([
+                    'success' => false,
+                    'error' => 'FORBIDDEN',
+                    'message' => 'Only operational Accounting Officers can update concern assignment availability.',
+                ], 403);
+            }
             $res = $availabilityService->setOwnStatus($actorId, $actorName, $actorRole, (string) ($input['status'] ?? ''));
             logActivity('payment_concern_availability', 'Set own availability to ' . $res['availability_status'], 'payment', $actorId);
             pcwRespond(['success' => true, 'data' => $res]);

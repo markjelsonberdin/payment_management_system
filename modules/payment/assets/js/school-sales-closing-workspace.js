@@ -235,11 +235,10 @@
                 const d = await apiGet(reportApi + (qs.toString() ? '?' + qs.toString() : ''));
                 const s = d.sales_summary || {};
                 const r = d.reconciliation_summary || {};
-                box.innerHTML = '<div class="row g-3">'
-                    + '<div class="col-md-3"><div class="border rounded p-3 bg-white"><div class="small text-muted">Gross Cash Sales</div><div class="h5 mb-0 fw-bold">' + peso(s.gross_cash_sales || '0.00') + '</div><div class="small text-muted">' + Number(s.sale_count || 0) + ' sale(s)</div></div></div>'
-                    + '<div class="col-md-3"><div class="border rounded p-3 bg-white"><div class="small text-muted">Approved Cash Refunds</div><div class="h5 mb-0 fw-bold text-danger">' + peso(s.approved_cash_refunds || '0.00') + '</div></div></div>'
-                    + '<div class="col-md-3"><div class="border rounded p-3 bg-white"><div class="small text-muted">Net School Sales</div><div class="h5 mb-0 fw-bold text-success">' + peso(s.net_school_sales || '0.00') + '</div></div></div>'
-                    + '<div class="col-md-3"><div class="border rounded p-3 bg-white"><div class="small text-muted">Closings / Escalated</div><div class="h5 mb-0 fw-bold">' + Number(r.total_closings || 0) + ' / <span class="text-danger">' + Number(r.escalated_count || 0) + '</span></div><div class="small text-muted">Net Variance: ' + peso(r.total_variance || '0.00') + '</div></div></div>'
+                box.innerHTML = '<div class="ss-kpi-grid">'
+                    + '<div class="ss-kpi-card"><div class="ss-kpi-card__label">Gross Cash Sales</div><div class="ss-kpi-card__val">' + peso(s.gross_cash_sales || '0.00') + '</div><div class="ss-kpi-card__sub">' + Number(s.sale_count || 0) + ' verified cash sale(s)</div></div>'
+                    + '<div class="ss-kpi-card is-refund"><div class="ss-kpi-card__label">Approved Cash Refunds</div><div class="ss-kpi-card__val">' + peso(s.approved_cash_refunds || '0.00') + '</div><div class="ss-kpi-card__sub">Manager-approved returns</div></div>'
+                    + '<div class="ss-kpi-card is-net"><div class="ss-kpi-card__label">Net School Sales Cash</div><div class="ss-kpi-card__val">' + peso(s.net_school_sales || '0.00') + '</div><div class="ss-kpi-card__sub">' + Number(r.total_closings || 0) + ' closing(s) · ' + Number(r.escalated_count || 0) + ' escalated · Variance ' + peso(r.total_variance || '0.00') + '</div></div>'
                     + '</div>';
             } catch (err) {
                 box.textContent = err.message;
@@ -336,20 +335,20 @@
                 const rows = await apiGet(closingApi + '?action=list&status=DISCREPANCY_ESCALATED&limit=25');
                 if (discBadge) discBadge.textContent = (rows ? rows.length : 0) + ' Escalated';
                 if (!rows || !rows.length) {
-                    box.innerHTML = '<div class="text-center text-muted py-4"><i class="ti ti-circle-check d-block fs-3 mb-2" aria-hidden="true"></i><p class="mb-0">No escalated School Sales cash discrepancies awaiting Manager resolution.</p></div>';
+                    box.innerHTML = '<div class="mgr-modal-empty"><span class="mgr-modal-empty__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span><h3>All caught up</h3><p>All caught up — no escalated School Sales cash discrepancies awaiting Manager decision.</p></div>';
                     return;
                 }
-                box.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Closing</th><th class="text-end">Expected</th><th class="text-end">Actual</th><th class="text-end">Variance</th><th>Officer Notes</th><th class="text-end">Manager Resolution</th></tr></thead><tbody>'
+                box.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Closing # &amp; Business Date</th><th class="text-end">Expected Cash</th><th class="text-end">Actual Counted Cash</th><th class="text-end">Variance</th><th>Accounting Officer Escalation Notes</th><th class="text-end">Manager Resolution</th></tr></thead><tbody>'
                     + rows.map((r) => '<tr>'
-                        + '<td class="fw-semibold">#' + Number(r.closing_id) + ' · ' + esc(r.business_date) + '</td>'
-                        + '<td class="text-end">' + peso(r.expected_cash) + '</td>'
-                        + '<td class="text-end">' + peso(r.actual_cash) + '</td>'
-                        + '<td class="text-end text-danger fw-bold">' + peso(r.variance_amount) + '</td>'
+                        + '<td class="fw-semibold mgr-tabular">#CL-' + Number(r.closing_id) + '<small class="d-block text-muted fw-normal">' + esc(r.business_date) + '</small></td>'
+                        + '<td class="text-end mgr-tabular">' + peso(r.expected_cash) + '</td>'
+                        + '<td class="text-end mgr-tabular">' + peso(r.actual_cash) + '</td>'
+                        + '<td class="text-end mgr-tabular"><span class="mgr-status-pill is-danger">' + peso(r.variance_amount) + '</span></td>'
                         + '<td class="small">' + esc(r.verification_remarks || '—') + '</td>'
-                        + '<td class="text-end"><div class="d-flex flex-wrap justify-content-end gap-1">'
-                        + '<input type="text" class="form-control form-control-sm" style="max-width:210px" data-mgr-res-notes="' + Number(r.closing_id) + '" placeholder="Mandatory resolution remarks">'
-                        + '<button type="button" class="btn btn-sm btn-primary" data-mgr-res-btn="' + Number(r.closing_id) + '">Resolve</button>'
-                        + '</div></td></tr>').join('')
+                        + '<td class="text-end" style="min-width:230px">'
+                        + '<input type="text" class="form-control form-control-sm mb-2" data-mgr-res-notes="' + Number(r.closing_id) + '" placeholder="Mandatory resolution remarks…">'
+                        + '<button type="button" class="btn btn-sm btn-primary w-100" data-mgr-res-btn="' + Number(r.closing_id) + '">Resolve &amp; Log</button>'
+                        + '</td></tr>').join('')
                     + '</tbody></table></div>';
 
                 box.querySelectorAll('[data-mgr-res-btn]').forEach((btn) => {

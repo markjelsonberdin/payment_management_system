@@ -162,20 +162,30 @@ $feeStatement = [
     'sections' => [['title' => 'Collected per fee category', 'rows' => $feeStatementRows !== [] ? array_merge($feeStatementRows, [['Total', $peso($summary['total_collections'])]]) : [['Result', 'No collections for this period.']]]],
 ];
 
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 ?>
 <?php renderBreadcrumbs($breadcrumbs); ?>
-<main class="container-fluid payment-page pms-ui py-4">
-  <header class="pms-head">
-    <div>
-      <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>RBAC scoped: report.view · Financial reports</span>
-      <h1 class="pms-head__title">Collection Report</h1>
-      <p>Review verified collections and every recorded transaction for the selected period.</p>
+<main class="container-fluid payment-page pms-ui py-4 accounting-dashboard">
+  <header class="mgr-header">
+    <div class="mgr-header__title-group">
+      <span class="mgr-header__icon"><i class="ti ti-report-analytics" aria-hidden="true"></i></span>
+      <div>
+        <h1>Collection &amp; Financial Reports</h1>
+        <p class="mgr-header__sub">Review verified academic collections, reconciliation items, and separated School Sales reports.</p>
+      </div>
     </div>
     <?php if ($reportError === null): ?>
-      <div class="pms-head__actions pms-no-print">
-        <a class="btn btn-primary" href="#reportExport"><i class="ti ti-file-download me-1" aria-hidden="true"></i>Generate Report</a>
+      <div class="mgr-header__actions pms-no-print">
+        <button class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" type="button" data-pms-print>
+          <i class="ti ti-printer" aria-hidden="true"></i><span>Print / Save PDF</span>
+        </button>
+        <?php if ($canExportReport): ?>
+          <a class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" href="<?= BASE_URL ?>/modules/payment/api/export-history.php?<?= $esc(http_build_query($exportQuery)) ?>">
+            <i class="ti ti-file-spreadsheet" aria-hidden="true"></i><span>Export Excel (XLSX)</span>
+          </a>
+        <?php endif; ?>
       </div>
     <?php endif; ?>
   </header>
@@ -201,7 +211,10 @@ require_once ROOT_PATH . '/includes/layout-start.php';
     <form class="pms-panel pms-no-print" id="collectionReportFilters" method="get">
       <div class="pms-panel__head">
         <h2 class="pms-panel__title"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>Report Scope &amp; Filter Criteria</h2>
-        <a class="pms-panel__reset" href="<?= $esc($reportUrl) ?>"><i class="ti ti-restore" aria-hidden="true"></i>Quick Reset</a>
+        <div class="d-flex align-items-center gap-3">
+          <span class="small text-muted fw-semibold">PHT (UTC+8)</span>
+          <a class="pms-panel__reset" href="<?= $esc($reportUrl) ?>"><i class="ti ti-restore" aria-hidden="true"></i>Quick Reset</a>
+        </div>
       </div>
       <div class="pms-panel__body">
         <?php if ($filters['payment_method'] !== ''): ?><input type="hidden" name="payment_method" value="<?= $esc($filters['payment_method']) ?>"><?php endif; ?>
@@ -277,10 +290,11 @@ require_once ROOT_PATH . '/includes/layout-start.php';
           <?php endforeach; ?>
         </div>
       </div>
-      <div class="pms-table-wrap">
+      <div class="pms-table-wrap mgr-desktop-table">
         <table class="pms-table">
           <thead><tr><th>Transaction Date &amp; Time</th><th>TXN ID / OR Number</th><th>Student ID &amp; Name</th><th>Fee Category &amp; Breakdown</th><th>Channel &amp; Source</th><th class="is-end">Amount (PHP)</th><th class="is-center">Status</th><th class="is-center pms-no-print">Audit Action</th></tr></thead>
           <tbody>
+          <?php $mobileReportCards = []; ?>
           <?php foreach ($rows as $row):
               $when = new DateTimeImmutable((string) ($row['recorded_at'] ?: $row['created_at']), new DateTimeZone('Asia/Manila'));
               $format = static fn (mixed $value): string => $value ? (new DateTimeImmutable((string) $value, new DateTimeZone('Asia/Manila')))->format('M j, Y g:i A') . ' PHT' : '';
@@ -344,12 +358,33 @@ require_once ROOT_PATH . '/includes/layout-start.php';
               <td><?= pmsUiPill($methodTabs[$row['payment_method']] ?? (string) $row['payment_method'], 'info', $methodIcons[$row['payment_method']] ?? null) ?><span class="pms-table__sub"><?= $esc($source) ?></span></td>
               <td class="is-end"><?php if ($posted): ?><span class="pms-table__money">₱<?= number_format((float) $row['applied_amount'], 2) ?></span><?php elseif ($allocated): ?><span class="pms-table__muted">Not counted</span><span class="pms-table__sub"><?= $esc($peso($row['allocated_amount'])) ?> on balance</span><?php else: ?><span class="pms-table__muted">Not posted</span><?php endif; ?></td>
               <td class="is-center"><?= pmsUiPill($statusLabel, $statusTone, null, true) ?></td>
-              <td class="is-center pms-no-print"><button class="pms-link-button" type="button" data-pms-details="<?= $esc(json_encode($details, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)) ?>">View Details<i class="ti ti-arrow-up-right" aria-hidden="true"></i></button></td>
+              <td class="is-center pms-no-print"><button class="pms-link-button" type="button" data-pms-details="<?= $esc(json_encode($details, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)) ?>">View Voucher<i class="ti ti-arrow-up-right" aria-hidden="true"></i></button></td>
             </tr>
+            <?php $mobileReportCards[] = ['when' => $when->format('M j, Y · g:i A') . ' PHT', 'ref' => $reference, 'name' => (string) $row['full_name'], 'snum' => (string) $row['student_number'], 'method' => $methodTabs[$row['payment_method']] ?? (string) $row['payment_method'], 'amount' => $posted ? '₱' . number_format((float) $row['applied_amount'], 2) : ($allocated ? 'Not counted' : 'Not posted'), 'statusLabel' => $statusLabel, 'statusTone' => $statusTone, 'detailsJson' => json_encode($details, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)]; ?>
           <?php endforeach; ?>
           <?php if ($rows === []): ?><tr><td colspan="8" class="pms-table__empty">No transactions found for the selected filters.</td></tr><?php endif; ?>
           </tbody>
         </table>
+      </div>
+      <div class="mgr-mobile-cards" aria-label="Collection transactions mobile list">
+        <?php if ($mobileReportCards === []): ?>
+          <div class="pms-table__empty">No transactions found for the selected filters.</div>
+        <?php else: ?>
+          <?php foreach ($mobileReportCards as $mc): ?>
+            <div class="mgr-mobile-card">
+              <div class="mgr-mobile-card__row">
+                <strong class="mgr-tabular"><?= $esc($mc['ref']) ?></strong>
+                <?= pmsUiPill($mc['statusLabel'], $mc['statusTone'], null, true) ?>
+              </div>
+              <div class="fw-semibold mt-1"><?= $esc($mc['name']) ?> <small class="text-muted mgr-tabular">(<?= $esc($mc['snum']) ?>)</small></div>
+              <div class="mgr-mobile-card__meta"><?= $esc($mc['when']) ?> · <?= $esc($mc['method']) ?></div>
+              <div class="mgr-mobile-card__row mt-2">
+                <strong class="mgr-tabular"><?= $esc($mc['amount']) ?></strong>
+                <button class="pms-link-button pms-no-print" type="button" data-pms-details="<?= $esc($mc['detailsJson']) ?>">View Voucher<i class="ti ti-arrow-up-right" aria-hidden="true"></i></button>
+              </div>
+            </div>
+          <?php endforeach; ?>
+        <?php endif; ?>
       </div>
       <?= pmsUiPager($pagination, $pagerLink, [10, 25, 50], 'Collection transaction pages') ?>
     </section>
@@ -398,8 +433,9 @@ require_once ROOT_PATH . '/includes/layout-start.php';
       data-can-verify="<?= $ssCanVerifyClosing ? '1' : '0' ?>">
       <div class="pms-panel__head">
         <div>
-          <h2 class="pms-panel__title"><i class="ti ti-shopping-bag" aria-hidden="true"></i>Separated School Sales &amp; Daily Cash Closing Reconciliation (SS-BR-11 / SS-BR-12)</h2>
-          <p class="small text-muted mb-0">Strictly separated from Student Tuition &amp; Assessment collections.</p>
+          <span class="ss-scope-badge"><i class="ti ti-shopping-bag" aria-hidden="true"></i>SCHOOL SALES ONLY — Excludes Academic Tuition &amp; Fees</span>
+          <h2 class="pms-panel__title">School Sales &amp; Daily Cash Reconciliation Report (Non-Academic)</h2>
+          <p class="small text-muted mb-0">Strictly separated from Student Tuition &amp; Assessment collections (SS-BR-11 / SS-BR-12).</p>
         </div>
         <div class="d-flex flex-wrap gap-2 align-items-center">
           <input type="date" id="ssRepStart" class="form-control form-control-sm" value="<?= $esc($ssTodayPht) ?>" aria-label="School sales report start date">
@@ -420,5 +456,5 @@ require_once ROOT_PATH . '/includes/layout-start.php';
   <?php endif; ?>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=1"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=3"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>
