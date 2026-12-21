@@ -128,6 +128,9 @@ final class EnvServiceKeyStore implements ServiceKeyStore
         'concerns:read',
         'concerns:write',
         'concerns:availability:write',
+        'bank-recon:read',
+        'bank-recon:import',
+        'bank-recon:write',
     ];
 
     private const ID_PATTERN = '/^[a-z0-9][a-z0-9._-]{2,63}$/';
