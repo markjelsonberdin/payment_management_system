@@ -209,10 +209,15 @@ $toRow = min($offset + count($paymentList), $totalRows);
     </div>
 
     <?php if (isset($dbError)): ?>
-        <div class="alert alert-danger shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
-            <span><i class="ti ti-alert-triangle me-2" aria-hidden="true"></i><?= htmlspecialchars($dbError, ENT_QUOTES, 'UTF-8') ?></span>
-            <a class="btn btn-sm btn-outline-danger" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $currentPage]), ENT_QUOTES, 'UTF-8') ?>">Retry</a>
-        </div>
+        <section class="pms-panel mb-4" role="status">
+            <div class="payment-empty-state">
+                <i class="ti ti-alert-triangle" aria-hidden="true"></i>
+                <h2 class="h6 fw-bold mb-1">Unable to Load Payment History</h2>
+                <p class="small text-muted mb-3"><?= htmlspecialchars($dbError, ENT_QUOTES, 'UTF-8') ?></p>
+                <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $currentPage]), ENT_QUOTES, 'UTF-8') ?>">Retry</a>
+            </div>
+        </section>
+        <script>window.addEventListener('DOMContentLoaded', () => { if (window.smsPopup && typeof window.smsPopup.notify === 'function') window.smsPopup.notify('error', <?= json_encode($dbError, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>); });</script>
     <?php endif; ?>
 
     <div class="row g-3 mb-4">

@@ -327,14 +327,16 @@
     if (managerApp) {
         const closingApi = managerApp.dataset.closingApi || '';
         const csrfRef = { token: managerApp.dataset.csrf || '' };
+        const discBadge = document.getElementById('mgrBadgeDiscrepancies');
 
         const loadEscalations = async () => {
             const box = document.getElementById('managerCashClosingEscalationList');
             if (!box || !closingApi) return;
             try {
                 const rows = await apiGet(closingApi + '?action=list&status=DISCREPANCY_ESCALATED&limit=25');
+                if (discBadge) discBadge.textContent = (rows ? rows.length : 0) + ' Escalated';
                 if (!rows || !rows.length) {
-                    box.innerHTML = '<p class="text-muted mb-0">No escalated School Sales cash discrepancies awaiting Manager resolution.</p>';
+                    box.innerHTML = '<div class="text-center text-muted py-4"><i class="ti ti-circle-check d-block fs-3 mb-2" aria-hidden="true"></i><p class="mb-0">No escalated School Sales cash discrepancies awaiting Manager resolution.</p></div>';
                     return;
                 }
                 box.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Closing</th><th class="text-end">Expected</th><th class="text-end">Actual</th><th class="text-end">Variance</th><th>Officer Notes</th><th class="text-end">Manager Resolution</th></tr></thead><tbody>'
@@ -344,7 +346,7 @@
                         + '<td class="text-end">' + peso(r.actual_cash) + '</td>'
                         + '<td class="text-end text-danger fw-bold">' + peso(r.variance_amount) + '</td>'
                         + '<td class="small">' + esc(r.verification_remarks || '—') + '</td>'
-                        + '<td class="text-end"><div class="d-flex justify-content-end gap-1">'
+                        + '<td class="text-end"><div class="d-flex flex-wrap justify-content-end gap-1">'
                         + '<input type="text" class="form-control form-control-sm" style="max-width:210px" data-mgr-res-notes="' + Number(r.closing_id) + '" placeholder="Mandatory resolution remarks">'
                         + '<button type="button" class="btn btn-sm btn-primary" data-mgr-res-btn="' + Number(r.closing_id) + '">Resolve</button>'
                         + '</div></td></tr>').join('')
@@ -357,6 +359,13 @@
                         if (!notes) {
                             notify('warning', 'Resolution Remarks Required', 'Provide documented Manager resolution remarks.');
                             return;
+                        }
+                        if (window.smsPopup && typeof window.smsPopup.confirm === 'function') {
+                            const ok = await window.smsPopup.confirm({
+                                title: 'Resolve Escalated Cash Discrepancy',
+                                message: 'Record official Manager resolution for Daily Cash Closing #' + cid + '? This action is appended permanently to the audit log.'
+                            });
+                            if (!ok) return;
                         }
                         btn.disabled = true;
                         try {
@@ -383,6 +392,8 @@
             }
         };
 
+        const modal = document.getElementById('modalCashDiscrepancies');
+        if (modal) modal.addEventListener('shown.bs.modal', loadEscalations);
         loadEscalations();
     }
 })();

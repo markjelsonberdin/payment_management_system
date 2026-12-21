@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Auto-refresh JSON endpoint for Accounting Manager Financial Insights must not count as user activity.
+// Auto-refresh JSON endpoint for Accounting Manager Financial Oversight must not count as user activity.
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && stripos((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json') !== false) {
     define('SMS_PASSIVE_REQUEST', true);
 }
@@ -24,7 +24,7 @@ requirePaymentPermission('report.view');
 $cashierVoidEnabled = CashierSaleVoidService::enabled();
 
 // -----------------------------------------------------------------------------
-// 1. Financial Insights & Analytics Report (moved from Accounting Admin -> Manager)
+// 1. Financial Insights & Analytics Report (owned exclusively by Accounting Manager)
 // -----------------------------------------------------------------------------
 $isRefreshRequest = isset($_GET['format']) && $_GET['format'] === 'json';
 try {
@@ -46,7 +46,7 @@ try {
     $report = null;
     $dashboardError = $e->getMessage();
 } catch (Throwable $e) {
-    error_log('Accounting Manager financial insights dashboard: ' . $e->getMessage());
+    error_log('Accounting Manager financial oversight dashboard: ' . $e->getMessage());
     if ($isRefreshRequest) {
         http_response_code(500);
         header('Content-Type: application/json; charset=utf-8');
@@ -54,7 +54,7 @@ try {
         exit;
     }
     $report = null;
-    $dashboardError = 'Financial insights data is temporarily unavailable.';
+    $dashboardError = 'Financial oversight data is temporarily unavailable.';
 }
 
 // -----------------------------------------------------------------------------
@@ -92,10 +92,10 @@ try {
         $oversight['pending_bulk_runs'] = (int) $pdo->query("SELECT COUNT(*) FROM ready_billing_runs WHERE status IN ('SUBMITTED','RESUBMITTED')")->fetchColumn();
     }
     if ($mgrTblExists($pdo, 'billing_correction_requests')) {
-        $oversight['pending_corrections'] = (int) $pdo->query("SELECT COUNT(*) FROM billing_correction_requests WHERE status = 'PENDING_MANAGER_APPROVAL'")->fetchColumn();
+        $oversight['pending_corrections'] = (int) $pdo->query("SELECT COUNT(*) FROM billing_correction_requests WHERE status = 'PendingManagerReview'")->fetchColumn();
     }
     if ($mgrTblExists($pdo, 'cashier_sale_void_requests')) {
-        $oversight['pending_voids'] = (int) $pdo->query("SELECT COUNT(*) FROM cashier_sale_void_requests WHERE status = 'PENDING'")->fetchColumn();
+        $oversight['pending_voids'] = (int) $pdo->query("SELECT COUNT(*) FROM cashier_sale_void_requests WHERE status = 'Pending'")->fetchColumn();
     }
     if ($mgrTblExists($pdo, 'school_sales_daily_closings')) {
         $oversight['escalated_closings'] = (int) $pdo->query("SELECT COUNT(*) FROM school_sales_daily_closings WHERE status = 'DISCREPANCY_ESCALATED'")->fetchColumn();
@@ -113,14 +113,14 @@ try {
 }
 $totalPendingApprovals = $oversight['pending_bulk_runs'] + $oversight['pending_corrections'] + $oversight['pending_voids'] + $oversight['escalated_closings'];
 
-$pageTitle = 'Accounting Manager — Full Financial Oversight';
+$pageTitle = 'Financial Oversight — Accounting Manager';
 $activeModule = 'payment';
 $activePage = 'accounting_manager/dashboard';
 $loadChartJs = true;
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=5'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=6'];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
-    ['label' => 'Financial Oversight Dashboard', 'url' => null],
+    ['label' => 'Financial Oversight', 'url' => null],
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
@@ -129,195 +129,352 @@ renderBreadcrumbs($breadcrumbs);
 $scope = $report['scope'] ?? [];
 $filters = $report['filter_options'] ?? ['terms' => [], 'report_years' => []];
 $currentTerm = (string) ($scope['academic_year'] ?? '') . '|' . (string) ($scope['semester'] ?? '');
+$managerCsrf = csrfToken();
 ?>
 <main class="container-fluid payment-page pms-ui py-4 accounting-dashboard" id="accountingAdminDashboard"
       data-endpoint="<?= htmlspecialchars((string) strtok($_SERVER['REQUEST_URI'] ?? '', '?'), ENT_QUOTES, 'UTF-8') ?>">
 
-    <header class="accounting-dashboard__heading d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div>
-            <span class="pms-head__badge"><i class="ti ti-shield-check" aria-hidden="true"></i>RBAC scoped: Accounting Manager · Full Financial Insights &amp; Approvals</span>
-            <h1 class="h3 mb-1">Accounting Financial Overview &amp; Oversight</h1>
-            <p class="mb-0">Track institutional collections, balances, separated School Sales analytics, Student Credits, and decide Maker-Checker approvals.</p>
+    <!-- 1. Compact Header (MIS Admin icon-tile standard) -->
+    <header class="mgr-header">
+        <div class="mgr-header__title-group">
+            <span class="mgr-header__icon"><i class="ti ti-building-bank" aria-hidden="true"></i></span>
+            <div>
+                <div class="mgr-header__title-row">
+                    <h1>Financial Oversight</h1>
+                    <span class="mgr-sync-pill" id="accountingRefreshStatus" role="status" aria-live="polite">
+                        <span class="accounting-dashboard__live-dot" aria-hidden="true"></span>
+                        <span id="accountingSyncLabel">Synced</span>
+                    </span>
+                </div>
+                <p class="mgr-header__sub" id="accountingRefreshMessage">
+                    Last updated: <?= htmlspecialchars((string) ($report['generated_at'] ?? 'Pending'), ENT_QUOTES, 'UTF-8') ?> · Institutional Accounting View
+                </p>
+            </div>
         </div>
-        <nav class="d-flex flex-wrap gap-2" aria-label="Accounting Manager financial oversight">
-            <a class="btn btn-primary btn-sm" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php', ENT_QUOTES, 'UTF-8') ?>">Bulk Billing Queue (<?= $oversight['pending_bulk_runs'] ?>)</a>
-            <a class="btn btn-outline-primary btn-sm" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/collection-reporting-analytics.php', ENT_QUOTES, 'UTF-8') ?>">Collection &amp; Sales Reports</a>
-            <a class="btn btn-outline-primary btn-sm" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-history-ledger-system.php', ENT_QUOTES, 'UTF-8') ?>">Transaction History</a>
-            <a class="btn btn-outline-secondary btn-sm" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-concern-portal.php', ENT_QUOTES, 'UTF-8') ?>">Concerns (<?= $oversight['open_concerns_count'] ?>)</a>
-        </nav>
+        <div class="mgr-header__actions">
+            <button type="button" class="accounting-dashboard__refresh-button" id="accountingRefreshButton" title="Refresh financial oversight data" aria-label="Refresh financial oversight data">
+                <i class="ti ti-refresh" aria-hidden="true"></i>
+                <span>Refresh Data</span>
+            </button>
+            <a class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1 px-3 py-2" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/collection-reporting-analytics.php', ENT_QUOTES, 'UTF-8') ?>">
+                <i class="ti ti-file-download" aria-hidden="true"></i>
+                <span>Collection Reports</span>
+            </a>
+        </div>
     </header>
 
-    <!-- Manager Action & Credit Summary Bar (Production MIS Admin top-accent KPI style) -->
-    <section class="row g-3 mb-4" aria-label="Manager approval and credit summary">
-        <div class="col-12 col-md-4">
-            <div class="card h-100 pms-kpi-top-card <?= $totalPendingApprovals > 0 ? 'is-danger' : 'is-success' ?>">
-                <div class="card-body py-3">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                        <div class="small text-uppercase fw-bold text-muted">Pending Manager Approvals</div>
-                        <span class="payment-metric-icon"><i class="ti ti-checklist" aria-hidden="true"></i></span>
-                    </div>
-                    <div class="h4 fw-bold my-1 payment-table-money <?= $totalPendingApprovals > 0 ? 'text-danger' : 'text-dark' ?>"><?= number_format($totalPendingApprovals) ?></div>
-                    <div class="d-flex flex-wrap gap-1 small pms-kpi-foot">
-                        <span class="badge bg-light border">OR-05 Bulk: <?= $oversight['pending_bulk_runs'] ?></span>
-                        <span class="badge bg-light border">OR-03 Corrections: <?= $oversight['pending_corrections'] ?></span>
-                        <span class="badge bg-light border">OR-04 Voids: <?= $oversight['pending_voids'] ?></span>
-                        <span class="badge bg-light border">Cash Var: <?= $oversight['escalated_closings'] ?></span>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="col-12 col-md-4">
-            <div class="card h-100 pms-kpi-top-card is-info">
-                <div class="card-body py-3">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                        <div class="small text-uppercase fw-bold text-muted">Student Credit Pool (G-3)</div>
-                        <span class="payment-metric-icon"><i class="ti ti-wallet" aria-hidden="true"></i></span>
-                    </div>
-                    <div class="h4 fw-bold my-1 payment-table-money"><?= htmlspecialchars($fmtPeso($oversight['student_credit_pool']), ENT_QUOTES, 'UTF-8') ?></div>
-                    <div class="small text-muted pms-kpi-foot">Separate non-expiring overpayment ledger</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-12 col-md-4">
-            <div class="card h-100 pms-kpi-top-card is-neutral">
-                <div class="card-body py-3">
-                    <div class="d-flex justify-content-between align-items-start gap-2">
-                        <div class="small text-uppercase fw-bold text-muted">Open Payment Concerns</div>
-                        <span class="payment-metric-icon"><i class="ti ti-message-report" aria-hidden="true"></i></span>
-                    </div>
-                    <div class="h4 fw-bold my-1 payment-table-money"><?= number_format($oversight['open_concerns_count']) ?></div>
-                    <div class="small text-muted pms-kpi-foot">Read-only oversight of active student investigations</div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Full Financial Insights & Charts (owned exclusively by Accounting Manager) -->
     <?php if ($dashboardError !== null): ?>
-        <section class="pms-panel mb-4" aria-label="Financial insights status">
+        <section class="accounting-panel mb-4" aria-label="Financial oversight status">
             <div class="payment-empty-state">
                 <i class="ti ti-chart-bar-off" aria-hidden="true"></i>
-                <h2 class="h6 fw-bold mb-1">No Financial Cohort Selected Yet</h2>
+                <h2 class="h6 fw-bold mb-1">No Financial Cohort Available</h2>
                 <p class="small text-muted mb-0"><?= htmlspecialchars($dashboardError, ENT_QUOTES, 'UTF-8') ?></p>
             </div>
         </section>
     <?php else: ?>
-        <section class="accounting-dashboard__filters" aria-label="Dashboard filters">
-            <div class="accounting-dashboard__periods" role="group" aria-label="Collection period">
-                <?php foreach (['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month', 'year' => 'This Year', 'custom' => 'Custom Range'] as $periodKey => $periodLabel): ?>
-                    <button type="button" class="accounting-period-button<?= ($scope['period'] ?? 'today') === $periodKey ? ' is-active' : '' ?>" data-period="<?= $periodKey ?>" aria-pressed="<?= ($scope['period'] ?? 'today') === $periodKey ? 'true' : 'false' ?>"><?= $periodLabel ?></button>
-                <?php endforeach; ?>
+        <!-- 2. Unified Filter Bar -->
+        <section class="accounting-dashboard__filters" aria-label="Reporting filters">
+            <label class="accounting-dashboard__filter">
+                <span>Academic Term</span>
+                <select id="accountingAcademicYear" class="form-select form-select-sm"<?= empty($filters['terms']) ? ' disabled' : '' ?>>
+                    <?php if (empty($filters['terms'])): ?><option value="" selected>Academic terms unavailable</option><?php endif; ?>
+                    <?php foreach ($filters['terms'] as $term): $termValue = (string) $term['academic_year'] . '|' . (string) $term['semester']; ?>
+                        <option value="<?= htmlspecialchars($termValue, ENT_QUOTES, 'UTF-8') ?>" <?= $termValue === $currentTerm ? 'selected' : '' ?>>
+                            <?= htmlspecialchars('AY ' . (string) $term['academic_year'] . ' · ' . $term['semester'] . ' Sem', ENT_QUOTES, 'UTF-8') ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+
+            <div class="accounting-dashboard__periods-wrap">
+                <span class="accounting-dashboard__periods-label">Reporting Period</span>
+                <div class="accounting-dashboard__periods" role="group" aria-label="Collection period">
+                    <?php foreach (['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month', 'year' => 'This Year', 'custom' => 'Custom Range'] as $periodKey => $periodLabel): ?>
+                        <button type="button" class="accounting-period-button<?= ($scope['period'] ?? 'today') === $periodKey ? ' is-active' : '' ?>" data-period="<?= $periodKey ?>" aria-pressed="<?= ($scope['period'] ?? 'today') === $periodKey ? 'true' : 'false' ?>"><?= $periodLabel ?></button>
+                    <?php endforeach; ?>
+                </div>
             </div>
-            <label class="accounting-dashboard__filter"><span>Academic year</span><select id="accountingAcademicYear" class="form-select form-select-sm"<?= empty($filters['terms']) ? ' disabled' : '' ?>>
-                <?php if (empty($filters['terms'])): ?><option value="" selected>Academic terms unavailable</option><?php endif; ?>
-                <?php foreach ($filters['terms'] as $term): $termValue = (string) $term['academic_year'] . '|' . (string) $term['semester']; ?>
-                    <option value="<?= htmlspecialchars($termValue, ENT_QUOTES, 'UTF-8') ?>" <?= $termValue === $currentTerm ? 'selected' : '' ?>><?= htmlspecialchars((string) $term['academic_year'] . ' · ' . $term['semester'] . ' semester', ENT_QUOTES, 'UTF-8') ?></option>
-                <?php endforeach; ?>
-            </select></label>
-            <div class="accounting-dashboard__filter accounting-dashboard__custom-range"<?= ($scope['period'] ?? '') !== 'custom' ? ' hidden' : '' ?>><label><span>From</span><input type="date" id="accountingStartDate" class="form-control form-control-sm" value="<?= htmlspecialchars(substr((string) ($scope['start_at'] ?? ''), 0, 10), ENT_QUOTES, 'UTF-8') ?>"></label><label><span>To</span><input type="date" id="accountingEndDate" class="form-control form-control-sm" value="<?= htmlspecialchars(substr((string) (($scope['end_exclusive'] ?? '') ? date('Y-m-d', strtotime((string) $scope['end_exclusive'] . ' -1 day')) : ''), 0, 10), ENT_QUOTES, 'UTF-8') ?>"></label></div>
+
+            <div class="accounting-dashboard__custom-range"<?= ($scope['period'] ?? '') !== 'custom' ? ' hidden' : '' ?>>
+                <label><span>From</span><input type="date" id="accountingStartDate" class="form-control form-control-sm" value="<?= htmlspecialchars(substr((string) ($scope['start_at'] ?? ''), 0, 10), ENT_QUOTES, 'UTF-8') ?>"></label>
+                <label><span>To</span><input type="date" id="accountingEndDate" class="form-control form-control-sm" value="<?= htmlspecialchars(substr((string) (($scope['end_exclusive'] ?? '') ? date('Y-m-d', strtotime((string) $scope['end_exclusive'] . ' -1 day')) : ''), 0, 10), ENT_QUOTES, 'UTF-8') ?>"></label>
+            </div>
         </section>
 
-        <div class="accounting-dashboard__refresh" id="accountingRefreshStatus" role="status" aria-live="polite">
-            <span class="accounting-dashboard__live-dot" aria-hidden="true"></span><span id="accountingRefreshMessage">Current report data · refreshed <?= htmlspecialchars((string) ($report['generated_at'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
-            <button type="button" class="accounting-dashboard__refresh-button" id="accountingRefreshButton" title="Refresh dashboard data" aria-label="Refresh dashboard data"><i class="ti ti-refresh" aria-hidden="true"></i><span>Refresh now</span></button>
-        </div>
-        <div class="accounting-dashboard__warnings" id="accountingWarnings" aria-live="polite"></div>
-
-        <div id="accountingDashboardContent" class="accounting-dashboard__content mb-4" aria-busy="false">
+        <div id="accountingDashboardContent" aria-busy="false">
+            <!-- 3. 6 Financial KPI Cards (3x2 Desktop Grid) -->
             <section class="accounting-dashboard__kpis" id="accountingKpis" aria-label="Financial summary"></section>
-            <section class="accounting-panel accounting-progress" id="accountingProgress" hidden></section>
-            <div class="accounting-dashboard__grid">
-                <section class="accounting-panel" aria-labelledby="feeCategoryTitle"><div class="accounting-panel__heading"><div><h2 id="feeCategoryTitle">Collection by Fee Category</h2><p>Eligible fee allocations by verified category</p></div><i class="ti ti-category-2" aria-hidden="true"></i></div><div id="accountingFeeCategories" class="accounting-bars"></div><p class="accounting-panel__foot" id="accountingCategoryFoot"></p></section>
-                <section class="accounting-panel" aria-labelledby="movementTitle"><div class="accounting-panel__heading"><div><h2 id="movementTitle">Collection Movement</h2><p id="accountingMovementSub">By verified date (selected period)</p></div><div class="d-flex align-items-center gap-3 small fw-semibold" aria-label="Collection movement legend"><span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#1E3A8A;display:inline-block;"></span>Digital</span><span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#B4C6FC;display:inline-block;"></span>Cash</span></div></div><div class="accounting-chart-wrap" id="accountingMovementWrap"><canvas id="accountingMovementChart" aria-label="Collection movement chart"></canvas></div><p id="accountingMovementState" class="accounting-panel__foot" hidden></p></section>
-                <section class="accounting-panel" aria-labelledby="salesTitle"><div class="accounting-panel__heading"><div><h2 id="salesTitle">School Sales Catalog</h2><p>Completed merchandise sales by sale date, separate from academic fees</p></div><span class="accounting-panel__total" id="accountingSalesTotal">Unavailable</span></div><div class="accounting-donut-layout"><div class="accounting-donut-wrap"><canvas id="accountingSalesChart" aria-label="School sales categories chart"></canvas><div class="accounting-donut-center" id="accountingSalesCenter"></div></div><div class="accounting-legend" id="accountingSalesLegend"></div></div><p class="accounting-panel__foot" id="accountingSalesDisclosure"></p></section>
-                <section class="accounting-panel" aria-labelledby="methodsTitle"><div class="accounting-panel__heading"><div><h2 id="methodsTitle">Payment Methods Distribution</h2><p>Allocation-level classification; Unclassified remains visible</p></div></div><div class="accounting-donut-layout"><div class="accounting-donut-wrap"><canvas id="accountingMethodsChart" aria-label="Payment methods chart"></canvas><div class="accounting-donut-center" id="accountingMethodsCenter"></div></div><div class="accounting-legend" id="accountingMethodsLegend"></div></div><p class="accounting-panel__foot" id="accountingMethodsFoot"></p></section>
-            </div>
-            <div class="accounting-dashboard__bottom-grid">
-                <section class="accounting-panel accounting-recent" aria-labelledby="recentTitle"><div class="accounting-panel__heading"><div><h2 id="recentTitle">Recent Verified Collections</h2><p>Academic payment allocations in the selected period</p></div></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Verified</th><th>Student / Payer</th><th>Category</th><th>Method</th><th class="text-end">Amount</th><th>Status</th></tr></thead><tbody id="accountingRecentRows"></tbody></table></div></section>
-                <aside class="accounting-panel accounting-source" aria-labelledby="sourceTitle"><div class="accounting-panel__heading"><div><h2 id="sourceTitle">Data Sources &amp; Freshness</h2><p>Read-only report basis</p></div><i class="ti ti-database" aria-hidden="true"></i></div><dl id="accountingSourceDetails"></dl></aside>
-            </div>
+
+            <!-- 4. Asymmetric 7/5 Bento Analytics Grid -->
+            <section class="mgr-bento-grid" id="accountingBentoGrid" aria-label="Collections analytics">
+                <!-- Left (7 cols): Assessment vs Collections Progress + Collection by Fee Category -->
+                <div class="accounting-panel d-flex flex-column justify-content-between">
+                    <div id="accountingProgress"></div>
+                    <div class="mgr-divider-section">
+                        <h3 class="mgr-sublabel">Collection by Fee Category</h3>
+                        <div id="accountingFeeCategories" class="accounting-bars"></div>
+                        <p class="accounting-panel__foot" id="accountingCategoryFoot"></p>
+                    </div>
+                </div>
+
+                <!-- Right (5 cols): Payment Methods Distribution + Collection Movement -->
+                <div class="mgr-bento-right">
+                    <div class="accounting-panel" aria-labelledby="methodsTitle">
+                        <div class="accounting-panel__heading">
+                            <div>
+                                <h2 id="methodsTitle">Payment Methods Distribution</h2>
+                                <p>Share of verified academic collections by channel</p>
+                            </div>
+                        </div>
+                        <div id="accountingMethodsList" class="mgr-method-list"></div>
+                        <p class="accounting-panel__foot" id="accountingMethodsFoot"></p>
+                    </div>
+
+                    <div class="accounting-panel flex-grow-1 d-flex flex-column justify-content-between" aria-labelledby="movementTitle">
+                        <div class="accounting-panel__heading">
+                            <div>
+                                <h2 id="movementTitle">Collection Movement</h2>
+                                <p id="accountingMovementSub">By verified date (selected period)</p>
+                            </div>
+                            <div class="d-flex align-items-center gap-3 small fw-semibold" aria-label="Collection movement legend">
+                                <span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#1E3A8A;display:inline-block;"></span>Digital</span>
+                                <span class="d-inline-flex align-items-center gap-1"><span style="width:9px;height:9px;border-radius:50%;background:#B4C6FC;display:inline-block;"></span>Cash</span>
+                            </div>
+                        </div>
+                        <div class="accounting-chart-wrap" id="accountingMovementWrap">
+                            <canvas id="accountingMovementChart" aria-label="Collection movement chart"></canvas>
+                        </div>
+                        <p id="accountingMovementState" class="accounting-panel__foot" hidden></p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5. Dual Operational Row (6/6: School Sales Summary Table + Data Sources & Freshness) -->
+            <section class="mgr-dual-grid" aria-label="School sales and ledger freshness">
+                <div class="accounting-panel" aria-labelledby="salesTitle">
+                    <div class="accounting-panel__heading">
+                        <div>
+                            <h2 id="salesTitle">School Sales Summary</h2>
+                            <p id="accountingSalesDisclosure">School Sales is separate and based on sold date</p>
+                        </div>
+                        <span class="accounting-panel__pill" id="accountingSalesTotal">Non-Academic</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Category</th>
+                                    <th class="text-end">Units</th>
+                                    <th class="text-end">Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody id="accountingSchoolSalesBody">
+                                <tr><td colspan="3" class="text-muted text-center py-3">Loading school sales summary…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="accounting-panel" aria-labelledby="sourceTitle">
+                    <div class="accounting-panel__heading">
+                        <div>
+                            <h2 id="sourceTitle">Data Sources &amp; Freshness</h2>
+                            <p>Read-only ledger verification status across channels</p>
+                        </div>
+                        <i class="ti ti-shield-check text-success fs-5" aria-hidden="true"></i>
+                    </div>
+                    <div class="mgr-sources-grid" id="accountingSourceDetails"></div>
+                    <p class="accounting-panel__foot" id="accountingSourceFoot"></p>
+                </div>
+            </section>
+
+            <!-- 6. Recent Verified Collections (Desktop Table + Mobile Stacked Cards) -->
+            <section class="accounting-panel accounting-recent" aria-labelledby="recentTitle">
+                <div class="accounting-panel__heading">
+                    <div>
+                        <h2 id="recentTitle">Recent Verified Collections</h2>
+                        <p>Verified academic payment allocations in the selected period</p>
+                    </div>
+                    <a class="btn btn-outline-primary btn-sm" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-history-ledger-system.php', ENT_QUOTES, 'UTF-8') ?>">Full History</a>
+                </div>
+                <div class="table-responsive mgr-desktop-table">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Verified Date/Time</th>
+                                <th>Student / Payer</th>
+                                <th>Category</th>
+                                <th>Method</th>
+                                <th class="text-end">Amount</th>
+                                <th class="text-end">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="accountingRecentRows"></tbody>
+                    </table>
+                </div>
+                <div class="mgr-mobile-cards" id="accountingRecentMobile"></div>
+            </section>
         </div>
     <?php endif; ?>
 
-    <!-- Maker-Checker Approval Queues -->
-    <section class="card border-0 shadow-sm mt-4" id="managerReadyRunsWidget"
-        data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/ready-to-bill.php', ENT_QUOTES, 'UTF-8') ?>"
-        data-queue-url="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php', ENT_QUOTES, 'UTF-8') ?>">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+    <!-- 7. Bottom Section — Manager's Pending Approvals & Task Reminders (100% Live) -->
+    <section class="mgr-reminders-shell mt-4" id="managerTaskReminders" aria-labelledby="mgrRemindersTitle">
+        <div class="mgr-reminders-head">
             <div>
-                <h2 class="h5 mb-1">Pending Bulk Billing Approvals (OR-05)</h2>
-                <p class="small text-muted mb-0">Submitted and resubmitted runs awaiting independent Manager review.</p>
+                <h2 id="mgrRemindersTitle">Manager's Pending Approvals &amp; Task Reminders</h2>
+                <p>Actionable governance tasks awaiting Accounting Manager sign-off · <?= number_format($totalPendingApprovals) ?> total pending</p>
             </div>
-            <a class="btn btn-outline-primary btn-sm" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php', ENT_QUOTES, 'UTF-8') ?>">Open Full Review Queue</a>
+            <div class="mgr-reminders-meta">
+                <span class="mgr-oversight-chip" title="Separate non-expiring student overpayment credit pool">
+                    <i class="ti ti-wallet text-primary" aria-hidden="true"></i>
+                    <span>Student Credit Pool (G-3): <strong><?= htmlspecialchars($fmtPeso($oversight['student_credit_pool']), ENT_QUOTES, 'UTF-8') ?></strong></span>
+                </span>
+                <a class="mgr-oversight-chip" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-concern-portal.php', ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="ti ti-message-report" aria-hidden="true"></i>
+                    <span>Open Concerns (Read-Only): <strong><?= number_format($oversight['open_concerns_count']) ?></strong></span>
+                </a>
+            </div>
         </div>
-        <div class="card-body" id="managerReadyRunsBody" aria-live="polite">Loading pending Bulk Billing runs…</div>
-    </section>
 
-    <section class="card border-0 shadow-sm mt-4">
-        <div class="card-header bg-white"><h2 class="h5 mb-1">Cashier School Sale Void Requests (OR-04)</h2><p class="small text-muted mb-0">Approve or reject full-line School Sale cash-refund requests. The requesting Cashier executes only after approval.</p></div>
-        <div class="card-body">
-            <?php if ($cashierVoidEnabled): ?>
-                <div id="cashierVoidApprovalApp" data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sale-voids.php', ENT_QUOTES, 'UTF-8') ?>" data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
-                    <div id="cashierVoidApprovalNotice" class="small mb-2" aria-live="polite"></div>
-                    <div id="cashierVoidApprovalList" aria-live="polite">Loading Cashier void requests…</div>
+        <div class="mgr-reminders-grid">
+            <!-- Reminder 1: OR-05 Bulk Billing Approvals -->
+            <article class="mgr-reminder-card <?= $oversight['pending_bulk_runs'] > 0 ? 'has-pending' : '' ?>"
+                     id="managerBulkReminderCard"
+                     data-ready-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/ready-to-bill.php', ENT_QUOTES, 'UTF-8') ?>">
+                <div>
+                    <div class="mgr-reminder-card__top">
+                        <span class="mgr-reminder-card__code">OR-05 · Bulk Billing</span>
+                        <span class="mgr-reminder-card__count" id="mgrBadgeBulkRuns"><?= $oversight['pending_bulk_runs'] ?> Pending</span>
+                    </div>
+                    <h3>Bulk Billing Approvals</h3>
+                    <p><?= $oversight['pending_bulk_runs'] > 0 ? 'Submitted or resubmitted student assessment runs awaiting Manager approval before posting.' : 'All bulk billing assessment runs are currently reviewed.' ?></p>
                 </div>
-            <?php else: ?>
-                <p class="small text-muted mb-0">Cashier item voids are disabled until the C4 schema preflight passes and <code>PAYMENT_SCHOOL_SALES_VOID_ENABLED=true</code> is enabled.</p>
-            <?php endif; ?>
+                <a class="btn <?= $oversight['pending_bulk_runs'] > 0 ? 'btn-primary' : 'btn-outline-primary' ?> btn-sm w-100" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php', ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="ti ti-checklist me-1" aria-hidden="true"></i>Review Bulk Billing Queue
+                </a>
+            </article>
+
+            <!-- Reminder 2: OR-03 Billing Corrections (opens Modal Workspace) -->
+            <article class="mgr-reminder-card <?= $oversight['pending_corrections'] > 0 ? 'has-pending' : '' ?>">
+                <div>
+                    <div class="mgr-reminder-card__top">
+                        <span class="mgr-reminder-card__code">OR-03 · Adjustments</span>
+                        <span class="mgr-reminder-card__count" id="mgrBadgeCorrections"><?= $oversight['pending_corrections'] ?> Pending</span>
+                    </div>
+                    <h3>Billing Correction Requests</h3>
+                    <p><?= $oversight['pending_corrections'] > 0 ? 'Officer-submitted posted financial correction requests awaiting Maker-Checker decision.' : 'No posted billing corrections are pending approval.' ?></p>
+                </div>
+                <button type="button" class="btn <?= $oversight['pending_corrections'] > 0 ? 'btn-primary' : 'btn-outline-primary' ?> btn-sm w-100" data-bs-toggle="modal" data-bs-target="#modalBillingCorrections">
+                    <i class="ti ti-edit-circle me-1" aria-hidden="true"></i>Review Corrections
+                </button>
+            </article>
+
+            <!-- Reminder 3: OR-04 Cashier School Sale Voids (opens Modal Workspace) -->
+            <article class="mgr-reminder-card <?= $oversight['pending_voids'] > 0 ? 'has-pending' : '' ?>">
+                <div>
+                    <div class="mgr-reminder-card__top">
+                        <span class="mgr-reminder-card__code">OR-04 · Cashier Control</span>
+                        <span class="mgr-reminder-card__count" id="mgrBadgeVoids"><?= $oversight['pending_voids'] ?> Pending</span>
+                    </div>
+                    <h3>Cashier School Sale Voids</h3>
+                    <p><?= $cashierVoidEnabled ? ($oversight['pending_voids'] > 0 ? 'Full-line School Sale cash refund requests waiting for Manager approval.' : 'No Cashier School Sale void requests pending.') : 'School Sale void workflow is currently disabled by configuration.' ?></p>
+                </div>
+                <button type="button" class="btn <?= $oversight['pending_voids'] > 0 ? 'btn-primary' : 'btn-outline-primary' ?> btn-sm w-100" data-bs-toggle="modal" data-bs-target="#modalCashierVoids">
+                    <i class="ti ti-receipt-refund me-1" aria-hidden="true"></i>Review Void Requests
+                </button>
+            </article>
+
+            <!-- Reminder 4: SS-BR-11 Escalated Cash Discrepancies (opens Modal Workspace) -->
+            <article class="mgr-reminder-card <?= $oversight['escalated_closings'] > 0 ? 'has-urgent' : '' ?>">
+                <div>
+                    <div class="mgr-reminder-card__top">
+                        <span class="mgr-reminder-card__code">SS-BR-11 · Cash Closing</span>
+                        <span class="mgr-reminder-card__count" id="mgrBadgeDiscrepancies"><?= $oversight['escalated_closings'] ?> Escalated</span>
+                    </div>
+                    <h3>Escalated Cash Discrepancies</h3>
+                    <p><?= $oversight['escalated_closings'] > 0 ? 'Officer-escalated daily School Sales cash variances requiring documented Manager resolution.' : 'No escalated cash closing discrepancies at this time.' ?></p>
+                </div>
+                <button type="button" class="btn <?= $oversight['escalated_closings'] > 0 ? 'btn-danger' : 'btn-outline-primary' ?> btn-sm w-100" data-bs-toggle="modal" data-bs-target="#modalCashDiscrepancies">
+                    <i class="ti ti-scale me-1" aria-hidden="true"></i>Resolve Discrepancies
+                </button>
+            </article>
         </div>
     </section>
 
-    <section class="card border-0 shadow-sm mt-4" id="billingCorrectionApprovalApp"
-        data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/billing-corrections.php', ENT_QUOTES, 'UTF-8') ?>"
-        data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
-        <div class="card-header bg-white">
-            <h2 class="h5 mb-1">Billing Correction Requests (OR-03)</h2>
-            <p class="small text-muted mb-0">Review Officer-submitted posted financial correction requests.</p>
+    <!-- Modal 1: OR-03 Billing Correction Requests -->
+    <div class="modal fade mgr-modal" id="modalBillingCorrections" tabindex="-1" aria-labelledby="modalBillingCorrectionsLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h2 class="modal-title h5 mb-0" id="modalBillingCorrectionsLabel">Billing Correction Requests (OR-03)</h2>
+                        <p class="small text-muted mb-0">Review Officer-submitted posted financial corrections. Every decision requires documented remarks.</p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="billingCorrectionApprovalApp"
+                     data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/billing-corrections.php', ENT_QUOTES, 'UTF-8') ?>"
+                     data-csrf="<?= htmlspecialchars($managerCsrf, ENT_QUOTES, 'UTF-8') ?>">
+                    <div id="billingCorrectionApprovalNotice" class="small mb-2" aria-live="polite"></div>
+                    <div id="billingCorrectionApprovalList" aria-live="polite">Loading correction requests…</div>
+                </div>
+            </div>
         </div>
-        <div class="card-body">
-            <div id="billingCorrectionApprovalNotice" class="small mb-2" aria-live="polite"></div>
-            <div id="billingCorrectionApprovalList" aria-live="polite">Loading correction requests…</div>
-        </div>
-    </section>
+    </div>
 
-    <section class="card border-0 shadow-sm mt-4" id="managerCashClosingEscalationApp"
-        data-closing-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sales-daily-closing.php', ENT_QUOTES, 'UTF-8') ?>"
-        data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
-        <div class="card-header bg-white">
-            <h2 class="h5 mb-1">Escalated School Sales Cash Discrepancies (SS-BR-11)</h2>
-            <p class="small text-muted mb-0">Resolve Officer-escalated daily cash closing variances with mandatory documented remarks.</p>
+    <!-- Modal 2: OR-04 Cashier School Sale Void Requests -->
+    <div class="modal fade mgr-modal" id="modalCashierVoids" tabindex="-1" aria-labelledby="modalCashierVoidsLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h2 class="modal-title h5 mb-0" id="modalCashierVoidsLabel">Cashier School Sale Void Requests (OR-04)</h2>
+                        <p class="small text-muted mb-0">Approve or reject full-line School Sale cash-refund requests. The requesting Cashier executes only after approval.</p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <?php if ($cashierVoidEnabled): ?>
+                        <div id="cashierVoidApprovalApp"
+                             data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sale-voids.php', ENT_QUOTES, 'UTF-8') ?>"
+                             data-csrf="<?= htmlspecialchars($managerCsrf, ENT_QUOTES, 'UTF-8') ?>">
+                            <div id="cashierVoidApprovalNotice" class="small mb-2" aria-live="polite"></div>
+                            <div id="cashierVoidApprovalList" aria-live="polite">Loading Cashier void requests…</div>
+                        </div>
+                    <?php else: ?>
+                        <p class="small text-muted mb-0">Cashier item voids are disabled until <code>PAYMENT_SCHOOL_SALES_VOID_ENABLED=true</code> is enabled.</p>
+                    <?php endif; ?>
+                </div>
+            </div>
         </div>
-        <div class="card-body">
-            <div id="managerCashClosingEscalationList" aria-live="polite">Loading escalated discrepancies…</div>
+    </div>
+
+    <!-- Modal 3: SS-BR-11 Escalated Cash Discrepancies -->
+    <div class="modal fade mgr-modal" id="modalCashDiscrepancies" tabindex="-1" aria-labelledby="modalCashDiscrepanciesLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h2 class="modal-title h5 mb-0" id="modalCashDiscrepanciesLabel">Escalated School Sales Cash Discrepancies (SS-BR-11)</h2>
+                        <p class="small text-muted mb-0">Resolve Officer-escalated daily cash closing variances with mandatory documented remarks.</p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="managerCashClosingEscalationApp"
+                     data-closing-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sales-daily-closing.php', ENT_QUOTES, 'UTF-8') ?>"
+                     data-csrf="<?= htmlspecialchars($managerCsrf, ENT_QUOTES, 'UTF-8') ?>">
+                    <div id="managerCashClosingEscalationList" aria-live="polite">Loading escalated discrepancies…</div>
+                </div>
+            </div>
         </div>
-    </section>
+    </div>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <?php if ($report !== null): ?>
 <script>window.ACCOUNTING_ADMIN_DASHBOARD_BOOTSTRAP = <?= json_encode($report, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
-<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-admin-dashboard.js?v=2', ENT_QUOTES, 'UTF-8') ?>" defer></script>
+<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-admin-dashboard.js?v=3', ENT_QUOTES, 'UTF-8') ?>" defer></script>
 <?php endif; ?>
-<script>
-(() => {
-    'use strict';
-    const root = document.getElementById('managerReadyRunsWidget');
-    const body = document.getElementById('managerReadyRunsBody');
-    if (!root || !body) return;
-    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    fetch(root.dataset.api + '?action=runs&status=SUBMITTED,RESUBMITTED&page=1&page_size=10', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
-        .then(r => r.json())
-        .then(json => {
-            if (!json.ok) throw new Error(json.message || 'Unable to load pending runs.');
-            const runs = json.data?.runs || [];
-            if (!runs.length) { body.innerHTML = '<p class="text-muted mb-0">No Bulk Billing runs are waiting for Manager approval.</p>'; return; }
-            body.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Run</th><th>Status</th><th>Submitted By</th><th class="text-end">Total</th><th>Expires</th><th class="text-end">Action</th></tr></thead><tbody>'
-                + runs.map(r => `<tr><td><strong>#${r.run_id}</strong> (v${r.revision_no})</td><td><span class="badge text-bg-secondary">${esc(r.status)}</span></td><td>${esc(r.submitted_by_name_snapshot || ('User #' + (r.submitted_by || r.actor_id)))}</td><td class="text-end">₱${esc(window.SMS2MoneyFormat.formatDecimal(r.summary?.total_amount ?? '0.00'))}</td><td><small>${esc(r.expires_at || '—')}</small></td><td class="text-end"><a class="btn btn-primary btn-sm" href="${esc(root.dataset.queueUrl)}">Review</a></td></tr>`).join('')
-                + '</tbody></table></div>';
-        })
-        .catch(err => { body.innerHTML = `<p class="text-danger mb-0">${esc(err.message)}</p>`; });
-})();
-</script>
-<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=1"></script><?php endif; ?>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=1"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=1"></script>
+<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=2"></script><?php endif; ?>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=2"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=2"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

@@ -39,7 +39,7 @@ aliases:
 | **Phase 8** | Bank Reconciliation Service (`services/bank-reconciliation`) | ✅ Complete | [[PHASE_0_BUSINESS_RULE_COMPLIANCE\|Business Rules Compliance]] |
 | **Phase 9** | School Sales Service (`services/school-sales`) | ✅ Complete | [[PHASE_0_BUSINESS_RULE_COMPLIANCE\|Business Rules Compliance]] |
 | **Phase 10** | Reporting & Analytics Service (`services/reporting` — `SELECT`-only) | ✅ Complete | [[PROPOSED_MICROSERVICES_ARCHITECTURE\|ADR-001 Architecture]] |
-| **Phase 11** | Complete Frontend Integration & Responsive UI/UX | ⏳ Next | [[PHASE_0_FRONTEND_AUDIT\|Frontend Audit]] |
+| **Phase 11** | Complete Frontend Integration & Responsive UI/UX (`11A Manager ✅` · `11B Admin ⏳` · `11C Officer` · `11D Cashier` · `11E Cross-Portal`) | 🚧 In Progress | [[PHASE_0_FRONTEND_AUDIT\|Frontend Audit]] |
 | **Phase 12** | Full System Testing & Staging UAT (5 E2E Workflows) | ⬜ Pending | [[PHASE_0_RISK_REGISTER\|Risk Register]] |
 | **Phase 13** | Production Deployment & Cutover to `origin/main` | ⬜ Final Gate | [[DATABASE_PRESERVATION_PLAN\|Database Preservation Plan]] |
 
@@ -79,5 +79,10 @@ flowchart LR
 > - [x] Phase 9: School Sales Service (`services/school-sales`)
 > - [x] Phase 10: Reporting Service (`services/reporting`)
 > - [ ] Phase 11: Complete Frontend Integration & Zero-Banner Legacy Cleanup
+>   - [x] Phase 11A: Accounting Manager Portal (Financial Oversight + Bottom Task Reminders & Modals)
+>   - [ ] Phase 11B: Accounting Admin Portal (Audit → Approval → Implementation)
+>   - [ ] Phase 11C: Accounting Officer Portal (Audit → Approval → Implementation)
+>   - [ ] Phase 11D: Cashier Portal (Audit → Approval → Implementation)
+>   - [ ] Phase 11E: Cross-Portal Consistency, Responsiveness & Regression
 > - [ ] Phase 12: 5 End-to-End Workflows & Backup-Restore Drill on Staging
 > - [ ] Phase 13: Production Backup, `D-4` Least-Privilege Cutover & `₱0.00` Parity Verification

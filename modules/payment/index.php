@@ -84,7 +84,7 @@ renderBreadcrumbs($breadcrumbs);
     <div class="page-header">
         <div>
         <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>Module overview</span>
-        <h1><?= htmlspecialchars($role === 'accounting_admin' ? 'Accounting Admin' : 'Payment Management', ENT_QUOTES, 'UTF-8') ?></h1>
+        <h1><?= htmlspecialchars($role === 'accounting_manager' ? 'Accounting Manager' : ($role === 'accounting_admin' ? 'Accounting Admin' : 'Payment Management'), ENT_QUOTES, 'UTF-8') ?></h1>
         <p>Select a payment module to get started.</p>
         </div>
     </div>

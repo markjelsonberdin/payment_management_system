@@ -4,19 +4,29 @@
   if (!app) return;
   const list = document.getElementById('billingCorrectionApprovalList');
   const notice = document.getElementById('billingCorrectionApprovalNotice');
-  const moneyFmt = window.SMS2MoneyFormat;
+  const badge = document.getElementById('mgrBadgeCorrections');
+  const moneyFmt = window.SMS2MoneyFormat || null;
   const popup = window.smsPopup || null;
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  const money = value => '₱' + (moneyFmt ? moneyFmt.formatDecimal(String(value ?? '0.00')) : String(value ?? '0.00'));
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const money = (value) => '₱' + (moneyFmt && typeof moneyFmt.formatDecimal === 'function' ? moneyFmt.formatDecimal(String(value ?? '0.00')) : String(value ?? '0.00'));
   const notify = (type, msg) => {
     if (popup && typeof popup.notify === 'function') popup.notify(type, msg);
-    notice.textContent = msg;
+    if (notice) {
+      notice.textContent = msg;
+      notice.className = 'small mb-2 ' + (type === 'error' ? 'text-danger' : type === 'warning' ? 'text-warning' : 'text-success');
+    }
+  };
+  const confirmAction = async (title, message) => {
+    if (popup && typeof popup.confirm === 'function') {
+      return await popup.confirm({ title, message });
+    }
+    return true;
   };
   const call = async (action, payload = {}) => {
     const response = await fetch(app.dataset.api, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': app.dataset.csrf },
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': app.dataset.csrf },
       body: JSON.stringify({ action, ...payload })
     });
     const body = await response.json();
@@ -26,14 +36,18 @@
   };
 
   const load = async () => {
-    list.textContent = 'Loading OR-03 correction requests…';
+    list.innerHTML = '<p class="text-muted small mb-0">Loading OR-03 correction requests…</p>';
     try {
       const rows = await call('list_pending', { limit: 50 });
+      if (badge) {
+        const pendingCount = rows.filter((r) => r.status === 'PendingManagerReview').length;
+        badge.textContent = `${pendingCount} Pending`;
+      }
       if (!rows.length) {
-        list.innerHTML = '<p class="text-muted mb-0">No pending or awaiting-posting OR-03 billing correction requests.</p>';
+        list.innerHTML = '<div class="text-center text-muted py-4"><i class="ti ti-circle-check d-block fs-3 mb-2" aria-hidden="true"></i><p class="mb-0">No pending or awaiting-posting OR-03 billing correction requests.</p></div>';
         return;
       }
-      const html = rows.map(r => {
+      const html = rows.map((r) => {
         const isAwaitingPost = r.status === 'ApprovedPendingPosting';
         let creditNote = '';
         try {
@@ -43,29 +57,40 @@
           }
         } catch (_) {}
         return '<tr>' +
-          '<td>#' + esc(r.correction_request_id) + '<small class="d-block text-muted">' + esc(r.source_module || 'BILLING') + ' · ' + esc(r.status) + '</small></td>' +
+          '<td><strong>#' + esc(r.correction_request_id) + '</strong><small class="d-block text-muted">' + esc(r.source_module || 'BILLING') + ' · ' + esc(r.status) + '</small></td>' +
           '<td>' + esc(r.student_number) + '<small class="d-block text-muted">' + esc(r.full_name) + '</small></td>' +
           '<td>' + esc(r.fee_name_snapshot) + '<small class="d-block text-muted">Item #' + esc(r.billing_item_id) + ' · Billing #' + esc(r.billing_id) + '</small></td>' +
-          '<td>' + money(r.original_amount) + '<small class="d-block text-muted">Paid ' + money(r.original_paid_amount) + '</small></td>' +
-          '<td>' + money(r.requested_amount) + '<small class="d-block text-muted">Delta ' + money(r.requested_delta) + '</small>' + creditNote + '</td>' +
-          '<td class="text-wrap" style="min-width:180px">' + esc(r.reason) + '<small class="d-block text-muted">Ref: ' + esc(r.evidence_reference || '—') + '</small></td>' +
+          '<td class="text-end">' + money(r.original_amount) + '<small class="d-block text-muted">Paid ' + money(r.original_paid_amount) + '</small></td>' +
+          '<td class="text-end fw-semibold">' + money(r.requested_amount) + '<small class="d-block text-muted">Delta ' + money(r.requested_delta) + '</small>' + creditNote + '</td>' +
+          '<td class="text-wrap small" style="min-width:180px">' + esc(r.reason) + '<small class="d-block text-muted">Ref: ' + esc(r.evidence_reference || '—') + '</small></td>' +
           '<td>' + esc(r.requested_by_name) + '</td>' +
-          '<td>' + (isAwaitingPost
+          '<td style="min-width:220px">' + (isAwaitingPost
             ? '<button type="button" class="btn btn-sm btn-primary" data-post-id="' + esc(r.correction_request_id) + '">Post Adjustment</button>'
-            : '<input type="text" class="form-control form-control-sm mb-1" data-reason-for="' + esc(r.correction_request_id) + '" maxlength="500" placeholder="Decision reason (required)">' +
-              '<button type="button" class="btn btn-sm btn-primary me-1" data-decision="approve" data-id="' + esc(r.correction_request_id) + '">Approve &amp; Post</button>' +
-              '<button type="button" class="btn btn-sm btn-outline-danger" data-decision="reject" data-id="' + esc(r.correction_request_id) + '">Reject</button>') +
+            : '<input type="text" class="form-control form-control-sm mb-2" data-reason-for="' + esc(r.correction_request_id) + '" maxlength="500" placeholder="Decision reason (required)">' +
+              '<div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-primary" data-decision="approve" data-id="' + esc(r.correction_request_id) + '">Approve &amp; Post</button>' +
+              '<button type="button" class="btn btn-sm btn-outline-danger" data-decision="reject" data-id="' + esc(r.correction_request_id) + '">Reject</button></div>') +
           '</td>' +
           '</tr>';
       }).join('');
-      list.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Request</th><th>Student</th><th>Billing Item</th><th>Current</th><th>Requested</th><th>Reason &amp; Evidence</th><th>Maker</th><th>Decision</th></tr></thead><tbody>' + html + '</tbody></table></div>';
+      list.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Request</th><th>Student</th><th>Billing Item</th><th class="text-end">Current</th><th class="text-end">Requested</th><th>Reason &amp; Evidence</th><th>Maker</th><th>Decision</th></tr></thead><tbody>' + html + '</tbody></table></div>';
 
-      list.querySelectorAll('[data-decision]').forEach(button => button.addEventListener('click', async () => {
+      list.querySelectorAll('[data-decision]').forEach((button) => button.addEventListener('click', async () => {
         const id = Number(button.dataset.id);
         const decision = button.dataset.decision;
         const reasonInput = list.querySelector('[data-reason-for="' + id + '"]');
         const decisionReason = (reasonInput ? reasonInput.value : '').trim();
-        if (!decisionReason) { notify('error', 'A decision reason is required.'); if (reasonInput) reasonInput.focus(); return; }
+        if (!decisionReason) {
+          notify('warning', 'A decision reason is required.');
+          if (reasonInput) reasonInput.focus();
+          return;
+        }
+        const ok = await confirmAction(
+          decision === 'approve' ? 'Approve & Post Billing Correction' : 'Reject Billing Correction',
+          decision === 'approve'
+            ? `Approve and atomically post OR-03 correction #${id}? This records a permanent financial adjustment.`
+            : `Reject OR-03 correction request #${id}? No financial record will be modified.`
+        );
+        if (!ok) return;
         button.disabled = true;
         try {
           const result = await call('decide', {
@@ -85,8 +110,10 @@
         }
       }));
 
-      list.querySelectorAll('[data-post-id]').forEach(button => button.addEventListener('click', async () => {
+      list.querySelectorAll('[data-post-id]').forEach((button) => button.addEventListener('click', async () => {
         const id = Number(button.dataset.postId);
+        const ok = await confirmAction('Post Approved Billing Adjustment', `Post approved OR-03 adjustment #${id} to the student ledger?`);
+        if (!ok) return;
         button.disabled = true;
         try {
           const result = await call('post_adjustment', { correction_request_id: id });
@@ -98,8 +125,11 @@
         }
       }));
     } catch (error) {
-      list.innerHTML = '<p class="text-danger mb-0">' + esc(error.message) + '</p>';
+      list.innerHTML = '<p class="text-danger small mb-0">' + esc(error.message) + '</p>';
     }
   };
+
+  const modal = document.getElementById('modalBillingCorrections');
+  if (modal) modal.addEventListener('shown.bs.modal', load);
   load();
 })();

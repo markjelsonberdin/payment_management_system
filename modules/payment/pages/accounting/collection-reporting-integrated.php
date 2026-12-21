@@ -181,7 +181,15 @@ require_once ROOT_PATH . '/includes/layout-start.php';
   </header>
 
   <?php if ($reportError !== null): ?>
-    <div class="alert alert-danger" role="alert"><?= $esc($reportError) ?> <a class="alert-link" href="<?= $esc($reportUrl) ?>">Reset the report</a></div>
+    <section class="pms-panel mb-4" role="status">
+      <div class="payment-empty-state">
+        <i class="ti ti-alert-triangle" aria-hidden="true"></i>
+        <h2 class="h6 fw-bold mb-1">Report Data Unavailable</h2>
+        <p class="small text-muted mb-3"><?= $esc($reportError) ?></p>
+        <a class="btn btn-outline-primary btn-sm" href="<?= $esc($reportUrl) ?>">Reset the report</a>
+      </div>
+    </section>
+    <script>window.addEventListener('DOMContentLoaded', () => { if (window.smsPopup && typeof window.smsPopup.notify === 'function') window.smsPopup.notify('error', <?= json_encode($reportError, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>); });</script>
   <?php else: ?>
     <div class="pms-stats">
       <?= pmsUiStat(['label' => 'Total Collected Amount', 'value' => $peso($summary['total_collections']), 'icon' => 'ti-cash', 'foot' => 'Verified collections', 'footIcon' => 'ti-circle-check']) ?>

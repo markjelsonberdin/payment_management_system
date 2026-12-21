@@ -12,19 +12,34 @@
     lastSuccess: null,
     timer: null,
     lastVisibleRefresh: 0,
-    periodChanged: false
+    periodChanged: false,
+    notifiedWarningKey: ''
   };
   const byId = (id) => document.getElementById(id);
-  const amount = (value) => value === null || value === undefined || !Number.isFinite(Number(value))
-    ? 'Unavailable'
-    : new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2 }).format(Number(value));
+  const moneyFmt = window.SMS2MoneyFormat || null;
+  const popup = window.smsPopup || null;
+  const amount = (value) => {
+    if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) {
+      return 'Unavailable';
+    }
+    if (moneyFmt && typeof moneyFmt.formatDecimal === 'function') {
+      return '₱' + moneyFmt.formatDecimal(String(value));
+    }
+    return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2 }).format(Number(value));
+  };
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const timestamp = (value) => {
     if (!value) return 'Unavailable';
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' }).format(date) + ' PHT';
   };
-  const colors = ['#082b78', '#1764cf', '#08734e', '#8a5a00', '#7a4daf', '#d14b55', '#65758b'];
+  const barColors = ['#1E3A8A', '#2563EB', '#4059AA', '#64748B', '#08734E', '#8A5A00'];
+  const methodColors = {
+    'QR Ph': '#2563EB',
+    'Cash': '#1E3A8A',
+    'Bank Transfer': '#08734E',
+    'Unclassified': '#64748B'
+  };
   const methodTotal = (data, label) => {
     if (data.section_status?.payment_methods === 'error') return null;
     const row = (data.payment_methods || []).find((item) => item.label === label);
@@ -32,71 +47,128 @@
   };
 
   function setRefreshState(kind, message) {
-    const node = byId('accountingRefreshStatus');
-    node.classList.toggle('is-stale', kind === 'stale');
-    node.classList.toggle('is-error', kind === 'error');
-    node.classList.toggle('is-refreshing', kind === 'loading');
+    const pill = byId('accountingRefreshStatus');
+    const syncLabel = byId('accountingSyncLabel');
+    if (pill) {
+      pill.classList.toggle('is-stale', kind === 'stale');
+      pill.classList.toggle('is-error', kind === 'error');
+      pill.classList.toggle('is-refreshing', kind === 'loading');
+    }
+    if (syncLabel) {
+      syncLabel.textContent = kind === 'loading' ? 'Syncing…' : kind === 'stale' ? 'Stale' : kind === 'error' ? 'Unavailable' : 'Synced';
+    }
     const refreshButton = byId('accountingRefreshButton');
     if (refreshButton) {
       refreshButton.disabled = kind === 'loading';
+      refreshButton.classList.toggle('is-spinning', kind === 'loading');
       refreshButton.setAttribute('aria-busy', kind === 'loading' ? 'true' : 'false');
     }
-    byId('accountingRefreshMessage').textContent = message;
+    const msgEl = byId('accountingRefreshMessage');
+    if (msgEl) msgEl.textContent = message;
   }
 
-  function renderWarnings(data) {
+  // Zero top inline warning strips: surface degraded warnings via smsPopup.notify() once per distinct warning set
+  function surfaceWarnings(data) {
     const warnings = [...(data.integrity_warnings || [])];
-    if (data.section_status?.payment_methods === 'error') warnings.push('Payment method evidence could not be loaded; the method chart is unavailable.');
-    if (data.section_status?.school_sales === 'unavailable') warnings.push(data.school_sales?.disclosure || 'School sales data is unavailable.');
+    if (data.section_status?.payment_methods === 'error') warnings.push('Payment method evidence could not be loaded.');
     if (data.section_status?.outstanding_balance === 'error') warnings.push('Current outstanding balance could not be verified.');
-    byId('accountingWarnings').innerHTML = warnings.map((warning) => `<div class="accounting-dashboard__warning">${esc(warning)}</div>`).join('');
+    const key = warnings.join('|');
+    if (key !== '' && key !== state.notifiedWarningKey && popup && typeof popup.notify === 'function') {
+      state.notifiedWarningKey = key;
+      popup.notify('warning', warnings[0]);
+    }
   }
 
   function renderKpis(data) {
     const kpis = data.kpis || {};
+    const scopeLabel = `${data.scope?.academic_year || ''} · ${data.scope?.semester || ''}`.trim();
     const rows = [
-      ['Cash Payments', methodTotal(data, 'Cash'), 'Verified Cashier Walk-in allocations', 'ti-cash-banknote', ''],
-      ['Online Payments · QR Ph', methodTotal(data, 'QR Ph'), 'Live PayMongo QR Ph evidence', 'ti-qrcode', ''],
-      ['Total Collections · Gross', kpis.official_academic_collections, 'Eligible academic fee allocations in selected period', 'ti-wallet', 'accounting-kpi--hero'],
-      ['Bank Transfers', methodTotal(data, 'Bank Transfer'), 'Accounting-verified and matched AUB evidence', 'ti-building-bank', ''],
-      ['Outstanding Balance · Current', kpis.outstanding_balance, `Current balance snapshot · as of ${timestamp(kpis.outstanding_as_of)}`, 'ti-receipt', ''],
-      ['Collection Efficiency', kpis.collection_efficiency === null ? null : `${Number(kpis.collection_efficiency).toFixed(1)}%`, kpis.net_assessed_amount === null ? 'Current assessment unavailable; ratio not calculated.' : `${amount(kpis.term_to_date_collections)} term-to-date ÷ ${amount(kpis.net_assessed_amount)} current net assessed`, 'ti-gauge', '']
+      ['Cash Collections', methodTotal(data, 'Cash'), 'Verified Cashier Desk allocations', 'Cashier Desk', 'ti-cash-banknote', ''],
+      ['Live QR Ph', methodTotal(data, 'QR Ph'), 'Live PayMongo QR Ph allocations', 'Gateway Feed', 'ti-qrcode', ''],
+      ['Gross Academic Collections', kpis.official_academic_collections, 'Gross collections is not net settlement or payout', `${Number(kpis.verified_payment_count || 0).toLocaleString()} txns`, 'ti-building-bank', ''],
+      ['Matched Bank Transfers', methodTotal(data, 'Bank Transfer'), 'Accounting-verified & matched AUB evidence', 'AUB Bank', 'ti-wallet', 'is-success'],
+      ['Current Outstanding Balance', kpis.outstanding_balance, `Snapshot as of ${timestamp(kpis.outstanding_as_of)}`, 'Selected Term', 'ti-receipt', 'is-danger'],
+      ['Collection Efficiency', kpis.collection_efficiency === null ? null : `${Number(kpis.collection_efficiency).toFixed(1)}%`, kpis.net_assessed_amount === null ? 'Net assessment unavailable' : `${amount(kpis.term_to_date_collections)} ÷ ${amount(kpis.net_assessed_amount)}`, scopeLabel || 'Term', 'ti-trending-up', 'is-success']
     ];
-    byId('accountingKpis').innerHTML = rows.map(([label, value, note, icon, tone]) => `
-      <article class="accounting-kpi ${tone}"><div><div class="accounting-kpi__top"><span class="accounting-kpi__label">${esc(label)}</span><span class="accounting-kpi__icon"><i class="ti ${esc(icon)}" aria-hidden="true"></i></span></div>
-      <p class="accounting-kpi__value">${typeof value === 'string' && value.endsWith('%') ? esc(value) : amount(value)}</p></div><p class="accounting-kpi__note">${esc(note)}</p></article>`).join('');
+    byId('accountingKpis').innerHTML = rows.map(([label, value, note, tag, icon, tone]) => `
+      <article class="accounting-kpi ${tone}">
+        <div>
+          <div class="accounting-kpi__top">
+            <span class="accounting-kpi__label">${esc(label)}</span>
+            <span class="accounting-kpi__icon"><i class="ti ${esc(icon)}" aria-hidden="true"></i></span>
+          </div>
+          <p class="accounting-kpi__value">${typeof value === 'string' && value.endsWith('%') ? esc(value) : amount(value)}</p>
+        </div>
+        <p class="accounting-kpi__foot">
+          <span>${esc(note)}</span>
+          <span class="accounting-kpi__tag">${esc(tag)}</span>
+        </p>
+      </article>`).join('');
   }
 
   function renderProgress(data) {
-    const section = byId('accountingProgress');
+    const container = byId('accountingProgress');
+    if (!container) return;
     const k = data.kpis || {};
     const progress = data.dashboard_metrics?.progress || {};
     if (!progress.available || !Number.isFinite(Number(progress.collected_percentage)) || !Number.isFinite(Number(progress.outstanding_percentage))) {
-      section.hidden = false;
-      section.innerHTML = `<div class="accounting-progress__header"><strong>Collection progress unavailable</strong><span>Cannot verify a reconciled current assessment snapshot.</span></div><p class="accounting-panel__foot mb-0">${esc(progress.message || 'Current assessment, term-to-date collection, and balance evidence are incomplete or do not reconcile.')}</p>`;
+      container.innerHTML = `
+        <div class="accounting-panel__heading">
+          <div>
+            <h2>Assessment vs. Collections Progress</h2>
+            <p>Selected term total assessed receivables against verified academic collections</p>
+          </div>
+          <span class="accounting-panel__pill">Unavailable</span>
+        </div>
+        <p class="small text-muted mb-0">${esc(progress.message || 'Current assessment, term-to-date collection, and balance evidence are incomplete.')}</p>`;
       return;
     }
-    const percentage = Number(progress.collected_percentage);
-    const outstandingPercentage = Number(progress.outstanding_percentage);
-    section.hidden = false;
-    section.innerHTML = `<div class="accounting-progress__header"><strong>Term Assessment vs. Current Collections &amp; Balance</strong><span>Collected ${amount(k.term_to_date_collections)} (${percentage.toFixed(1)}%) · Current balance ${amount(k.outstanding_balance)}</span></div><div class="accounting-progress__track" role="img" aria-label="${percentage.toFixed(1)} percent collected and ${outstandingPercentage.toFixed(1)} percent current balance against net assessment"><div class="accounting-progress__collected" style="width:${percentage}%"></div><div class="accounting-progress__outstanding" style="width:${outstandingPercentage}%"></div></div><p class="accounting-panel__foot">Current net assessment ${amount(k.net_assessed_amount)} · Outstanding balance is a current snapshot as of ${esc(timestamp(k.outstanding_as_of))}; this is not a historical balance for the selected collection period.</p>`;
+    const pct = Math.max(0, Math.min(100, Number(progress.collected_percentage)));
+    const outPct = Math.max(0, Math.min(100 - pct, Number(progress.outstanding_percentage)));
+    container.innerHTML = `
+      <div class="accounting-panel__heading">
+        <div>
+          <h2>Assessment vs. Collections Progress</h2>
+          <p>Selected term total assessed receivables against verified academic collections</p>
+        </div>
+        <span class="accounting-panel__pill">${pct.toFixed(1)}% Collected</span>
+      </div>
+      <div class="accounting-progress__track" role="img" aria-label="${pct.toFixed(1)} percent collected and ${outPct.toFixed(1)} percent remaining balance">
+        <div class="accounting-progress__collected" style="width:${pct}%"></div>
+        <div class="accounting-progress__outstanding" style="width:${outPct}%"></div>
+      </div>
+      <div class="mgr-progress-stats">
+        <div class="mgr-progress-stat"><span>Total Assessed</span><strong>${amount(k.net_assessed_amount)}</strong></div>
+        <div class="mgr-progress-stat is-primary"><span>Verified Collected</span><strong>${amount(k.term_to_date_collections)}</strong></div>
+        <div class="mgr-progress-stat"><span>Remaining Balance</span><strong>${amount(k.outstanding_balance)}</strong></div>
+      </div>`;
   }
 
   function renderCategories(data) {
     const rows = data.fee_categories || [];
-    const total = data.kpis?.official_academic_collections;
+    const target = byId('accountingFeeCategories');
+    const foot = byId('accountingCategoryFoot');
+    if (!target) return;
     if (data.section_status?.fee_categories === 'error') {
-      byId('accountingFeeCategories').innerHTML = '<p class="text-muted mb-0">Fee-category data is unavailable.</p>';
-      byId('accountingCategoryFoot').textContent = 'The category query did not return verified data.';
+      target.innerHTML = '<p class="small text-muted mb-0">Fee-category breakdown is temporarily unavailable.</p>';
+      if (foot) foot.textContent = 'The category query did not return verified data.';
       return;
     }
-    byId('accountingFeeCategories').innerHTML = rows.length ? rows.map((row, index) => {
+    target.innerHTML = rows.length ? rows.map((row, index) => {
       const ratio = row.percentage_of_collections;
       const safeRatio = ratio === null || ratio === undefined ? null : Math.max(0, Math.min(100, Number(ratio)));
-      return `<div><div class="accounting-bar__meta"><span class="accounting-bar__label">${esc(row.label || 'Unmapped')}</span><span class="accounting-bar__amount">${amount(row.total)} <small class="text-muted">${safeRatio === null ? 'N/A' : `${safeRatio.toFixed(1)}%`}</small></span></div><div class="accounting-bar__track"><div class="accounting-bar__fill" style="width:${safeRatio === null ? 0 : safeRatio}%;background:${colors[index % colors.length]}"></div></div></div>`;
-    }).join('') : '<p class="text-muted mb-0">No eligible allocations for this period.</p>';
+      return `<div>
+        <div class="accounting-bar__meta">
+          <span class="accounting-bar__label">${esc(row.label || 'Unmapped')}</span>
+          <span class="accounting-bar__amount">${amount(row.total)} <small class="text-muted">(${safeRatio === null ? 'N/A' : `${safeRatio.toFixed(1)}%`})</small></span>
+        </div>
+        <div class="accounting-bar__track"><div class="accounting-bar__fill" style="width:${safeRatio === null ? 0 : safeRatio}%;background:${barColors[index % barColors.length]}"></div></div>
+      </div>`;
+    }).join('') : '<p class="small text-muted mb-0">No eligible academic fee allocations for this period.</p>';
     const sum = data.reconciliation?.category_total;
-    byId('accountingCategoryFoot').textContent = `Category total ${amount(sum)} · ${data.reconciliation?.categories_match ? 'matches Total Collections' : 'reconciliation requires review'}. Unmapped allocations remain included.`;
+    if (foot) {
+      foot.textContent = `Category total ${amount(sum)} · ${data.reconciliation?.categories_match ? 'matches Gross Academic Collections' : 'reconciliation review recommended'}.`;
+    }
   }
 
   function chart(id, config) {
@@ -113,6 +185,39 @@
     state.charts[id] = new window.Chart(canvas, config);
   }
 
+  function renderMethods(data) {
+    const listEl = byId('accountingMethodsList');
+    const footEl = byId('accountingMethodsFoot');
+    if (!listEl) return;
+    const methods = data.payment_methods || [];
+    const available = data.section_status?.payment_methods !== 'error';
+    if (!available) {
+      listEl.innerHTML = '<p class="small text-muted mb-0">Payment-method breakdown is temporarily unavailable.</p>';
+      if (footEl) footEl.textContent = 'Payment-method evidence unavailable.';
+      return;
+    }
+    if (!methods.length) {
+      listEl.innerHTML = '<p class="small text-muted mb-0">No verified academic allocations in this period.</p>';
+    } else {
+      listEl.innerHTML = methods.map((row, idx) => {
+        const label = String(row.label || 'Unclassified');
+        const dotColor = methodColors[label] || barColors[idx % barColors.length];
+        const pct = row.percentage_of_collections === null || row.percentage_of_collections === undefined
+          ? '—'
+          : `${Number(row.percentage_of_collections).toFixed(1)}%`;
+        return `<div class="mgr-method-row">
+          <div class="mgr-method-row__left"><span class="mgr-method-row__dot" style="background:${dotColor}"></span><span>${esc(label)}</span></div>
+          <div class="mgr-method-row__right"><strong>${esc(pct)}</strong><small>${amount(row.total)}</small></div>
+        </div>`;
+      }).join('');
+    }
+    const sum = data.reconciliation?.payment_method_total;
+    const matched = data.reconciliation?.payment_methods_match;
+    if (footEl) {
+      footEl.textContent = `Method total ${amount(sum)} · ${matched ? 'reconciled with Gross Academic Collections' : 'review recommended'}.`;
+    }
+  }
+
   function renderMovement(data) {
     const trend = data.trend || {};
     const labels = trend.labels || [];
@@ -124,50 +229,51 @@
     const stateMessage = byId('accountingMovementState');
     const sub = byId('accountingMovementSub');
     if (sub) {
-      const pLabel = data.scope?.period_label || data.scope?.period || 'selected period';
-      sub.textContent = `By verified date (${pLabel})`;
+      sub.textContent = `By verified date (${data.scope?.period_label || data.scope?.period || 'selected period'})`;
     }
     const hasTrend = labels.length > 0;
-    chartWrap.hidden = !hasTrend;
-    stateMessage.hidden = hasTrend;
+    if (chartWrap) chartWrap.hidden = !hasTrend;
+    if (stateMessage) stateMessage.hidden = hasTrend;
     if (!hasTrend) {
-      stateMessage.textContent = data.section_status?.trend === 'error' ? 'Collection movement is unavailable because its source query failed.' : 'No verified collection movement in the selected date range.';
+      if (stateMessage) {
+        stateMessage.textContent = data.section_status?.trend === 'error'
+          ? 'Collection movement is unavailable because its source query failed.'
+          : 'No verified collection movement in the selected date range.';
+      }
       return;
     }
     const lastIdx = labels.length - 1;
     const digitalColors = labels.map((_, idx) => (idx === lastIdx ? '#2563EB' : '#1E3A8A'));
     const cashColors = labels.map((_, idx) => (idx === lastIdx ? '#93C5FD' : '#B4C6FC'));
-    const datasets = [
-      {
-        label: 'Digital',
-        data: digital,
-        backgroundColor: digitalColors,
-        hoverBackgroundColor: '#1D4ED8',
-        borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
-        borderSkipped: false,
-        maxBarThickness: 32,
-        barPercentage: 0.56,
-        categoryPercentage: 0.78
-      },
-      {
-        label: 'Cash',
-        data: cash,
-        backgroundColor: cashColors,
-        hoverBackgroundColor: '#60A5FA',
-        borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
-        borderSkipped: false,
-        maxBarThickness: 32,
-        barPercentage: 0.56,
-        categoryPercentage: 0.78
-      }
-    ];
-    if (state.charts['accountingMovementChart'] && state.charts['accountingMovementChart'].config.type !== 'bar') {
-      state.charts['accountingMovementChart'].destroy();
-      delete state.charts['accountingMovementChart'];
-    }
     chart('accountingMovementChart', {
       type: 'bar',
-      data: { labels, datasets },
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'Digital',
+            data: digital,
+            backgroundColor: digitalColors,
+            hoverBackgroundColor: '#1D4ED8',
+            borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
+            borderSkipped: false,
+            maxBarThickness: 28,
+            barPercentage: 0.58,
+            categoryPercentage: 0.78
+          },
+          {
+            label: 'Cash',
+            data: cash,
+            backgroundColor: cashColors,
+            hoverBackgroundColor: '#60A5FA',
+            borderRadius: { topLeft: 4, topRight: 4, bottomLeft: 0, bottomRight: 0 },
+            borderSkipped: false,
+            maxBarThickness: 28,
+            barPercentage: 0.58,
+            categoryPercentage: 0.78
+          }
+        ]
+      },
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -177,10 +283,7 @@
           tooltip: {
             callbacks: {
               label: (context) => ` ${context.dataset.label}: ${amount(context.raw)}`,
-              footer: (items) => {
-                const sum = items.reduce((acc, item) => acc + Number(item.raw || 0), 0);
-                return `Total: ${amount(sum)}`;
-              }
+              footer: (items) => `Total: ${amount(items.reduce((acc, item) => acc + Number(item.raw || 0), 0))}`
             }
           }
         },
@@ -193,88 +296,108 @@
               maxRotation: 0,
               autoSkipPadding: 10,
               color: (ctx) => (ctx.index === lastIdx ? '#1D4ED8' : '#475569'),
-              font: (ctx) => ({ weight: ctx.index === lastIdx ? '700' : '500', size: 12 })
+              font: (ctx) => ({ weight: ctx.index === lastIdx ? '700' : '500', size: 11 })
             }
           },
-          y: {
-            stacked: true,
-            display: false,
-            beginAtZero: true,
-            grid: { display: false }
-          }
+          y: { stacked: true, display: false, beginAtZero: true, grid: { display: false } }
         }
       }
     });
   }
 
-  function renderDonut(data, canvasId, legendId, centerId, rows, centerTitle, centerValue, centerSub) {
-    const valid = rows.filter((row) => Number(row.total) > 0);
-    const labels = rows.map((row) => String(row.display_label || row.label));
-    chart(canvasId, {
-      type: 'doughnut',
-      data: { labels, datasets: [{ data: rows.map((row) => Number(row.total || 0)), backgroundColor: rows.map((_, index) => colors[index % colors.length]), borderWidth: 2, borderColor: getComputedStyle(root).getPropertyValue('--acct-panel').trim() || '#fff' }] },
-      options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: (context) => ` ${context.label}: ${amount(context.raw)}` } } } }
-    });
-    byId(legendId).innerHTML = valid.length ? valid.map((row, index) => `<div class="accounting-legend__row"><span class="accounting-legend__dot" style="background:${colors[rows.indexOf(row) % colors.length]}"></span><span class="accounting-legend__label">${esc(row.display_label || row.label)}</span><span class="accounting-legend__amount">${amount(row.total)}</span></div>`).join('') : '<p class="text-muted mb-0">No verified amounts for this period.</p>';
-    byId(centerId).innerHTML = `<span>${esc(centerTitle)}</span><strong>${esc(centerValue)}</strong><span>${esc(centerSub)}</span>`;
-  }
-
-  function renderSales(data) {
+  function renderSchoolSales(data) {
     const sales = data.school_sales || {};
+    const tbody = byId('accountingSchoolSalesBody');
+    const pill = byId('accountingSalesTotal');
+    const disc = byId('accountingSalesDisclosure');
+    if (!tbody) return;
     const available = sales.total !== null && sales.total !== undefined && data.section_status?.school_sales !== 'unavailable';
-    byId('accountingSalesTotal').textContent = available ? amount(sales.total) : 'Unavailable';
-    const salesRows = sales.categories || [];
-    renderDonut(data, 'accountingSalesChart', 'accountingSalesLegend', 'accountingSalesCenter', salesRows, 'School Sales', available ? amount(sales.total) : 'N/A', sales.units === null ? 'units unavailable' : `${Number(sales.units).toLocaleString()} units`);
-    byId('accountingSalesDisclosure').textContent = sales.disclosure || 'Completed sales are separate from academic fee collections; period uses sale date.';
+    if (pill) pill.textContent = available ? `Non-Academic · ${amount(sales.total)}` : 'Non-Academic';
+    if (disc) disc.textContent = sales.disclosure || 'School Sales is separate and based on sold date';
+    const cats = Array.isArray(sales.categories) ? sales.categories : [];
+    if (!available) {
+      tbody.innerHTML = '<tr><td colspan="3" class="text-muted text-center py-3">School sales summary is currently unavailable.</td></tr>';
+      return;
+    }
+    if (!cats.length) {
+      tbody.innerHTML = '<tr><td colspan="3" class="text-muted text-center py-3">No completed School Sales recorded for this period.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = cats.map((row) => `<tr>
+      <td class="fw-medium">${esc(row.label || 'Uncategorized')}</td>
+      <td class="text-end text-muted">${row.units !== undefined && row.units !== null ? Number(row.units).toLocaleString() : '—'}</td>
+      <td class="text-end fw-semibold">${amount(row.total)}</td>
+    </tr>`).join('');
   }
 
-  function renderMethods(data) {
-    const methods = data.payment_methods || [];
-    const methodTotalSum = data.reconciliation?.payment_method_total;
-    const matched = data.reconciliation?.payment_methods_match;
-    const available = data.section_status?.payment_methods !== 'error';
-    const displayMethods = available ? methods.map((row) => ({ ...row, display_label: row.percentage_of_collections === null || row.percentage_of_collections === undefined ? row.label : `${row.label} · ${Number(row.percentage_of_collections).toFixed(1)}%` })) : [];
-    renderDonut(data, 'accountingMethodsChart', 'accountingMethodsLegend', 'accountingMethodsCenter', displayMethods, 'Allocations', available ? amount(methodTotalSum) : 'Unavailable', available ? (matched ? 'reconciled' : 'review needed') : 'evidence unavailable');
-    byId('accountingMethodsFoot').textContent = data.section_status?.payment_methods === 'error' ? 'Payment-method evidence is unavailable.' : `Payment-method total ${amount(methodTotalSum)} · ${matched ? 'matches Total Collections' : 'does not currently reconcile'}. Unclassified is retained in the total.`;
+  function renderSources(data) {
+    const grid = byId('accountingSourceDetails');
+    const foot = byId('accountingSourceFoot');
+    if (!grid) return;
+    const k = data.kpis || {};
+    const sec = data.section_status || {};
+    const tiles = [
+      ['Assessment', sec.outstanding_balance === 'error' ? 'Review' : 'Live', sec.outstanding_balance === 'error' ? 'is-warn' : 'is-live', `Updated ${timestamp(k.assessment_updated_at)}`],
+      ['Cashier', sec.payment_methods === 'error' ? 'Review' : 'Live', sec.payment_methods === 'error' ? 'is-warn' : 'is-live', `Synced ${timestamp(data.generated_at)}`],
+      ['QR Ph', sec.payment_methods === 'error' ? 'Review' : 'Live', sec.payment_methods === 'error' ? 'is-warn' : 'is-live', 'Live PayMongo webhook allocations'],
+      ['Bank Transfers', 'Batch', 'is-batch', 'AUB CSV reconciliation verified feed']
+    ];
+    grid.innerHTML = tiles.map(([name, badge, cls, meta]) => `
+      <div class="mgr-source-tile">
+        <div class="mgr-source-tile__top">
+          <strong>${esc(name)}</strong>
+          <span class="mgr-status-chip ${cls}">${esc(badge)}</span>
+        </div>
+        <p class="mgr-source-tile__meta">${esc(meta)}</p>
+      </div>`).join('');
+    if (foot) {
+      foot.textContent = `${data.data_basis?.gross_net || 'Gross collections represent verified academic allocations.'} Outstanding balance snapshot as of ${timestamp(k.outstanding_as_of)}.`;
+    }
   }
 
   function renderRecent(data) {
     const rows = data.recent_collections || [];
-    byId('accountingRecentRows').innerHTML = rows.length ? rows.map((row) => `<tr><td>${esc(timestamp(row.verified_at))}<small class="d-block text-muted">${esc(row.receipt_number || row.reference_number || 'Reference unavailable')}</small></td><td><strong>${esc(row.full_name || 'Payer unavailable')}</strong><small class="d-block text-muted">${esc(row.student_number || '')}</small></td><td>${esc(row.allocation_breakdown || 'Unmapped')}</td><td>${esc(row.payment_channel || 'Unclassified')}</td><td class="text-end fw-bold">${amount(row.total_applied)}</td><td><span class="badge text-bg-success">Verified</span></td></tr>`).join('') : '<tr><td class="accounting-empty" colspan="6">No verified collections in the selected period.</td></tr>';
-  }
-
-  function renderSources(data) {
-    const k = data.kpis || {};
-    const rows = [
-      ['Selected period', data.scope?.period_label || data.scope?.period || 'Unavailable'],
-      ['Academic term', `${data.scope?.academic_year || 'Unavailable'} · ${data.scope?.semester || 'Unavailable'} semester`],
-      ['Report refreshed', timestamp(data.generated_at)],
-      ['Outstanding balance basis', `Current snapshot · as of ${timestamp(k.outstanding_as_of)}`],
-      ['Latest billing record update', timestamp(k.assessment_updated_at)],
-      ['Current net assessed amount', amount(k.net_assessed_amount)],
-      ['Efficiency formula', k.efficiency_formula || 'Unavailable'],
-      ['Efficiency limitation', k.efficiency_basis || 'Unavailable'],
-      ['Collection source', data.data_basis?.collections || 'Unavailable'],
-      ['Fee / payout disclosure', data.data_basis?.gross_net || 'Unavailable'],
-      ['School sales source', data.school_sales?.disclosure || 'Unavailable']
-    ];
-    byId('accountingSourceDetails').innerHTML = rows.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('');
+    const tbody = byId('accountingRecentRows');
+    const mobile = byId('accountingRecentMobile');
+    if (tbody) {
+      tbody.innerHTML = rows.length ? rows.map((row) => `<tr>
+        <td>${esc(timestamp(row.verified_at))}<small class="d-block text-muted">${esc(row.receipt_number || row.reference_number || '—')}</small></td>
+        <td><strong>${esc(row.full_name || 'Payer unavailable')}</strong><small class="d-block text-muted">${esc(row.student_number || '')}</small></td>
+        <td>${esc(row.allocation_breakdown || 'Unmapped')}</td>
+        <td>${esc(row.payment_channel || 'Unclassified')}</td>
+        <td class="text-end fw-bold">${amount(row.total_applied)}</td>
+        <td class="text-end"><span class="mgr-status-chip is-live">Verified</span></td>
+      </tr>`).join('') : '<tr><td class="accounting-empty" colspan="6">No verified collections in the selected period.</td></tr>';
+    }
+    if (mobile) {
+      mobile.innerHTML = rows.length ? rows.map((row) => `<div class="mgr-mobile-card">
+        <div class="mgr-mobile-card__row">
+          <strong class="small">${esc(row.student_number ? `${row.student_number} · ` : '')}${esc(row.full_name || 'Payer unavailable')}</strong>
+          <span class="mgr-status-chip is-live">Verified</span>
+        </div>
+        <div class="mgr-mobile-card__row mt-1">
+          <span class="small text-muted">${esc(row.allocation_breakdown || 'Unmapped')} · ${esc(row.payment_channel || 'Unclassified')}</span>
+          <strong class="small">${amount(row.total_applied)}</strong>
+        </div>
+        <div class="mgr-mobile-card__meta">${esc(timestamp(row.verified_at))} · ${esc(row.receipt_number || row.reference_number || '—')}</div>
+      </div>`).join('') : '<div class="accounting-empty">No verified collections in the selected period.</div>';
+    }
   }
 
   function render(data) {
     state.report = data;
     state.lastSuccess = data.generated_at || new Date().toISOString();
-    renderWarnings(data);
+    surfaceWarnings(data);
     renderKpis(data);
     renderProgress(data);
     renderCategories(data);
-    renderMovement(data);
-    renderSales(data);
     renderMethods(data);
-    renderRecent(data);
+    renderMovement(data);
+    renderSchoolSales(data);
     renderSources(data);
-    setRefreshState('ok', `Report refreshed ${timestamp(data.generated_at)} · next automatic check in 30 seconds while this tab is visible.`);
-    byId('accountingDashboardContent').setAttribute('aria-busy', 'false');
+    renderRecent(data);
+    setRefreshState('ok', `Last updated: ${timestamp(data.generated_at)} · Institutional Accounting View`);
+    byId('accountingDashboardContent')?.setAttribute('aria-busy', 'false');
   }
 
   function currentFilters() {
@@ -292,14 +415,17 @@
       params.set('start_date', byId('accountingStartDate')?.value || '');
       params.set('end_date', byId('accountingEndDate')?.value || '');
     } else {
-      params.delete('start_date'); params.delete('end_date');
+      params.delete('start_date');
+      params.delete('end_date');
     }
     const now = new Date();
     if (period === 'month') {
       params.set('period_month', state.periodChanged ? String(now.getMonth() + 1) : (params.get('period_month') || String(now.getMonth() + 1)));
       params.set('period_year', state.periodChanged ? String(now.getFullYear()) : (params.get('period_year') || String(now.getFullYear())));
     }
-    if (period === 'year') params.set('period_year', state.periodChanged ? String(now.getFullYear()) : (params.get('period_year') || String(now.getFullYear())));
+    if (period === 'year') {
+      params.set('period_year', state.periodChanged ? String(now.getFullYear()) : (params.get('period_year') || String(now.getFullYear())));
+    }
     params.set('format', 'json');
     return params;
   }
@@ -311,11 +437,16 @@
     state.inFlight = true;
     const requestVersion = state.version;
     const params = currentFilters();
-    byId('accountingDashboardContent').setAttribute('aria-busy', 'true');
-    setRefreshState('loading', 'Checking for new accounting activity…');
+    byId('accountingDashboardContent')?.setAttribute('aria-busy', 'true');
+    setRefreshState('loading', 'Checking for latest institutional ledger activity…');
     try {
       const endpoint = root.dataset.endpoint || window.location.pathname;
-      const response = await fetch(`${endpoint}?${params.toString()}`, { method: 'GET', credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+      const response = await fetch(`${endpoint}?${params.toString()}`, {
+        method: 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+      });
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) throw new Error('SESSION_OR_PERMISSION');
       const payload = await response.json();
@@ -324,9 +455,13 @@
       if (requestVersion === state.version) render(payload.data);
     } catch (error) {
       if (requestVersion === state.version) {
-        const reason = error.message === 'SESSION_OR_PERMISSION' ? 'Session expired or access was denied. Sign in again to refresh this dashboard.' : error.message === 'ACCESS_DENIED' ? 'Your Accounting Manager dashboard permission was denied.' : error.message === 'SESSION_EXPIRED' ? 'Your session expired. Sign in again to refresh this dashboard.' : 'Latest refresh failed; showing the last successful report as stale.';
-        setRefreshState('stale', `${reason}${state.lastSuccess ? ` Last successful data: ${timestamp(state.lastSuccess)}.` : ''}`);
-        byId('accountingDashboardContent').setAttribute('aria-busy', 'false');
+        const reason = error.message === 'SESSION_OR_PERMISSION' || error.message === 'SESSION_EXPIRED'
+          ? 'Session expired. Sign in again to refresh.'
+          : error.message === 'ACCESS_DENIED'
+            ? 'Accounting Manager dashboard permission denied.'
+            : 'Latest refresh failed; showing last verified snapshot.';
+        setRefreshState('stale', `${reason}${state.lastSuccess ? ` Last verified: ${timestamp(state.lastSuccess)}.` : ''}`);
+        byId('accountingDashboardContent')?.setAttribute('aria-busy', 'false');
       }
     } finally {
       state.inFlight = false;
@@ -335,13 +470,23 @@
   }
 
   document.querySelectorAll('.accounting-period-button').forEach((button) => button.addEventListener('click', () => {
-    document.querySelectorAll('.accounting-period-button').forEach((item) => { item.classList.remove('is-active'); item.setAttribute('aria-pressed', 'false'); });
-    button.classList.add('is-active'); button.setAttribute('aria-pressed', 'true');
-    document.querySelector('.accounting-dashboard__custom-range').hidden = button.dataset.period !== 'custom';
-    state.periodChanged = true; state.version += 1; refresh();
+    document.querySelectorAll('.accounting-period-button').forEach((item) => {
+      item.classList.remove('is-active');
+      item.setAttribute('aria-pressed', 'false');
+    });
+    button.classList.add('is-active');
+    button.setAttribute('aria-pressed', 'true');
+    const customWrap = document.querySelector('.accounting-dashboard__custom-range');
+    if (customWrap) customWrap.hidden = button.dataset.period !== 'custom';
+    state.periodChanged = true;
+    state.version += 1;
+    refresh();
   }));
   byId('accountingRefreshButton')?.addEventListener('click', () => { state.version += 1; refresh(); });
-  ['accountingAcademicYear', 'accountingStartDate', 'accountingEndDate'].forEach((id) => byId(id)?.addEventListener('change', () => { state.version += 1; refresh(); }));
+  ['accountingAcademicYear', 'accountingStartDate', 'accountingEndDate'].forEach((id) => byId(id)?.addEventListener('change', () => {
+    state.version += 1;
+    refresh();
+  }));
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
@@ -350,7 +495,9 @@
       state.lastVisibleRefresh = now;
       refresh();
       startPolling();
-    } else stopPolling();
+    } else {
+      stopPolling();
+    }
   });
   function startPolling() {
     stopPolling();
