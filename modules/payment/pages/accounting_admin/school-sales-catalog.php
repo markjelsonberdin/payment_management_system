@@ -12,82 +12,365 @@ if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST') {
 $role = getCurrentUserRoleKey();
 $canManage = paymentRoleAllowsPermission($role, 'school_sales.catalog.manage') && userCanAccessModule('school_sales.catalog.manage');
 $canActivate = paymentRoleAllowsPermission($role, 'school_sales.catalog.activate') && userCanAccessModule('school_sales.catalog.activate');
-$catalogBootstrap = ['api' => BASE_URL . '/modules/payment/api/accounting/school-sales-catalog.php', 'csrf_token' => generateCsrfToken(), 'permissions' => ['view' => true, 'manage' => $canManage, 'activate' => $canActivate]];
-$pageTitle = 'School Item Configuration'; $activeModule = 'payment'; $activePage = 'accounting_admin/school-sales-catalog';
-$breadcrumbs = [['label' => 'Accounting Admin', 'url' => BASE_URL . '/modules/payment/index.php'], ['label' => 'School Item Configuration', 'url' => null]];
-require_once ROOT_PATH . '/includes/breadcrumbs.php'; require_once ROOT_PATH . '/includes/layout-start.php'; renderBreadcrumbs($breadcrumbs);
+$catalogBootstrap = [
+    'api' => BASE_URL . '/modules/payment/api/accounting/school-sales-catalog.php',
+    'csrf_token' => generateCsrfToken(),
+    'permissions' => ['view' => true, 'manage' => $canManage, 'activate' => $canActivate],
+];
+$pageTitle = 'School Item Configuration';
+$activeModule = 'payment';
+$activePage = 'accounting_admin/school-sales-catalog';
+$extraHeadCss = [
+    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
+    BASE_URL . '/modules/payment/assets/css/school-sales-catalog.css?v=1',
+];
+$breadcrumbs = [
+    ['label' => 'Accounting Admin', 'url' => BASE_URL . '/modules/payment/index.php'],
+    ['label' => 'School Item Configuration', 'url' => null],
+];
+require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once ROOT_PATH . '/includes/layout-start.php';
+renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/school-sales-catalog.css?v=1">
-<main class="container-fluid payment-page pms-ui py-4 school-sales-catalog" id="schoolSalesCatalogApp">
- <header class="payment-page-header"><div class="payment-page-header-text"><span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>RBAC scoped: school_sales.catalog.view · School items</span><h1 class="h3 payment-page-title">School Item Configuration</h1><p>Manage items, variants, prices, and cashier applicability.</p></div><?php if ($canManage): ?><div class="payment-page-actions"><button class="btn btn-primary" type="button" data-command="create-item"><i class="ti ti-plus me-1" aria-hidden="true"></i>New Draft Item</button></div><?php endif; ?></header>
- <div id="catalogAlert" class="alert d-none" role="status"><span id="catalogAlertText"></span><button id="catalogRetry" class="btn btn-sm btn-outline-dark ms-2 d-none" type="button">Retry same request</button></div>
- <div class="row g-4">
-  <aside class="col-12 col-xl-4"><section class="card border-0 shadow-sm catalog-list-card"><div class="card-body border-bottom"><div class="input-group mb-3"><span class="input-group-text bg-body"><i class="ti ti-search"></i></span><input id="catalogSearch" class="form-control" type="search" placeholder="Search code or item" aria-label="Search catalog"></div><div class="row g-2"><div class="col-6"><label class="form-label small" for="catalogStatus">Status</label><select id="catalogStatus" class="form-select form-select-sm"><option value="">All statuses</option><option>Draft</option><option>Active</option><option>Inactive</option><option>Archived</option></select></div><div class="col-6"><label class="form-label small" for="catalogType">Type</label><select id="catalogType" class="form-select form-select-sm"><option value="">All types</option></select></div></div></div><div id="catalogListLoading" class="catalog-state"><span class="spinner-border spinner-border-sm me-2"></span>Loading catalog…</div><div id="catalogListEmpty" class="catalog-state d-none">No matching catalog items.</div><div id="catalogList" class="list-group list-group-flush catalog-list" aria-label="Catalog items"></div></section></aside>
-  <section class="col-12 col-xl-8">
-   <div id="catalogWelcome" class="card border-0 shadow-sm"><div class="card-body catalog-welcome text-center"><i class="ti ti-package"></i><h2 class="h5 mt-3">Select a catalog item</h2><p class="text-muted mb-0">Review variants, pricing, applicability, Book metadata, and activation readiness.</p></div></div>
-   <div id="catalogDetailLoading" class="card border-0 shadow-sm d-none"><div class="catalog-state"><span class="spinner-border spinner-border-sm me-2"></span>Loading item details…</div></div>
-   <div id="catalogDetail" class="d-none">
-    <section class="card border-0 shadow-sm mb-4"><div class="card-body"><div class="d-flex flex-wrap justify-content-between gap-3"><div><div class="d-flex align-items-center gap-2"><h2 id="detailName" class="h4 mb-0"></h2><span id="detailStatus" class="badge"></span></div><div id="detailCode" class="text-muted font-monospace small mt-1"></div><p id="detailDescription" class="mt-3 mb-0 text-muted"></p></div><div id="itemActions" class="catalog-actions"></div></div><div id="detailMeta" class="row g-3 mt-2"></div></div></section>
-    <section class="card border-0 shadow-sm mb-4"><div class="card-header bg-body d-flex justify-content-between align-items-center"><div><h3 class="h6 mb-1">Activation readiness</h3><small class="text-muted">Server-evaluated prerequisites</small></div><span id="readinessBadge" class="badge"></span></div><div id="readinessBody" class="card-body"></div></section>
-    <section class="card border-0 shadow-sm mb-4"><div class="card-header bg-body d-flex justify-content-between align-items-center"><div><h3 class="h6 mb-1">Variants and effective prices</h3><small class="text-muted">Current official price and complete history</small></div><div id="variantHeaderActions" class="catalog-actions"></div></div><div id="variantList" class="card-body p-0"></div></section>
-    <section class="card border-0 shadow-sm mb-4"><div class="card-header bg-body d-flex justify-content-between align-items-center"><div><h3 class="h6 mb-1">Applicability</h3><small class="text-muted">Eligibility filtering only; never billing or debt.</small></div><div id="applicabilityActions" class="catalog-actions"></div></div><div id="applicabilityBody" class="card-body"></div></section>
-    <section id="bookSection" class="card border-0 shadow-sm mb-4 d-none"><div class="card-header bg-body d-flex justify-content-between align-items-center"><div><h3 class="h6 mb-1">Book metadata</h3><small class="text-muted">Descriptive metadata only</small></div><div id="bookActions" class="catalog-actions"></div></div><div id="bookBody" class="card-body"></div></section>
-   </div>
-  </section>
- </div>
- <section class="mt-4 pt-3 border-top" id="schoolSalesAdminOps"
-  data-categories-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/school-sales-categories.php', ENT_QUOTES, 'UTF-8') ?>"
-  data-inventory-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/school-sales-inventory.php', ENT_QUOTES, 'UTF-8') ?>"
-  data-csrf="<?= htmlspecialchars(generateCsrfToken(), ENT_QUOTES, 'UTF-8') ?>"
-  data-can-manage="<?= $canManage ? '1' : '0' ?>">
-  <div class="row g-4">
-   <div class="col-12 col-xl-5">
-    <div class="card border-0 shadow-sm h-100">
-     <div class="card-header bg-body"><h2 class="h6 mb-1">Flexible Product Categories (SS-BR-01)</h2><small class="text-muted">Configure non-hardcoded School Sales categories.</small></div>
-     <div class="card-body">
-      <?php if ($canManage): ?>
-      <div class="row g-2 mb-3">
-       <div class="col-4"><input id="ssCatCode" class="form-control form-control-sm" type="text" placeholder="Code (e.g. LAB_KIT)"></div>
-       <div class="col-5"><input id="ssCatName" class="form-control form-control-sm" type="text" placeholder="Category name"></div>
-       <div class="col-3"><input id="ssCatSort" class="form-control form-control-sm" type="number" value="100" min="1" aria-label="Sort order"></div>
-       <div class="col-12"><button id="ssBtnCreateCategory" type="button" class="btn btn-sm btn-primary"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Category</button></div>
-      </div>
-      <?php endif; ?>
-      <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Code</th><th>Category</th><th>Sort</th><th>Status</th><th class="text-end">Action</th></tr></thead><tbody id="ssAdminCategoriesBody"><tr><td colspan="5" class="text-muted small">Loading categories…</td></tr></tbody></table></div>
-     </div>
+<main class="container-fluid payment-page pms-ui accounting-dashboard py-4 school-sales-catalog" id="schoolSalesCatalogApp">
+    <!-- 1. Compact Header (MIS Admin + Stitch School Item Configuration standard) -->
+    <header class="mgr-header">
+        <div class="mgr-header__title-group">
+            <span class="mgr-header__icon"><i class="ti ti-building-store" aria-hidden="true"></i></span>
+            <div>
+                <div class="mgr-header__title-row">
+                    <h1>School Item Configuration</h1>
+                    <span class="mgr-code-pill">Non-Academic Catalog</span>
+                </div>
+                <p class="mgr-header__sub">Manage school items, variants, official prices, flexible product categories, and stock ledger.</p>
+            </div>
+        </div>
+        <?php if ($canManage): ?>
+        <div class="mgr-header__actions">
+            <button class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" type="button" data-command="create-item">
+                <i class="ti ti-plus" aria-hidden="true"></i>
+                <span>New Draft Item</span>
+            </button>
+        </div>
+        <?php endif; ?>
+    </header>
+
+    <!-- 2. 4 Compact Live KPI Summary Cards (3px top accent) -->
+    <section class="mgr-kpi-4grid" aria-label="School Sales catalog summary">
+        <article class="accounting-kpi">
+            <div class="accounting-kpi__top">
+                <span class="accounting-kpi__label">Active Catalog Items</span>
+                <span class="accounting-kpi__icon"><i class="ti ti-building-store" aria-hidden="true"></i></span>
+            </div>
+            <p class="accounting-kpi__value mgr-tabular" id="kpiSsActiveItems">—</p>
+            <div class="accounting-kpi__foot"><span>Available at Cashier POS</span></div>
+        </article>
+        <article class="accounting-kpi">
+            <div class="accounting-kpi__top">
+                <span class="accounting-kpi__label">Draft / Pending Activation</span>
+                <span class="accounting-kpi__icon"><i class="ti ti-file-pencil" aria-hidden="true"></i></span>
+            </div>
+            <p class="accounting-kpi__value mgr-tabular" id="kpiSsDraftItems">—</p>
+            <div class="accounting-kpi__foot"><span>Needs readiness check</span></div>
+        </article>
+        <article class="accounting-kpi is-success">
+            <div class="accounting-kpi__top">
+                <span class="accounting-kpi__label">Product Categories</span>
+                <span class="accounting-kpi__icon"><i class="ti ti-category" aria-hidden="true"></i></span>
+            </div>
+            <p class="accounting-kpi__value mgr-tabular" id="kpiSsCategories">—</p>
+            <div class="accounting-kpi__foot"><span>Flexible SS-BR-01 taxonomy</span></div>
+        </article>
+        <article class="accounting-kpi is-danger">
+            <div class="accounting-kpi__top">
+                <span class="accounting-kpi__label">Low-Stock Alerts</span>
+                <span class="accounting-kpi__icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>
+            </div>
+            <p class="accounting-kpi__value mgr-tabular" id="kpiSsLowStock">—</p>
+            <div class="accounting-kpi__foot"><span>At or below threshold</span></div>
+        </article>
+    </section>
+
+    <!-- 3. Dedicated Underlined 3-Tab Navigation Workspace -->
+    <section class="accounting-panel mb-4 py-0 px-3" aria-label="School Sales management sections">
+        <ul class="nav mgr-tabs-underline border-bottom-0" id="schoolSalesConfigTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active py-3" id="btnTabSsItems" data-bs-toggle="tab" data-bs-target="#tabSsItems" type="button" role="tab" aria-controls="tabSsItems" aria-selected="true">
+                    <i class="ti ti-package me-1" aria-hidden="true"></i>Items &amp; Pricing <span class="ms-1 text-muted small mgr-tabular" id="tabCountItems"></span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link py-3" id="btnTabSsCategories" data-bs-toggle="tab" data-bs-target="#tabSsCategories" type="button" role="tab" aria-controls="tabSsCategories" aria-selected="false">
+                    <i class="ti ti-category me-1" aria-hidden="true"></i>Product Categories (SS-BR-01) <span class="ms-1 text-muted small mgr-tabular" id="tabCountCategories"></span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link py-3" id="btnTabSsInventory" data-bs-toggle="tab" data-bs-target="#tabSsInventory" type="button" role="tab" aria-controls="tabSsInventory" aria-selected="false">
+                    <i class="ti ti-box me-1" aria-hidden="true"></i>Inventory &amp; Movement Ledger (SS-BR-06) <span class="ms-1 text-muted small mgr-tabular" id="tabCountLowStock"></span>
+                </button>
+            </li>
+        </ul>
+    </section>
+
+    <div class="tab-content" id="schoolSalesAdminOps"
+         data-categories-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/school-sales-categories.php', ENT_QUOTES, 'UTF-8') ?>"
+         data-inventory-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/school-sales-inventory.php', ENT_QUOTES, 'UTF-8') ?>"
+         data-csrf="<?= htmlspecialchars(generateCsrfToken(), ENT_QUOTES, 'UTF-8') ?>"
+         data-can-manage="<?= $canManage ? '1' : '0' ?>">
+
+        <!-- TAB 1: Items & Pricing (Master-Detail 4/8 Split) -->
+        <div class="tab-pane fade show active" id="tabSsItems" role="tabpanel" aria-labelledby="btnTabSsItems">
+            <div class="row g-4 align-items-start">
+                <aside class="col-12 col-xl-4">
+                    <section class="accounting-panel p-0 overflow-hidden catalog-list-card">
+                        <div class="p-3 border-bottom">
+                            <div class="input-group input-group-sm mb-3">
+                                <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
+                                <input id="catalogSearch" class="form-control" type="search" placeholder="Search item code or name…" aria-label="Search catalog">
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <label class="form-label small fw-semibold mb-1" for="catalogStatus">Status</label>
+                                    <select id="catalogStatus" class="form-select form-select-sm">
+                                        <option value="">All statuses</option>
+                                        <option>Draft</option>
+                                        <option>Active</option>
+                                        <option>Inactive</option>
+                                        <option>Archived</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small fw-semibold mb-1" for="catalogType">Type</label>
+                                    <select id="catalogType" class="form-select form-select-sm">
+                                        <option value="">All types</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="catalogListLoading" class="catalog-state"><span class="spinner-border spinner-border-sm me-2"></span>Loading catalog…</div>
+                        <div id="catalogListEmpty" class="catalog-state d-none">No matching catalog items.</div>
+                        <div id="catalogList" class="list-group list-group-flush catalog-list" aria-label="Catalog items"></div>
+                    </section>
+                </aside>
+                <section class="col-12 col-xl-8">
+                    <div id="catalogWelcome" class="accounting-panel">
+                        <div class="mgr-modal-empty">
+                            <span class="mgr-modal-empty__icon"><i class="ti ti-package" aria-hidden="true"></i></span>
+                            <h3>Select a catalog item</h3>
+                            <p>Review variants, official pricing, applicability, Book metadata, and activation readiness.</p>
+                        </div>
+                    </div>
+                    <div id="catalogDetailLoading" class="accounting-panel d-none">
+                        <div class="catalog-state"><span class="spinner-border spinner-border-sm me-2"></span>Loading item details…</div>
+                    </div>
+                    <div id="catalogDetail" class="d-none">
+                        <section class="accounting-panel mb-4">
+                            <div class="d-flex flex-wrap justify-content-between gap-3">
+                                <div>
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <h2 id="detailName" class="h4 fw-bold mb-0"></h2>
+                                        <span id="detailStatus" class="badge"></span>
+                                    </div>
+                                    <div id="detailCode" class="text-muted font-monospace small mt-1"></div>
+                                    <p id="detailDescription" class="mt-2 mb-0 small text-muted"></p>
+                                </div>
+                                <div id="itemActions" class="catalog-actions"></div>
+                            </div>
+                            <div id="detailMeta" class="row g-3 mt-2"></div>
+                        </section>
+
+                        <section class="accounting-panel mb-4">
+                            <div class="accounting-panel__heading">
+                                <div>
+                                    <h3 class="h6 fw-bold mb-0">Activation Readiness</h3>
+                                    <p class="mb-0">Server-evaluated prerequisites</p>
+                                </div>
+                                <span id="readinessBadge" class="badge"></span>
+                            </div>
+                            <div id="readinessBody"></div>
+                        </section>
+
+                        <section class="accounting-panel mb-4">
+                            <div class="accounting-panel__heading">
+                                <div>
+                                    <h3 class="h6 fw-bold mb-0">Variants &amp; Effective Prices</h3>
+                                    <p class="mb-0">Current official price and complete immutable price history</p>
+                                </div>
+                                <div id="variantHeaderActions" class="catalog-actions"></div>
+                            </div>
+                            <div id="variantList"></div>
+                        </section>
+
+                        <section class="accounting-panel mb-4">
+                            <div class="accounting-panel__heading">
+                                <div>
+                                    <h3 class="h6 fw-bold mb-0">Applicability</h3>
+                                    <p class="mb-0">Eligibility filtering only; never creates student billing or debt.</p>
+                                </div>
+                                <div id="applicabilityActions" class="catalog-actions"></div>
+                            </div>
+                            <div id="applicabilityBody"></div>
+                        </section>
+
+                        <section id="bookSection" class="accounting-panel mb-4 d-none">
+                            <div class="accounting-panel__heading">
+                                <div>
+                                    <h3 class="h6 fw-bold mb-0">Book Metadata</h3>
+                                    <p class="mb-0">Descriptive metadata only</p>
+                                </div>
+                                <div id="bookActions" class="catalog-actions"></div>
+                            </div>
+                            <div id="bookBody"></div>
+                        </section>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- TAB 2: Flexible Product Categories (SS-BR-01) -->
+        <div class="tab-pane fade" id="tabSsCategories" role="tabpanel" aria-labelledby="btnTabSsCategories">
+            <section class="accounting-panel">
+                <div class="accounting-panel__heading">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <h2 class="mb-0">Flexible Product Categories</h2>
+                            <span class="mgr-code-pill">SS-BR-01</span>
+                        </div>
+                        <p class="mb-0">Configure non-hardcoded Non-Academic School Sales categories.</p>
+                    </div>
+                </div>
+                <?php if ($canManage): ?>
+                <div class="ss-action-strip mb-4">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-sm-3">
+                            <label class="form-label small fw-semibold mb-1" for="ssCatCode">Category Code</label>
+                            <input id="ssCatCode" class="form-control form-control-sm" type="text" placeholder="e.g. LAB_KIT">
+                        </div>
+                        <div class="col-12 col-sm-5">
+                            <label class="form-label small fw-semibold mb-1" for="ssCatName">Category Name</label>
+                            <input id="ssCatName" class="form-control form-control-sm" type="text" placeholder="e.g. Lab Kits &amp; Supplies">
+                        </div>
+                        <div class="col-6 col-sm-2">
+                            <label class="form-label small fw-semibold mb-1" for="ssCatSort">Sort Order</label>
+                            <input id="ssCatSort" class="form-control form-control-sm" type="number" value="100" min="1" aria-label="Sort order">
+                        </div>
+                        <div class="col-6 col-sm-2">
+                            <button id="ssBtnCreateCategory" type="button" class="btn btn-sm btn-primary w-100"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Category</button>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+                <div class="table-responsive mgr-desktop-table">
+                    <table class="table table-hover table-sm align-middle mb-0">
+                        <thead><tr><th>Code</th><th>Category Name</th><th class="text-center">Sort Order</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+                        <tbody id="ssAdminCategoriesBody"><tr><td colspan="5" class="text-muted small py-3 text-center">Loading categories…</td></tr></tbody>
+                    </table>
+                </div>
+                <div id="ssAdminCategoriesMobile" class="mgr-mobile-cards" aria-label="Product categories mobile list"></div>
+            </section>
+        </div>
+
+        <!-- TAB 3: School Sales Inventory & Movement Ledger (SS-BR-06) -->
+        <div class="tab-pane fade" id="tabSsInventory" role="tabpanel" aria-labelledby="btnTabSsInventory">
+            <section class="accounting-panel">
+                <div class="accounting-panel__heading flex-wrap">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <h2 class="mb-0">School Sales Inventory &amp; Movement Ledger</h2>
+                            <span class="mgr-code-pill">SS-BR-06</span>
+                        </div>
+                        <p class="mb-0">Live stock on hand, low-stock alerts, and append-only stock audit movements.</p>
+                    </div>
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" id="ssInvLowOnly">
+                        <label class="form-check-label small fw-semibold" for="ssInvLowOnly">Low Stock Only</label>
+                    </div>
+                </div>
+
+                <?php if ($canManage): ?>
+                <div class="ss-action-strip mb-4" id="ssInvActionCard">
+                    <div class="small fw-semibold mb-2">Stock Movement Action — Selected Variant: <span id="ssInvSelectedLabel" class="text-primary">Select a variant below</span></div>
+                    <input type="hidden" id="ssInvVariantId" value="">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="ssInvActionType">Action</label>
+                            <select id="ssInvActionType" class="form-select form-select-sm">
+                                <option value="stock_in">Stock-In (+Qty)</option>
+                                <option value="configure_initial">Configure Initial Stock</option>
+                                <option value="manual_adjustment">Manual Adjustment (+/-Qty)</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small fw-semibold mb-1" for="ssInvQty">Qty / Delta</label>
+                            <input id="ssInvQty" class="form-control form-control-sm" type="number" placeholder="+25">
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label small fw-semibold mb-1" for="ssInvThreshold">Low Threshold</label>
+                            <input id="ssInvThreshold" class="form-control form-control-sm" type="number" min="0" placeholder="Optional">
+                        </div>
+                        <div class="col-12 col-md-3">
+                            <label class="form-label small fw-semibold mb-1" for="ssInvReason">Mandatory Reason</label>
+                            <input id="ssInvReason" class="form-control form-control-sm" type="text" placeholder="e.g. Supplier delivery DR #4092">
+                        </div>
+                        <div class="col-12 col-md-2">
+                            <button id="ssBtnSubmitInventory" type="button" class="btn btn-sm btn-primary w-100">Post Movement</button>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+                <div class="table-responsive mgr-desktop-table mb-3">
+                    <table class="table table-hover table-sm align-middle mb-0">
+                        <thead><tr><th>Item / Variant</th><th>Category</th><th class="text-end">On Hand</th><th class="text-end">Threshold</th><th>Updated</th><th class="text-end">Actions</th></tr></thead>
+                        <tbody id="ssAdminInventoryBody"><tr><td colspan="6" class="text-muted small py-3 text-center">Loading inventory…</td></tr></tbody>
+                    </table>
+                </div>
+                <div id="ssAdminInventoryMobile" class="mgr-mobile-cards mb-3" aria-label="Inventory mobile list"></div>
+
+                <div id="ssInvMovementsBody" class="small text-muted pt-3 border-top">Click <strong>Ledger</strong> on any variant to inspect its append-only movement history.</div>
+            </section>
+        </div>
     </div>
-   </div>
-   <div class="col-12 col-xl-7">
-    <div class="card border-0 shadow-sm h-100">
-     <div class="card-header bg-body d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <div><h2 class="h6 mb-1">School Sales Inventory &amp; Movement Ledger (SS-BR-06)</h2><small class="text-muted">Live stock on hand, low-stock alerts, and append-only audit movements.</small></div>
-      <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="ssInvLowOnly"><label class="form-check-label small" for="ssInvLowOnly">Low stock only</label></div>
-     </div>
-     <div class="card-body">
-      <div class="table-responsive mb-3"><table class="table table-sm align-middle mb-0"><thead><tr><th>Item / Variant</th><th>Category</th><th class="text-end">On Hand</th><th class="text-end">Alert</th><th>Updated</th><th class="text-end">Actions</th></tr></thead><tbody id="ssAdminInventoryBody"><tr><td colspan="6" class="text-muted small">Loading inventory…</td></tr></tbody></table></div>
-      <?php if ($canManage): ?>
-      <div class="border rounded p-3 bg-light-subtle mb-3" id="ssInvActionCard">
-       <div class="small fw-semibold mb-2">Stock Update Action — Selected Variant: <span id="ssInvSelectedLabel" class="text-primary">Select a variant above</span></div>
-       <input type="hidden" id="ssInvVariantId" value="">
-       <div class="row g-2">
-        <div class="col-md-4"><select id="ssInvActionType" class="form-select form-select-sm"><option value="stock_in">Stock-In (+Qty)</option><option value="configure_initial">Configure Initial Stock</option><option value="manual_adjustment">Manual Adjustment (+/-Qty)</option></select></div>
-        <div class="col-md-3"><input id="ssInvQty" class="form-control form-control-sm" type="number" placeholder="Qty / Delta"></div>
-        <div class="col-md-3"><input id="ssInvThreshold" class="form-control form-control-sm" type="number" min="0" placeholder="Low threshold (opt)"></div>
-        <div class="col-md-2"><button id="ssBtnSubmitInventory" type="button" class="btn btn-sm btn-primary w-100">Apply</button></div>
-        <div class="col-12"><input id="ssInvReason" class="form-control form-control-sm" type="text" placeholder="Mandatory documented reason for audit trail"></div>
-       </div>
-      </div>
-      <?php endif; ?>
-      <div id="ssInvMovementsBody" class="small text-muted">Click <strong>Ledger</strong> on any variant to inspect its append-only movement history.</div>
-     </div>
-    </div>
-   </div>
-  </div>
- </section>
 </main>
-<div class="modal fade" id="catalogEditorModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h2 id="catalogEditorTitle" class="modal-title fs-5"></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div id="catalogEditorBody" class="modal-body"></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button id="catalogEditorSave" type="button" class="btn btn-primary">Save</button></div></div></div></div>
-<div class="modal fade" id="catalogConfirmModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h2 id="catalogConfirmTitle" class="modal-title fs-5">Confirm action</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><p id="catalogConfirmText" class="mb-0"></p></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button id="catalogConfirmRun" type="button" class="btn btn-danger">Continue</button></div></div></div></div>
+
+<div class="modal fade mgr-modal" id="catalogEditorModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="catalogEditorTitle" class="modal-title fs-5 mb-0"></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div id="catalogEditorBody" class="modal-body"></div>
+            <div class="mgr-modal-footer">
+                <p class="mgr-modal-footer__note">All catalog mutations are audited via outbox.</p>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button id="catalogEditorSave" type="button" class="btn btn-primary btn-sm">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade mgr-modal" id="catalogConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="catalogConfirmTitle" class="modal-title fs-5 mb-0">Confirm action</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body"><p id="catalogConfirmText" class="mb-0 small"></p></div>
+            <div class="mgr-modal-footer">
+                <p class="mgr-modal-footer__note">Lifecycle changes are validated server-side.</p>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button id="catalogConfirmRun" type="button" class="btn btn-danger btn-sm">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script>window.SCHOOL_SALES_CATALOG_BOOTSTRAP = <?= json_encode($catalogBootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-catalog.js?v=1"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=1"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-catalog.js?v=2"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=2"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

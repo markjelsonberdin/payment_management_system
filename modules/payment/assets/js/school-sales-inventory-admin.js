@@ -50,23 +50,30 @@
 
     async function loadCategories() {
         const tbody = document.getElementById('ssAdminCategoriesBody');
+        const mobileBox = document.getElementById('ssAdminCategoriesMobile');
+        const kpiCat = document.getElementById('kpiSsCategories');
+        const tabCat = document.getElementById('tabCountCategories');
         if (!tbody || !catApi) return;
         try {
             const rows = await apiGet(catApi);
+            const activeCats = (rows || []).filter((c) => String(c.status || '').toUpperCase() === 'ACTIVE').length;
+            if (kpiCat) kpiCat.textContent = activeCats + (activeCats === 1 ? ' Category' : ' Categories');
+            if (tabCat) tabCat.textContent = '(' + (rows ? rows.length : 0) + ')';
             if (!rows || !rows.length) {
                 tbody.innerHTML = '<tr><td colspan="5" class="text-muted text-center py-3">No categories configured yet.</td></tr>';
+                if (mobileBox) mobileBox.innerHTML = '<div class="p-3 text-center text-muted small">No categories configured yet.</div>';
                 return;
             }
             tbody.innerHTML = rows.map((c) => {
                 const active = String(c.status || '').toUpperCase() === 'ACTIVE';
                 const nextStatus = active ? 'INACTIVE' : 'ACTIVE';
                 const toggleLabel = active ? 'Deactivate' : 'Activate';
-                const badge = active ? 'bg-success-subtle text-success-emphasis' : 'bg-secondary-subtle text-secondary-emphasis';
+                const pill = active ? 'is-success' : 'is-neutral';
                 return '<tr>'
                     + '<td class="font-monospace small">' + esc(c.category_code) + '</td>'
                     + '<td class="fw-semibold">' + esc(c.category_name) + '</td>'
-                    + '<td>' + esc(c.sort_order) + '</td>'
-                    + '<td><span class="badge ' + badge + '">' + esc(c.status) + '</span></td>'
+                    + '<td class="text-center mgr-tabular">' + esc(c.sort_order) + '</td>'
+                    + '<td><span class="mgr-status-pill ' + pill + '">' + esc(c.status) + '</span></td>'
                     + '<td class="text-end">'
                     + (canManage
                         ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-cat-toggle="' + Number(c.sale_category_id) + '" data-next-status="' + nextStatus + '">' + toggleLabel + '</button>'
@@ -74,7 +81,21 @@
                     + '</td></tr>';
             }).join('');
 
-            tbody.querySelectorAll('[data-cat-toggle]').forEach((btn) => {
+            if (mobileBox) {
+                mobileBox.innerHTML = rows.map((c) => {
+                    const active = String(c.status || '').toUpperCase() === 'ACTIVE';
+                    const nextStatus = active ? 'INACTIVE' : 'ACTIVE';
+                    const toggleLabel = active ? 'Deactivate' : 'Activate';
+                    const pill = active ? 'is-success' : 'is-neutral';
+                    return '<div class="mgr-mobile-card">'
+                        + '<div class="mgr-mobile-card__row"><strong>' + esc(c.category_name) + '</strong><span class="mgr-status-pill ' + pill + '">' + esc(c.status) + '</span></div>'
+                        + '<div class="mgr-mobile-card__meta font-monospace">' + esc(c.category_code) + ' · Sort ' + esc(c.sort_order) + '</div>'
+                        + (canManage ? '<div class="mt-2 text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-cat-toggle="' + Number(c.sale_category_id) + '" data-next-status="' + nextStatus + '">' + toggleLabel + '</button></div>' : '')
+                        + '</div>';
+                }).join('');
+            }
+
+            document.querySelectorAll('#tabSsCategories [data-cat-toggle]').forEach((btn) => {
                 btn.addEventListener('click', async () => {
                     btn.disabled = true;
                     try {
@@ -106,24 +127,37 @@
 
     async function loadInventory(lowStockOnly) {
         const tbody = document.getElementById('ssAdminInventoryBody');
+        const mobileBox = document.getElementById('ssAdminInventoryMobile');
+        const kpiLow = document.getElementById('kpiSsLowStock');
+        const tabLow = document.getElementById('tabCountLowStock');
         if (!tbody || !invApi) return;
         try {
             const action = lowStockOnly ? 'low_stock' : 'overview';
             const rows = await apiGet(invApi + '?action=' + action);
+            const lowCount = (rows || []).filter((r) => {
+                const qty = Number(r.stock_on_hand ?? 0);
+                const threshold = Number(r.low_stock_threshold ?? 5);
+                return Number(r.is_low_stock ?? (qty <= threshold ? 1 : 0)) === 1;
+            }).length;
+            if (!lowStockOnly || lowCount > 0) {
+                if (kpiLow) kpiLow.textContent = lowCount + (lowCount === 1 ? ' Variant' : ' Variants');
+                if (tabLow) tabLow.textContent = lowCount > 0 ? '(' + lowCount + ' low)' : '';
+            }
             if (!rows || !rows.length) {
                 tbody.innerHTML = '<tr><td colspan="6" class="text-muted text-center py-3">' + (lowStockOnly ? 'No low-stock alerts.' : 'No school item variants found.') + '</td></tr>';
+                if (mobileBox) mobileBox.innerHTML = '<div class="p-3 text-center text-muted small">' + (lowStockOnly ? 'No low-stock alerts.' : 'No school item variants found.') + '</div>';
                 return;
             }
             tbody.innerHTML = rows.map((r) => {
                 const qty = Number(r.stock_on_hand ?? 0);
                 const threshold = Number(r.low_stock_threshold ?? 5);
                 const low = Number(r.is_low_stock ?? (qty <= threshold ? 1 : 0)) === 1;
-                const badge = low ? '<span class="badge bg-danger ms-1">Low Stock</span>' : '<span class="badge bg-success-subtle text-success-emphasis ms-1">OK</span>';
+                const badge = low ? '<span class="mgr-status-pill is-danger ms-1">Low Stock</span>' : '<span class="mgr-status-pill is-success ms-1">OK</span>';
                 return '<tr>'
                     + '<td><div class="fw-semibold">' + esc(r.item_name || ('Item #' + r.sale_item_id)) + '</div><small class="text-muted">' + esc(r.variant_name || ('Variant #' + r.sale_variant_id)) + '</small></td>'
                     + '<td class="small text-muted">' + esc(r.category_name || '—') + '</td>'
-                    + '<td class="text-end fw-bold">' + qty + badge + '</td>'
-                    + '<td class="text-end">' + threshold + '</td>'
+                    + '<td class="text-end fw-bold mgr-tabular">' + qty + badge + '</td>'
+                    + '<td class="text-end mgr-tabular">' + threshold + '</td>'
                     + '<td class="small text-muted">' + esc(r.updated_at || 'Not configured') + '</td>'
                     + '<td class="text-end">'
                     + '<div class="btn-group btn-group-sm">'
@@ -134,7 +168,23 @@
                     + '</div></td></tr>';
             }).join('');
 
-            tbody.querySelectorAll('[data-inv-select]').forEach((btn) => {
+            if (mobileBox) {
+                mobileBox.innerHTML = rows.map((r) => {
+                    const qty = Number(r.stock_on_hand ?? 0);
+                    const threshold = Number(r.low_stock_threshold ?? 5);
+                    const low = Number(r.is_low_stock ?? (qty <= threshold ? 1 : 0)) === 1;
+                    const badge = low ? '<span class="mgr-status-pill is-danger">Low Stock</span>' : '<span class="mgr-status-pill is-success">OK</span>';
+                    return '<div class="mgr-mobile-card">'
+                        + '<div class="mgr-mobile-card__row"><strong>' + esc(r.item_name || ('Item #' + r.sale_item_id)) + '</strong>' + badge + '</div>'
+                        + '<div class="mgr-mobile-card__meta">' + esc(r.variant_name || ('Variant #' + r.sale_variant_id)) + ' · ' + esc(r.category_name || '—') + '</div>'
+                        + '<div class="mgr-mobile-card__row mt-2"><span class="small mgr-tabular">On Hand: <strong>' + qty + '</strong> / Alert: ' + threshold + '</span><div class="d-flex gap-1">'
+                        + (canManage ? '<button type="button" class="btn btn-sm btn-outline-primary" data-inv-select="' + Number(r.sale_variant_id) + '" data-inv-label="' + esc((r.item_name || '') + ' — ' + (r.variant_name || '')) + '">Manage</button>' : '')
+                        + '<button type="button" class="btn btn-sm btn-outline-secondary" data-inv-history="' + Number(r.sale_variant_id) + '">Ledger</button>'
+                        + '</div></div></div>';
+                }).join('');
+            }
+
+            document.querySelectorAll('#tabSsInventory [data-inv-select]').forEach((btn) => {
                 btn.addEventListener('click', () => {
                     const idInput = document.getElementById('ssInvVariantId');
                     const labelEl = document.getElementById('ssInvSelectedLabel');
@@ -144,7 +194,7 @@
                 });
             });
 
-            tbody.querySelectorAll('[data-inv-history]').forEach((btn) => {
+            document.querySelectorAll('#tabSsInventory [data-inv-history]').forEach((btn) => {
                 btn.addEventListener('click', () => loadMovements(Number(btn.dataset.invHistory)));
             });
         } catch (err) {

@@ -17,8 +17,8 @@ aliases:
 
 # Phase 11 — Complete Frontend Integration & Responsive UI/UX Master Plan
 
-> [!success] Phase 11A Complete (`6 / 6` Accounting Manager Stitch Screens Integrated)
-> All 6 Accounting Manager screens (`Financial Oversight`, `Bulk Billing Approvals OR-05`, `Payment Concerns Read-Only Oversight`, `Approval Modal Workspaces OR-03/04/SS-BR-11`, `Collection & School Sales Reports`, and `Payment History & Ledger`) are ported into SMS2's native `--sms-*` / Bootstrap 5 / Tabler Icons design system with zero protected layout modifications and full server-side RBAC hardening. Linked from [[SMS2_REBUILD_PROGRESS_HUB|SMS2 Rebuild Progress Hub]].
+> [!success] Phase 11A & Phase 11B Complete (`10 / 10` Manager + Admin Stitch Screens Integrated)
+> All 6 Accounting Manager screens + all 4 Accounting Admin screens (`Fee Setup & Term Readiness Dashboard`, `Fee Policies`, `School Item Configuration`, `Fee Setup 3-Tab Hub`) are ported into SMS2's native `--sms-*` / Bootstrap 5 / Tabler Icons design system with zero protected layout modifications and full server-side RBAC hardening. Linked from [[SMS2_REBUILD_PROGRESS_HUB|SMS2 Rebuild Progress Hub]].
 
 ## Portal Rollout Sequence
 
@@ -26,8 +26,8 @@ aliases:
 flowchart LR
     REF["MIS Admin Portal\n(Visual Reference)"]
     P11A["Phase 11A ✅\nAccounting Manager\n(6/6 Screens)"]
-    P11B["Phase 11B ⏳\nAccounting Admin\n(Audit → Approval → Build)"]
-    P11C["Phase 11C ⬜\nAccounting Officer"]
+    P11B["Phase 11B ✅\nAccounting Admin\n(4/4 Screens)"]
+    P11C["Phase 11C ⏳\nAccounting Officer\n(Audit → Approval → Build)"]
     P11D["Phase 11D ⬜\nCashier Portal"]
     P11E["Phase 11E ⬜\nCross-Portal Verification"]
 
@@ -43,11 +43,11 @@ flowchart LR
   - [x] Approval Modal Workspaces `OR-03`, `OR-04`, `SS-BR-11` (`dashboard.php`, `billing-correction-approvals.js`, `cashier-void-approvals.js`, `school-sales-closing-workspace.js`)
   - [x] Collection & Separated School Sales Reports (`accounting/collection-reporting-integrated.php`)
   - [x] Payment History & Ledger (`accounting/payment-history-ledger-system.php`, `payment-history-ledger.js`)
-- [ ] **Phase 11B — Accounting Admin Portal** (Audit → Approval → TDD Build)
-  - [ ] Fee Setup & Term Readiness Dashboard (`accounting_admin/dashboard.php`)
-  - [ ] Fee Policies & Academic Terms (`accounting_admin/payment-fee-policy.php`)
-  - [ ] Fee Setup & Versioning (`accounting/fee-setup-configuration.php`)
-  - [ ] School Sales Catalog (`accounting_admin/school-sales-catalog.php`)
+- [x] **Phase 11B — Accounting Admin Portal** (`4 / 4` Screens Complete)
+  - [x] Fee Setup & Term Readiness Dashboard (`accounting_admin/dashboard.php`)
+  - [x] Fee Policies & Audit History (`accounting_admin/payment-fee-policy.php`)
+  - [x] Fee Setup 3-Tab Hub (`accounting/fee-setup.php`, `fee-setup-tabs.css`)
+  - [x] School Item Configuration 3-Tab Workspace (`accounting_admin/school-sales-catalog.php`, `school-sales-catalog.js`, `school-sales-inventory-admin.js`)
 - [ ] **Phase 11C — Accounting Officer Portal** (Audit → Approval → TDD Build)
   - [ ] Billing & Payment Operations Dashboard (`accounting/dashboard.php`)
   - [ ] Student Billing & Bulk Run Preparation (`accounting/student-billing-invoicing.php`)

@@ -957,6 +957,31 @@
   color: var(--acct-muted);
 }
 
+/* Phase 11B: Fee Policy Selectable Radio Cards & School Sales Action Strip */
+.policy-radio-card {
+  display: block;
+  cursor: pointer;
+  padding: 1rem 1.1rem;
+  border: 1.5px solid var(--acct-border);
+  border-radius: .85rem;
+  background: var(--acct-panel);
+  transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+.policy-radio-card:hover {
+  border-color: color-mix(in srgb, var(--acct-blue) 45%, var(--acct-border));
+}
+.policy-radio-card.is-selected {
+  border-color: var(--acct-blue);
+  background: color-mix(in srgb, var(--acct-blue) 6%, var(--acct-panel));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acct-blue) 12%, transparent);
+}
+.ss-action-strip {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--acct-border);
+  border-radius: .8rem;
+  background: var(--acct-soft);
+}
+
 /* Responsive Breakpoints (matching MIS Admin) */
 @media (max-width: 1199.98px) {
   .accounting-dashboard__kpis,

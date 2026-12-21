@@ -5,7 +5,9 @@
     const boot = window.SCHOOL_SALES_CATALOG_BOOTSTRAP || {};
     const byId = id => document.getElementById(id);
     const esc = value => String(value ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
-    const money = value => new Intl.NumberFormat('en-PH', {style:'currency',currency:'PHP'}).format(Number(value || 0));
+    const moneyFmt = window.SMS2MoneyFormat || null;
+    const popup = window.smsPopup || null;
+    const money = value => '₱ ' + (moneyFmt && typeof moneyFmt.formatDecimal === 'function' ? moneyFmt.formatDecimal(String(value ?? '0.00')) : String(value ?? '0.00'));
     const permissions = boot.permissions || {};
     const state = { items:[], categories:[], types:[], selectedId:null, detail:null, readiness:null, book:null, retry:null, editorSave:null, confirmRun:null };
     const errors = {
@@ -26,8 +28,26 @@
         const hex=[...bytes].map(v=>v.toString(16).padStart(2,'0')).join(''); return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
     }
     function notify(message, type='success', retry=null) {
-        const box=byId('catalogAlert'); box.className=`alert alert-${type}`; byId('catalogAlertText').textContent=message;
-        state.retry=retry; byId('catalogRetry').classList.toggle('d-none', !retry); box.scrollIntoView({behavior:'smooth',block:'nearest'});
+        const mapped = type === 'danger' ? 'error' : type;
+        if (popup && typeof popup.notify === 'function') {
+            popup.notify(mapped, message);
+        }
+        if (retry && popup && typeof popup.confirm === 'function') {
+            popup.confirm({
+                title: 'Connection Interrupted',
+                message: message + ' Retry the exact same request safely?'
+            }).then(async (ok) => {
+                if (!ok) return;
+                try {
+                    const result = await retry();
+                    const pending = result.audit_status === 'pending';
+                    notify(pending ? 'The catalog change was already committed; audit synchronization is pending.' : 'The catalog change was committed successfully.', pending ? 'warning' : 'success');
+                    await reload(state.selectedId);
+                } catch (e) {
+                    notify(e.message, 'danger', e.uncertain ? e.retry : null);
+                }
+            });
+        }
     }
     function errorMessage(payload) { return errors[payload?.error] || payload?.message || 'The catalog request could not be completed.'; }
     async function read(action, ids={}) {
@@ -64,10 +84,20 @@
         byId('catalogList').innerHTML=rows.map(x=>`<button type="button" class="list-group-item list-group-item-action ${Number(x.sale_item_id)===Number(state.selectedId)?'active':''}" data-command="select-item" data-id="${x.sale_item_id}"><div class="d-flex justify-content-between gap-2"><div><div class="fw-semibold">${esc(x.item_name)}</div><div class="catalog-list-code">${esc(x.item_code)} · ${esc(x.type_name)}</div></div><span class="badge text-bg-${badge(x.status)} align-self-start">${esc(x.status)}</span></div></button>`).join('');
         byId('catalogListEmpty').classList.toggle('d-none',rows.length!==0); byId('catalogList').classList.toggle('d-none',rows.length===0);
     }
+    function updateCatalogKpis() {
+        const activeCount = state.items.filter(x => x.status === 'Active').length;
+        const draftCount = state.items.filter(x => x.status === 'Draft').length;
+        const kpiActive = byId('kpiSsActiveItems');
+        const kpiDraft = byId('kpiSsDraftItems');
+        const tabItems = byId('tabCountItems');
+        if (kpiActive) kpiActive.textContent = `${activeCount} ${activeCount === 1 ? 'Item' : 'Items'}`;
+        if (kpiDraft) kpiDraft.textContent = `${draftCount} ${draftCount === 1 ? 'Item' : 'Items'}`;
+        if (tabItems) tabItems.textContent = `(${state.items.length})`;
+    }
     async function loadBase() {
         [state.categories,state.types,state.items]=await Promise.all([read('categories'),read('item_types'),read('items')]);
         byId('catalogType').innerHTML='<option value="">All types</option>'+state.types.map(t=>`<option value="${esc(t.type_code)}">${esc(t.type_name)}</option>`).join('');
-        byId('catalogListLoading').classList.add('d-none'); renderList();
+        byId('catalogListLoading').classList.add('d-none'); updateCatalogKpis(); renderList();
     }
     async function selectItem(id) {
         state.selectedId=Number(id); renderList(); byId('catalogWelcome').classList.add('d-none'); byId('catalogDetail').classList.add('d-none'); byId('catalogDetailLoading').classList.remove('d-none');
@@ -145,7 +175,6 @@
     document.addEventListener('click',e=>{const el=e.target.closest('[data-command]');if(el)command(el.dataset.command,el).catch(()=>{});});
     byId('catalogEditorSave').addEventListener('click',async()=>{const b=byId('catalogEditorSave');b.disabled=true;try{await state.editorSave?.();}catch(e){if(!e.payload&&!e.uncertain)notify(e.message,'danger');}finally{b.disabled=false;}});
     byId('catalogConfirmRun').addEventListener('click',async()=>{const b=byId('catalogConfirmRun');b.disabled=true;try{await state.confirmRun?.();}catch{}finally{b.disabled=false;}});
-    byId('catalogRetry').addEventListener('click',async()=>{if(!state.retry)return;try{const result=await state.retry();state.retry=null;const pending=result.audit_status==='pending';notify(pending?'The catalog change was already committed; audit synchronization is pending.':'The catalog change was committed successfully.',pending?'warning':'success');await reload(state.selectedId);}catch(e){notify(e.message,'danger',e.uncertain?e.retry:null);}});
     ['catalogSearch','catalogStatus','catalogType'].forEach(id=>byId(id).addEventListener(id==='catalogSearch'?'input':'change',renderList));
     loadBase().catch(e=>{byId('catalogListLoading').classList.add('d-none');notify(e.message,'danger');});
 })();

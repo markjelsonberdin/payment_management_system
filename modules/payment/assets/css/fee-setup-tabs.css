@@ -505,6 +505,14 @@
 .fs-priority-unset { white-space: nowrap; padding-top: .125rem; }
 
 /* Fee Schedule toolbar: one compact row, label beside the term select. */
+.fs-toolbar-sticky.fs-termbar {
+    padding: .9rem 1.15rem;
+    border: 1px solid var(--sms-border);
+    border-top: 3px solid var(--sms-primary);
+    border-radius: .9rem;
+    background: var(--sms-surface-solid);
+    box-shadow: var(--sms-shadow-sm);
+}
 .fs-termbar-fields > div { display: flex; align-items: center; gap: .5rem; }
 .fs-termbar #tbTerm { min-width: 15rem; }
 

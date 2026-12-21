@@ -241,13 +241,17 @@ if ($kpis['closed_terms'] > 0) {
 }
 $termsBreakdownText = implode(' · ', $termsBreakdownParts);
 
-$feeSetupUrl = BASE_URL . '/modules/payment/pages/accounting/fee-setup-configuration.php';
+$feeSetupUrl = BASE_URL . '/modules/payment/pages/accounting/' . (paymentFeeSetupTabsEnabled() ? 'fee-setup.php' : 'fee-setup-configuration.php');
 $schoolSalesCatalogUrl = BASE_URL . '/modules/payment/pages/accounting_admin/school-sales-catalog.php';
 $feePolicyUrl = BASE_URL . '/modules/payment/pages/accounting_admin/payment-fee-policy.php';
 
 $pageTitle = 'Fee Setup & Term Readiness';
 $activeModule = 'payment';
 $activePage = 'accounting_admin/dashboard';
+$extraHeadCss = [
+    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
+    BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=3',
+];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Accounting Admin Dashboard', 'url' => null],
@@ -256,19 +260,25 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=3', ENT_QUOTES, 'UTF-8') ?>">
 
-<main class="container-fluid payment-page pms-ui ap-dash py-4" id="adminTermReadinessApp" data-load-error="<?= htmlspecialchars((string) ($loadError ?? ''), ENT_QUOTES, 'UTF-8') ?>">
-    <header class="ap-header">
-        <div>
-            <span class="pms-head__badge"><i class="ti ti-settings" aria-hidden="true"></i>Accounting Admin · Configuration &amp; Term Readiness</span>
-            <h1 class="ap-title">Fee Setup &amp; Term Readiness</h1>
-            <p class="ap-subtitle">Monitor academic term schedules, fee catalogue readiness, program codes, and school item configuration.</p>
+<main class="container-fluid payment-page pms-ui ap-dash accounting-dashboard py-4" id="adminTermReadinessApp" data-load-error="<?= htmlspecialchars((string) ($loadError ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+    <header class="mgr-header">
+        <div class="mgr-header__title-group">
+            <span class="mgr-header__icon"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i></span>
+            <div>
+                <div class="mgr-header__title-row">
+                    <h1>Fee Setup &amp; Term Readiness</h1>
+                    <span class="mgr-code-pill">Accounting Admin</span>
+                </div>
+                <p class="mgr-header__sub">Monitor academic term schedules, fee catalogue readiness, program codes, and school item configuration.</p>
+            </div>
         </div>
-        <a class="ap-btn-primary" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>">
-            <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>
-            <span>Go to Fee Setup</span>
-        </a>
+        <div class="mgr-header__actions">
+            <a class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>">
+                <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>
+                <span>Go to Fee Setup</span>
+            </a>
+        </div>
     </header>
 
     <!-- Academic Term Bar -->

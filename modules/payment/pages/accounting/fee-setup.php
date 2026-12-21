@@ -39,22 +39,31 @@ $breadcrumbs = [
     ['label' => 'Fee Setup', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/fee-setup-tabs.css?v=8']);
+paymentUiUseSharedCss(['css/accounting-admin-dashboard.css?v=7', 'css/fee-setup-tabs.css?v=9']);
 require_once ROOT_PATH . '/includes/layout-start.php';
 $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
 <?php renderBreadcrumbs($breadcrumbs); ?>
 
-<div class="container-fluid payment-page py-4" id="feeSetupPage"
+<div class="container-fluid payment-page accounting-dashboard py-4" id="feeSetupPage"
      data-terms-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/academic-terms.php') ?>"
      data-can-manage-terms="<?= $canManageTerms ? '1' : '0' ?>"
      data-catalogue-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/fee-catalog.php') ?>"
      data-can-manage-fees="<?= $canManageFees ? '1' : '0' ?>"
      data-schedule-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/fee-schedule.php') ?>"
      data-can-activate-fees="<?= $canActivateFees ? '1' : '0' ?>">
-    <!-- FS-UI-R1 page shell: title and one header action set per tab (spec "PAGE SHELL"). -->
-    <header class="payment-page-header fs-page-header">
-        <h1 class="payment-page-title">Fee Setup</h1>
+    <!-- FS-UI-R1 + Stitch page shell: MIS icon-tile header with context-aware tab actions. -->
+    <header class="mgr-header fs-page-header">
+        <div class="mgr-header__title-group">
+            <span class="mgr-header__icon"><i class="ti ti-adjustments-horizontal" aria-hidden="true"></i></span>
+            <div>
+                <div class="mgr-header__title-row">
+                    <h1 class="payment-page-title">Fee Setup</h1>
+                    <span class="mgr-code-pill">Accounting Admin</span>
+                </div>
+                <p class="mgr-header__sub">Configure term fee schedules, manage the fee catalogue, and control academic term lifecycles.</p>
+            </div>
+        </div>
         <div class="payment-page-actions" id="termsPageActions" hidden>
             <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus" aria-hidden="true"></i>Add academic year</button>
         </div>
