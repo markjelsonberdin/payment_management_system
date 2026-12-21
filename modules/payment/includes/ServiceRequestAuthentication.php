@@ -122,6 +122,9 @@ final class EnvServiceKeyStore implements ServiceKeyStore
         'identity:auth:verify',
         'identity:rbac:read',
         'identity:users:read',
+        'integrations:read',
+        'integrations:ocr:trigger',
+        'integrations:aub:validate',
     ];
 
     private const ID_PATTERN = '/^[a-z0-9][a-z0-9._-]{2,63}$/';

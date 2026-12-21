@@ -59,6 +59,7 @@ services:
       SVC_IDENTITY_URL: http://svc-identity:8000
       SVC_ACADEMIC_FINANCE_URL: http://svc-academic-finance:8000
       SVC_PAYMENT_LEDGER_URL: http://svc-payment-ledger:8000
+      SVC_INTEGRATION_URL: http://svc-integration:8000
       SVC_NOTIFICATION_URL: http://svc-notification:8000
       SVC_FEE_CATALOGUE_URL: http://svc-fee-catalogue:8000
       SVC_OCR_WORKER_URL: http://svc-ocr-worker:8000
@@ -137,6 +138,33 @@ services:
       PAYMENT_DB_USER: ${SMS2_FINCORE_DB_USER:-sms2_local}
       PAYMENT_DB_PASS: ${SMS2_FINCORE_DB_PASS:-local_dev_pass_change_me}
       PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-integration:
+    build:
+      context: .
+      dockerfile: services/integration/Dockerfile
+    container_name: sms2-svc-integration
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_GATEWAY_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_GATEWAY_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+      PAYMONGO_WHSEC_TEST: ${PAYMONGO_WHSEC_TEST:-}
+      PAYMONGO_WHSEC_LIVE: ${PAYMONGO_WHSEC_LIVE:-}
     healthcheck:
       test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
       interval: 15s
