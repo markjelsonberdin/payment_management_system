@@ -49,8 +49,13 @@ final class FinancialControlTotals
         $paymentsPending = $this->queryCentavos($this->paymentPdo, "SELECT COALESCE(SUM(amount), 0.00) FROM payments WHERE payment_status = 'Pending'");
         $allocationsTotal = $this->queryCentavos($this->paymentPdo, 'SELECT COALESCE(SUM(allocated_amount), 0.00) FROM payment_allocations');
 
-        $creditDeposits = $this->queryCentavos($this->paymentPdo, "SELECT COALESCE(SUM(amount), 0.00) FROM student_credit_ledger WHERE entry_type = 'CREDIT_DEPOSIT'");
-        $creditOutflows = $this->queryCentavos($this->paymentPdo, "SELECT COALESCE(SUM(amount), 0.00) FROM student_credit_ledger WHERE entry_type IN ('CREDIT_APPLICATION','CREDIT_REFUND')");
+        $hasCreditLedger = array_key_exists('student_credit_ledger', $paymentCounts);
+        $creditDeposits = $hasCreditLedger
+            ? $this->queryCentavos($this->paymentPdo, "SELECT COALESCE(SUM(amount), 0.00) FROM student_credit_ledger WHERE entry_type = 'CREDIT_DEPOSIT'")
+            : 0;
+        $creditOutflows = $hasCreditLedger
+            ? $this->queryCentavos($this->paymentPdo, "SELECT COALESCE(SUM(amount), 0.00) FROM student_credit_ledger WHERE entry_type IN ('CREDIT_APPLICATION','CREDIT_REFUND')")
+            : 0;
         $creditNet = $creditDeposits - $creditOutflows;
 
         $cashSalesTotal = $this->queryCentavos($this->paymentPdo, 'SELECT COALESCE(SUM(total_amount), 0.00) FROM cash_sales');
