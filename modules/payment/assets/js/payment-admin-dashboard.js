@@ -11,6 +11,7 @@
   let paymongoStatusInFlight = false;
   let lastPaymongoCheck = 0;
   let lastDashboardLoad = 0;
+  let degradedNotified = false;
 
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -54,7 +55,9 @@
     const paymongoState = paymongoStatus?.unavailable ? 'Status Unavailable' : (paymongoStatus?.gateway?.status || (!paymongo ? 'Unavailable' : (paymongoConfigured ? 'Checking' : 'Not Configured')));
     const paymongoReady = ['LIVE READY', 'TEST READY'].includes(paymongoState);
     const roles = accounts?.by_role;
-    const roleDescription = roles ? 'Admin ' + number(roles.accounting_admin) + ' · Officer ' + number(roles.accounting_officer) + ' · Cashier ' + number(roles.cashier) : 'Role breakdown unavailable.';
+    const roleDescription = roles
+      ? 'Manager ' + number(roles.accounting_manager) + ' · Admin ' + number(roles.accounting_admin) + ' · Officer ' + number(roles.accounting_officer) + ' · Cashier ' + number(roles.cashier)
+      : 'Role breakdown unavailable.';
     byId('roleCounts').innerHTML = roles ? Object.entries(roles).map(([role, count]) =>
       '<span class="mis-dashboard-role-count"><strong>' + esc(titleCase(role)) + '</strong><span>' + esc(number(count)) + '</span></span>').join('') : 'Role counts unavailable.';
     byId('securitySummary').textContent = accounts ? 'Total: ' + number(accounts.total) + ' · Active: ' + number(accounts.active) + ' · Inactive: ' + number(accounts.inactive) + ' · Temporarily locked: ' + number(accounts.locked) + ' · Current failed attempts: ' + number(accounts.failed_attempts) : 'Account security summary unavailable.';
@@ -216,15 +219,16 @@
 
       if (overviewResult.status === 'rejected') {
         if (initial) {
+          degradedNotified = true;
           window.smsPopup?.notify({type: 'error', title: 'Dashboard unavailable', message: 'The dashboard data could not be loaded. Automatic retry continues.'});
           byId('adminKpis').innerHTML = '<div class="mis-dashboard-state is-error">Dashboard summary unavailable.</div>';
           byId('integrationHealth').innerHTML = '<div class="mis-dashboard-state is-error">Integration configuration unavailable.</div>';
           byId('roleCounts').textContent = 'Role counts unavailable.';
           byId('securitySummary').textContent = 'Account security summary unavailable.';
           renderSecurity(securityResult.status === 'fulfilled' ? securityResult.value : null);
-        } else {
-          byId('dashboardNotice').className = 'alert alert-warning';
-          byId('dashboardNotice').textContent = 'Live update is temporarily unavailable. Showing the last loaded data; automatic retry continues.';
+        } else if (!degradedNotified) {
+          degradedNotified = true;
+          window.smsPopup?.notify({type: 'warning', title: 'Live update paused', message: 'Showing the last loaded data while automatic retry continues.'});
         }
         return;
       }
@@ -237,8 +241,12 @@
       renderIntegrations(overview);
       renderSecurity(security);
       const partial = Object.values(overview.section_status || {}).includes('error') || !security;
-      byId('dashboardNotice').className = partial ? 'alert alert-warning' : 'd-none';
-      byId('dashboardNotice').textContent = partial ? 'Some dashboard information is currently unavailable. Automatic retry continues.' : '';
+      if (partial && !degradedNotified) {
+        degradedNotified = true;
+        window.smsPopup?.notify({type: 'warning', title: 'Partial dashboard data', message: 'Some sections are temporarily unavailable. Automatic retry continues.'});
+      } else if (!partial) {
+        degradedNotified = false;
+      }
     } finally {
       requestInFlight = false;
     }

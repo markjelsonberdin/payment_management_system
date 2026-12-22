@@ -27,7 +27,9 @@ $check(str_contains($read('login/forgot-password.php'), 'smsPasswordResetIpAllow
 
 $webhook = $read('modules/payment/api/paymongo/webhook.php');
 $check(str_contains($webhook, "(string) (\$internalPayment['gateway_environment'] ?? '') !== \$payloadEnv"), 'A payment without an environment cannot be confirmed');
-$check(str_contains($webhook, 'gateway_environment = :event_environment'), 'An expiry event only touches its own environment');
+// S0-2a: the expiry UPDATE moved into the Ledger; the webhook passes the signed event's environment.
+$check(str_contains($read('modules/payment/includes/ledger/InProcessPaymentLedger.php'), 'gateway_environment = :event_environment')
+    && str_contains($webhook, 'PendingStatusChangeCommand::MARK_EXPIRED') && str_contains($webhook, '$activeMode'), 'An expiry event only touches its own environment');
 $check(!str_contains($read('modules/payment/includes/paymongo/PayMongoWebhookSecurityService.php'), 'webhook_secret_'), 'Old database secrets are never read');
 
 $captcha = $read('includes/captcha.php');

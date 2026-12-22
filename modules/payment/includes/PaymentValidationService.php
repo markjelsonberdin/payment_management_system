@@ -8,6 +8,8 @@
  */
 
 require_once __DIR__ . '/PaymentChannelService.php';
+require_once __DIR__ . '/PaymentMoney.php';
+require_once __DIR__ . '/ledger/PaymentLedgerPosting.php';
 
 class PaymentValidationService {
     private $pdo;
@@ -31,8 +33,22 @@ class PaymentValidationService {
      */
     public function validatePaymentRequest($studentId, $billingId, $amount, $channel, $allocationContext = 'ENROLLMENT_PRIORITY', $billingItemId = null): array {
         try {
-            // 1. Amount basic validation
-            if ($amount <= 0) {
+            // 1. Amount basic validation (exact integer centavos — zero float)
+            if (is_string($amount)) {
+                $amountDecimal = trim($amount);
+            } elseif (is_int($amount)) {
+                $amountDecimal = $amount . '.00';
+            } elseif (is_float($amount) && is_finite($amount)) {
+                $amountDecimal = sprintf('%.2f', $amount);
+            } else {
+                return ['valid' => false, 'error' => 'Payment amount must be greater than zero.'];
+            }
+            try {
+                $amountCentavos = PaymentMoney::fromDecimalString($amountDecimal, PaymentMoney::maxCentavosForDecimal(10, 2))->toCentavos();
+            } catch (Throwable $e) {
+                return ['valid' => false, 'error' => 'Payment amount must be a valid positive amount with at most two decimal places.'];
+            }
+            if ($amountCentavos <= 0) {
                 return ['valid' => false, 'error' => 'Payment amount must be greater than zero.'];
             }
 
@@ -53,8 +69,8 @@ class PaymentValidationService {
                 return ['valid' => false, 'error' => 'This billing is already fully paid.'];
             }
 
-            // 3. CONTEXT-AWARE TARGET BALANCE CALCULATION
-            $targetBalance = 0;
+            // 3. CONTEXT-AWARE TARGET BALANCE CALCULATION (exact centavos)
+            $targetBalanceCentavos = 0;
 
             if ($allocationContext === 'SPECIFIC_ITEM') {
                 if (!$billingItemId) {
@@ -84,11 +100,12 @@ class PaymentValidationService {
                     return ['valid' => false, 'error' => 'Tuition or uncategorized fees cannot be paid online.'];
                 }
 
-                if ((float)$item['remaining_amount'] <= 0) {
+                $itemRemainingCentavos = LedgerMoney::storedToCentavos((string) ($item['remaining_amount'] ?? '0.00'));
+                if ($itemRemainingCentavos <= 0) {
                     return ['valid' => false, 'error' => 'This specific fee is already fully paid.'];
                 }
 
-                $targetBalance = (float)$item['remaining_amount'];
+                $targetBalanceCentavos = $itemRemainingCentavos;
 
             } else if ($allocationContext === 'ENROLLMENT_PRIORITY') {
                 if ($billingItemId !== null) {
@@ -106,33 +123,32 @@ class PaymentValidationService {
                       AND bi.remaining_amount > 0
                 ");
                 $stmtEnrollment->execute([':billing_id' => $billingId]);
-                $enrollmentBalance = (float)$stmtEnrollment->fetchColumn();
+                $rawEnrollment = $stmtEnrollment->fetchColumn();
+                $enrollmentBalanceCentavos = ($rawEnrollment === false || $rawEnrollment === null || trim((string) $rawEnrollment) === '')
+                    ? 0
+                    : LedgerMoney::storedToCentavos((string) $rawEnrollment);
 
-                if ($enrollmentBalance <= 0) {
+                if ($enrollmentBalanceCentavos <= 0) {
                     return ['valid' => false, 'error' => 'No outstanding enrollment assessment fees available to pay online.'];
                 }
 
-                $targetBalance = $enrollmentBalance;
+                $targetBalanceCentavos = $enrollmentBalanceCentavos;
             } else {
                 return ['valid' => false, 'error' => 'Invalid payment allocation context.'];
             }
 
-            // 4. Validate Amount Against Target Balance & Universal Minimum Rule
-            if ($amount > $targetBalance) {
-                // Floating point safe comparison
-                if (abs($amount - $targetBalance) > 0.01) {
-                    return ['valid' => false, 'error' => 'Payment amount cannot exceed the target balance of ₱' . number_format($targetBalance, 2)];
-                }
+            // 4. Validate Amount Against Target Balance & Universal Minimum Rule (exact centavos, zero tolerance drift)
+            if ($amountCentavos > $targetBalanceCentavos) {
+                return ['valid' => false, 'error' => 'Payment amount cannot exceed the target balance of ₱' . LedgerMoney::formatCentavos($targetBalanceCentavos)];
             }
 
-            $minimumAllowed = min(1000.00, $targetBalance);
+            $minimumAllowedCentavos = min(100000, $targetBalanceCentavos);
 
-            // Floating point safe less-than comparison
-            if ($amount < ($minimumAllowed - 0.01)) {
-                if ($targetBalance >= 1000) {
+            if ($amountCentavos < $minimumAllowedCentavos) {
+                if ($targetBalanceCentavos >= 100000) {
                     return ['valid' => false, 'error' => 'The minimum payment amount is ₱1,000.00 since your payable balance is ₱1,000.00 or more.'];
                 } else {
-                    return ['valid' => false, 'error' => 'For balances below ₱1,000.00, you must pay the exact remaining balance of ₱' . number_format($targetBalance, 2)];
+                    return ['valid' => false, 'error' => 'For balances below ₱1,000.00, you must pay the exact remaining balance of ₱' . LedgerMoney::formatCentavos($targetBalanceCentavos)];
                 }
             }
 

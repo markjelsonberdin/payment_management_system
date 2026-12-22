@@ -2,33 +2,300 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
-require_once __DIR__ . '/../../database/db_connect.php';
-require_once __DIR__ . '/../../includes/BillingStudentContextProvider.php';
-requireAuth(); requirePaymentPermission('billing.individual.process');
-$managedDevelopmentEnabled=BillingStudentContextProviderFactory::developmentEnabled();
-$activeModule='payment';$activePage='accounting/student-billing-invoicing';$pageTitle='Student Billing & Invoicing';
-$breadcrumbs=[['label'=>'Payment Management','url'=>BASE_URL.'/modules/payment/index.php'],['label'=>'Student Billing & Invoicing','url'=>null]];
-$tab=(($_GET['tab']??'individual')==='bulk')?'bulk':'individual';
-$sizes=[10,25,50,100];$requestedSize=(int)($_GET['billing_page_size']??10);$size=in_array($requestedSize,$sizes,true)?$requestedSize:10;$billingPage=max(1,(int)($_GET['billing_page']??1));
-$filters=['student'=>trim((string)($_GET['student']??'')),'academic_year'=>trim((string)($_GET['academic_year']??'')),'semester'=>(string)($_GET['semester']??''),'status'=>(string)($_GET['status']??'')];$where=[];$params=[];
-if($filters['student']!==''){smsLogStudentRecordView($filters['student'],'Billing and balance search');$where[]='(s.student_number LIKE ? OR s.full_name LIKE ?)';$params[]='%'.$filters['student'].'%';$params[]='%'.$filters['student'].'%';}
-if(preg_match('/^\d{4}-\d{4}$/',$filters['academic_year'])){$where[]='b.academic_year=?';$params[]=$filters['academic_year'];}else{$filters['academic_year']='';}
-if(in_array($filters['semester'],['1st','2nd','Summer'],true)){$where[]='b.semester=?';$params[]=$filters['semester'];}else{$filters['semester']='';}
-if(in_array($filters['status'],['Unpaid','Partial','Paid'],true)){$where[]='b.billing_status=?';$params[]=$filters['status'];}else{$filters['status']='';}
-$sqlWhere=$where?' WHERE '.implode(' AND ',$where):'';$count=$pdo->prepare('SELECT COUNT(*) FROM billing b JOIN students s ON s.student_id=b.student_id'.$sqlWhere);$count->execute($params);$total=(int)$count->fetchColumn();$billingPages=max(1,(int)ceil($total/$size));$billingPage=min($billingPage,$billingPages);$offset=($billingPage-1)*$size;
-$q=$pdo->prepare('SELECT b.billing_id,b.billing_type,b.academic_year,b.semester,b.total_amount,b.remaining_balance,b.billing_status,b.created_at,s.student_number,s.full_name FROM billing b JOIN students s ON s.student_id=b.student_id'.$sqlWhere.' ORDER BY b.created_at DESC,b.billing_id DESC LIMIT ? OFFSET ?');foreach($params as $i=>$value)$q->bindValue($i+1,$value);$q->bindValue(count($params)+1,$size,PDO::PARAM_INT);$q->bindValue(count($params)+2,$offset,PDO::PARAM_INT);$q->execute();$billingList=$q->fetchAll(PDO::FETCH_ASSOC);
-$queryUrl=static function(array $extra): string {return '?'.http_build_query(array_merge($_GET,$extra));};
-require_once ROOT_PATH.'/includes/breadcrumbs.php';require_once ROOT_PATH.'/includes/layout-start.php';$page=$billingPage;$pages=$billingPages;renderBreadcrumbs($breadcrumbs);
+requireAuth();
+requirePaymentPermission('billing.bulk.view');
+
+$roleKey = getCurrentUserRoleKey();
+$canIndividual = paymentEffectivePermission($roleKey, 'billing.individual.process');
+$canPreview = paymentEffectivePermission($roleKey, 'billing.bulk.preview');
+$canCreate = paymentEffectivePermission($roleKey, 'billing.bulk.create');
+$canProcess = paymentEffectivePermission($roleKey, 'billing.bulk.process') && $canCreate;
+$canRetry = $canProcess && paymentEffectivePermission($roleKey, 'billing.bulk.retry');
+$canApprove = paymentEffectivePermission($roleKey, 'billing.bulk.approve');
+
+$requestedTab = strtolower(trim((string) ($_GET['tab'] ?? 'bulk')));
+$startIndividual = ($requestedTab === 'individual' && $canIndividual);
+
+$activeModule = 'payment';
+$activePage = 'accounting/student-billing-invoicing';
+$pageTitle = 'Student Billing & Invoicing';
+$extraHeadCss = [
+    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
+    BASE_URL . '/modules/payment/assets/css/ready-to-bill.css?v=2',
+];
+$breadcrumbs = [
+    ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
+    ['label' => 'Student Billing & Invoicing', 'url' => null],
+];
+require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once ROOT_PATH . '/includes/layout-start.php';
+renderBreadcrumbs($breadcrumbs);
 ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/payment-operational-tables.css">
-<main class="container-fluid payment-page py-4">
- <div class="payment-page-header mb-4"><div><h1 class="h3 mb-1"><i class="ti ti-file-invoice text-primary me-2"></i>Student Billing &amp; Invoicing</h1><p class="text-muted mb-0">Managed, version-aware billing operations.</p></div></div>
- <ul class="nav nav-tabs mb-4" role="tablist"><li class="nav-item"><a class="nav-link <?= $tab==='individual'?'active':'' ?>" href="<?= htmlspecialchars($queryUrl(['tab'=>'individual','billing_page'=>1])) ?>">Individual Billing</a></li><li class="nav-item"><a class="nav-link <?= $tab==='bulk'?'active':'' ?>" href="<?= htmlspecialchars($queryUrl(['tab'=>'bulk'])) ?>">Bulk Billing</a></li></ul>
- <?php if($tab==='individual'): ?>
- <section class="card border-0 shadow-sm mb-4" id="managedAssessmentApp" data-api="<?= htmlspecialchars(BASE_URL.'/modules/payment/api/accounting/managed-assessment.php') ?>" data-csrf="<?= htmlspecialchars(csrfToken()) ?>" data-enabled="<?= $managedDevelopmentEnabled?'1':'0' ?>"><div class="card-body"><div class="d-flex justify-content-between"><div><h2 class="h5 fw-bold mb-1">Managed Assessment</h2><p class="text-muted small mb-0">Server-authoritative preview and commit for one student.</p></div><span class="badge <?= $managedDevelopmentEnabled?'bg-warning text-dark':'bg-secondary' ?>"><?= $managedDevelopmentEnabled?'Development/Test Context':'Authoritative Context Required' ?></span></div><?php if(!$managedDevelopmentEnabled): ?><p class="small text-muted mt-3 mb-0">Managed Preview and Commit require an authoritative academic context provider.</p><?php else: ?><form id="managedAssessmentForm" class="row g-2 mt-2"><div class="col-md-3"><input class="form-control" name="student_id" type="number" min="1" placeholder="Student ID" required></div><div class="col-md-3"><input class="form-control" name="student_number" placeholder="Student number" required></div><div class="col-md-3"><input class="form-control" name="program_code" placeholder="Canonical program code" required></div><div class="col-md-3"><input class="form-control" name="year_level" placeholder="Year level" required></div><div class="col-md-3"><input class="form-control" name="academic_year" placeholder="Academic Year (2026-2027)" required></div><div class="col-md-3"><select class="form-select" name="semester"><option>1st</option><option>2nd</option><option>Summer</option></select></div><div class="col-md-3"><input class="form-control" name="full_name" placeholder="Student full name" required></div><div class="col-md-3 d-flex align-items-center gap-2"><input class="form-check-input" name="financially_eligible" type="checkbox" checked><label class="form-check-label small">Financially eligible</label><button class="btn btn-primary ms-auto" type="submit">Generate Preview</button></div></form><div id="managedAssessmentResult" class="mt-3" aria-live="polite"></div><?php endif; ?></div></section>
- <section class="card border-0 shadow-sm payment-operational-table"><div class="card-header bg-white"><div class="d-flex justify-content-between align-items-center"><h2 class="h5 mb-0">Billing Records</h2><span class="small text-muted"><?= number_format($total) ?> record(s)</span></div><form method="get" class="row g-2 mt-2"><input type="hidden" name="tab" value="individual"><div class="col-md-3"><input class="form-control" name="student" value="<?= htmlspecialchars($filters['student']) ?>" placeholder="Student number or name"></div><div class="col-md-2"><input class="form-control" name="academic_year" value="<?= htmlspecialchars($filters['academic_year']) ?>" placeholder="AY 2026-2027"></div><div class="col-md-2"><select class="form-select" name="semester"><option value="">All semesters</option><?php foreach(['1st','2nd','Summer'] as $v): ?><option <?= $filters['semester']===$v?'selected':'' ?>><?= $v ?></option><?php endforeach; ?></select></div><div class="col-md-2"><select class="form-select" name="status"><option value="">All statuses</option><?php foreach(['Unpaid','Partial','Paid'] as $v): ?><option <?= $filters['status']===$v?'selected':'' ?>><?= $v ?></option><?php endforeach; ?></select></div><div class="col-md-2"><select class="form-select" name="billing_page_size"><?php foreach($sizes as $v): ?><option value="<?= $v ?>" <?= $size===$v?'selected':'' ?>><?= $v ?> / page</option><?php endforeach; ?></select></div><div class="col-md-1"><button class="btn btn-outline-primary w-100">Filter</button></div></form></div><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th class="ps-4">Billing No.</th><th>Student</th><th>Term</th><th class="text-end">Total</th><th class="text-end">Balance</th><th>Status</th><th class="text-end pe-4">Action</th></tr></thead><tbody><?php foreach($billingList as $bill): ?><tr><td class="ps-4 fw-bold text-primary">#<?= str_pad((string)$bill['billing_id'],5,'0',STR_PAD_LEFT) ?></td><td><div class="payment-table-primary"><?= htmlspecialchars($bill['full_name']) ?></div><div class="payment-table-secondary"><?= htmlspecialchars($bill['student_number']) ?></div></td><td><div class="payment-table-primary"><?= htmlspecialchars($bill['academic_year'].' / '.$bill['semester']) ?></div><div class="payment-table-secondary text-primary"><?= htmlspecialchars($bill['billing_type']) ?></div></td><td class="payment-table-money">₱<?= number_format((float)$bill['total_amount'],2) ?></td><td class="payment-table-money text-danger">₱<?= number_format((float)$bill['remaining_balance'],2) ?></td><td><span class="payment-status <?= $bill['billing_status']==='Paid'?'is-success':($bill['billing_status']==='Partial'?'is-warning':'is-danger') ?>"><?= htmlspecialchars($bill['billing_status']) ?></span></td><td class="text-end pe-4"><a class="btn btn-sm btn-outline-primary shadow-sm" href="view-soa.php?id=<?= (int)$bill['billing_id'] ?>" title="View statement of account" aria-label="View statement of account"><i class="ti ti-eye" aria-hidden="true"></i></a></td></tr><?php endforeach; if(!$billingList): ?><tr><td colspan="7" class="payment-table-empty">No billing records match these filters.</td></tr><?php endif; ?></tbody></table></div><div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-3"><small class="text-muted">Showing <strong><?= $total ? number_format($offset+1) : '0' ?></strong>–<strong><?= number_format(min($offset+$size,$total)) ?></strong> of <strong><?= number_format($total) ?></strong> records</small><nav class="payment-pagination" aria-label="Billing records pages"><ul class="pagination pagination-sm mb-0"><li class="page-item <?= $page<=1?'disabled':'' ?>"><?php if($page>1): ?><a class="page-link" href="<?= htmlspecialchars($queryUrl(['billing_page'=>$page-1]),ENT_QUOTES,'UTF-8') ?>" aria-label="Previous page">‹ Previous</a><?php else: ?><span class="page-link" aria-disabled="true">‹ Previous</span><?php endif; ?></li><?php $windowStart=max(1,$page-2);$windowEnd=min($pages,$page+2);if($windowStart>1): ?><li class="page-item"><a class="page-link" href="<?= htmlspecialchars($queryUrl(['billing_page'=>1]),ENT_QUOTES,'UTF-8') ?>">1</a></li><?php if($windowStart>2): ?><li class="page-item disabled" aria-hidden="true"><span class="page-link">…</span></li><?php endif; ?><?php endif;for($number=$windowStart;$number<=$windowEnd;$number++): ?><li class="page-item <?= $number===$page?'active':'' ?>"><a class="page-link" href="<?= htmlspecialchars($queryUrl(['billing_page'=>$number]),ENT_QUOTES,'UTF-8') ?>" <?= $number===$page?'aria-current="page"':'' ?>><?= $number ?></a></li><?php endfor;if($windowEnd<$pages): if($windowEnd<$pages-1): ?><li class="page-item disabled" aria-hidden="true"><span class="page-link">…</span></li><?php endif; ?><li class="page-item"><a class="page-link" href="<?= htmlspecialchars($queryUrl(['billing_page'=>$pages]),ENT_QUOTES,'UTF-8') ?>"><?= $pages ?></a></li><?php endif; ?><li class="page-item <?= $page>=$pages?'disabled':'' ?>"><?php if($page<$pages): ?><a class="page-link" href="<?= htmlspecialchars($queryUrl(['billing_page'=>$page+1]),ENT_QUOTES,'UTF-8') ?>" aria-label="Next page">Next ›</a><?php else: ?><span class="page-link" aria-disabled="true">Next ›</span><?php endif; ?></li></ul></nav></div></section>
- <?php else: ?>
- <section class="card border-0 shadow-sm mb-4" id="managedBulkApp" data-api="<?= htmlspecialchars(BASE_URL.'/modules/payment/api/accounting/managed-billing-runs.php') ?>" data-csrf="<?= htmlspecialchars(csrfToken()) ?>" data-enabled="<?= $managedDevelopmentEnabled?'1':'0' ?>" data-approver="0" data-operator="1"><div class="card-body"><div class="d-flex justify-content-between"><div><h2 class="h5 fw-bold mb-1">Managed Bulk Assessment</h2><p class="text-muted small mb-0"><?= $managedDevelopmentEnabled?'Controlled Development/Test cohort only.':'Registrar-driven, authoritative cohort selection.' ?></p></div><span class="badge <?= $managedDevelopmentEnabled?'bg-warning text-dark':'bg-primary' ?>"><?= $managedDevelopmentEnabled?'Development/Test Context':'Authoritative Registrar Context' ?></span></div><form id="managedBulkLoadForm" class="row g-2 mt-3 align-items-end"><div class="col-md-3"><label class="form-label small" for="managedBulkRunId">Existing Run ID</label><input class="form-control" id="managedBulkRunId" name="run_id" type="number" min="1" required></div><div class="col-md-auto"><button class="btn btn-outline-primary">Load Run</button></div></form><form id="managedBulkForm" class="row g-2 mt-3"><?php if($managedDevelopmentEnabled): ?><div class="col-md-3"><input class="form-control" name="academic_year" placeholder="Academic Year (2026-2027)" required></div><div class="col-md-2"><select class="form-select" name="semester"><option>1st</option><option>2nd</option><option>Summer</option></select></div><?php else: ?><div class="col-md-3"><label class="form-label small">Academic Year</label><input class="form-control" id="registrarAcademicYear" readonly placeholder="Loading from Registrar…"></div><div class="col-md-2"><label class="form-label small">Semester</label><input class="form-control" id="registrarSemester" readonly placeholder="Loading…"></div><div class="col-md-3"><label class="form-label small">Enrollment Status</label><input class="form-control" id="registrarEnrollmentStatus" readonly value="Enrolled"></div><div class="col-md-4"><label class="form-label small">Available Cohort</label><select class="form-select" name="cohort_id" id="registrarCohortSelect" required disabled><option>Loading authoritative cohorts…</option></select></div><div class="col-12"><div id="registrarCohortNotice" class="small text-muted">Loading active enrollment context and available cohorts…</div><div id="registrarCohortPreview" class="mt-2"></div></div><?php endif; ?><div class="col-md-2"><select class="form-select" name="batch_size"><option value="25">25 / chunk</option><option value="50" selected>50 / chunk</option><option value="100">100 / chunk</option></select></div><div class="col-md-5"><input class="form-control" name="selected_versions" placeholder="Reviewable fee version IDs, comma-separated"></div><?php if($managedDevelopmentEnabled): ?><div class="col-12"><details><summary class="small text-warning-emphasis">Use Controlled Test Cohort</summary><textarea class="form-control mt-2" name="cohort" rows="4" required placeholder='Controlled cohort JSON: [{"student_id":1,"student_number":"...","full_name":"...","program_code":"BSIT","year_level":"1","enrollment_status":"Enrolled"}]'></textarea></details></div><?php endif; ?><div class="col-12"><button class="btn btn-primary" id="managedBulkPreviewButton" <?= $managedDevelopmentEnabled?'':'disabled' ?>>Preview Managed Bulk Run</button></div></form><div id="managedBulkResult" class="mt-3"></div></div></section>
- <section class="card border-0 shadow-sm" id="managedBulkRunsPanel"><div class="card-header bg-white"><h2 class="h5 mb-2">Managed Bulk Runs</h2><form id="managedBulkRunsFilter" class="row g-2"><div class="col-md-2"><input class="form-control" name="run_id" type="number" min="1" placeholder="Run ID"></div><div class="col-md-3"><input class="form-control" name="academic_year" placeholder="AY 2026-2027"></div><div class="col-md-2"><select class="form-select" name="semester"><option value="">All semesters</option><option>1st</option><option>2nd</option><option>Summer</option></select></div><div class="col-md-2"><select class="form-select" name="status"><option value="">All statuses</option><option>Draft</option><option>Approved</option><option>Running</option><option>Completed</option><option>CompletedWithExceptions</option><option>Failed</option></select></div><div class="col-md-2"><select class="form-select" name="page_size"><option>10</option><option>25</option><option>50</option><option>100</option></select></div><div class="col-md-1"><button class="btn btn-outline-primary w-100">Filter</button></div></form></div><div class="card-body" id="managedBulkRunsList" aria-live="polite">Loading managed runs…</div></section>
- <?php endif; ?>
-</main><script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=2"></script><?php require_once ROOT_PATH.'/includes/layout-end.php'; ?>
+<main class="container-fluid payment-page pms-ui accounting-dashboard py-4">
+<section class="ready-billing p-0" id="readyBilling" aria-label="Student billing workspace"
+    data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/ready-to-bill.php', ENT_QUOTES, 'UTF-8') ?>"
+    data-individual-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/published-schedule-billing.php', ENT_QUOTES, 'UTF-8') ?>"
+    data-search-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/search-student.php', ENT_QUOTES, 'UTF-8') ?>"
+    data-soa-url="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/view-soa.php', ENT_QUOTES, 'UTF-8') ?>"
+    data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>"
+    data-individual="<?= $canIndividual ? '1' : '0' ?>"
+    data-preview="<?= $canPreview ? '1' : '0' ?>"
+    data-process="<?= $canProcess ? '1' : '0' ?>"
+    data-retry="<?= $canRetry ? '1' : '0' ?>"
+    data-approve="<?= $canApprove ? '1' : '0' ?>">
+
+    <!-- 1. Compact MIS/Stitch Header -->
+    <header class="mgr-header">
+        <div class="mgr-header__title-group">
+            <span class="mgr-header__icon"><i class="ti ti-calculator" aria-hidden="true"></i></span>
+            <div>
+                <div class="mgr-header__title-row">
+                    <h1>Student Billing &amp; Invoicing</h1>
+                    <span class="mgr-code-pill">Accounting Officer</span>
+                </div>
+                <p class="mgr-header__sub">Prepare Bulk Billing runs for Manager approval or assess individual students from active published fee schedules.</p>
+            </div>
+        </div>
+        <div class="mgr-header__actions">
+            <span class="mgr-status-pill is-success" id="rbTerm">Loading open academic term…</span>
+            <button type="button" class="accounting-dashboard__refresh-button" id="rbReload">
+                <i class="ti ti-refresh" aria-hidden="true"></i>
+                <span>Refresh</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 2. 3 Compact Term Billing KPI Cards (3px top accent) -->
+    <section class="accounting-dashboard__kpis" aria-label="Term billing totals">
+        <article class="accounting-kpi">
+            <div class="accounting-kpi__top">
+                <span class="accounting-kpi__label">Waiting to be Billed</span>
+                <span class="accounting-kpi__icon"><i class="ti ti-users" aria-hidden="true"></i></span>
+            </div>
+            <p class="accounting-kpi__value mgr-tabular" id="rbWaiting">—</p>
+            <div class="accounting-kpi__foot"><span>Active open term</span></div>
+        </article>
+        <article class="accounting-kpi is-danger">
+            <div class="accounting-kpi__top">
+                <span class="accounting-kpi__label">Needs Attention</span>
+                <span class="accounting-kpi__icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>
+            </div>
+            <p class="accounting-kpi__value mgr-tabular" id="rbNeeds">—</p>
+            <div class="accounting-kpi__foot"><span>Requires Registrar correction</span></div>
+        </article>
+        <article class="accounting-kpi is-success">
+            <div class="accounting-kpi__top">
+                <span class="accounting-kpi__label">Already Billed This Term</span>
+                <span class="accounting-kpi__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span>
+            </div>
+            <p class="accounting-kpi__value mgr-tabular" id="rbBilled">—</p>
+            <div class="accounting-kpi__foot"><span>Posted assessments</span></div>
+        </article>
+    </section>
+
+    <!-- 3. Dual-Tab Navigation (Bulk Billing + Individual Student Billing) -->
+    <section class="accounting-panel mb-4 py-0 px-3" aria-label="Billing modes">
+        <ul class="nav mgr-tabs-underline border-bottom-0" id="billingModeTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link py-3 <?= $startIndividual ? '' : 'active' ?>" id="btnTabBulkBilling" data-bs-toggle="tab" data-bs-target="#tabBulkBilling" type="button" role="tab" aria-controls="tabBulkBilling" aria-selected="<?= $startIndividual ? 'false' : 'true' ?>">
+                    <i class="ti ti-stack-2 me-1" aria-hidden="true"></i>Bulk Billing (Ready to Bill) <span class="mgr-code-pill ms-1">OR-05</span>
+                </button>
+            </li>
+            <?php if ($canIndividual): ?>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link py-3 <?= $startIndividual ? 'active' : '' ?>" id="btnTabIndividualBilling" data-bs-toggle="tab" data-bs-target="#tabIndividualBilling" type="button" role="tab" aria-controls="tabIndividualBilling" aria-selected="<?= $startIndividual ? 'true' : 'false' ?>">
+                    <i class="ti ti-user-check me-1" aria-hidden="true"></i>Individual Student Billing
+                </button>
+            </li>
+            <?php endif; ?>
+        </ul>
+    </section>
+
+    <div class="tab-content">
+        <!-- TAB 1: BULK BILLING (READY TO BILL · OR-05) -->
+        <div class="tab-pane fade <?= $startIndividual ? '' : 'show active' ?>" id="tabBulkBilling" role="tabpanel" aria-labelledby="btnTabBulkBilling">
+            <section class="accounting-panel rb-workspace" aria-labelledby="rbSectionTitle">
+                <div class="accounting-panel__heading flex-wrap">
+                    <div>
+                        <h2 id="rbSectionTitle">Waiting to be billed</h2>
+                        <p>Select course/year groups to preview before submitting for Accounting Manager approval.</p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="rbAttention">View Needs attention</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="rbMissing">Supplemental / Add new fees</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="rbWaitingView" hidden>Waiting to be billed</button>
+                        <?php if ($canPreview && $canProcess): ?>
+                            <button type="button" class="btn btn-outline-primary btn-sm rb-write" id="rbAll" disabled>Preview all</button>
+                        <?php else: ?>
+                            <span class="mgr-status-pill is-neutral">View only</span>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <div class="rb-tabs" role="tablist" aria-label="Student type">
+                    <?php foreach (['New', 'Transferee', 'Returning', 'Continuing', 'All'] as $type): ?>
+                        <button class="rb-tab" type="button" role="tab" id="rbTab<?= $type ?>" aria-controls="rbGroups" aria-selected="<?= $type === 'All' ? 'true' : 'false' ?>" tabindex="<?= $type === 'All' ? '0' : '-1' ?>" data-tab="<?= $type ?>"><?= $type ?> <span data-count="<?= $type ?>">—</span></button>
+                    <?php endforeach; ?>
+                </div>
+
+                <form id="rbFilters" class="rb-filters" role="search">
+                    <div>
+                        <label for="rbSearch" class="form-label small fw-semibold">Find course or student</label>
+                        <input class="form-control form-control-sm" id="rbSearch" name="search" maxlength="120" placeholder="Search course, name, or student number" autocomplete="off">
+                    </div>
+                    <div>
+                        <label for="rbSince" class="form-label small fw-semibold">Joined since</label>
+                        <input class="form-control form-control-sm" type="datetime-local" id="rbSince" name="joined_since">
+                    </div>
+                    <button class="btn btn-outline-primary btn-sm" type="submit">Filter</button>
+                </form>
+
+                <div id="rbGroups" role="tabpanel" aria-labelledby="rbTabAll" aria-busy="true"><p class="rb-muted" role="status">Loading students and published fee schedule…</p></div>
+                <div id="rbPagination" class="rb-pagination mt-3"></div>
+
+                <?php if ($canPreview && $canProcess): ?>
+                <div class="mgr-decision-bar mt-4">
+                    <div>
+                        <strong class="d-block small" id="rbSelected">No groups selected</strong>
+                        <small class="text-muted">No billing is posted until Accounting Manager approves the submitted snapshot.</small>
+                    </div>
+                    <button class="btn btn-primary btn-sm rb-write" id="rbSelectedPreview" type="button" disabled>Preview selected groups</button>
+                </div>
+                <?php endif; ?>
+                <p class="rb-footnote">Totals may vary based on prior One-Time fees. Full breakdown, exclusions, and duplicate checks appear in the preview.</p>
+            </section>
+
+            <!-- Bulk Billing Runs & Approval Status -->
+            <section class="accounting-panel mt-4" aria-labelledby="rbRunsHeading">
+                <div class="accounting-panel__heading flex-wrap">
+                    <div>
+                        <h2 id="rbRunsHeading">Bulk Billing Runs &amp; Approval Status</h2>
+                        <p>Submitted runs require Accounting Manager approval within 7 calendar days before posting.</p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <select class="form-select form-select-sm" id="rbRunStatusFilter" style="min-width:200px" aria-label="Filter runs by status">
+                            <option value="">All statuses</option>
+                            <option value="DRAFT">Draft</option>
+                            <option value="SUBMITTED">Submitted</option>
+                            <option value="RETURNED_FOR_CORRECTION">Returned for correction</option>
+                            <option value="RESUBMITTED">Resubmitted</option>
+                            <option value="APPROVED_PENDING_POSTING">Approved (pending posting)</option>
+                            <option value="POSTED">Posted</option>
+                            <option value="POSTING_FAILED">Posting failed</option>
+                            <option value="EXPIRED">Expired</option>
+                            <option value="CANCELLED">Cancelled</option>
+                        </select>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="rbRefreshRuns">Refresh runs</button>
+                    </div>
+                </div>
+                <div id="rbRunsList" aria-live="polite"><p class="rb-muted">Loading Bulk Billing runs…</p></div>
+            </section>
+
+            <section class="accounting-panel mt-4" aria-label="Billing history">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div>
+                        <h2 class="h6 fw-bold mb-1">Payment &amp; Billing History</h2>
+                        <p class="small text-muted mb-0">Open a course group to inspect individual Statements of Account or view the full payment ledger.</p>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="<?= BASE_URL ?>/modules/payment/pages/accounting/payment-history-ledger-system.php" class="btn btn-outline-primary btn-sm">Payment history</a>
+                        <?php if ($canApprove): ?>
+                            <a href="<?= BASE_URL ?>/modules/payment/pages/accounting_manager/bulk-billing-approvals.php" class="btn btn-primary btn-sm">Manager Approval Queue</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </section>
+            <div id="rbConfirmedRequests"></div>
+        </div>
+
+        <!-- TAB 2: INDIVIDUAL STUDENT BILLING (published-schedule-billing.php) -->
+        <?php if ($canIndividual): ?>
+        <div class="tab-pane fade <?= $startIndividual ? 'show active' : '' ?>" id="tabIndividualBilling" role="tabpanel" aria-labelledby="btnTabIndividualBilling">
+            <div class="row g-4 align-items-start">
+                <!-- Left (5 cols): Find Student & Academic Context -->
+                <div class="col-12 col-xl-5">
+                    <section class="accounting-panel">
+                        <div class="accounting-panel__heading">
+                            <div>
+                                <h2>Find Student &amp; Academic Context</h2>
+                                <p>Look up a student by canonical Student Number (e.g., S202600142) to pull Registrar context.</p>
+                            </div>
+                        </div>
+                        <form id="indStudentSearchForm" class="mb-4">
+                            <label for="indStudentSearch" class="form-label small fw-semibold">Student Number</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
+                                <input type="text" id="indStudentSearch" class="form-control" maxlength="16" placeholder="S202600142" autocomplete="off" required>
+                                <button type="submit" class="btn btn-primary" id="btnIndLookup">Lookup Student</button>
+                            </div>
+                            <div class="form-text small">Uses canonical S + 9 digits format synchronized with Registrar.</div>
+                        </form>
+
+                        <div id="indStudentEmpty" class="mgr-modal-empty py-4">
+                            <span class="mgr-modal-empty__icon"><i class="ti ti-user-search" aria-hidden="true"></i></span>
+                            <h3>Search for a student</h3>
+                            <p>Enter a student number above to inspect eligibility and preview active published fees.</p>
+                        </div>
+
+                        <div id="indStudentContextCard" class="d-none">
+                            <div class="ss-action-strip mb-3">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                    <div>
+                                        <div class="fw-bold" id="indCtxName">—</div>
+                                        <small class="text-muted mgr-tabular" id="indCtxNumber">—</small>
+                                    </div>
+                                    <span class="mgr-status-pill is-success" id="indCtxStatus">Enrolled</span>
+                                </div>
+                                <div class="row g-2 small mt-2 pt-2 border-top">
+                                    <div class="col-6"><span class="text-muted d-block">Program Code</span><strong id="indCtxProgram">—</strong></div>
+                                    <div class="col-6"><span class="text-muted d-block">Year Level</span><strong id="indCtxYear">—</strong></div>
+                                    <div class="col-6"><span class="text-muted d-block">Student Type</span><strong id="indCtxType">—</strong></div>
+                                    <div class="col-6"><span class="text-muted d-block">Existing SOA</span><span id="indCtxSoa">Not yet billed</span></div>
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm w-100" id="btnIndPreview">
+                                <i class="ti ti-eye me-1" aria-hidden="true"></i>Preview Published Fees
+                            </button>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Right (7 cols): Published Fee Schedule Preview & Assessment -->
+                <div class="col-12 col-xl-7">
+                    <section class="accounting-panel">
+                        <div class="accounting-panel__heading">
+                            <div>
+                                <h2>Published Fee Schedule Preview &amp; Assessment</h2>
+                                <p>Review itemized Standard and One-Time fees for the Open academic term before generating billing.</p>
+                            </div>
+                        </div>
+                        <div id="indPreviewPanel" aria-live="polite">
+                            <div class="mgr-modal-empty py-5">
+                                <span class="mgr-modal-empty__icon"><i class="ti ti-file-invoice" aria-hidden="true"></i></span>
+                                <h3>No preview generated yet</h3>
+                                <p>Look up a student on the left and click <strong>Preview Published Fees</strong> to inspect exact charges.</p>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
+    </div>
+
+    <dialog id="rbDialog" class="rb-dialog" aria-labelledby="rbDialogTitle">
+        <div class="rb-dialog-content">
+            <div class="rb-dialog-heading">
+                <h2 id="rbDialogTitle" tabindex="-1"></h2>
+                <button type="button" class="rb-close" aria-label="Close dialog">×</button>
+            </div>
+            <div id="rbDialogBody"></div>
+            <div id="rbDialogActions" class="rb-dialog-actions"></div>
+        </div>
+    </dialog>
+    <noscript><p class="rb-muted">JavaScript is required for the billing preview and approval workflow.</p></noscript>
+</section>
+</main>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=3"></script>
+<?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

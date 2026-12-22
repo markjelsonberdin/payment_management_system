@@ -5,13 +5,17 @@ declare(strict_types=1);
 require_once __DIR__ . '/../modules/payment/includes/AccountingReportingPageService.php';
 
 $dsn = (string) getenv('ACCOUNTING_REPORTING_TEST_DSN');
-if ($dsn === ''
-    || !str_starts_with(strtolower($dsn), 'mysql:')
+if ($dsn === '') {
+    echo "SKIP: ACCOUNTING_REPORTING_TEST_DSN is not set. No database access was attempted.\n";
+    exit(77);
+}
+if (!str_starts_with(strtolower($dsn), 'mysql:')
     || !preg_match('/(?:^|[;:])host=([^;]+)/i', $dsn)
     || !preg_match('/(?:^|;)dbname=([^;]+)/i', $dsn, $databaseMatch)
     || !str_ends_with(strtolower(trim($databaseMatch[1])), '_test')) {
-    echo "NOT EXECUTED - SAFE TEST DATABASE NOT CONFIGURED. ACCOUNTING_REPORTING_TEST_DSN must explicitly name a MySQL/MariaDB database ending in _test.\n";
-    exit(0);
+    // Set but unsafe is a configuration error, not a skip: refuse with a failing exit code.
+    fwrite(STDERR, "REFUSED: ACCOUNTING_REPORTING_TEST_DSN must explicitly name a MySQL/MariaDB database ending in _test. No database access was attempted.\n");
+    exit(2);
 }
 
 require_once __DIR__ . '/helpers/AccountingReportingQueryRecorder.php';

@@ -10,6 +10,7 @@ require_once ROOT_PATH . '/includes/audit.php';
 require_once ROOT_PATH . '/modules/payment/database/db_connect.php';
 require_once ROOT_PATH . '/modules/payment/includes/bank_recon/BankReconciliationService.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentSecurityService.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentSafeError.php';
 
 header('Content-Type: application/json');
 
@@ -71,12 +72,12 @@ try {
     
     echo json_encode($result);
 
-} catch (PDOException $e) {
-    error_log('Bank statement import failed: ' . $e->getMessage());
-    http_response_code(500);
-    echo json_encode(['success' => false, 'error' => 'IMPORT_FAILED', 'message' => 'The statement could not be saved. Please try again.']);
-} catch (Exception $e) {
-    http_response_code(400); // Bad Request for duplicate hash or parsing error
-    echo json_encode(['success' => false, 'error' => 'IMPORT_FAILED', 'message' => $e->getMessage()]);
+} catch (Throwable $e) {
+    // D-1c: database errors 500, other failures 400 (as before). Database and unexpected errors get a generic
+    // message with a reference (detail in the server log); the import's own plain messages for Accounting
+    // (duplicate file, wrong CSV columns, invalid rows) are kept. Raw exception text is never returned.
+    $failure = PaymentSafeError::bankImportFailure($e);
+    http_response_code($failure['status']);
+    echo json_encode($failure['body']);
 }
 

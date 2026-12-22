@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../database/db_connect.php';
 // I-enforce ang login at module access
 requireAuth();
 requirePaymentPermission('billing.individual.review');
+$canRequestBillingCorrection=paymentEffectivePermission(getCurrentUserRoleKey(),'billing.correction.request');
 
 require_once __DIR__ . '/../../includes/BillingService.php';
 
@@ -107,7 +108,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                 </tr>
                                 <?php foreach ($items as $item): ?>
                                     <tr>
-                                        <td class="ps-4 fw-bold text-dark"><?= htmlspecialchars($item['fee_name']) ?></td>
+                                        <td class="ps-4 fw-bold text-dark"><?= htmlspecialchars($item['fee_name']) ?><small class="d-block text-muted">Billing Item #<?= (int)$item['billing_item_id'] ?></small></td>
                                         <td class="text-end pe-3 fw-bold text-success">₱ <?= number_format($item['amount'], 2) ?></td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -141,4 +142,40 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
         </div>
     </div>
 </div>
+<?php if ($canRequestBillingCorrection): ?>
+<section class="container-fluid payment-page pb-4">
+    <div class="row justify-content-center"><div class="col-lg-8">
+        <div class="card border-0 shadow-sm" id="billingCorrectionRequestApp"
+            data-api="<?= htmlspecialchars(BASE_URL.'/modules/payment/api/accounting/billing-corrections.php', ENT_QUOTES, 'UTF-8') ?>"
+            data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+            <div class="card-body">
+                <h2 class="h5 fw-bold mb-1">Request a Billing Correction</h2>
+                <p class="small text-muted">This submits a non-mutating correction request for Manager review. Approval creates an adjustment intent only; the original billing item and balance remain unchanged until the ledger-aware posting workflow is deployed.</p>
+                <form id="billingCorrectionRequestForm" class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label small" for="correctionBillingItemId">Billing Item</label>
+                        <select class="form-select" id="correctionBillingItemId" name="billing_item_id" required>
+                            <option value="">Select billing item</option>
+                            <?php foreach ($billing['breakdown'] as $items): foreach ($items as $item): ?>
+                                <option value="<?= (int)$item['billing_item_id'] ?>"><?= htmlspecialchars($item['fee_name']) ?> — Item #<?= (int)$item['billing_item_id'] ?> (₱<?= number_format((float)$item['amount'],2) ?>)</option>
+                            <?php endforeach; endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small" for="correctionRequestedAmount">Proposed Amount (₱)</label>
+                        <input class="form-control" id="correctionRequestedAmount" name="requested_amount" type="number" min="0.01" step="0.01" required>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small" for="correctionReason">Reason</label>
+                        <textarea class="form-control" id="correctionReason" name="reason" maxlength="500" rows="2" required></textarea>
+                    </div>
+                    <div class="col-12"><button class="btn btn-outline-primary" type="submit">Submit Correction Request</button></div>
+                </form>
+                <div id="billingCorrectionRequestNotice" class="small mt-2" aria-live="polite"></div>
+            </div>
+        </div>
+    </div></div>
+</section>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-request.js?v=1"></script>
+<?php endif; ?>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

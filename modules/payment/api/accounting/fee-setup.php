@@ -69,6 +69,12 @@ try {
         throw new FeeSetupException('METHOD_NOT_ALLOWED', 'Use GET or POST for this endpoint.', 405);
     }
 
+    // FS-T10 (OD-1 keep and freeze): the legacy Fee Setup editor is read-only. Every write is refused here, on
+    // the server, before CSRF or permissions are even looked at, so no legacy fee, version, or applicability row
+    // can change through this endpoint. Changes are made in the new Fee Setup (fee-catalog.php, fee-schedule.php).
+    // The write handlers below are kept unchanged for history and for FeeSetupService's own regression tests.
+    throw new FeeSetupException('LEGACY_FEE_SETUP_READ_ONLY', 'This older Fee Setup screen is view-only. Make fee changes in Fee Setup (Fee Catalogue and Fee Schedule).', 409);
+
     $input = feeSetupInput();
     $csrfToken = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($input['csrf_token'] ?? ''));
     if (!verifyCsrfToken($csrfToken)) {

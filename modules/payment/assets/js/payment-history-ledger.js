@@ -125,6 +125,17 @@ document.addEventListener('DOMContentLoaded', function () {
             ? 'OR ' + data.receipt_number
             : 'Reference ' + (data.reference_number || 'Not available');
 
+        const hero = make('div', 'ph-detail-hero');
+        const heroTop = make('div', 'ph-detail-hero__top');
+        heroTop.append(
+            make('span', '', 'Applied Allocation Amount'),
+            make('span', '', data.payment_status || 'Recorded')
+        );
+        const heroVal = make('div', 'ph-detail-hero__val', data.amount === null ? 'Not posted' : money(data.amount));
+        const heroSub = make('div', 'ph-detail-hero__sub', (data.receipt_number ? 'OR ' + data.receipt_number : 'No OR') + ' · ' + (data.reference_number || 'No reference'));
+        hero.append(heroTop, heroVal, heroSub);
+        panelBody.appendChild(hero);
+
         const student = section('Student & billing information');
         const studentGrid = make('div', 'row g-3');
         studentGrid.append(
@@ -163,13 +174,18 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (data.detail_error) {
             allocations.appendChild(make('p', 'ph-detail-note mb-0', 'Allocation items could not be loaded. No allocation values are shown.'));
         } else if (Array.isArray(data.allocations) && data.allocations.length) {
-            let allocationTotal = 0;
+            const moneyFmt = window.SMS2MoneyFormat || null;
+            let allocationTotalCents = 0n;
             data.allocations.forEach(function (item) {
-                const amount = Number(item.allocated_amount);
-                if (Number.isFinite(amount)) allocationTotal += amount;
+                if (moneyFmt && typeof moneyFmt.toCentavos === 'function') {
+                    allocationTotalCents += moneyFmt.toCentavos(item.allocated_amount) ?? 0n;
+                }
                 allocations.appendChild(detailRow(item.fee_name || 'Fee item not named', money(item.allocated_amount), false));
             });
-            allocations.appendChild(detailRow('Total allocation items', money(allocationTotal), true));
+            const formattedTotal = (moneyFmt && typeof moneyFmt.formatCentavos === 'function')
+                ? '₱' + moneyFmt.formatCentavos(allocationTotalCents)
+                : money(0);
+            allocations.appendChild(detailRow('Total allocation items', formattedTotal, true));
         } else {
             allocations.appendChild(make('p', 'ph-detail-note mb-0', data.payment_status === 'Verified'
                 ? 'No allocation rows were returned for this transaction.'

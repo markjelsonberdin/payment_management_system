@@ -2,20 +2,59 @@
 
 declare(strict_types=1);
 
+/*
+ * Legacy FeeSetupService backend regression (test database only).
+ *
+ * FS-T10c changes (no assertion removed or loosened):
+ *   - Re-runnable: the whole run happens inside ONE outer transaction that is always rolled back
+ *     (ScheduleRollbackOnlyPdo: the service's own begin/commit/rollBack become savepoints), so the run leaves the
+ *     database exactly as it found it. The end of the file proves that with before/after counts.
+ *   - No float in the test: amounts go in as strings and stored amounts are compared as exact DECIMAL strings.
+ *   - Session: production sql_mode and time_zone +08:00 per session through the shared helper; GLOBAL server
+ *     settings are never touched.
+ * Fixtures: run tests/seed-fee-setup-backend-test-db.php once on the test DB first (taxonomy + 2 legacy rows).
+ */
+
 require_once __DIR__ . '/../modules/payment/includes/FeeSetupService.php';
+// Shared helpers: academicTestApplySession() and the rollback-only PDO used by the FS-T8/FS-T9 tests.
+require_once __DIR__ . '/helpers/fee-schedule-test-kit.php';
 
 $dsn = (string) getenv('FEE_SETUP_TEST_DSN');
-if ($dsn === '' || !preg_match('/dbname=([^;]+)/', $dsn, $match) || !str_ends_with($match[1], '_test')) {
+if ($dsn === '') {
+    echo "SKIP: FEE_SETUP_TEST_DSN is not set. No database access was attempted.\n";
+    exit(77);
+}
+if (!preg_match('/dbname=([^;]+)/', $dsn, $match) || !str_ends_with($match[1], '_test')) {
     fwrite(STDERR, "Refusing to run: FEE_SETUP_TEST_DSN must target a database whose name ends in _test.\n");
     exit(2);
 }
 
-$pdo = new PDO(
+$pdo = new ScheduleRollbackOnlyPdo(
     $dsn,
     (string) (getenv('FEE_SETUP_TEST_USER') ?: 'root'),
     (string) (getenv('FEE_SETUP_TEST_PASS') ?: ''),
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
 );
+// Second guard: the server must agree that this is a *_test database on localhost.
+$who = $pdo->query('SELECT DATABASE() AS db, USER() AS session_user')->fetch();
+$whoHost = substr((string) $who['session_user'], strrpos((string) $who['session_user'], '@') + 1);
+if (!is_string($who['db']) || !str_ends_with($who['db'], '_test') || !in_array($whoHost, ['localhost', '127.0.0.1', '::1'], true)) {
+    fwrite(STDERR, "Refusing to run: connected to " . var_export($who['db'], true) . " as {$who['session_user']}.\n");
+    exit(2);
+}
+academicTestApplySession($pdo);
+$session = $pdo->query('SELECT @@SESSION.sql_mode AS mode, @@SESSION.time_zone AS tz, VERSION() AS version')->fetch();
+
+/** Row counts that must be identical before and after a run (the run must leave no trace). */
+function backendFootprint(PDO $pdo): array
+{
+    return $pdo->query(
+        "SELECT (SELECT COUNT(*) FROM fees) AS fees, (SELECT COUNT(*) FROM fee_versions) AS versions,
+                (SELECT COUNT(*) FROM fee_applicability) AS scopes,
+                (SELECT COUNT(*) FROM fees WHERE fee_type_id IS NULL AND fee_code IS NULL AND identity_status IS NULL) AS legacy"
+    )->fetch();
+}
+$footprintBefore = backendFootprint($pdo);
 
 $checks = 0;
 $auditEvents = [];
@@ -53,7 +92,8 @@ function scopeAll(): array
     ]];
 }
 
-function versionInput(string $year = '2098-2099', string $semester = '1st', float $amount = 1200.00): array
+/** Amounts are strings (exact DECIMAL text), never float. */
+function versionInput(string $year = '2098-2099', string $semester = '1st', string $amount = '1200.00'): array
 {
     return [
         'academic_year' => $year,
@@ -94,7 +134,7 @@ check($identity['identity_status'] === 'Active', 'new identity starts Active');
 
 $stored = $pdo->query("SELECT category_id, default_amount, is_required, status FROM fees WHERE fee_id=$feeId")->fetch();
 check($stored['category_id'] === null, 'new identity has no legacy category');
-check((float) $stored['default_amount'] === 0.0, 'new identity has zero legacy default amount');
+check($stored['default_amount'] === '0.00', 'new identity has zero legacy default amount (exact DECIMAL 0.00)');
 check((int) $stored['is_required'] === 0, 'new identity has false legacy required flag');
 check($stored['status'] === 'Inactive', 'new identity is isolated from legacy billing');
 check(count($service->catalog()) === $catalogBefore + 1, 'managed catalog includes the new identity');
@@ -128,8 +168,11 @@ expectFeeError('FEE_TYPE_LOCKED', static fn() => $service->updateIdentity($feeId
     'fee_type_id' => $typeIds['TUITION'],
 ], $actorId));
 
-$editedDraft = $service->updateDraftVersion($versionOne['fee_version_id'], versionInput('2098-2099', '1st', 1350.50), $actorId);
-check($editedDraft['amount'] === 1350.5, 'Draft financial fields are editable');
+$editedDraft = $service->updateDraftVersion($versionOne['fee_version_id'], versionInput('2098-2099', '1st', '1350.50'), $actorId);
+// Both stored and returned amounts use exact DECIMAL text (zero float).
+$storedAmount = $pdo->query('SELECT amount FROM fee_versions WHERE fee_version_id=' . (int) $versionOne['fee_version_id'])->fetchColumn();
+check($storedAmount === '1350.50', 'Draft financial fields are editable (stored amount is exactly 1350.50)');
+check($editedDraft['amount'] === '1350.50', 'Draft financial fields are editable (returned amount is exact DECIMAL 1350.50)');
 
 expectFeeError('DUPLICATE_APPLICABILITY', static fn() => $service->replaceDraftApplicability(
     $versionOne['fee_version_id'],
@@ -149,12 +192,27 @@ check($scoped['applicability'][0]['course'] === 'BSIT', 'specific applicability 
 $active = $service->activateVersion($versionOne['fee_version_id'], $actorId);
 check($active['effective_status'] === 'Active' && $active['activated_at'] !== null, 'Draft transitions to Active');
 expectFeeError('VERSION_NOT_DRAFT', static fn() => $service->updateDraftVersion(
-    $versionOne['fee_version_id'], versionInput('2098-2099', '1st', 1400), $actorId
+    $versionOne['fee_version_id'], versionInput('2098-2099', '1st', '1400.00'), $actorId
 ));
 
-$versionTwo = $service->createDraftVersion($feeId, versionInput('2098-2099', '1st', 1500), $actorId);
+// FS-T10c: this block was written on 2026-09-26, before commit 0af6665 (2026-09-28) added the
+// one-version-per-fee-per-term rule (service check assertVersionTermAvailable + unique key uq_fee_versions_term;
+// FS-T1 gap analysis L5/L6). Under that rule a second version in the SAME term can no longer be created, so the old
+// "activate v2 while v1 is Active -> ACTIVE_VERSION_EXISTS" path cannot be reached. The duplicate is now stopped one
+// step earlier and at two layers; both are asserted here, and v2 is created in another term to keep the numbering check.
+expectFeeError('VERSION_TERM_EXISTS', static fn() => $service->createDraftVersion($feeId, versionInput('2098-2099', '1st', '1500.00'), $actorId));
+$versionTwo = $service->createDraftVersion($feeId, versionInput('2098-2099', '2nd', '1500.00'), $actorId);
 check($versionTwo['version_no'] === 2, 'sequential numbering uses the next version number');
-expectFeeError('ACTIVE_VERSION_EXISTS', static fn() => $service->activateVersion($versionTwo['fee_version_id'], $actorId));
+$termRefusedByDatabase = false;
+try {
+    // Bypass the service on purpose: the database itself must refuse a second version in v1's term.
+    $pdo->exec("UPDATE fee_versions SET semester='1st' WHERE fee_version_id=" . (int) $versionTwo['fee_version_id']);
+} catch (PDOException $e) {
+    $termRefusedByDatabase = $e->getCode() === '23000' && str_contains($e->getMessage(), 'uq_fee_versions_term');
+}
+check($termRefusedByDatabase, 'database unique key uq_fee_versions_term refuses a second version in the same term');
+check($pdo->query('SELECT semester FROM fee_versions WHERE fee_version_id=' . (int) $versionTwo['fee_version_id'])->fetchColumn() === '2nd',
+    'the refused change left version 2 untouched');
 
 $archivedDraft = $service->archiveVersion($versionTwo['fee_version_id'], $actorId);
 check($archivedDraft['effective_status'] === 'Archived', 'Draft transitions to Archived');
@@ -176,7 +234,7 @@ $classification = [
     'fee_code' => 'LEGACY-BACKEND-TEST',
     'fee_type_id' => $typeIds['LABORATORY'],
     'identity_status' => 'Active',
-    'version' => versionInput('2099-2100', '2nd', 777.77),
+    'version' => versionInput('2099-2100', '2nd', '777.77'),
     'applicability' => scopeAll(),
 ];
 $classification['version']['applicability'] = null;
@@ -218,7 +276,21 @@ check(count($auditEvents) >= 8, 'successful mutations emitted audit events');
 
 $apiSource = (string) file_get_contents(__DIR__ . '/../modules/payment/api/accounting/fee-setup.php');
 check(str_contains($apiSource, 'requireAuth()'), 'API requires authentication');
-check(str_contains($apiSource, "requirePaymentPermission('payment.fee_setup')"), 'API requires Accounting Fee Setup permission');
+// FS-T10c: the single 'payment.fee_setup' permission was split on 2026-10-03 (commit 5d6b6cd) into fee.view for reads
+// and fee.manage / fee.activate for writes. The check now asserts all three instead of the retired name.
+check(str_contains($apiSource, "requirePaymentPermission('fee.view')"), 'API requires the Fee Setup view permission for every request');
+check(str_contains($apiSource, "requirePaymentPermission(\$action === 'activate_version' ? 'fee.activate' : 'fee.manage')"),
+    'API requires fee.manage for writes and fee.activate for activation');
+check(str_contains($apiSource, "throw new FeeSetupException('LEGACY_FEE_SETUP_READ_ONLY'"), 'API refuses every write since FS-T10 (legacy screen is view-only)');
 check(str_contains($apiSource, 'verifyCsrfToken'), 'API validates CSRF on POST');
 
-echo "Fee Setup backend regression passed: $checks checks.\n";
+// Re-runnable: throw away everything this run wrote, then prove the database is exactly as before.
+// (If an assertion fails earlier, the script exits and the server rolls the open transaction back on disconnect.)
+$pdo->discardEverything();
+$footprintAfter = backendFootprint($pdo);
+check($footprintAfter == $footprintBefore, 'run left no trace (fees, versions, scopes, legacy rows unchanged: '
+    . json_encode($footprintBefore) . ' -> ' . json_encode($footprintAfter) . ')');
+check((int) $footprintAfter['legacy'] >= 2, 'both test-only legacy fixtures are still unclassified for the next run');
+
+echo "Fee Setup backend regression passed: $checks checks on {$who['db']} ({$session['version']}), "
+    . "sql_mode {$session['mode']}, time_zone {$session['tz']}. Everything was rolled back.\n";

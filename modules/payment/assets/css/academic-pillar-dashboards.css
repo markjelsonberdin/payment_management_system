@@ -1,0 +1,473 @@
+/* SMS2 Institutional Dashboard Stylesheet (Aligned to Production MIS Admin UI)
+ * Shared by Accounting Admin ("Fee Setup & Term Readiness") and
+ * Accounting Officer ("Billing & Payment Operations") dashboards.
+ * Mirrors mis-admin-dashboard.css & security-monitoring.css:
+ * - Rounded white header card (.ap-header) with pill scope badge
+ * - 3px top-accented KPI cards (.ap-kpi-card) with soft icon boxes & footer line
+ * - .9rem rounded white panels with rgba(19, 45, 83, .055) shadow
+ */
+.ap-dash {
+  --ap-primary: var(--sms-primary, #17477f);
+  --ap-primary-container: var(--sms-primary-dark, #123660);
+  --ap-primary-fixed: var(--sms-primary-xlight, #eaf2fb);
+  --ap-secondary: var(--sms-primary-light, #3477ba);
+  --ap-secondary-fixed: #e8f0fa;
+  --ap-on-secondary-fixed-variant: #17477f;
+  --ap-success: var(--sms-success, #16a34a);
+  --ap-success-bg: color-mix(in srgb, var(--sms-success, #16a34a) 12%, var(--sms-surface-solid, #ffffff));
+  --ap-success-bd: color-mix(in srgb, var(--sms-success, #16a34a) 26%, transparent);
+  --ap-success-text: color-mix(in srgb, var(--sms-success, #16a34a) 72%, var(--sms-text-strong, #0f172a));
+  --ap-error: var(--sms-danger, #dc2626);
+  --ap-error-bg: color-mix(in srgb, var(--sms-danger, #dc2626) 11%, var(--sms-surface-solid, #ffffff));
+  --ap-error-bd: color-mix(in srgb, var(--sms-danger, #dc2626) 25%, transparent);
+  --ap-error-text: color-mix(in srgb, var(--sms-danger, #dc2626) 72%, var(--sms-text-strong, #0f172a));
+  --ap-warning: var(--sms-warning, #d97706);
+  --ap-surface: var(--sms-body-bg, #f5f7fa);
+  --ap-surface-low: var(--sms-surface-muted, #f8fafc);
+  --ap-surface-med: #edf3fa;
+  --ap-card-bg: var(--sms-surface-solid, #ffffff);
+  --ap-ink: var(--sms-text-strong, #172b4d);
+  --ap-ink-body: var(--sms-text, #475467);
+  --ap-ink-muted: var(--sms-text-muted, #667085);
+  --ap-border: var(--sms-border, #e5eaf0);
+  --ap-border-soft: var(--sms-border-soft, #edf0f4);
+  --ap-shadow: 0 0.2rem 0.75rem rgba(19, 45, 83, 0.055);
+  color: var(--ap-ink-body);
+}
+
+/* Rounded White Page Header Card (Matches Production MIS Admin .security-page-header) */
+.ap-dash .ap-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.2rem 1.35rem;
+  margin-bottom: 1.15rem;
+  background: var(--ap-card-bg);
+  border: 1px solid var(--ap-border);
+  border-radius: 0.95rem;
+  box-shadow: var(--ap-shadow);
+}
+
+.ap-dash .ap-title {
+  font-size: clamp(1.35rem, 2.2vw, 1.65rem);
+  line-height: 1.2;
+  font-weight: 800;
+  color: var(--ap-ink);
+  letter-spacing: -0.02em;
+  margin: 0.3rem 0 0.15rem;
+}
+
+.ap-dash .ap-subtitle {
+  font-size: 0.84rem;
+  color: var(--ap-ink-muted);
+  margin: 0;
+}
+
+.ap-dash .ap-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1rem;
+  background: var(--ap-primary);
+  color: #ffffff;
+  border: 1px solid var(--ap-primary);
+  border-radius: 0.6rem;
+  font-size: 0.84rem;
+  font-weight: 650;
+  text-decoration: none;
+  box-shadow: 0 2px 6px rgba(23, 71, 127, 0.16);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ap-dash .ap-btn-primary:hover,
+.ap-dash .ap-btn-primary:focus-visible {
+  background: var(--ap-primary-container);
+  border-color: var(--ap-primary-container);
+  color: #ffffff;
+}
+
+.ap-dash .ap-btn-sm {
+  padding: 0.4rem 0.8rem;
+  font-size: 0.78rem;
+  border-radius: 0.55rem;
+}
+
+/* Panels (Matches Production MIS Admin .mis-dashboard-panel / .security-panel) */
+.ap-dash .ap-card {
+  background: var(--ap-card-bg);
+  border: 1px solid var(--ap-border);
+  border-radius: 0.9rem;
+  box-shadow: var(--ap-shadow);
+}
+
+.ap-dash .ap-card-header {
+  padding: 1rem 1.2rem;
+  border-bottom: 1px solid var(--ap-border-soft);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ap-dash .ap-card-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--ap-ink);
+  margin: 0;
+}
+
+.ap-dash .ap-card-subtitle {
+  font-size: 0.76rem;
+  color: var(--ap-ink-muted);
+  margin: 0.15rem 0 0;
+}
+
+.ap-dash .ap-card-body {
+  padding: 1.15rem 1.2rem;
+}
+
+/* Term Selector Bar */
+.ap-dash .ap-term-bar {
+  padding: 0.95rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.1rem;
+}
+
+.ap-dash .ap-term-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1.15rem;
+}
+
+.ap-dash .ap-label-xs {
+  display: block;
+  font-size: 0.68rem;
+  line-height: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  color: var(--ap-ink-muted);
+  margin-bottom: 0.3rem;
+}
+
+.ap-dash .ap-select {
+  min-width: 240px;
+  background-color: var(--ap-card-bg);
+  border: 1px solid var(--sms-input-border, #d9e0e8);
+  border-radius: 0.55rem;
+  padding: 0.45rem 2rem 0.45rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--ap-ink);
+}
+
+.ap-dash .ap-select--compact {
+  min-width: 150px;
+  font-size: 0.82rem;
+  padding: 0.38rem 1.85rem 0.38rem 0.7rem;
+}
+
+.ap-dash .ap-select:focus {
+  border-color: var(--ap-primary);
+  box-shadow: 0 0 0 3px var(--sms-input-focus, rgba(23, 71, 127, 0.14));
+  outline: none;
+}
+
+/* Top-Accented KPI Cards (Matches Production MIS Admin .mis-dashboard-kpi) */
+.ap-dash .ap-kpi-card {
+  padding: 1.05rem 1.15rem;
+  height: 100%;
+  border-top: 3px solid var(--ap-primary);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.65rem;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.ap-dash .ap-kpi-card.is-primary { border-top-color: var(--ap-primary); }
+.ap-dash .ap-kpi-card.is-success { border-top-color: var(--ap-success); }
+.ap-dash .ap-kpi-card.is-danger  { border-top-color: var(--ap-error); }
+.ap-dash .ap-kpi-card.is-warning { border-top-color: var(--ap-warning); }
+.ap-dash .ap-kpi-card.is-info    { border-top-color: var(--ap-secondary); }
+
+.ap-dash .ap-kpi-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ap-dash a.ap-kpi-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0.4rem 0.9rem rgba(19, 45, 83, 0.09);
+}
+
+.ap-dash .ap-kpi-value {
+  font-size: 1.6rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ap-ink);
+  font-variant-numeric: tabular-nums;
+  margin: 0.45rem 0 0.15rem;
+}
+
+.ap-dash .ap-kpi-value--error { color: var(--ap-error-text); }
+
+.ap-dash .ap-kpi-note {
+  font-size: 0.75rem;
+  color: var(--ap-ink-muted);
+  margin: 0;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--ap-surface-low);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ap-dash .ap-kpi-note--success { color: var(--ap-success-text); font-weight: 600; }
+.ap-dash .ap-kpi-note--error   { color: var(--ap-error-text); font-weight: 600; }
+.ap-dash .ap-kpi-note--info    { color: var(--ap-primary); font-weight: 600; }
+
+.ap-dash .ap-kpi-icon {
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.ap-dash .ap-kpi-icon--primary   { background: var(--ap-surface-low); color: var(--ap-primary); }
+.ap-dash .ap-kpi-icon--secondary { background: var(--ap-secondary-fixed); color: var(--ap-on-secondary-fixed-variant); }
+.ap-dash .ap-kpi-icon--success   { background: var(--ap-success-bg); color: var(--ap-success-text); }
+.ap-dash .ap-kpi-icon--error     { background: var(--ap-error-bg); color: var(--ap-error-text); }
+
+/* Pill Status Badges (Matches MIS Admin .mis-dashboard-status) */
+.ap-dash .ap-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.24rem 0.58rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  line-height: 1.25;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.ap-dash .ap-pill-dot {
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 9999px;
+  background: currentColor;
+}
+
+.ap-dash .ap-pill--success { background: var(--ap-success-bg); color: var(--ap-success-text); border-color: var(--ap-success-bd); }
+.ap-dash .ap-pill--info    { background: var(--ap-secondary-fixed); color: var(--ap-on-secondary-fixed-variant); border-color: #cbdcf4; }
+.ap-dash .ap-pill--error   { background: var(--ap-error-bg); color: var(--ap-error-text); border-color: var(--ap-error-bd); }
+.ap-dash .ap-pill--neutral { background: var(--ap-surface-low); color: var(--ap-ink-muted); border-color: var(--ap-border); }
+.ap-dash .ap-pill--primary { background: var(--ap-primary-fixed); color: var(--ap-primary); border-color: #cbdcf4; }
+
+/* Tables */
+.ap-dash .ap-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0;
+}
+
+.ap-dash .ap-table thead th {
+  background: var(--ap-surface-low);
+  border-bottom: 1px solid var(--ap-border);
+  padding: 0.72rem 1rem;
+  font-size: 0.69rem;
+  font-weight: 750;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ap-ink-muted);
+  white-space: nowrap;
+}
+
+.ap-dash .ap-table tbody td {
+  padding: 0.8rem 1rem;
+  font-size: 0.84rem;
+  border-bottom: 1px solid var(--ap-border-soft);
+  vertical-align: middle;
+  color: var(--ap-ink-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.ap-dash .ap-table tbody tr:hover { background: var(--ap-surface-low); }
+.ap-dash .ap-table tbody tr:last-child td { border-bottom: 0; }
+.ap-dash .ap-mobile-row { padding: 0.85rem 1rem; border-bottom: 1px solid var(--ap-border-soft); }
+.ap-dash .ap-mobile-row:last-child { border-bottom: 0; }
+
+/* Contextual Notices */
+.ap-dash .ap-notice {
+  padding: 0.82rem 0.95rem;
+  border-radius: 0.75rem;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  text-decoration: none;
+  border: 1px solid var(--ap-border);
+}
+
+.ap-dash .ap-notice--error   { background: var(--ap-error-bg); border-color: var(--ap-error-bd); color: var(--ap-error-text); }
+.ap-dash .ap-notice--info    { background: var(--ap-primary-fixed); border-color: #cbdcf4; color: var(--ap-ink); }
+.ap-dash .ap-notice--success { background: var(--ap-success-bg); border-color: var(--ap-success-bd); color: var(--ap-success-text); }
+
+.ap-dash .ap-notice-title { font-size: 0.82rem; font-weight: 700; margin: 0; line-height: 1.3; }
+.ap-dash .ap-notice-sub   { font-size: 0.74rem; margin: 0.18rem 0 0; opacity: 0.9; }
+
+/* Program Code Chips */
+.ap-dash .ap-code-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--ap-surface-low);
+  border: 1px solid var(--ap-border);
+  color: var(--ap-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+/* Quick Links (Admin) */
+.ap-dash .ap-quick-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: 0.7rem;
+  border: 1px solid var(--ap-border);
+  background: var(--ap-surface-low);
+  color: var(--ap-ink);
+  text-decoration: none;
+  font-size: 0.83rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ap-dash .ap-quick-link:hover {
+  background: var(--ap-surface-med);
+  border-color: var(--ap-primary);
+  color: var(--ap-primary);
+}
+
+.ap-dash .ap-quick-link-left { display: inline-flex; align-items: center; gap: 0.6rem; }
+.ap-dash .ap-quick-link-left i { color: var(--ap-primary); font-size: 1.05rem; }
+
+/* Quick Action Tiles (Officer 2x2 Grid) */
+.ap-dash .ap-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+
+.ap-dash .ap-action-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding: 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--ap-border);
+  background: var(--ap-surface-low);
+  color: var(--ap-ink);
+  text-decoration: none;
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1.3;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ap-dash .ap-action-tile:hover {
+  background: var(--ap-surface-med);
+  border-color: var(--ap-primary);
+  color: var(--ap-primary);
+}
+
+.ap-dash .ap-action-tile i { font-size: 1.15rem; color: var(--ap-primary); }
+
+/* Chart Legend & Donut Center */
+.ap-dash .ap-legend-inline { display: flex; align-items: center; gap: 0.95rem; font-size: 0.74rem; font-weight: 650; color: var(--ap-ink-muted); }
+.ap-dash .ap-legend-swatch { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 2px; margin-right: 0.35rem; vertical-align: -1px; }
+.ap-dash .ap-legend-dot { display: inline-block; width: 0.56rem; height: 0.56rem; border-radius: 9999px; margin-right: 0.42rem; vertical-align: middle; }
+
+.ap-dash .ap-donut-wrap { display: flex; align-items: center; justify-content: center; gap: 1.4rem; min-height: 185px; }
+.ap-dash .ap-donut-canvas-box { position: relative; width: 146px; height: 146px; flex-shrink: 0; }
+.ap-dash .ap-donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.ap-dash .ap-donut-total { font-size: 1.2rem; font-weight: 800; color: var(--ap-ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ap-dash .ap-donut-caption { font-size: 0.68rem; font-weight: 600; color: var(--ap-ink-muted); margin-top: 0.15rem; }
+.ap-dash .ap-donut-legend { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 0.6rem; }
+.ap-dash .ap-donut-legend-row { display: flex; align-items: center; justify-content: space-between; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+
+/* Recent Activity List */
+.ap-dash .ap-activity-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.8rem; }
+.ap-dash .ap-activity-item { display: flex; align-items: flex-start; gap: 0.65rem; }
+.ap-dash .ap-activity-dot { width: 0.45rem; height: 0.45rem; border-radius: 9999px; margin-top: 0.42rem; flex-shrink: 0; }
+.ap-dash .ap-activity-dot--success { background: var(--ap-success); }
+.ap-dash .ap-activity-dot--info    { background: var(--ap-secondary); }
+.ap-dash .ap-activity-dot--primary { background: var(--ap-primary); }
+.ap-dash .ap-activity-dot--error   { background: var(--ap-error); }
+
+/* Officer Personal Summary Panel */
+.ap-dash .ap-summary-panel {
+  background: var(--ap-card-bg);
+  border: 1px solid var(--ap-border);
+  border-radius: 0.9rem;
+  box-shadow: var(--ap-shadow);
+  padding: 1.2rem;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.ap-dash .ap-summary-stat { background: var(--ap-surface-low); border: 1px solid var(--ap-border); border-radius: 0.7rem; padding: 0.8rem 0.9rem; }
+.ap-dash .ap-summary-stat-val { font-size: 1.28rem; font-weight: 800; color: var(--ap-primary); font-variant-numeric: tabular-nums; margin-top: 0.2rem; line-height: 1.2; }
+
+/* Action Links inside Tables */
+.ap-dash .ap-table-link { font-size: 0.8rem; font-weight: 700; text-decoration: none; }
+.ap-dash .ap-table-link:hover { text-decoration: underline; }
+.ap-dash .ap-table-link--primary { color: var(--ap-primary); }
+.ap-dash .ap-table-link--error   { color: var(--ap-error-text); }
+
+/* Empty State */
+.ap-dash .ap-empty-state { padding: 2rem 1.25rem; text-align: center; }
+.ap-dash .ap-empty-icon {
+  width: 2.75rem; height: 2.75rem; border-radius: 0.7rem;
+  background: var(--ap-surface-low); border: 1px solid var(--ap-border);
+  color: var(--ap-primary); display: inline-flex; align-items: center; justify-content: center;
+  font-size: 1.25rem; margin-bottom: 0.6rem;
+}
+
+[data-theme="dark"] .ap-dash {
+  --ap-card-bg: var(--sms-surface-solid, #162033);
+  --ap-surface-low: rgba(148, 163, 184, 0.1);
+  --ap-surface-med: rgba(148, 163, 184, 0.18);
+  --ap-ink: var(--sms-text-strong, #f1f5f9);
+  --ap-ink-body: var(--sms-text, #cbd5e1);
+  --ap-ink-muted: var(--sms-text-muted, #94a3b8);
+  --ap-border: rgba(148, 163, 184, 0.22);
+  --ap-border-soft: rgba(148, 163, 184, 0.14);
+}
+
+@media (max-width: 575.98px) {
+  .ap-dash .ap-select { min-width: 100%; }
+  .ap-dash .ap-donut-wrap { flex-direction: column; gap: 1rem; }
+}

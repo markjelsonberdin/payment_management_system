@@ -5,6 +5,7 @@
  */
 require_once __DIR__ . '/PaymentAllocationService.php';
 require_once __DIR__ . '/PaymentNotificationService.php';
+require_once __DIR__ . '/ledger/InProcessPaymentLedger.php';   // S0-2c: Verify posts through postPayment(CONCERN)
 
 class PaymentConcernService {
     private $pdo;
@@ -141,15 +142,27 @@ class PaymentConcernService {
                 $reject->execute([$reviewerId, $remarks, $concernId]);
                 // Rejecting a concern must not reverse or reject an existing payment.
             } else {
+                // S0-2c (C-6): Verify is DEV ONLY until the AUB statement match is added (SPEC-41 PC-6; S0-2c2, after the
+                // SPEC-42 import). G0-18 blocks production. Do not deploy this path to production before then.
                 // OCR is supporting evidence only. Accounting may complete a manual
                 // review when OCR is disabled, unavailable, partial, or failed.
                 if (($verifiedData['review_confirmed'] ?? false) !== true) throw new Exception('Confirm that the original receipt and available evidence were reviewed.');
-                $amount = filter_var($verifiedData['amount'] ?? null, FILTER_VALIDATE_FLOAT);
+                // S0-2c (AC-41.16): the amount in integer centavos on the trimmed text, never float. A refused amount
+                // keeps today's message (a LedgerPostingException would otherwise show a generic error).
+                $amountInput = $verifiedData['amount'] ?? null;
+                $amountText = is_scalar($amountInput) ? trim((string) $amountInput) : '';
+                try {
+                    $amountCentavos = LedgerMoney::toCentavos($amountText, 'Verified amount');
+                } catch (LedgerPostingException) {
+                    $amountCentavos = null;
+                }
                 $reference = strtoupper(trim((string)($verifiedData['reference_number'] ?? '')));
                 $date = trim((string)($verifiedData['transaction_date'] ?? ''));
                 $channel = trim((string)($verifiedData['payment_channel'] ?? ''));
-                if ($amount === false || $amount <= 0 || $reference === '' || !preg_match('/^20\d{2}-\d{2}-\d{2}$/',$date)) throw new Exception('Verified amount, reference, and transaction date are required.');
-                if (!in_array($channel,['GCash','Maya','PayMongo','Bank Transfer','Other'],true)) throw new Exception('Select a valid payment channel.');
+                if ($amountCentavos === null || $reference === '' || !preg_match('/^20\d{2}-\d{2}-\d{2}$/',$date)) throw new Exception('Verified amount, reference, and transaction date are required.');
+                // S0-2c (C-5, AC-41.26): Bank Transfer only (AUB HelloMoney Pay Bills or AUB branch walk-in, PC-7),
+                // refused before any lock other than the concern row.
+                if ($channel !== ConcernEvidence::CHANNEL_BANK_TRANSFER) throw new Exception(ConcernEvidence::UNSUPPORTED_CHANNEL_MESSAGE);
                 if (strtotime($date) > time() + 86400) throw new Exception('Transaction date cannot be in the future.');
 
                 $existingVerified = $this->pdo->prepare("SELECT payment_id FROM payments WHERE UPPER(TRIM(reference_number)) = ? AND payment_status = 'Verified' AND payment_id <> ? LIMIT 1 FOR UPDATE");
@@ -159,50 +172,56 @@ class PaymentConcernService {
                 }
 
                 if ($paymentId) {
-                    $stmtPay = $this->pdo->prepare("SELECT * FROM payments WHERE payment_id = ? AND student_id = ? FOR UPDATE");
+                    // S0-2c (C-4): a concern linked to an existing payment is never posted here any more (the old path
+                    // updated payments directly). A Pending Payment Concern payment needs MIS; anything else keeps the
+                    // old message. Nothing is written.
+                    $stmtPay = $this->pdo->prepare("SELECT payment_status, transaction_type FROM payments WHERE payment_id = ? AND student_id = ? FOR UPDATE");
                     $stmtPay->execute([$paymentId, $studentId]);
                     $payment = $stmtPay->fetch(PDO::FETCH_ASSOC);
-                    if (!$payment || $payment['payment_status'] !== 'Pending' || $payment['transaction_type'] !== 'Payment Concern') throw new Exception('Linked payment is not an unposted concern payment.');
-                    if (abs((float)$payment['amount']-(float)$amount)>0.005 || strtoupper(trim((string)$payment['reference_number']))!==$reference || $payment['payment_date']!==$date) throw new Exception('Reviewed values differ from the linked payment. Hold the concern and investigate.');
-                    $allocated = $this->pdo->prepare("SELECT COUNT(*) FROM payment_allocations WHERE payment_id = ?");
-                    $allocated->execute([$paymentId]);
-                    if ((int)$allocated->fetchColumn() > 0) {
-                        throw new Exception('This payment already has allocations.');
+                    if ($payment && $payment['payment_status'] === 'Pending' && $payment['transaction_type'] === 'Payment Concern') {
+                        throw new Exception('This concern is linked to an unposted payment. Hold it and contact MIS.');
                     }
-                    $billingId = (int)$payment['billing_id'];
-                    $this->pdo->prepare("UPDATE payments SET payment_status = 'Verified', verified_by = ?, verified_at = CURRENT_TIMESTAMP WHERE payment_id = ?")
-                        ->execute([$reviewerId, $paymentId]);
-                } else {
-                    if (!$billingId) {
-                        throw new Exception('Select the student billing to credit before approval.');
-                    }
-                    // The chosen billing must belong to the concern's student.
-                    $stmtBilling = $this->pdo->prepare("SELECT billing_id FROM billing WHERE billing_id = ? AND student_id = ? FOR UPDATE");
-                    $stmtBilling->execute([$billingId, $studentId]);
-                    if (!$stmtBilling->fetchColumn()) {
-                        throw new Exception('No billing owned by this student is available for the concern.');
-                    }
-                    $insert = $this->pdo->prepare("INSERT INTO payments (student_id, billing_id, amount, payment_date, payment_channel, reference_number, payment_status, verified_by, verified_at, transaction_type, payment_method) VALUES (?, ?, ?, ?, ?, ?, 'Verified', ?, CURRENT_TIMESTAMP, 'Payment Concern', ?)");
-                    $insert->execute([$studentId, $billingId, $amount, $date, $channel, $reference, $reviewerId, $channel]);
-                    $paymentId = (int)$this->pdo->lastInsertId();
+                    throw new Exception('Linked payment is not an unposted concern payment.');
                 }
-                $allocationService = new PaymentAllocationService($this->pdo);
-                $allocationService->allocatePayment($paymentId, $studentId, $billingId, (float)$amount);
+                if (!$billingId) {
+                    throw new Exception('Select the student billing to credit before approval.');
+                }
+                // The chosen billing must belong to the concern's student.
+                // D-1b: billing and all its items locked before the allocation reads.
+                $lockedBilling = (new PaymentAllocationService($this->pdo))->lockBillingForPosting((int) $billingId);
+                if (!$lockedBilling || (int) $lockedBilling['student_id'] !== (int) $studentId) {
+                    throw new Exception('No billing owned by this student is available for the concern.');
+                }
+                // S0-2c (C-1): the Ledger posts and allocates (ALL_OUTSTANDING, C-3) inside this transaction. Its key is
+                // concern:{id} (payment_posting_keys); the bank reference stays in payments.reference_number.
+                $posting = (new InProcessPaymentLedger($this->pdo))->postPayment(new PostPaymentCommand(
+                    source: PostPaymentCommand::SOURCE_CONCERN,
+                    idempotencyKey: 'concern:' . (int) $concernId,
+                    studentId: (int) $studentId,
+                    billingId: (int) $billingId,
+                    amount: LedgerMoney::fromCentavos($amountCentavos),
+                    actorUserId: (int) $reviewerId,
+                    selection: AllocationSelection::allOutstanding(),
+                    concern: new ConcernEvidence((int) $concernId, $reference, $date, $channel)
+                ));
+                $paymentId = $posting->paymentId;
                 $approve = $this->pdo->prepare("UPDATE payment_concerns SET payment_id = ?, verification_status = 'Verified', reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP, hold_reason = NULL, held_by = NULL, held_at = NULL WHERE concern_id = ?");
                 $approve->execute([$paymentId, $reviewerId, $concernId]);
             }
 
             $this->pdo->commit();
             if ($action === 'Verify' && !empty($paymentId)) {
-                $noticePayment = $this->pdo->prepare("SELECT student_id, payment_id, amount, payment_channel, reference_number FROM payments WHERE payment_id = ? AND payment_status = 'Verified' LIMIT 1");
+                $noticePayment = $this->pdo->prepare("SELECT student_id, payment_id, amount, payment_method, reference_number FROM payments WHERE payment_id = ? AND payment_status = 'Verified' LIMIT 1");
                 $noticePayment->execute([$paymentId]);
                 $postedPayment = $noticePayment->fetch(PDO::FETCH_ASSOC);
                 if ($postedPayment) {
+                    // S0-2c (AC-41.15): the amount as a DECIMAL string; the label keeps "(Bank Transfer)" from
+                    // payment_method (payment_channel is now 'Bank', C-7), so the student's message does not change.
                     (new PaymentNotificationService($this->pdo))->notifyVerifiedPayment(
                         (int) $postedPayment['student_id'],
                         (int) $postedPayment['payment_id'],
-                        (float) $postedPayment['amount'],
-                        'Verified payment concern (' . (string) $postedPayment['payment_channel'] . ')',
+                        LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos((string) $postedPayment['amount'])),
+                        'Verified payment concern (' . (string) $postedPayment['payment_method'] . ')',
                         (string) $postedPayment['reference_number']
                     );
                 }
@@ -210,6 +229,11 @@ class PaymentConcernService {
             return true;
         } catch (Exception $e) {
             $this->pdo->rollBack();
+            // S0-2c: the channel refusal is a rule the Officer must read (validation pop-up). Every other Ledger refusal
+            // stays a generic error with a reference (D-1b safe errors).
+            if ($e instanceof LedgerPostingException && $e->errorCode === 'UNSUPPORTED_CHANNEL') {
+                throw new RuntimeException($e->getMessage(), 0, $e);
+            }
             throw $e;
         }
     }

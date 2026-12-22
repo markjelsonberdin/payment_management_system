@@ -16,9 +16,16 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^(scratch|tests|docs|credentials|private|vendor|includes|config|database|secure-config|storage)(/|$) - [F,L,NC]
+    RewriteRule ^(scratch|tests|docs|credentials|private|vendor|includes|config|database|secure-config|storage|services|scripts)(/|$) - [F,L,NC]
     RewriteRule ^modules/payment/(includes|database|config)(/|$) - [F,L,NC]
+    RewriteRule ^(api|internal)/v1/controllers(/|$) - [F,L,NC]
     RewriteRule ^(composer\.(json|lock)|Dockerfile)$ - [F,L,NC]
+
+    # Phase 4B Strangler API Gateway (/api/v1 & /internal/v1)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^api/v1(/.*)?$ api/v1/index.php [QSA,L]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^internal/v1(/.*)?$ internal/v1/index.php [QSA,L]
 </IfModule>
 
 <IfModule mod_headers.c>

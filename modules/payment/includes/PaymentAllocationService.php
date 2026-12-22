@@ -8,21 +8,84 @@ declare(strict_types=1);
 final class PaymentAllocationService
 {
     public const TUITION_CATEGORY_ID = 1;
+    // FTR14-A / T14-1: preserve legacy eligibility; a schedule item needs no legacy category.
+    private const ITEM_ELIGIBILITY_SQL = '(bi.fee_group_version_id IS NOT NULL OR fc.category_id IS NOT NULL)';
 
     public function __construct(private readonly PDO $pdo)
     {
     }
 
     /**
+     * D-1b: lock a billing and ALL of its items before any plain read in a posting transaction (documented lock
+     * order: OR sequence -> idempotency claim -> billing -> billing items -> payments / allocations). On MariaDB
+     * 11.8 with snapshot isolation, locking these rows only after a plain read could fail with error 1020 if
+     * another posting changed them in between. allocatePayment() later re-reads the same rows FOR UPDATE; they
+     * are already ours, so that cannot fail. Must be called inside the caller's open transaction.
+     *
+     * @return array<string,mixed>|null the billing row, or null when it does not exist
+     */
+    public function lockBillingForPosting(int $billingId): ?array
+    {
+        if (!$this->pdo->inTransaction()) {
+            throw new LogicException('Billing rows can only be locked inside a transaction.');
+        }
+        $lock = $this->lockClause();
+        $billing = $this->pdo->prepare("SELECT billing_id, student_id, remaining_balance, billing_type FROM billing WHERE billing_id = ?{$lock}");
+        $billing->execute([$billingId]);
+        $row = $billing->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+        $items = $this->pdo->prepare("SELECT billing_item_id FROM billing_items WHERE billing_id = ? ORDER BY billing_item_id{$lock}");
+        $items->execute([$billingId]);
+        $items->fetchAll(PDO::FETCH_COLUMN);
+        return $row;
+    }
+
+    /**
+     * S0-2b2a: the remaining enrollment balance of a billing, in integer centavos: the sum of remaining_amount over the
+     * same items an ENROLLMENT_PRIORITY allocation would fill (enrollment items of this billing; TU-1 includes
+     * schedule tuition, TU-2 retains the legacy category-1 exclusion).
+     * Built from the same scope query as allocatePayment(), so the Ledger's enrollment minimum (B2-4) and the
+     * allocation can never disagree about the scope. Must run inside the posting transaction; the rows are read
+     * FOR UPDATE, exactly as the allocation reads them (the Cashier has already locked them, D-1b).
+     */
+    public function enrollmentPriorityScopeCentavos(int $billingId): int
+    {
+        if (!$this->pdo->inTransaction()) {
+            throw new LogicException('The enrollment scope can only be read inside a transaction.');
+        }
+        [$sql, $params] = $this->eligibleItemQuery('ENROLLMENT_PRIORITY', $billingId, null, 'Walk-in', $this->lockClause());
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        $total = 0;
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
+            $total += $this->toCentavos($item['remaining_amount'], 'Billing item remaining amount');
+        }
+        return $total;
+    }
+
+    /**
+     * S0-2a: $amountPaid also accepts a DECIMAL string ("1500.50"). The Ledger passes a string so no float
+     * reaches the allocation. The float form stays for the callers not moved yet (cashier, concerns); both are
+     * converted to integer centavos by toCentavos() below, exactly as before.
+     *
+     * S0-2b2a: context SPECIFIC_ITEMS with $billingItemIds pays several named items of this billing (Cashier walk-in
+     * only). Every listed item must belong to the billing, be unpaid and have remaining_amount > 0; one invalid item
+     * refuses the whole posting (an item is never dropped silently). The amount may be less than the items' total
+     * (the last item is then partly paid), never more. The single-item context SPECIFIC_ITEM is unchanged.
+     *
+     * @param list<int> $billingItemIds SPECIFIC_ITEMS only
      * @return array{payment_id:int,allocated_amount:string,idempotent_replay:bool}
      */
     public function allocatePayment(
         int $paymentId,
         int $studentId,
         int $billingId,
-        float $amountPaid,
+        string|float $amountPaid,
         string $allocationContext = 'ENROLLMENT_PRIORITY',
-        ?int $billingItemId = null
+        ?int $billingItemId = null,
+        array $billingItemIds = []
     ): array {
         $ownsTransaction = false;
         try {
@@ -101,11 +164,16 @@ final class PaymentAllocationService
                 $billingId,
                 $billingItemId,
                 (string) $payment['transaction_type'],
-                $lock
+                $lock,
+                $billingItemIds
             );
             $itemStmt = $this->pdo->prepare($sql);
             $itemStmt->execute($params);
             $items = $itemStmt->fetchAll(PDO::FETCH_ASSOC);
+            if ($allocationContext === 'SPECIFIC_ITEMS' && count($items) !== count($billingItemIds)) {
+                // A listed item is of another billing, already paid, or has nothing left: refuse everything.
+                throw new RuntimeException('One or more selected billing items are not payable for this billing.');
+            }
             if ($items === []) throw new RuntimeException('No eligible billing items found for allocation.');
 
             $totalPayableCents = 0;
@@ -189,49 +257,82 @@ final class PaymentAllocationService
         throw new RuntimeException('Payment source is not eligible for allocation.');
     }
 
-    /** @return array{0:string,1:array<string,int>} */
+    /**
+     * @param list<int> $itemIds SPECIFIC_ITEMS only
+     * @return array{0:string,1:array<string,int>}
+     */
     private function eligibleItemQuery(
         string $context,
         int $billingId,
         ?int $targetId,
         string $transactionType,
-        string $lock
+        string $lock,
+        array $itemIds = []
     ): array {
-        if ($context === 'GENERAL_PRIORITY') {
+        if ($context !== 'SPECIFIC_ITEMS' && $itemIds !== []) {
+            throw new RuntimeException('Only a specific-items allocation takes a list of billing items.');
+        }
+        if ($context === 'SPECIFIC_ITEMS') {
+            // S0-2b2a: several named items, Cashier walk-in only (the portal and the webhook use SPECIFIC_ITEM).
+            if ($transactionType !== 'Walk-in') {
+                throw new RuntimeException('Several specific items are accepted only for a Cashier walk-in payment.');
+            }
+            if ($itemIds === [] || !array_is_list($itemIds) || count(array_unique($itemIds)) !== count($itemIds)) {
+                throw new RuntimeException('Specific-items allocation needs a list of different billing items.');
+            }
+            $params = [':billing_id' => $billingId];
+            $marks = [];
+            foreach ($itemIds as $i => $itemId) {
+                if (!is_int($itemId) || $itemId <= 0) throw new RuntimeException('A selected billing item id is not valid.');
+                $marks[] = ":item_$i";
+                $params[":item_$i"] = $itemId;
+            }
+            $parts = self::orderedScopeSql();
             return [
                 "SELECT bi.billing_item_id, bi.remaining_amount
-                 FROM billing_items bi
-                 JOIN fees f ON bi.fee_id = f.fee_id
-                 JOIN fee_categories fc ON f.category_id = fc.category_id
-                 WHERE bi.billing_id = :billing_id AND bi.status != 'Paid' AND bi.remaining_amount > 0
-                 ORDER BY fc.priority_order, bi.billing_item_id{$lock}",
+                 {$parts['joins']}
+                 WHERE bi.billing_id = :billing_id AND bi.billing_item_id IN (" . implode(', ', $marks) . ")
+                   AND bi.status != 'Paid' AND bi.remaining_amount > 0 AND {$parts['eligible']}
+                 {$parts['order']}{$lock}",
+                $params,
+            ];
+        }
+        if ($context === 'GENERAL_PRIORITY') {
+            $parts = self::orderedScopeSql();
+            return [
+                "SELECT bi.billing_item_id, bi.remaining_amount
+                 {$parts['joins']}
+                 WHERE bi.billing_id = :billing_id AND bi.status != 'Paid' AND bi.remaining_amount > 0 AND {$parts['eligible']}
+                 {$parts['order']}{$lock}",
                 [':billing_id' => $billingId],
             ];
         }
         if ($context === 'ENROLLMENT_PRIORITY') {
+            $parts = self::orderedScopeSql();
             return [
                 "SELECT bi.billing_item_id, bi.remaining_amount
-                 FROM billing_items bi
-                 JOIN fees f ON bi.fee_id = f.fee_id
-                 JOIN fee_categories fc ON f.category_id = fc.category_id
+                 {$parts['joins']}
                  WHERE bi.billing_id = :billing_id
                    AND bi.source_context IN ('Enrollment Assessment', 'Enrollment')
-                   AND bi.status != 'Paid' AND bi.remaining_amount > 0
-                   AND fc.category_id != :tuition_category_id
-                 ORDER BY fc.priority_order, bi.billing_item_id{$lock}",
+                   AND bi.status != 'Paid' AND bi.remaining_amount > 0 AND {$parts['eligible']}
+                   AND (bi.fee_group_version_id IS NOT NULL OR
+                       (f.category_id IS NOT NULL AND f.category_id != :tuition_category_id))
+                 {$parts['order']}{$lock}",
                 [':billing_id' => $billingId, ':tuition_category_id' => self::TUITION_CATEGORY_ID],
             ];
         }
         if ($context === 'SPECIFIC_ITEM') {
             if (!$targetId) throw new RuntimeException('Billing item ID is required for specific-item allocation.');
+            $joins = 'FROM billing_items bi JOIN fees f ON bi.fee_id = f.fee_id';
+            if ($transactionType === 'Online') $joins = self::orderedScopeSql()['joins'];
             $onlineFilter = $transactionType === 'Online'
-                ? ' AND f.category_id IS NOT NULL AND f.category_id != :tuition_category_id'
+                ? ' AND '.self::ITEM_ELIGIBILITY_SQL.' AND (bi.fee_group_version_id IS NOT NULL OR (f.category_id IS NOT NULL AND f.category_id != :tuition_category_id))'
                 : '';
             $params = [':billing_id' => $billingId, ':target_id' => $targetId];
             if ($transactionType === 'Online') $params[':tuition_category_id'] = self::TUITION_CATEGORY_ID;
             return [
                 "SELECT bi.billing_item_id, bi.remaining_amount
-                 FROM billing_items bi JOIN fees f ON bi.fee_id = f.fee_id
+                 {$joins}
                  WHERE bi.billing_id = :billing_id AND bi.billing_item_id = :target_id
                    AND bi.status != 'Paid' AND bi.remaining_amount > 0{$onlineFilter}{$lock}",
                 $params,
@@ -242,13 +343,44 @@ final class PaymentAllocationService
             return [
                 "SELECT bi.billing_item_id, bi.remaining_amount
                  FROM billing_items bi JOIN fees f ON bi.fee_id = f.fee_id
-                 WHERE bi.billing_id = :billing_id AND f.category_id = :target_id
+                 WHERE bi.billing_id = :billing_id AND f.category_id = :target_id AND bi.fee_group_version_id IS NULL
                    AND bi.status != 'Paid' AND bi.remaining_amount > 0
                  ORDER BY bi.billing_item_id{$lock}",
                 [':billing_id' => $billingId, ':target_id' => $targetId],
             ];
         }
         throw new RuntimeException('Invalid payment allocation context.');
+    }
+
+    /** Cashier displays the same order used by all priority allocation scopes. */
+    public static function billingItemOrderSql(): string
+    {
+        return self::orderedScopeSql()['order'];
+    }
+
+    /** Cashier payable rows follow the same FTR14-A eligibility as ordered allocation. */
+    public static function billingItemEligibilitySql(): string
+    {
+        return self::ITEM_ELIGIBILITY_SQL;
+    }
+
+    /**
+     * SPEC-30 L-8, T14-1/T14-2: legacy category priority/item id first; then immutable group priority
+     * (NULL last), group id, breakdown order and item id. Legacy snapshots are all NULL, preserving ties.
+     * TU-1/TU-3: allocation never reads the tuition marker. TU-2's legacy exception is scope-only.
+     * No live catalogue ranking; LEFT JOIN retains schedule fees without legacy categories.
+     */
+    private static function orderedScopeSql(): array
+    {
+        return [
+            'eligible' => self::ITEM_ELIGIBILITY_SQL,
+            'joins' => 'FROM billing_items bi LEFT JOIN fees f ON bi.fee_id = f.fee_id
+                        LEFT JOIN fee_categories fc ON f.category_id = fc.category_id',
+            'order' => 'ORDER BY (bi.fee_group_version_id IS NOT NULL),
+                        CASE WHEN bi.fee_group_version_id IS NULL THEN fc.priority_order END,
+                        (bi.allocation_priority_snapshot IS NULL), bi.allocation_priority_snapshot,
+                        bi.fee_catalog_group_id_snapshot, bi.line_order_snapshot, bi.billing_item_id',
+        ];
     }
 
     private function updateBillingSummary(int $billingId): void

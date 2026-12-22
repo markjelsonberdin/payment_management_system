@@ -1,0 +1,41 @@
+﻿snapshot_path,classification,method_hint,screen_or_function,observed_legacy_permission,proposed_permission,migration_wave,target_component,evidence
+modules/payment/index.php,staff UI,GET,Overview,(not direct in this file),payment.dashboard,P2 read-only,Staff dashboard shell,from Sep 18 snapshot
+modules/payment/pages/accounting/dashboard.php,staff UI,GET,Accounting dashboard,'payment.analytics',payment.analytics,P2 read-only,Reporting / dashboard,from Sep 18 snapshot
+modules/payment/pages/accounting/bank-reconciliation.php,staff UI,GET,Bank reconciliation,'payment.concern_review',payment.concern_review,P4 write,Bank reconciliation service,from Sep 18 snapshot
+modules/payment/pages/accounting/collection-reporting-analytics.php,staff UI,GET,Collection reports,'payment.analytics',payment.analytics,P2 read-only,Collection analytics,from Sep 18 snapshot
+modules/payment/pages/accounting/discount-scholarship-application.php,staff UI,GET + POST,Discounts & scholarships,'payment.discount',payment.discount,P4 write,Scholarship service,from Sep 18 snapshot
+modules/payment/pages/accounting/payment-collection-portal.php,staff UI,GET + POST,Cashier payment collection,'payment.collection',payment.collection,P4 write,Cashier posting / allocation,from Sep 18 snapshot
+modules/payment/pages/accounting/payment-concern-portal.php,staff UI,GET + POST,Receipt/OCR review,'payment.concern_review',payment.concern_review,P4 write,Concern verification / OCR,from Sep 18 snapshot
+modules/payment/pages/accounting/payment-history-ledger-system.php,staff UI,GET,Ledger / walk-in history,$cashierHistoryMode ? 'payment.walkin_history' : 'payment.ledger',payment.ledger / payment.walkin_history,P2 read-only,Payment history service,from Sep 18 snapshot
+modules/payment/pages/accounting/student-billing-invoicing.php,staff UI,GET + POST,Student billing,'payment.billing',payment.billing,P4 write,Billing service and workflow,from Sep 18 snapshot
+modules/payment/pages/accounting/view-soa.php,staff UI,GET,Statement of account,'payment.billing',payment.billing,P2 read-only,Billing read service,from Sep 18 snapshot
+modules/payment/pages/accounting/walk-in-transaction-history.php,staff UI,GET,Walk-in history alias,(not direct in this file),payment.walkin_history,P2 read-only,Payment history service,from Sep 18 snapshot
+modules/payment/pages/admin/collection-analytics.php,staff UI,GET,Admin analytics,'payment.collection_analytics_view',payment.collection_analytics_view,P2 read-only,Collection analytics,from Sep 18 snapshot
+modules/payment/pages/admin/fee-setup-configuration.php,staff UI,GET + POST,Fee setup,'payment.fee_setup',payment.fee_setup,P4 write,Fee catalogue/versioning,from Sep 18 snapshot
+modules/payment/pages/admin/online-payment-integration.php,staff UI,GET + POST,Payment gateway settings,'payment.online_payment_config',payment.online_payment_config,P4 write,Gateway config service,from Sep 18 snapshot
+modules/payment/pages/admin/payment-users.php,staff UI,GET + POST,Staff users,'payment.user_management',payment.user_management,P1 auth,Local user/RBAC administration,from Sep 18 snapshot
+modules/payment/pages/admin/transaction-history.php,staff UI,GET,Admin transaction history,'payment.transaction_history_view',payment.transaction_history_view,P2 read-only,Ledger read service,from Sep 18 snapshot
+modules/payment/api/accounting/import-bank-statement.php,HTTP handler,POST,Upload/reconciliation command,'payment.concern_review',payment.concern_review,P4,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/accounting/ocr-scan-concern.php,HTTP handler,POST,OCR command,'payment.concern_review',payment.concern_review,P4,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/accounting/view-receipt.php,HTTP handler,GET,Protected receipt view,(verify handler/implicit policy),object-scoped receipt permission,P2,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/dashboard-data.php,HTTP handler,GET,Read dashboard endpoint,'payment.analytics',payment.analytics,P2,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/export-history.php,HTTP handler,GET,Scoped export endpoint,$cashierHistoryMode ? 'payment.walkin_history' : 'payment.ledger',payment.ledger / payment.walkin_history,P2,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/fetch_collection_billing.php,HTTP handler,GET,Billing lookup,(verify handler/implicit policy),review legacy auth,P2,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/fetch_unpaid_billing.php,HTTP handler,GET,Outstanding fees lookup,(verify handler/implicit policy),review legacy auth,P2,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/payment-webhook.php,HTTP handler,POST,Legacy webhook - verify before retire,(verify handler/implicit policy),provider/event secret verify,P5,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/paymongo/available-channels.php,HTTP handler,GET,Channel availability,(verify handler/implicit policy),review legacy auth,P3,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/paymongo/channels.php,HTTP handler,GET,Payment channels,(verify handler/implicit policy),review legacy auth,P3,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/paymongo/create-checkout.php,HTTP handler,POST,Checkout creation,(verify handler/implicit policy),delegated student / scoped API,P4,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/paymongo/create-qr-payment.php,HTTP handler,POST,QR payment creation,(verify handler/implicit policy),delegated student / scoped API,P4,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/paymongo/status.php,HTTP handler,GET,Gateway status/config,'payment.online_payment_config',payment.online_payment_config,P3,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/paymongo/test-connection.php,HTTP handler,POST or GET: verify,Gateway connectivity test,(verify handler/implicit policy),payment.online_payment_config,P3,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/paymongo/webhook.php,HTTP handler,POST,Signed PayMongo webhook,(verify handler/implicit policy),provider signature,P5,Standardized route/controller/service,from Sep 18 snapshot
+modules/payment/api/search-student.php,HTTP handler,GET,Registrar client query,(verify handler/implicit policy),payment.billing / scoped lookup,P3,Standardized route/controller/service,from Sep 18 snapshot
+login/login.php,shared SMS2 route,GET + POST,login.php,Core auth,new payment auth service,P1 auth,Rehost UX where Payment-specific,from Sep 18 snapshot
+login/verify-2fa.php,shared SMS2 route,GET + POST,verify-2fa.php,Core auth,new payment auth service,P1 auth,Rehost UX where Payment-specific,from Sep 18 snapshot
+login/logout.php,shared SMS2 route,varies,logout.php,Core auth,new payment auth service,P1 auth,Rehost UX where Payment-specific,from Sep 18 snapshot
+login/forgot-password.php,shared SMS2 route,GET + POST,forgot-password.php,Core auth,new payment auth service,P1 auth,Rehost UX where Payment-specific,from Sep 18 snapshot
+login/reset-password.php,shared SMS2 route,GET + POST,reset-password.php,Core auth,new payment auth service,P1 auth,Rehost UX where Payment-specific,from Sep 18 snapshot
+account/profile.php,shared SMS2 route,GET + POST,profile.php,Core auth,new payment auth service,P1 auth,Rehost UX where Payment-specific,from Sep 18 snapshot
+account/security.php,shared SMS2 route,varies,security.php,Core auth,new payment auth service,P1 auth,Rehost UX where Payment-specific,from Sep 18 snapshot
+api/passkey.php,shared SMS2 route,GET + POST,passkey.php,Core auth,new payment auth service,P1 auth,Rehost UX where Payment-specific,from Sep 18 snapshot

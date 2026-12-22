@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 require_once ROOT_PATH . '/includes/security.php';
 require_once ROOT_PATH . '/includes/authentication.php';
+require_once __DIR__ . '/ledger/PaymentLedgerPosting.php';   // S0-2b: LedgerMoney (centavos, no float)
 
 class PaymentSecurityService {
     private $pdo;
@@ -94,13 +95,20 @@ class PaymentSecurityService {
 
     /**
      * Validates the context of a payment (e.g. checking if the amount is valid for the context)
+     *
+     * S0-2b: amounts are integer centavos (no float). Stored DECIMALs are read as strings and converted with
+     * LedgerMoney::storedToCentavos(). The accept/refuse result and the message text are the same as before for the
+     * same input (parity test tests/payment-cashier-walkin-ledger-mariadb-regression.php). Only caller: the Cashier.
+     *
+     * @param int $amountCentavos            the amount applied, in centavos
+     * @param int $outstandingBalanceCentavos the billing's remaining balance, in centavos
      */
-    public function validatePaymentContext(string $context, float $amount, float $outstandingBalance, array $billingData = [], ?int $itemId = null, ?int $categoryId = null): bool {
-        if ($amount <= 0) {
+    public function validatePaymentContext(string $context, int $amountCentavos, int $outstandingBalanceCentavos, array $billingData = [], ?int $itemId = null, ?int $categoryId = null): bool {
+        if ($amountCentavos <= 0) {
             throw new Exception("Invalid Payment Amount: Must be greater than zero.");
         }
 
-        if ($amount > $outstandingBalance && $context !== 'ENROLLMENT_PRIORITY') {
+        if ($amountCentavos > $outstandingBalanceCentavos && $context !== 'ENROLLMENT_PRIORITY') {
             throw new Exception("Invalid Payment Amount: Amount cannot exceed the outstanding balance.");
         }
 
@@ -111,7 +119,7 @@ class PaymentSecurityService {
                 }
                 break;
             case 'GENERAL_PRIORITY':
-                if ($outstandingBalance <= 0) {
+                if ($outstandingBalanceCentavos <= 0) {
                     throw new Exception("Invalid Context: Cannot apply General Priority to a fully paid billing.");
                 }
                 break;
@@ -129,11 +137,12 @@ class PaymentSecurityService {
                 $stmtItem = $this->pdo->prepare($sql);
                 $stmtItem->execute($params);
                 $item = $stmtItem->fetch(PDO::FETCH_ASSOC);
-                if (!$item || (float)$item['remaining_amount'] <= 0) {
+                $itemRemainingCentavos = $item ? LedgerMoney::storedToCentavos($item['remaining_amount']) : 0;
+                if (!$item || $itemRemainingCentavos <= 0) {
                     throw new Exception("Invalid Context: The selected item is either not payable or does not exist.");
                 }
-                if ($amount > (float)$item['remaining_amount']) {
-                    throw new Exception("Invalid Payment Amount: Amount (₱" . number_format($amount, 2) . ") exceeds the item's outstanding balance (₱" . number_format((float)$item['remaining_amount'], 2) . ").");
+                if ($amountCentavos > $itemRemainingCentavos) {
+                    throw new Exception("Invalid Payment Amount: Amount (₱" . LedgerMoney::formatCentavos($amountCentavos) . ") exceeds the item's outstanding balance (₱" . LedgerMoney::formatCentavos($itemRemainingCentavos) . ").");
                 }
                 break;
             case 'CATEGORY_PRIORITY':
@@ -152,12 +161,13 @@ class PaymentSecurityService {
                 }
                 $stmtCat = $this->pdo->prepare($sql);
                 $stmtCat->execute($params);
-                $catBal = $stmtCat->fetchColumn();
-                if (!$catBal || (float)$catBal <= 0) {
+                $catBal = $stmtCat->fetchColumn();   // NULL when no item matches, else a DECIMAL string
+                $catBalCentavos = ($catBal === null || $catBal === false) ? 0 : LedgerMoney::storedToCentavos($catBal);
+                if ($catBalCentavos <= 0) {
                     throw new Exception("Invalid Context: The selected category has no outstanding balance.");
                 }
-                if ($amount > (float)$catBal) {
-                    throw new Exception("Invalid Payment Amount: Amount (₱" . number_format($amount, 2) . ") exceeds the selected category's outstanding balance (₱" . number_format((float)$catBal, 2) . ").");
+                if ($amountCentavos > $catBalCentavos) {
+                    throw new Exception("Invalid Payment Amount: Amount (₱" . LedgerMoney::formatCentavos($amountCentavos) . ") exceeds the selected category's outstanding balance (₱" . LedgerMoney::formatCentavos($catBalCentavos) . ").");
                 }
                 break;
             default:

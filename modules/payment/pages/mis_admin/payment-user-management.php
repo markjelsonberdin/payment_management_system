@@ -85,6 +85,7 @@ renderBreadcrumbs($breadcrumbs);
      <select class="form-select" id="roleFilter">
       <option value="">All Roles</option>
       <option value="mis_admin">MIS Admin</option>
+      <option value="accounting_manager">Accounting Manager</option>
       <option value="accounting_admin">Accounting Admin</option>
       <option value="accounting_officer">Accounting Officer</option>
       <option value="cashier">Cashier</option>
@@ -152,6 +153,7 @@ renderBreadcrumbs($breadcrumbs);
         <i class="ti ti-user-shield payment-user-field-icon" id="paymentUserRoleIcon" aria-hidden="true"></i>
         <select id="paymentUserRole" class="form-select payment-user-control has-leading-icon" name="role_key" required>
          <option value="mis_admin">MIS Admin (high authority)</option>
+         <option value="accounting_manager">Accounting Manager</option>
          <option value="accounting_admin">Accounting Admin</option>
          <option value="accounting_officer">Accounting Officer</option>
          <option value="cashier">Cashier</option>

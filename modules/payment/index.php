@@ -9,8 +9,9 @@ $activePage = '';
 $breadcrumbs = [['label' => 'Payment Management', 'url' => null]];
 $role = smsNormalizeRoleKey(getCurrentUserRoleKey());
 $groupByRole = [
+    'accounting_manager' => ['ACCOUNTING MANAGER PORTAL'],
     'accounting_officer' => 'ACCOUNTING PORTAL',
-    'accounting_admin' => ['ACCOUNTING PORTAL', 'ACCOUNTING ADMIN PORTAL'],
+    'accounting_admin' => ['ACCOUNTING ADMIN PORTAL'],
     'cashier' => 'CASHIER PORTAL',
     'mis_admin' => ['Users', 'Integrations', 'Security'],
 ];
@@ -37,13 +38,16 @@ $roleTitles = [
     'accounting/payment-history-ledger-system' => 'History',
     'accounting_admin/payment-fee-policy' => 'Fee Policies',
     'accounting/fee-setup-configuration' => 'Fee Setup Configuration',
+    'accounting/fee-setup' => 'Fee Setup',
     'accounting_admin/school-sales-catalog' => 'School Item Configuration',
 ];
 $pageDescriptions = [
     'accounting/dashboard' => 'Billing workload and operational exceptions.',
+    'accounting_manager/dashboard' => 'Financial oversight, transaction exports, and approval queues.',
     'accounting_admin/dashboard' => 'Verified collections and financial oversight.',
     'accounting_admin/payment-fee-policy' => 'Set processing fee responsibility for online payments.',
     'accounting/fee-setup-configuration' => 'Manage fee definitions and effective versions.',
+    'accounting/fee-setup' => 'Set up academic years, terms, and the fee schedule for each term.',
     'accounting/student-billing-invoicing' => 'Create individual and managed billing runs.',
     'accounting/payment-history-ledger-system' => 'Review official payments and student ledgers.',
     'accounting/payment-concern-portal' => 'Review student payment concerns and evidence.',
@@ -54,6 +58,7 @@ $pageDescriptions = [
     'cashier/dashboard' => 'Review collections and cashier activity.',
     'cashier/school-sales' => 'Sell configured school items.',
     'cashier/walk-in-transaction-history' => 'Find completed collections and receipts.',
+    'cashier/school-sale-void-requests' => 'Request and execute Manager-approved full-line School Sale cash refunds.',
     'mis_admin/dashboard' => 'Payment system health and operational status.',
     'mis_admin/payment-user-management' => 'Manage Payment staff access.',
     'mis_admin/online-payment-integration' => 'Configure PayMongo integration.',
@@ -79,7 +84,7 @@ renderBreadcrumbs($breadcrumbs);
     <div class="page-header">
         <div>
         <span class="pms-head__badge"><i class="ti ti-shield-lock" aria-hidden="true"></i>Module overview</span>
-        <h1><?= htmlspecialchars($role === 'accounting_admin' ? 'Accounting Admin' : 'Payment Management', ENT_QUOTES, 'UTF-8') ?></h1>
+        <h1><?= htmlspecialchars($role === 'accounting_manager' ? 'Accounting Manager' : ($role === 'accounting_admin' ? 'Accounting Admin' : 'Payment Management'), ENT_QUOTES, 'UTF-8') ?></h1>
         <p>Select a payment module to get started.</p>
         </div>
     </div>

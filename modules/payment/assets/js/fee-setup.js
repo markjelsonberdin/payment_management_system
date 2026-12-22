@@ -14,6 +14,9 @@
     const bootstrapData = window.FEE_SETUP_BOOTSTRAP || {};
     const canManage = bootstrapData.permissions?.manage === true;
     const canActivate = bootstrapData.permissions?.activate === true;
+    // FS-T10 (OD-1 keep and freeze): the old editor is view-only. Changes are made in the new Fee Setup tabs.
+    // The server refuses every write on the old endpoint as well; this only keeps the screen honest.
+    const readOnly = bootstrapData.read_only === true;
     function applyFeeActionVisibility() {
         document.querySelectorAll('[data-action="editIdentity"], [data-action="archiveIdentity"], [data-action="classify"], [data-version-action="edit"], [data-version-action="archive"]').forEach(button => { button.hidden = !canManage; });
         document.querySelectorAll('[data-version-action="activate"]').forEach(button => { button.hidden = !canActivate; });
@@ -64,10 +67,13 @@
         return payload.data;
     }
 
+    // Owner rule (CLAUDE.md section 14): no banners. Every message is a pop-up with an icon.
     function alertUser(message, type = 'success') {
-        byId('feeAlert').className = `alert alert-${type} alert-dismissible fade show border-0 shadow-sm rounded-3`;
-        byId('feeAlertText').innerHTML = `<i class="ti ti-${type === 'success' ? 'circle-check' : 'alert-triangle'} me-2"></i>${escapeHtml(message)}`;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (window.smsPopup) {
+            window.smsPopup.notify({ type: type === 'danger' ? 'error' : type, message: String(message ?? '') });
+            return;
+        }
+        window.alert(String(message ?? ''));
     }
 
     function setBusy(button, busy, label = 'Working...') {
@@ -341,6 +347,8 @@
 
     document.addEventListener('click', async event => {
         const button = event.target.closest('[data-action],[data-version-action]'); if (!button) return;
+        // Read-only: only viewing versions is allowed.
+        if (readOnly && button.dataset.action !== 'versions') return;
         if (button.dataset.action) {
             const id = Number(button.dataset.id);
             try {
@@ -367,6 +375,19 @@
     });
 
     byId('feeSearch').oninput = renderAccordion;
+    if (readOnly) {
+        // The editor dialogs are not on the page; only search, version history, and archives remain.
+        byId('archivesButton').onclick = () => { showModal('archivesModal'); loadArchives(); };
+        byId('archivesRetry').onclick = loadArchives;
+        // sms-popup loads after this script (includes/scripts.php), so show the load error once the page is ready.
+        if (bootstrapData.load_error) document.addEventListener('DOMContentLoaded', () => alertUser(bootstrapData.load_error, 'danger'));
+        // The fee list is rendered without the hide step elsewhere, so hide its edit and archive buttons here
+        // after every render (search included). The server refuses those actions anyway.
+        const renderReadOnly = () => { renderAccordion(); applyFeeActionVisibility(); };
+        byId('feeSearch').oninput = renderReadOnly;
+        renderReadOnly();
+        return;
+    }
     byId('legacySearch').oninput = renderLegacy;
     byId('addFeeButton').onclick = () => openIdentity();
     byId('legacyFeesButton').onclick = () => {

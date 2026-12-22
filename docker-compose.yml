@@ -1,0 +1,391 @@
+# Phase 1 (P1-03): Local Multi-Container Development Stack — SMS2 Payment Management System
+# Matches HostForge production runtime: php:8.4-apache-bookworm + mariadb:11.8.8
+# Uses MariaDB Transactional Outbox (`service_event_outbox`) + PHP Worker (`scripts/outbox-worker.php --daemon`)
+# Zero external message brokers (no Redis, no RabbitMQ, no Kafka).
+
+services:
+  mariadb:
+    image: mariadb:11.8.8
+    container_name: sms2-mariadb
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+      - --innodb-snapshot-isolation=ON
+    environment:
+      MARIADB_ROOT_PASSWORD: ${SMS2_DB_ROOT_PASSWORD:-local_dev_root_change_me}
+      MARIADB_DATABASE: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      MARIADB_USER: ${SMS2_DB_USER:-sms2_local}
+      MARIADB_PASSWORD: ${SMS2_DB_PASSWORD:-local_dev_pass_change_me}
+    ports:
+      - "${SMS2_MARIADB_PORT:-3308}:3306"
+    volumes:
+      - sms2_mariadb_data:/var/lib/mysql
+      - ./docker/mariadb/init/01-init-dbs.sh:/docker-entrypoint-initdb.d/01-init-dbs.sh:ro
+      - ./database/pms_core_schema.sql:/docker-entrypoint-schemas/pms_core_schema.sql:ro
+      - ./modules/payment/database/staging_payment_schema.sql:/docker-entrypoint-schemas/staging_payment_schema.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - sms2-internal
+
+  web-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sms2-web-gateway
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    ports:
+      - "${SMS2_WEB_PORT:-8080}:8000"
+    environment:
+      APP_ENV: local
+      CORE_DB_HOST: mariadb
+      CORE_DB_PORT: "3306"
+      CORE_DB_NAME: ${SMS2_CORE_DB_NAME:-pms_core_db}
+      CORE_DB_USER: ${SMS2_DB_USER:-sms2_local}
+      CORE_DB_PASS: ${SMS2_DB_PASSWORD:-local_dev_pass_change_me}
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_DB_PASSWORD:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+      SVC_IDENTITY_URL: http://svc-identity:8000
+      SVC_ACADEMIC_FINANCE_URL: http://svc-academic-finance:8000
+      SVC_PAYMENT_LEDGER_URL: http://svc-payment-ledger:8000
+      SVC_INTEGRATION_URL: http://svc-integration:8000
+      SVC_PAYMENT_CONCERN_URL: http://svc-payment-concern:8000
+      SVC_BANK_RECONCILIATION_URL: http://svc-bank-reconciliation:8000
+      SVC_SCHOOL_SALES_URL: http://svc-school-sales:8000
+      SVC_REPORTING_URL: http://svc-reporting:8000
+      SVC_NOTIFICATION_URL: http://svc-notification:8000
+      SVC_FEE_CATALOGUE_URL: http://svc-fee-catalogue:8000
+      SVC_OCR_WORKER_URL: http://svc-ocr-worker:8000
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-identity:
+    build:
+      context: .
+      dockerfile: services/identity/Dockerfile
+    container_name: sms2-svc-identity
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      CORE_DB_HOST: mariadb
+      CORE_DB_PORT: "3306"
+      CORE_DB_NAME: ${SMS2_CORE_DB_NAME:-pms_core_db}
+      CORE_DB_USER: ${SMS2_IDENTITY_DB_USER:-sms2_local}
+      CORE_DB_PASS: ${SMS2_IDENTITY_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-academic-finance:
+    build:
+      context: .
+      dockerfile: services/academic-finance/Dockerfile
+    container_name: sms2-svc-academic-finance
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_FINCORE_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_FINCORE_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-payment-ledger:
+    build:
+      context: .
+      dockerfile: services/payment-ledger/Dockerfile
+    container_name: sms2-svc-payment-ledger
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_FINCORE_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_FINCORE_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-integration:
+    build:
+      context: .
+      dockerfile: services/integration/Dockerfile
+    container_name: sms2-svc-integration
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_GATEWAY_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_GATEWAY_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+      PAYMONGO_WHSEC_TEST: ${PAYMONGO_WHSEC_TEST:-}
+      PAYMONGO_WHSEC_LIVE: ${PAYMONGO_WHSEC_LIVE:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-payment-concern:
+    build:
+      context: .
+      dockerfile: services/payment-concern/Dockerfile
+    container_name: sms2-svc-payment-concern
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_EVIDENCE_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_EVIDENCE_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-bank-reconciliation:
+    build:
+      context: .
+      dockerfile: services/bank-reconciliation/Dockerfile
+    container_name: sms2-svc-bank-reconciliation
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_BANKRECON_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_BANKRECON_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-school-sales:
+    build:
+      context: .
+      dockerfile: services/school-sales/Dockerfile
+    container_name: sms2-svc-school-sales
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_SCHOOLSALES_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_SCHOOLSALES_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-reporting:
+    build:
+      context: .
+      dockerfile: services/reporting/Dockerfile
+    container_name: sms2-svc-reporting
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_REPORTING_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_REPORTING_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-notification:
+    build:
+      context: .
+      dockerfile: services/notification/Dockerfile
+    container_name: sms2-svc-notification
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_NOTIF_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_NOTIF_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-fee-catalogue:
+    build:
+      context: .
+      dockerfile: services/fee-catalogue/Dockerfile
+    container_name: sms2-svc-fee-catalogue
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_FEECAT_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_FEECAT_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  svc-ocr-worker:
+    build:
+      context: .
+      dockerfile: services/ocr-worker/Dockerfile
+    container_name: sms2-svc-ocr-worker
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    environment:
+      APP_ENV: local
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_OCR_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_OCR_DB_PASS:-local_dev_pass_change_me}
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sms2-internal
+
+  outbox-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sms2-outbox-worker
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    command:
+      - php
+      - scripts/outbox-worker.php
+      - --daemon
+      - --sleep=3
+      - --sweep-interval=60
+      - --worker-id=sms2-local-outbox-worker
+    environment:
+      APP_ENV: local
+      CORE_DB_HOST: mariadb
+      CORE_DB_PORT: "3306"
+      CORE_DB_NAME: ${SMS2_CORE_DB_NAME:-pms_core_db}
+      CORE_DB_USER: ${SMS2_DB_USER:-sms2_local}
+      CORE_DB_PASS: ${SMS2_DB_PASSWORD:-local_dev_pass_change_me}
+      PAYMENT_DB_HOST: mariadb
+      PAYMENT_DB_PORT: "3306"
+      PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
+      PAYMENT_DB_USER: ${SMS2_DB_USER:-sms2_local}
+      PAYMENT_DB_PASS: ${SMS2_DB_PASSWORD:-local_dev_pass_change_me}
+    networks:
+      - sms2-internal
+
+volumes:
+  sms2_mariadb_data:
+
+networks:
+  sms2-internal:
+    driver: bridge

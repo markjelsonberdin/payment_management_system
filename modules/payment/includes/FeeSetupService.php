@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/PaymentMoney.php';
+
 final class FeeSetupException extends RuntimeException
 {
     public function __construct(
@@ -143,7 +145,7 @@ final class FeeSetupService
                 $version['fee_version_id'] = (int) $version['fee_version_id'];
                 $version['fee_id'] = (int) $version['fee_id'];
                 $version['version_no'] = (int) $version['version_no'];
-                $version['amount'] = (float) $version['amount'];
+                $version['amount'] = self::normalizeStoredDecimal($version['amount']);
                 $version['is_required'] = (bool) $version['is_required'];
                 $version['applicability'] = $byVersion[$version['fee_version_id']] ?? [];
             }
@@ -195,7 +197,7 @@ final class FeeSetupService
             $version['fee_version_id'] = (int) $version['fee_version_id'];
             $version['fee_id'] = (int) $version['fee_id'];
             $version['version_no'] = (int) $version['version_no'];
-            $version['amount'] = (float) $version['amount'];
+            $version['amount'] = self::normalizeStoredDecimal($version['amount']);
             $version['is_required'] = (bool) $version['is_required'];
             $version['applicability'] = $this->version($version['fee_version_id'])['applicability'];
         }
@@ -561,7 +563,7 @@ final class FeeSetupService
         $version['fee_version_id'] = (int) $version['fee_version_id'];
         $version['fee_id'] = (int) $version['fee_id'];
         $version['version_no'] = (int) $version['version_no'];
-        $version['amount'] = (float) $version['amount'];
+        $version['amount'] = self::normalizeStoredDecimal($version['amount']);
         $version['is_required'] = (bool) $version['is_required'];
         $version['applicability'] = array_map(static function (array $scope): array {
             $scope['fee_applicability_id'] = (int) $scope['fee_applicability_id'];
@@ -723,11 +725,15 @@ final class FeeSetupService
         if (!in_array($semester, self::SEMESTERS, true)) {
             throw new FeeSetupException('VALIDATION_FAILED', 'Choose a valid semester.');
         }
-        if (!isset($input['amount']) || !is_numeric($input['amount'])) {
+        if (!isset($input['amount']) || (!is_string($input['amount']) && !is_int($input['amount']) && !is_float($input['amount']))) {
             throw new FeeSetupException('VALIDATION_FAILED', 'Enter a valid fee amount.');
         }
-        $amount = round((float) $input['amount'], 2);
-        if ($amount < 0 || $amount > 99999999.99) {
+        $rawAmount = is_string($input['amount'])
+            ? trim($input['amount'])
+            : (is_int($input['amount']) ? $input['amount'] . '.00' : sprintf('%.2f', $input['amount']));
+        try {
+            $amountMoney = PaymentMoney::fromDecimalString($rawAmount, PaymentMoney::maxCentavosForDecimal(10, 2));
+        } catch (Throwable $e) {
             throw new FeeSetupException('VALIDATION_FAILED', 'Fee amount must be between 0.00 and 99,999,999.99.');
         }
         $behavior = (string) ($input['behavior'] ?? '');
@@ -737,7 +743,7 @@ final class FeeSetupService
         return [
             'academic_year' => $academicYear,
             'semester' => $semester,
-            'amount' => number_format($amount, 2, '.', ''),
+            'amount' => $amountMoney->toDecimalString(),
             'behavior' => $behavior,
             'is_required' => $this->boolean($input['is_required'] ?? null, 'is_required') ? 1 : 0,
             'description' => $this->description($input['description'] ?? null),
@@ -891,7 +897,7 @@ final class FeeSetupService
         $row['draft_count'] = (int) $row['draft_count'];
         $row['active_count'] = (int) $row['active_count'];
         $row['active_version_no'] = $row['active_version_no'] !== null ? (int) $row['active_version_no'] : null;
-        $row['active_amount'] = $row['active_amount'] !== null ? (float) $row['active_amount'] : null;
+        $row['active_amount'] = $row['active_amount'] !== null ? self::normalizeStoredDecimal($row['active_amount']) : null;
         $row['latest_draft_version_no'] = $row['latest_draft_version_no'] !== null ? (int) $row['latest_draft_version_no'] : null;
         $row['identity_locked'] = (bool) $row['identity_locked'];
         return $row;
@@ -931,6 +937,17 @@ final class FeeSetupService
         if ($this->pdo->inTransaction()) {
             $this->pdo->rollBack();
         }
+    }
+
+    private static function normalizeStoredDecimal(mixed $value): string
+    {
+        if (is_string($value)) {
+            return PaymentMoney::fromDecimalString(trim($value), PaymentMoney::maxCentavosForDecimal(10, 2))->toDecimalString();
+        }
+        if (is_int($value)) {
+            return PaymentMoney::fromDecimalString($value . '.00', PaymentMoney::maxCentavosForDecimal(10, 2))->toDecimalString();
+        }
+        throw new FeeSetupException('VALIDATION_FAILED', 'Stored fee amount is not a valid decimal.');
     }
 
     private function audit(string $action, string $detail): void

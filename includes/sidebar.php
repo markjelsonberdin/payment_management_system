@@ -83,13 +83,25 @@ $studentNavGroups = [
                 <?php
                 $paymentRoleKey = smsNormalizeRoleKey($roleKey);
                 $paymentGroupLabelsByRole = [
+                    'accounting_manager' => [
+                        'ACCOUNTING MANAGER PORTAL' => 'FINANCIAL OVERSIGHT',
+                    ],
                     'accounting_admin' => [
-                        'ACCOUNTING PORTAL' => 'TRANSACTIONS',
                         'ACCOUNTING ADMIN PORTAL' => 'CONFIGURATIONS',
                     ],
                     'accounting_officer' => [
                         'ACCOUNTING PORTAL' => 'ACCOUNTING PORTAL',
                     ],
+                    'cashier' => [
+                        'CASHIER PORTAL' => 'CASHIER PORTAL',
+                    ],
+                ];
+                $paymentAllowedGroupsByRole = [
+                    'accounting_manager' => ['ACCOUNTING MANAGER PORTAL'],
+                    'accounting_admin'   => ['ACCOUNTING ADMIN PORTAL'],
+                    'accounting_officer' => ['ACCOUNTING PORTAL'],
+                    'cashier'            => ['CASHIER PORTAL'],
+                    'mis_admin'          => ['Users', 'Integrations', 'Security'],
                 ];
                 ?>
                 <li class="nav-item sidebar-group-label">
@@ -97,15 +109,17 @@ $studentNavGroups = [
                 </li>
                 <li class="nav-item">
                     <?php
-                    $isPaymentDashboardPage = $activeModule === 'payment' && in_array((string) $activePage, ['accounting/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true);
+                    $isPaymentDashboardPage = $activeModule === 'payment' && in_array((string) $activePage, ['accounting/dashboard', 'accounting_manager/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true);
                     $dashboardOverviewUrl = BASE_URL . '/dashboard/index.php';
                     if ($paymentRoleKey === 'accounting_officer') {
                         $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting/dashboard.php';
+                    } elseif ($paymentRoleKey === 'accounting_manager') {
+                        $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting_manager/dashboard.php';
                     } elseif ($paymentRoleKey === 'accounting_admin') {
                         $dashboardOverviewUrl = BASE_URL . '/modules/payment/pages/accounting_admin/dashboard.php';
                     }
                     ?>
-                    <?php $dashboardLabel = in_array($paymentRoleKey, ['accounting_officer', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview'; ?>
+                    <?php $dashboardLabel = in_array($paymentRoleKey, ['accounting_officer', 'accounting_manager', 'accounting_admin', 'cashier', 'mis_admin'], true) ? 'Dashboard' : 'Overview'; ?>
                     <a class="nav-link sidebar-sub <?= ($activeModule === 'dashboard' || $isPaymentDashboardPage) ? 'active' : '' ?>"
                        href="<?= htmlspecialchars($dashboardOverviewUrl) ?>"
                        data-title="<?= htmlspecialchars($dashboardLabel) ?>"
@@ -124,9 +138,11 @@ $studentNavGroups = [
                     if ($isMisOverview) {
                         $overviewUrl = BASE_URL . '/modules/payment/pages/mis_admin/overview.php';
                     }
-                    $moduleLabel = ($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_admin')
+                    $moduleLabel = ($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_manager')
+                        ? 'Accounting Manager'
+                        : (($navModuleKey === 'payment' && $paymentRoleKey === 'accounting_admin')
                         ? 'Accounting Admin'
-                        : (string) ($module['label'] ?? '');
+                        : (string) ($module['label'] ?? ''));
                     $moduleInMaint = smsIsModuleInMaintenance((string) $navModuleKey);
                     ?>
                     <?php if (!$isMisOverview || $paymentRoleKey === 'mis_admin'): ?>
@@ -168,16 +184,28 @@ $studentNavGroups = [
                                 $pagePerms[$p['slug']] = $p['permission'];
                             }
                         }
+                        $renderedSlugs = [];
                         foreach ($module['groups'] as $groupLabel => $groupSlugs):
+                            if ($navModuleKey === 'payment' && isset($paymentAllowedGroupsByRole[$paymentRoleKey]) && !in_array($groupLabel, $paymentAllowedGroupsByRole[$paymentRoleKey], true)) {
+                                continue;
+                            }
                             $displayGroupLabel = $navModuleKey === 'payment'
                                 ? ($paymentGroupLabelsByRole[$paymentRoleKey][$groupLabel] ?? $groupLabel)
                                 : $groupLabel;
-                            // Filter slugs by permission
+                            // Filter slugs by strict server-side role ceiling + effective permission, and deduplicate
                             $allowedSlugs = [];
                             foreach ($groupSlugs as $slug) {
-                                if ($navModuleKey === 'payment' && in_array($slug, ['accounting/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true)) { continue; }
+                                if ($navModuleKey === 'payment' && in_array($slug, ['accounting/dashboard', 'accounting_manager/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true)) { continue; }
+                                if (isset($renderedSlugs[$slug])) { continue; }
                                 if (!isset($pageTitles[$slug])) { continue; }
-                                if (isset($pagePerms[$slug]) && !userCanAccessModule($pagePerms[$slug])) { continue; }
+                                if (isset($pagePerms[$slug])) {
+                                    if ($navModuleKey === 'payment') {
+                                        if (!paymentRoleAllowsPermission($paymentRoleKey, $pagePerms[$slug]) || !paymentEffectivePermission($paymentRoleKey, $pagePerms[$slug])) { continue; }
+                                    } elseif (!userCanAccessModule($pagePerms[$slug])) {
+                                        continue;
+                                    }
+                                }
+                                $renderedSlugs[$slug] = true;
                                 $allowedSlugs[] = $slug;
                             }
                             if (empty($allowedSlugs)) { continue; }
@@ -205,7 +233,7 @@ $studentNavGroups = [
                     <?php else: ?>
                         <?php foreach ($module['pages'] as $page): ?>
                             <?php
-                            if ($navModuleKey === 'payment' && in_array($page['slug'], ['accounting/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true)) { continue; }
+                            if ($navModuleKey === 'payment' && in_array($page['slug'], ['accounting/dashboard', 'accounting_manager/dashboard', 'accounting_admin/dashboard', 'mis_admin/dashboard', 'cashier/dashboard'], true)) { continue; }
                             if (isset($page['permission']) && !userCanAccessModule($page['permission'])) { continue; }
                             $isPageActive = ($isModuleActive && $activePage === $page['slug']);
                             $pageHref = BASE_URL . '/modules/' . $moduleFolder . '/pages/' . $page['slug'] . '.php';

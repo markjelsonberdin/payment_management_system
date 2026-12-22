@@ -1,0 +1,198 @@
+/**
+ * SMS2 Payment Management System — Unified MIS Admin Visual System & Responsive Polish
+ * Bestlink College of the Philippines
+ *
+ * Mirrors the Production MIS Admin UI (mis-admin-dashboard.css, security-monitoring.css,
+ * pms-ui.css) consistently across every Payment Management role on Staging & Production:
+ * - Rounded white page header cards (.pms-head / .security-page-header) with scope pill badge
+ * - 3px top-accented KPI cards (.mis-dashboard-kpi / .security-summary-card) with icon boxes
+ * - Rounded .9rem white panels with subtle institutional shadow rgba(19, 45, 83, .055)
+ * - Tabular numerals on all financial values, crisp responsive tables, accessible controls
+ */
+
+/* ==========================================================================
+   1. TYPOGRAPHY & TABULAR NUMERALS
+   ========================================================================== */
+body.sms-app {
+    overflow-x: clip;
+}
+
+.pms-stat__value,
+.payment-stat-card-value,
+.accounting-kpi__value,
+.ap-kpi-value,
+.ap-summary-stat-val,
+.pms-table__money,
+.payment-table-money,
+.accounting-bar__amount,
+.accounting-legend__amount,
+.accounting-panel__total,
+.sms-popup__hero-value,
+.pms-table__code,
+.fs-dates,
+.mis-dashboard-kpi-value,
+.security-summary-value {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+
+/* ==========================================================================
+   2. PRODUCTION MIS ADMIN ROUNDED WHITE HEADER CARD STANDARD
+   ========================================================================== */
+.pms-head,
+.pms-ui .payment-page-header,
+.pms-ui .accounting-dashboard__heading,
+.pms-ui > .page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.15rem;
+    padding: 1.2rem 1.35rem;
+    border: 1px solid var(--sms-border);
+    border-radius: 0.95rem;
+    background: var(--sms-surface-solid);
+    box-shadow: 0 0.2rem 0.75rem rgba(19, 45, 83, 0.055);
+}
+
+.pms-head__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    margin-bottom: 0.45rem;
+    padding: 0.28rem 0.6rem;
+    border-radius: 999px;
+    background: var(--sms-surface-muted);
+    color: var(--sms-primary);
+    font-size: 0.68rem;
+    font-weight: 750;
+}
+
+/* ==========================================================================
+   3. PRODUCTION MIS ADMIN PANELS & TOP-ACCENT KPI CARDS
+   ========================================================================== */
+.sms-app .card,
+.pms-panel,
+.accounting-panel,
+.accounting-dashboard__filters {
+    border: 1px solid var(--sms-border);
+    border-radius: 0.9rem;
+    box-shadow: 0 0.2rem 0.75rem rgba(19, 45, 83, 0.05);
+}
+
+.accounting-kpi {
+    border: 1px solid var(--sms-border);
+    border-top: 3px solid var(--sms-primary);
+    border-radius: 0.9rem;
+    box-shadow: 0 0.2rem 0.75rem rgba(18, 45, 82, 0.055);
+}
+
+/* Shared MIS-style top-accent KPI utility for Manager & Cashier summary cards */
+.pms-kpi-top-card {
+    background: var(--sms-surface-solid);
+    border: 1px solid var(--sms-border) !important;
+    border-top: 3px solid var(--sms-primary) !important;
+    border-radius: 0.9rem !important;
+    box-shadow: 0 0.2rem 0.75rem rgba(18, 45, 82, 0.055) !important;
+}
+
+.pms-kpi-top-card.is-success { border-top-color: var(--sms-success) !important; }
+.pms-kpi-top-card.is-danger  { border-top-color: var(--sms-danger) !important; }
+.pms-kpi-top-card.is-warning { border-top-color: var(--sms-warning) !important; }
+.pms-kpi-top-card.is-info    { border-top-color: var(--sms-info, var(--sms-primary)) !important; }
+.pms-kpi-top-card.is-neutral { border-top-color: var(--sms-text-muted) !important; }
+
+.pms-kpi-top-card .pms-kpi-foot {
+    margin-top: 0.65rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--sms-surface-muted);
+}
+
+/* ==========================================================================
+   4. OPERATIONAL TABLES, FORMS, BUTTONS & MODALS
+   ========================================================================== */
+.sms-app .table {
+    font-size: 0.84rem;
+}
+
+.sms-app .table thead th,
+.pms-table thead th,
+.accounting-recent thead th {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+    padding-block: 0.7rem;
+    white-space: nowrap;
+}
+
+.sms-app .table tbody td,
+.pms-table tbody td {
+    padding-block: 0.72rem;
+    vertical-align: middle;
+}
+
+.sms-app .table-responsive {
+    -webkit-overflow-scrolling: touch;
+}
+
+.sms-app .btn {
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.84rem;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sms-app .btn:focus-visible,
+.sms-app a:focus-visible,
+.sms-app .form-control:focus-visible,
+.sms-app .form-select:focus-visible {
+    outline: 2px solid var(--sms-primary);
+    outline-offset: 2px;
+}
+
+.sms-app .form-control,
+.sms-app .form-select {
+    min-height: 40px;
+    border-radius: 8px;
+    font-size: 0.86rem;
+}
+
+.sms-app .modal-content {
+    border: 1px solid var(--sms-border);
+    border-radius: 0.95rem;
+    box-shadow: var(--sms-shadow-lg);
+}
+
+/* ==========================================================================
+   5. RESPONSIVE GUARDRAILS (TABLET & MOBILE)
+   ========================================================================== */
+@media (max-width: 991.98px) {
+    .sms-app .sms-main {
+        padding: 1rem;
+    }
+    .sms-app .dropdown-menu {
+        max-width: calc(100vw - 1.5rem);
+    }
+}
+
+@media (max-width: 575.98px) {
+    .pms-head,
+    .pms-ui .payment-page-header,
+    .pms-ui .accounting-dashboard__heading {
+        align-items: flex-start;
+        padding: 1rem 1.05rem;
+    }
+    .sms-app .btn {
+        min-height: 40px;
+    }
+    .sms-app .form-control,
+    .sms-app .form-select {
+        min-height: 42px;
+        font-size: 16px;
+    }
+    .sms-app .modal-dialog {
+        margin: 0.75rem;
+    }
+}

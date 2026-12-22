@@ -45,6 +45,9 @@ set_exception_handler(function($e) {
     
     if (php_sapi_name() === 'cli') {
         echo "An unexpected system error occurred.\n";
+        // A failed CLI run must not look successful: the test runner (exit 0 = PASS) and scheduled jobs read the
+        // exit code. T-SUITE-2 (review RV-1).
+        exit(1);
     } else {
         if (!headers_sent()) {
             http_response_code(500);
@@ -69,8 +72,11 @@ register_shutdown_function(function() {
 
 // Optional machine-specific overrides. Copy config/local.example.php to
 // config/local.php on another computer if its MySQL settings are different.
+// Never load machine-local overrides during isolated APP_ENV=test runs so
+// disposable test databases cannot be redirected to a developer's local DB.
 $sms2LocalConfig = __DIR__ . '/local.php';
-if (is_readable($sms2LocalConfig)) {
+$sms2IsIsolatedTestEnv = strtolower(trim((string) (getenv('APP_ENV') ?: ''))) === 'test';
+if (!$sms2IsIsolatedTestEnv && is_readable($sms2LocalConfig)) {
     require_once $sms2LocalConfig;
 }
 
@@ -90,6 +96,18 @@ if (!function_exists('paymentSchoolSalesSellingEnabled')) {
     function paymentSchoolSalesSellingEnabled(): bool
     {
         return strtolower(trim((string) sms2_env('PAYMENT_SCHOOL_SALES_SELLING_ENABLED', ''))) === 'true';
+    }
+}
+
+if (!function_exists('paymentFeeSetupTabsEnabled')) {
+    /**
+     * FS-T5b..FS-T10: the new tabbed Fee Setup page (Fee Schedule, Fee Catalogue, Academic Terms).
+     * Fail-closed like School Sales: only the exact value "true" turns it on. When off, the sidebar keeps
+     * the legacy Fee Setup page and the new page and API refuse requests. The flag stays until FS-T10 passes.
+     */
+    function paymentFeeSetupTabsEnabled(): bool
+    {
+        return strtolower(trim((string) sms2_env('PAYMENT_FEE_SETUP_TABS_ENABLED', ''))) === 'true';
     }
 }
 
@@ -144,6 +162,12 @@ $MODULES = [
         'label' => 'Payment Management',
         'icon'  => 'fa-credit-card',
         'groups' => [
+            'ACCOUNTING MANAGER PORTAL' => [
+                'accounting_manager/dashboard',
+                'accounting_manager/bulk-billing-approvals',
+                'accounting/payment-history-ledger-system',
+                'accounting/collection-reporting-analytics',
+            ],
             'ACCOUNTING PORTAL' => [
                 'accounting/student-billing-invoicing',
                 'accounting/payment-history-ledger-system',
@@ -158,8 +182,10 @@ $MODULES = [
             ],
             'CASHIER PORTAL' => [
                 'cashier/payment-collection-portal',
+                ...(paymentSchoolSalesSellingEnabled() ? ['cashier/school-sales'] : []),
                 'cashier/dashboard',
                 'cashier/walk-in-transaction-history',
+                'cashier/school-sale-void-requests',
             ],
             'Users' => ['mis_admin/payment-user-management'],
             'Integrations' => [
@@ -171,19 +197,22 @@ $MODULES = [
         'pages' => [
             // Accounting / Cashier Pages
             ['slug' => 'accounting/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.individual.process'],
-            ['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'billing.bulk.approve'],
+            ['slug' => 'accounting_manager/dashboard', 'title' => 'Financial Oversight', 'permission' => 'billing.bulk.view'],
+            ['slug' => 'accounting_manager/bulk-billing-approvals', 'title' => 'Bulk Billing Approvals', 'permission' => 'billing.bulk.approve'],
+            ['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'report.admin_dashboard.view'],
             ['slug' => 'accounting_admin/payment-fee-policy', 'title' => 'Fee Policies', 'permission' => 'fee.manage'],
             ['slug' => 'accounting/fee-setup-configuration', 'title' => 'Fee Setup Configuration', 'permission' => 'fee.view'],
             ['slug' => 'accounting/student-billing-invoicing', 'title' => 'Student Billing & Invoicing', 'permission' => 'billing.individual.process'],
             ['slug' => 'cashier/payment-collection-portal', 'title' => 'Payment Collection Portal', 'permission' => 'payment.collection'],
             ['slug' => 'cashier/dashboard', 'title' => 'Dashboard', 'permission' => 'payment.cashier_dashboard'],
-            ...(paymentSchoolSalesSellingEnabled() ? [['slug' => 'cashier/school-sales', 'title' => 'School Sales', 'permission' => 'payment.school_sales']] : []),
+            ...(paymentSchoolSalesSellingEnabled() ? [['slug' => 'cashier/school-sales', 'title' => 'School Sales Portal', 'permission' => 'payment.school_sales']] : []),
             ['slug' => 'accounting/payment-history-ledger-system', 'title' => 'History', 'permission' => 'ledger.view'],
             ['slug' => 'accounting/collection-reporting-analytics', 'title' => 'Reports', 'permission' => 'report.view'],
             ['slug' => 'accounting_admin/school-sales-catalog', 'title' => 'School Item Configuration', 'permission' => 'school_sales.catalog.view'],
             ['slug' => 'accounting/payment-concern-portal', 'title' => 'Payment Concern Review', 'permission' => 'payment.concern.view'],
             ['slug' => 'accounting/bank-reconciliation', 'title' => 'AUB Bank Reconciliation', 'permission' => 'payment.reconciliation.view'],
             ['slug' => 'cashier/walk-in-transaction-history', 'title' => 'Transactions', 'permission' => 'payment.walkin_history'],
+            ['slug' => 'cashier/school-sale-void-requests', 'title' => 'School Sale Void Requests', 'permission' => 'cashier.void.request'],
             
             ['slug' => 'mis_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'payment.mis_overview'],
             ['slug' => 'mis_admin/security-monitoring', 'title' => 'Security Monitoring', 'permission' => 'payment.security.view'],
@@ -196,3 +225,21 @@ $MODULES = [
     // ── Research Grant (CRAD Officer – grant management view) ───────────────
 
 ];
+
+// FS-T5b..FS-T10: with PAYMENT_FEE_SETUP_TABS_ENABLED=true, the single Fee Setup menu item opens the new
+// tabbed page instead of the legacy one. The legacy slug above stays the default, so nothing changes
+// while the flag is off, and the legacy page file is not touched.
+if (paymentFeeSetupTabsEnabled()) {
+    foreach ($MODULES['payment']['groups'] as $paymentGroup => $paymentSlugs) {
+        $MODULES['payment']['groups'][$paymentGroup] = array_map(
+            static fn(string $slug): string => $slug === 'accounting/fee-setup-configuration' ? 'accounting/fee-setup' : $slug,
+            $paymentSlugs
+        );
+    }
+    foreach ($MODULES['payment']['pages'] as $paymentIndex => $paymentPage) {
+        if (($paymentPage['slug'] ?? '') === 'accounting/fee-setup-configuration') {
+            $MODULES['payment']['pages'][$paymentIndex] = ['slug' => 'accounting/fee-setup', 'title' => 'Fee Setup', 'permission' => 'fee.view'];
+        }
+    }
+    unset($paymentGroup, $paymentSlugs, $paymentIndex, $paymentPage);
+}

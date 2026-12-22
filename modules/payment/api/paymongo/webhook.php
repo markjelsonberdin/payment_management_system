@@ -9,7 +9,10 @@
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/modules/payment/database/db_connect.php';
 require_once ROOT_PATH . '/modules/payment/includes/paymongo/PayMongoWebhookSecurityService.php';
-require_once ROOT_PATH . '/modules/payment/includes/PaymentAllocationService.php';
+// S0-2a: the webhook no longer writes `payments` itself. Posting and Pending-only status changes go through
+// the Ledger contract (BOUNDARY_VIOLATIONS V-01, DATA_OWNERSHIP_MATRIX R1). The Ledger runs inside this
+// script's own transactions, so the transaction scope and the lock order are the same as before.
+require_once ROOT_PATH . '/modules/payment/includes/ledger/InProcessPaymentLedger.php';
 require_once ROOT_PATH . '/modules/payment/includes/SchoolSalesCatalogMutationInfrastructure.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentNotificationService.php';
 
@@ -58,8 +61,8 @@ try {
     $isCheckoutSessionPaid = $eventType === 'checkout_session.payment.paid';
     if ($eventType === 'payment.paid') {
         $paymentIntentId = $eventData['attributes']['payment_intent_id'] ?? '';
+        // PayMongo sends the amount in integer centavos. It stays an integer (no "/ 100" float any more).
         $paymongoAmount = $eventData['attributes']['amount'] ?? 0;
-        $paymongoAmountDec = $paymongoAmount / 100;
         $paymongoCurrency = $eventData['attributes']['currency'] ?? '';
 
         if (empty($paymentIntentId)) {
@@ -97,7 +100,6 @@ try {
             ?? $sessionAttributes['payment_intent']['id']
             ?? '');
         $paymongoAmount = $paidAttributes['amount'] ?? 0;
-        $paymongoAmountDec = $paymongoAmount / 100;
         $paymongoCurrency = $paidAttributes['currency'] ?? '';
         $sourceType = (string) ($paidAttributes['source']['type'] ?? '');
         $stmt = $pdo->prepare('SELECT * FROM payments WHERE checkout_session_id = :session_id LIMIT 1');
@@ -128,24 +130,29 @@ try {
                 exit;
             }
 
+            // S0-2a: each status write below is one statement, as before. The Ledger refuses to run without a
+            // transaction, so it is wrapped in its own short transaction; the committed result is the same as
+            // the old single auto-committed UPDATE. Only rows still Pending change (out-of-order safe).
+            $ledger = new InProcessPaymentLedger($pdo);
             if ($activeMode === 'test' && $failedPayment
                 && in_array((string) $failedPayment['payment_channel'], ['QRPh', 'GCash', 'Maya', 'Visa'], true)) {
-                $stmt = $pdo->prepare(
-                    "UPDATE payments
-                     SET remarks = CASE
-                         WHEN COALESCE(remarks, '') LIKE '%[PayMongo test attempt failed]%' THEN remarks
-                         ELSE CONCAT(COALESCE(remarks, ''), ' [PayMongo test attempt failed]')
-                     END
-                     WHERE payment_id = :payment_id
-                       AND payment_status = 'Pending'"
-                );
-                $stmt->execute([':payment_id' => $failedPayment['payment_id']]);
+                $pdo->beginTransaction();
+                $ledger->changePendingStatus(new PendingStatusChangeCommand(
+                    PendingStatusChangeCommand::NOTE_TEST_ATTEMPT_FAILED,
+                    (int) $failedPayment['payment_id']
+                ));
+                $pdo->commit();
                 echo json_encode(['success' => true, 'message' => 'Test payment attempt failure noted; checkout remains available for retry']);
                 exit;
             }
 
-            $stmt = $pdo->prepare("UPDATE payments SET payment_status = 'Failed' WHERE payment_intent_id = :pi_id AND payment_status = 'Pending'");
-            $stmt->execute([':pi_id' => $paymentIntentId]);
+            $pdo->beginTransaction();
+            $ledger->changePendingStatus(new PendingStatusChangeCommand(
+                PendingStatusChangeCommand::MARK_FAILED,
+                null,
+                (string) $paymentIntentId
+            ));
+            $pdo->commit();
         }
         echo json_encode(['success' => true, 'message' => 'Payment marked failed']);
         exit;
@@ -153,25 +160,15 @@ try {
     } elseif (in_array($eventType, ['qrph.expired', 'qr.expired'], true)) {
         $paymentIntentId = $eventData['attributes']['payment_intent_id'] ?? $eventData['id'] ?? '';
         if ($paymentIntentId) {
-            $hasPaymentMethodColumn = (bool) $pdo->query("SHOW COLUMNS FROM payments LIKE 'payment_method_id'")->fetch(PDO::FETCH_ASSOC);
-            $statusColumn = $pdo->query("SHOW COLUMNS FROM payments LIKE 'payment_status'")->fetch(PDO::FETCH_ASSOC);
-            $supportsExpiredState = stripos((string) ($statusColumn['Type'] ?? ''), "'Expired'") !== false;
-            $expiryLookup = $hasPaymentMethodColumn
-                ? '(payment_intent_id = :pi_id OR payment_method_id = :pi_id)'
-                : 'payment_intent_id = :pi_id';
-            $expiryStatusAssignment = $supportsExpiredState ? "payment_status = 'Expired'," : '';
-            $stmt = $pdo->prepare(
-                "UPDATE payments
-                 SET {$expiryStatusAssignment}
-                     remarks = CASE
-                         WHEN COALESCE(remarks, '') LIKE '%[QR Expired]%' THEN remarks
-                         ELSE CONCAT(COALESCE(remarks,''), ' [QR Expired]')
-                     END
-                 WHERE {$expiryLookup}
-                   AND gateway_environment = :event_environment
-                   AND payment_status = 'Pending'"
-            );
-            $stmt->execute([':pi_id' => $paymentIntentId, ':event_environment' => $activeMode]);
+            // S0-2a: same Pending-only expiry, same environment check, now inside the Ledger.
+            $pdo->beginTransaction();
+            (new InProcessPaymentLedger($pdo))->changePendingStatus(new PendingStatusChangeCommand(
+                PendingStatusChangeCommand::MARK_EXPIRED,
+                null,
+                (string) $paymentIntentId,
+                $activeMode
+            ));
+            $pdo->commit();
         }
         echo json_encode(['success' => true, 'message' => 'QR Ph expired noted']);
         exit;
@@ -210,6 +207,11 @@ try {
     if (!in_array($internalPayment['payment_status'], ['Pending', 'Expired'], true)) {
         throw new Exception('Payment record is in an unexpected state: ' . $internalPayment['payment_status']);
     }
+    // S0-2a follow-up A: the reference number is the Ledger's idempotency key. An attempt without one (NULL or
+    // blank; UNIQUE allows many NULLs) is refused here, before this request writes anything.
+    if (trim((string) ($internalPayment['reference_number'] ?? '')) === '') {
+        throw new Exception('Payment attempt has no reference number');
+    }
 
     // A payment with no recorded environment cannot be confirmed by any webhook.
     if ((string) ($internalPayment['gateway_environment'] ?? '') !== $payloadEnv) {
@@ -239,8 +241,12 @@ try {
             // Hosted Checkout may create a fresh Payment Intent after a failed
             // attempt. The session ID and reference bind this event to the
             // internal attempt; store the latest intent after those checks.
-            $stmtIntent = $pdo->prepare('UPDATE payments SET payment_intent_id = :intent_id WHERE payment_id = :payment_id');
-            $stmtIntent->execute([':intent_id' => $paymentIntentId, ':payment_id' => $internalPayment['payment_id']]);
+            // S0-2a: same write, same point in the transaction, now done by the Ledger.
+            (new InProcessPaymentLedger($pdo))->changePendingStatus(new PendingStatusChangeCommand(
+                PendingStatusChangeCommand::ATTACH_PROVIDER_INTENT,
+                (int) $internalPayment['payment_id'],
+                (string) $paymentIntentId
+            ));
             $internalPayment['payment_intent_id'] = $paymentIntentId;
         }
     } elseif (strcasecmp($storedChannel, 'QRPh') !== 0) {
@@ -251,9 +257,16 @@ try {
         throw new Exception('Payment record lacks required context (student_id/billing_id)');
     }
 
-    $expectedTotal = (float) $internalPayment['checkout_total'];
-    if (abs($expectedTotal - $paymongoAmountDec) > 0.01) {
-        throw new Exception("Amount mismatch. Expected: $expectedTotal, Actual: $paymongoAmountDec");
+    // S0-2a: the authorized total is compared in integer centavos, exactly. The old float check
+    // (abs(a - b) > 0.01) could let a 1-centavo difference through, depending on float rounding.
+    $paymongoAmountCentavos = (is_int($paymongoAmount) || (is_string($paymongoAmount) && ctype_digit($paymongoAmount)))
+        ? (int) $paymongoAmount
+        : 0;
+    $expectedTotalCentavos = $internalPayment['checkout_total'] !== null
+        ? LedgerMoney::storedToCentavos((string) $internalPayment['checkout_total'])
+        : -1;
+    if ($paymongoAmountCentavos <= 0 || $paymongoAmountCentavos !== $expectedTotalCentavos) {
+        throw new Exception('Amount mismatch between the PayMongo charge and the checkout_total of the payment attempt.');
     }
 
     // PayMongo event IDs are unique in Payment DB. The row lock remains the
@@ -293,28 +306,27 @@ try {
         error_log('Late PayMongo webhook reconciliation detected; payment was confirmed after expiry.');
     }
 
-    $stmtUpdate = $pdo->prepare("
-        UPDATE payments 
-        SET payment_status = 'Verified', verified_at = CURRENT_TIMESTAMP 
-        WHERE payment_id = :pid
-    ");
-    $stmtUpdate->execute([':pid' => $internalPayment['payment_id']]);
-
-    // Only an explicitly LIVE online attempt may affect production billing.
-    // TEST remains a verified technical transaction, while legacy/unknown
-    // attempts are retained for manual reconciliation without allocation.
-    $shouldAllocate = ($internalPayment['gateway_environment'] ?? null) === 'live';
-    if ($shouldAllocate) {
-        $allocationService = new PaymentAllocationService($pdo);
-        $allocationService->allocatePayment(
-            $internalPayment['payment_id'],
-            $internalPayment['student_id'],
-            $internalPayment['billing_id'],
-            (float) $internalPayment['amount'],
-            $internalPayment['allocation_context'],
-            $internalPayment['billing_item_id']
-        );
+    // S0-2a: post through the Ledger, inside this same transaction. The Ledger sets the payment to Verified
+    // and allocates it. As before, only an explicitly LIVE online attempt may affect production billing; a
+    // TEST attempt stays a verified technical transaction without allocation. The idempotency key is the
+    // attempt's reference number (payments.reference_number is UNIQUE): a second post of the same attempt
+    // can only replay the first result, never post twice.
+    $posting = (new InProcessPaymentLedger($pdo))->postPayment(new PostPaymentCommand(
+        PostPaymentCommand::SOURCE_GATEWAY,
+        $internalPayment['reference_number'] ?? null,   // NULL or blank is refused by the command (follow-up A)
+        (int) $internalPayment['student_id'],
+        (int) $internalPayment['billing_id'],
+        (string) $internalPayment['amount'],          // DECIMAL string from MariaDB, never float
+        $paymongoAmountCentavos
+    ));
+    if ($posting->replayed) {
+        // Cannot normally happen: the Verified check above already answered under the same row lock.
+        // Kept so a replay can never write a second audit row or notification.
+        $pdo->rollBack();
+        echo json_encode(['success' => true, 'message' => 'Already verified']);
+        exit;
     }
+    $shouldAllocate = $posting->allocationApplied;
 
     if ($webhookEventId !== '') {
         $stmtProcessed = $pdo->prepare(
@@ -349,7 +361,8 @@ try {
                     'allocation_applied' => true,
                     'environment' => 'live',
                     'channel' => 'QRPh',
-                    'amount' => (float) $internalPayment['amount'],
+                    // S0-2b (S0-2a decision 5): DECIMAL string from the stored value, never float.
+                    'amount' => LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos((string) $internalPayment['amount'])),
                 ],
                 'actor_user_name' => 'PayMongo Webhook',
                 'actor_role_key' => 'payment_provider',
@@ -363,7 +376,7 @@ try {
         (new PaymentNotificationService($pdo))->notifyVerifiedPayment(
             (int) $internalPayment['student_id'],
             (int) $internalPayment['payment_id'],
-            (float) $internalPayment['amount'],
+            LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos((string) $internalPayment['amount'])),   // S0-2b: DECIMAL string
             (string) ($internalPayment['payment_channel'] ?? 'Online payment'),
             (string) ($internalPayment['reference_number'] ?? $internalPayment['checkout_session_id'] ?? '')
         );

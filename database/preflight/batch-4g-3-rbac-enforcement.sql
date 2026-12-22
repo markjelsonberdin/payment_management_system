@@ -12,7 +12,7 @@ JOIN (
  UNION ALL SELECT 'report.view','report.view' UNION ALL SELECT 'report.view','payment.analytics' UNION ALL SELECT 'report.view','payment.collection_analytics_view'
  UNION ALL SELECT 'payment.concern.view','payment.concern.view' UNION ALL SELECT 'payment.concern.view','payment.concern.review' UNION ALL SELECT 'payment.concern.view','payment.concern_review'
 ) m ON m.stored_key=rp.module_key
-WHERE rp.role_key IN ('mis_admin','accounting_admin','accounting_officer','cashier')
+WHERE rp.role_key IN ('mis_admin','accounting_admin','accounting_manager','accounting_officer','cashier')
 GROUP BY rp.role_key,m.canonical_key HAVING COUNT(*)>1;
 
 SELECT role_key,module_key,granted FROM role_permissions

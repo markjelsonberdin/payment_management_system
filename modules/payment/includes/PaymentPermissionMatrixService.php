@@ -5,6 +5,7 @@ final class PaymentPermissionMatrixService
 {
     public const ROLES = [
         'mis_admin' => 'MIS Admin',
+        'accounting_manager' => 'Accounting Manager',
         'accounting_admin' => 'Accounting Admin',
         'accounting_officer' => 'Accounting Officer',
         'cashier' => 'Cashier',
@@ -168,6 +169,7 @@ final class PaymentPermissionMatrixService
             in_array($permission, ['payment.collection','payment.walkin_history','payment.cashier_dashboard'], true) => 'Cashier Collections',
             $permission === 'payment.school_sales' => 'School Sales Checkout',
             str_starts_with($permission, 'school_sales.catalog.') => 'Sales Catalog',
+            str_starts_with($permission, 'cashier.void.') => 'Cashier Item Voids',
             default => 'Payment Operations',
         };
     }
@@ -198,7 +200,8 @@ final class PaymentPermissionMatrixService
 
     private function critical(string $role, string $permission): bool
     {
-        return $role === 'mis_admin'
-            && in_array($permission, ['payment.mis_overview','payment.permissions.manage'], true);
+        return ($role === 'mis_admin'
+                && in_array($permission, ['payment.mis_overview','payment.permissions.manage'], true))
+            || ($role === 'accounting_manager' && $permission === 'billing.bulk.approve');
     }
 }

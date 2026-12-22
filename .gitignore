@@ -23,5 +23,9 @@ payment_db_production.sql
 /uploads/receipts/*
 !/uploads/receipts/.htaccess
 
+# FS-T5a mockup screenshots & local QA UAT scratch: kept on disk for review, not committed
+/docs/payment-rebuild/04-ui/screenshots/
+/docs/qa/.local-uat/
+
 # Machine-specific settings
 /config/local.php

@@ -21,6 +21,9 @@ $bodyClass = $bodyClass ?? '';
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="description" content="<?= e(APP_NAME) ?> - <?= e(INSTITUTION) ?>">
+    <?php if (session_status() === PHP_SESSION_ACTIVE): ?>
+    <meta name="csrf-token" content="<?= e(csrfToken()) ?>">
+    <?php endif; ?>
     <title><?= e($pageTitle) ?> | <?= e(APP_SHORT_NAME) ?></title>
     <link rel="icon" type="image/png" href="<?= BASE_URL ?>/images/bcp-logo-source.png">
 
@@ -107,6 +110,7 @@ $bodyClass = $bodyClass ?? '';
     <link href="<?= BASE_URL ?>/assets/css/app-redesign.css?v=7" rel="stylesheet">
     <link href="<?= BASE_URL ?>/assets/css/sms-popup.css?v=3" rel="stylesheet">
     <link href="<?= BASE_URL ?>/assets/css/pms-ui.css?v=4" rel="stylesheet">
+    <link href="<?= BASE_URL ?>/assets/css/pms-master-design-system.css?v=2" rel="stylesheet">
     <?php if (strpos(' ' . $bodyClass . ' ', ' welcome-page ') !== false): ?>
     <link href="<?= BASE_URL ?>/assets/css/welcome.css?v=1" rel="stylesheet">
     <link href="<?= BASE_URL ?>/assets/css/welcome-site.css?v=2" rel="stylesheet">

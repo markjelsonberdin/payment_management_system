@@ -219,7 +219,7 @@ function smsIsPaymentStaffRole(string $roleKey): bool
 {
     return in_array(
         smsNormalizeRoleKey($roleKey),
-        ['mis_admin', 'accounting_admin', 'accounting_officer', 'cashier'],
+        ['mis_admin', 'accounting_manager', 'accounting_admin', 'accounting_officer', 'cashier'],
         true
     );
 }
@@ -308,6 +308,7 @@ function smsDefaultModulesForRole(string $roleKey): array
         'student'          => ['student_portal'],
         'mis_admin'          => ['payment'],
         'accounting_officer' => ['payment'],
+        'accounting_manager' => ['payment'],
         'accounting_admin'   => ['payment'],
     ];
 
@@ -433,7 +434,7 @@ function userCanAccessModule(string $moduleKey): bool
         return true;
     }
     if (str_starts_with($moduleKey, 'payment.')
-        || preg_match('/^(billing|fee|ledger|ar|report|payment_users|integration|school_sales)\./', $moduleKey)) {
+        || preg_match('/^(billing|fee|academic_term|ledger|ar|report|payment_users|integration|school_sales|cashier)\./', $moduleKey)) {
         return paymentEffectivePermission(getCurrentUserRoleKey(), $moduleKey);
     }
     // Student portal alias
@@ -482,13 +483,27 @@ function paymentPermissionDecision(string $role, string $permission, ?bool $expl
         'payment.reconciliation.view',
         'payment.reconciliation.process',
         'payment.reconciliation.import',
-        'payment.reconciliation.exception.approve',
+        'payment.reconciliation.complete',
+        'payment.reconciliation.reopen',
+        'payment.reconciliation.unlink',
+        'payment.reconciliation.not_applicable',
+        'billing.bulk.approve',
+        'cashier.void.request',
+        'cashier.void.execute',
+        'cashier.void.approve',
         'payment.concern.evidence.review',
         'payment.concern.decision',
         'payment.concern.verify',
         'ledger.export',
         'fee.activate',
+        // FS-T5b (FS-T1 section 6.6): opening, closing, and archiving terms are permanent, so the
+        // role bundle alone is not enough; a role_permissions row granted = 1 is required.
+        'academic_term.manage',
         'report.export',
+        // Retired from Accounting Admin by SPEC-02 R-4 (RBAC-EV); kept here so a missing row can never allow them.
+        'ar.manage',
+        'payment.verify',
+        'payment.reconciliation.exception.approve',
     ], true);
     if ($explicitGrant === null && $requiresExplicitGrant) return false;
     return $explicitGrant ?? true;
@@ -1757,6 +1772,21 @@ function smsMarkUserOffline(int $userId): void
     } catch (Throwable $e) {
         // ignore
     }
+    // Phase 3B: Automatically mark Accounting Staff Offline in Payment Concern availability
+    // on logout or session expiration without transferring existing assignments.
+    try {
+        $availServiceFile = dirname(__DIR__) . '/modules/payment/includes/PaymentConcernAvailabilityService.php';
+        $payDbFile = dirname(__DIR__) . '/modules/payment/database/db_connect.php';
+        if (is_file($availServiceFile) && is_file($payDbFile)) {
+            require_once $availServiceFile;
+            $paymentPdo = $GLOBALS['pdo'] ?? null;
+            if ($paymentPdo instanceof PDO) {
+                PaymentConcernAvailabilityService::markOfflineIfTableExists($paymentPdo, $userId, 'logout_or_session_expired');
+            }
+        }
+    } catch (Throwable $e) {
+        // Never block logout or timeout handling.
+    }
 }
 
 /** True when last_seen_at is within the online window (default 5 minutes). */
@@ -1792,10 +1822,12 @@ function paymentCapabilityImplemented(string $permission): bool
 {
     return !in_array(paymentCanonicalPermission($permission), [
         'ar.view',
+        'billing.bulk.resume',
+        // Retired by SPEC-02 R-4 (RBAC-EV): in no bundle; kept here so a stray grant row can never enable them.
+        // Note: billing.bulk.approve is active and exclusive to accounting_manager under OR-05.
+        // Note: payment.reconciliation.process is active for accounting_officer under Phase 3C.
         'ar.manage',
         'payment.verify',
-        'billing.bulk.resume',
-        'payment.reconciliation.process',
         'payment.reconciliation.exception.approve',
     ], true);
 }
@@ -1813,9 +1845,10 @@ function paymentEquivalentPermissionKeys(string $permission): array
 function paymentRolePermissionBundles(): array
 {
     return [
-        'accounting_officer' => ['billing.individual.process','billing.bulk.create','billing.bulk.preview','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','billing.individual.review','ar.view','ledger.view','ledger.export','payment.concern.view','payment.concern.evidence.review','payment.concern.decision','payment.concern.verify','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','report.view'],
-        'accounting_admin' => ['fee.view','fee.manage','fee.activate','billing.individual.review','billing.bulk.view','billing.bulk.approve','payment.verify','ledger.view','ledger.export','ar.view','ar.manage','payment.reconciliation.exception.approve','report.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate'],
-        'cashier' => ['payment.collection','payment.walkin_history','payment.school_sales','payment.cashier_dashboard','billing.individual.review'],
+        'accounting_officer' => ['billing.individual.process','billing.bulk.create','billing.bulk.revise','billing.correction.request','billing.bulk.preview','billing.bulk.process','billing.bulk.retry','billing.bulk.resume','billing.bulk.view','billing.individual.review','ar.view','ledger.view','ledger.export','payment.concern.view','payment.concern.evidence.review','payment.concern.decision','payment.concern.verify','payment_concern.view','payment_concern.review','payment_concern.verify','payment_concern.request_information','payment_concern.resolve','payment_concern.reject','payment_concern.reassign','payment_concern.escalate','payment_concern.financial_correction','payment_concern.bank_link','payment.reconciliation.view','payment.reconciliation.process','payment.reconciliation.import','payment.reconciliation.complete','payment.reconciliation.reopen','payment.reconciliation.unlink','payment.reconciliation.not_applicable','report.view'],
+        'accounting_manager' => ['billing.bulk.view','billing.bulk.approve','billing.correction.view','billing.correction.approve','payment_concern.view','cashier.void.approve','report.view','report.export','ledger.view','ledger.export','ar.view'],
+        'accounting_admin' => ['fee.view','fee.manage','fee.activate','academic_term.manage','billing.individual.review','billing.bulk.view','ledger.view','ledger.export','ar.view','report.view','report.admin_dashboard.view','report.export','school_sales.catalog.view','school_sales.catalog.manage','school_sales.catalog.activate','payment_concern.availability.override'],
+        'cashier' => ['payment.collection','payment.walkin_history','payment.school_sales','payment.cashier_dashboard','billing.individual.review','cashier.void.request','cashier.void.execute'],
         'mis_admin' => ['payment.mis_overview','payment.permissions.manage','payment.security.view','payment_users.view','payment_users.create','payment_users.update','payment_users.role.assign','payment_users.activate','payment_users.deactivate','payment_users.unlock','payment_users.password.reset','integration.paymongo.manage','integration.ocr.manage'],
     ];
 }

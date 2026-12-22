@@ -30,7 +30,9 @@ $database = static function (): PDO {
     $pdo->exec("CREATE TABLE billing_items (
         billing_item_id INTEGER PRIMARY KEY, billing_id INTEGER NOT NULL, fee_id INTEGER NOT NULL,
         amount TEXT NOT NULL, paid_amount TEXT NOT NULL, remaining_amount TEXT NOT NULL,
-        status TEXT NOT NULL, source_context TEXT
+        status TEXT NOT NULL, source_context TEXT,
+        fee_group_version_id INTEGER, allocation_priority_snapshot INTEGER,
+        fee_catalog_group_id_snapshot INTEGER, line_order_snapshot INTEGER
     )");
     $pdo->exec("CREATE TABLE payment_allocations (
         allocation_id INTEGER PRIMARY KEY AUTOINCREMENT, payment_id INTEGER NOT NULL,
@@ -46,7 +48,7 @@ $database = static function (): PDO {
     $pdo->exec("INSERT INTO billing VALUES (10,1,'150.00','0.00','150.00','Unpaid',NULL),(20,2,'100.00','0.00','100.00','Unpaid',NULL)");
     $pdo->exec("INSERT INTO fee_categories VALUES (1,1),(2,2),(3,3)");
     $pdo->exec("INSERT INTO fees VALUES (1,2),(2,3),(3,1)");
-    $pdo->exec("INSERT INTO billing_items VALUES
+    $pdo->exec("INSERT INTO billing_items (billing_item_id,billing_id,fee_id,amount,paid_amount,remaining_amount,status,source_context) VALUES
         (101,10,1,'100.00','0.00','100.00','Unpaid','Enrollment'),
         (102,10,2,'50.00','0.00','50.00','Unpaid','Enrollment'),
         (201,20,1,'100.00','0.00','100.00','Unpaid','Enrollment')");
@@ -129,11 +131,43 @@ $check((int)$pdo->query('SELECT COUNT(*) FROM payment_allocations')->fetchColumn
     && (string)$pdo->query('SELECT remaining_amount FROM billing_items WHERE billing_item_id=101')->fetchColumn() === '100.00',
     'Trigger failure rolls back allocation and billing-item state.');
 
-$cashier = file_get_contents(dirname(__DIR__) . '/modules/payment/pages/cashier/payment-collection-portal.php');
+// D-1b: the walk-in posting moved from the page into CashierWalkInPaymentService (same code); check both.
+$cashier = file_get_contents(dirname(__DIR__) . '/modules/payment/pages/cashier/payment-collection-portal.php')
+    . file_get_contents(dirname(__DIR__) . '/modules/payment/includes/CashierWalkInPaymentService.php');
 $webhook = file_get_contents(dirname(__DIR__) . '/modules/payment/api/paymongo/webhook.php');
 $concern = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/PaymentConcernService.php');
-$check(str_contains($cashier, 'allocationTargetId =') && str_contains($cashier, 'SPECIFIC_ITEM') && str_contains($cashier, 'item_id : $category_id'), 'Cashier passes the correct target identifier.');
-$check(strpos($webhook,'beginTransaction()') < strpos($webhook,'allocatePayment(') && strpos($webhook,'allocatePayment(') < strpos($webhook,'insertPending(') && strpos($webhook,'insertPending(') < strpos($webhook,'commit()'), 'PayMongo allocation and audit remain in one caller-owned transaction.');
-$check(str_contains($concern,'beginTransaction()') && str_contains($concern,'allocatePayment(') && str_contains($concern,'->commit()'), 'Payment Concern allocation remains in its approval transaction.');
+// S0-2b: the Cashier hands the Ledger an AllocationSelection (item for SPECIFIC_ITEM, category for CATEGORY_PRIORITY);
+// the Ledger turns it into the same (context, target) pair for allocatePayment(). Same rule, checked where it now lives.
+$contract = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/ledger/PaymentLedgerPosting.php');
+$ledgerSource = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/ledger/InProcessPaymentLedger.php');
+// S0-2b2a: one item still maps to the legacy pair (SPECIFIC_ITEM, id); several items go as SPECIFIC_ITEMS with the
+// list from allocationItemIds(), which the Ledger passes to allocatePayment() next to the pair.
+$check(str_contains($cashier, "'SPECIFIC_ITEM' => AllocationSelection::specificItems([(int) \$itemId])")
+    && str_contains($cashier, "'CATEGORY_PRIORITY' => AllocationSelection::legacyCategory((int) \$categoryId)")
+    && str_contains($cashier, 'return AllocationSelection::specificItems($itemIds);')
+    && str_contains($contract, "? ['SPECIFIC_ITEM', \$this->billingItemIds[0]]")
+    && str_contains($contract, ": ['SPECIFIC_ITEMS', null]")
+    && str_contains($contract, "self::LEGACY_CATEGORY => ['CATEGORY_PRIORITY', \$this->targetId]")
+    && str_contains($ledgerSource, '[$allocationContext, $allocationTargetId] = $selection->toAllocationContext();')
+    && str_contains($ledgerSource, '$selection->allocationItemIds()'),
+    'Cashier passes the correct target identifier.');
+// S0-2a: the webhook posts through the Ledger (postPayment allocates); the Ledger never owns a transaction.
+$ledger = file_get_contents(dirname(__DIR__) . '/modules/payment/includes/ledger/InProcessPaymentLedger.php');
+// The failed/expired branches now have their own short transactions, so anchor on the posting transaction:
+// the last beginTransaction() before postPayment, and the first commit() after the audit outbox insert.
+$post = (int) strpos($webhook, '->postPayment(');
+$begin = strrpos(substr($webhook, 0, $post), 'beginTransaction()');
+$outbox = strpos($webhook, 'insertPending(');
+$commit = $outbox === false ? false : strpos($webhook, 'commit()', $outbox);
+$check($post > 0 && $begin !== false && $outbox !== false && $commit !== false && $begin < $post && $post < $outbox && $outbox < $commit
+    && str_contains($ledger, 'allocatePayment(') && !str_contains($ledger, 'beginTransaction(') && !str_contains($ledger, '->commit(') && !str_contains($ledger, '->rollBack('),
+    'PayMongo allocation (inside the Ledger) and audit remain in one caller-owned transaction.');
+// S0-2c: the concern's allocation now runs inside the Ledger (postConcern), which never owns a transaction; the concern
+// service posts it inside its approval transaction. Same rule, checked where it now lives.
+$concernBranch = substr($ledger, (int) strpos($ledger, 'private function postConcern('), (int) strpos($ledger, 'private function sameConcernBody(') - (int) strpos($ledger, 'private function postConcern('));
+$verifyConcern = substr($concern, (int) strpos($concern, 'function verifyConcern('));
+$check(str_contains($verifyConcern,'beginTransaction()') && str_contains($verifyConcern,'->postPayment(') && str_contains($verifyConcern,'->commit()')
+    && strpos($verifyConcern, 'beginTransaction()') < strpos($verifyConcern, '->postPayment(') && strpos($verifyConcern, '->postPayment(') < strpos($verifyConcern, '->commit()')
+    && $concernBranch !== '' && str_contains($concernBranch, 'allocatePayment('), 'Payment Concern allocation remains in its approval transaction.');
 
 echo "Batch 4J centralized allocation integrity: {$count} assertions passed.\n";

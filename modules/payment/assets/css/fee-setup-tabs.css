@@ -1,0 +1,688 @@
+/*
+ * New Fee Setup page (FS-T5b onward): tabs, Academic Terms layout, form dialogs.
+ * Ported from the approved FS-T5a mockup (docs/payment-rebuild/04-ui/assets/fs-t5-mockup.css)
+ * without the mockup-only shell and review panel. Uses only existing tokens (theme.css,
+ * app-redesign.css) and the payment-status colours from payment-components.css. No new colours.
+ * Messages (success, error) are sms-popup pop-ups; nothing here styles a banner.
+ */
+
+/* ---------- FS-UI-R1 design tokens (docs/payment-rebuild/04-ui/FS-UI-R1_SPEC.md, "DESIGN SYSTEM") ----------
+ * Sizes and spacing only. Colours come from the existing tokens (app-redesign.css, theme.css) and the
+ * payment-status palette in payment-components.css. This file loads on the Fee Setup page only. */
+:root {
+    --fs-text-title: 1.5rem;     /* 24px page title */
+    --fs-text-dialog: 1.125rem;  /* 18px dialog title */
+    --fs-text-card: 1rem;        /* 16px card title */
+    --fs-text-tab: .9375rem;     /* 15px tabs */
+    --fs-text-body: .875rem;     /* 14px body */
+    --fs-text-meta: .8125rem;    /* 13px meta, muted */
+    --fs-text-th: .75rem;        /* 12px table header, the only uppercase text */
+    --fs-space: .5rem;           /* 8px grid */
+    --fs-card-pad: 1.25rem;      /* 20px */
+    --fs-card-gap: 1rem;         /* 16px between cards */
+    --fs-section-gap: 1.5rem;    /* 24px between sections */
+    --fs-row-min: 3rem;          /* 48px table row */
+    --fs-btn-h: 2.25rem;         /* 36px */
+    --fs-btn-h-sm: 2rem;         /* 32px inside tables and cards */
+    --fs-btn-radius: 9px;
+    --fs-card-radius: 12px;
+    --fs-tag-h: 1.375rem;        /* 22px */
+}
+
+/* ---------- Fee Setup tabs (FS-UI-R1: 15px/600, icon 16px, active = navy text + 2px navy underline) ---------- */
+.fs-tabs { border-bottom: 1px solid var(--sms-border); margin-bottom: var(--fs-card-gap); gap: .25rem; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.fs-tabs .nav-link {
+    display: inline-flex; align-items: center; gap: .5rem; white-space: nowrap;
+    border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px;
+    color: var(--sms-text-muted); font-size: var(--fs-text-tab); font-weight: 600; padding: .625rem .875rem;
+    background: transparent;
+}
+.fs-tabs .nav-link .ti { font-size: 1rem; }
+.fs-tabs .nav-link:hover { color: var(--sms-primary); }
+.fs-tabs .nav-link.active { color: var(--sms-primary); border-bottom-color: var(--sms-primary); background: transparent; }
+.fs-tabs .nav-link:focus-visible { outline: 2px solid var(--sms-primary); outline-offset: -2px; box-shadow: none; }
+
+/* ---------- Cards and AY groups ---------- */
+.fs-card {
+    background: var(--sms-surface-solid);
+    border: 1px solid var(--sms-border-soft);
+    border-radius: var(--sms-radius, 12px);
+    box-shadow: var(--sms-shadow-sm);
+}
+.fs-toolbar { padding: 1rem 1.1rem; margin-bottom: 1rem; }
+.fs-ay { margin-bottom: 1rem; overflow: hidden; transition: var(--sms-transition); }
+.fs-ay:hover { box-shadow: var(--sms-shadow-md); }
+.fs-ay-head {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem;
+    padding: .95rem 1.1rem; background: var(--sms-surface-muted);
+    border-bottom: 1px solid var(--sms-border-soft);
+}
+.fs-ay-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--sms-heading); }
+.fs-ay-meta { font-size: .84rem; color: var(--sms-text-muted); display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.fs-ay-meta .ti { vertical-align: -.12em; }
+.fs-ay-actions { margin-left: auto; display: flex; gap: .4rem; flex-wrap: wrap; }
+.fs-ay table { margin: 0; }
+.fs-ay .table thead th {
+    font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--sms-text-muted); background: transparent; white-space: nowrap;
+}
+.fs-ay .table td { vertical-align: middle; color: var(--sms-text); }
+.fs-ay .table tbody tr { transition: var(--sms-transition); }
+.fs-ay .table tbody tr:hover { background: var(--sms-surface-muted); }
+.fs-term-name { font-weight: 650; color: var(--sms-text-strong); }
+.fs-term-desc { font-size: .8rem; color: var(--sms-text-muted); }
+.fs-row-actions { display: flex; gap: .35rem; justify-content: flex-end; flex-wrap: wrap; }
+.fs-ay-empty { padding: 1rem 1.1rem; color: var(--sms-text-muted); font-size: .88rem; }
+.fs-dates { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---------- Dialogs: common anatomy (FS-UI-R1). Width by kind, max 85vh, body scrolls, header and footer fixed. ---------- */
+.fs-dialog .modal-dialog.fs-w-sm { max-width: 480px; }
+.fs-dialog .modal-dialog.fs-w-md { max-width: 640px; }
+.fs-dialog .modal-dialog.fs-w-lg { max-width: 880px; }
+.fs-dialog .modal-content {
+    border: 0; border-radius: var(--fs-card-radius); overflow: hidden; max-height: 85vh;
+    display: flex; flex-direction: column;
+    background: var(--sms-surface-elevated, var(--sms-surface-solid)); color: var(--sms-text);
+}
+.fs-dialog .modal-header { flex: 0 0 auto; align-items: flex-start; border-bottom: 1px solid var(--sms-border-soft); padding: 1rem 1.25rem; }
+.fs-dialog .modal-title { font-weight: 600; color: var(--sms-heading); font-size: var(--fs-text-dialog); line-height: 1.35; margin: 0; }
+.fs-dialog .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1.25rem; font-size: var(--fs-text-body); }
+.fs-dialog .modal-footer { flex: 0 0 auto; justify-content: flex-end; border-top: 1px solid var(--sms-border-soft); padding: 1rem 1.25rem; gap: .5rem; }
+.fs-dialog .modal-footer > * { margin: 0; }
+/* One 13px muted context line under the title (e.g. "1st Semester · AY 2026–2027"). No uppercase eyebrows. */
+.fs-dialog-context { margin: .125rem 0 0; font-size: var(--fs-text-meta); color: var(--sms-text-muted); }
+.fs-dialog-context:empty { display: none; }
+.fs-dialog-hero { display: flex; gap: 1rem; align-items: flex-start; }
+.fs-dialog-icon {
+    flex: 0 0 3rem; width: 3rem; height: 3rem; border-radius: 50%;
+    display: inline-grid; place-items: center; font-size: 1.45rem; border: 1px solid transparent;
+}
+.fs-dialog-icon.is-success { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
+.fs-dialog-icon.is-warning { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+.fs-dialog-icon.is-danger  { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
+.fs-dialog-icon.is-info    { color: #075985; background: #f0f9ff; border-color: #bae6fd; }
+.fs-dialog-msg { margin: .15rem 0 0; color: var(--sms-text-strong); }
+.fs-dialog-sub { margin: .35rem 0 0; color: var(--sms-text-muted); font-size: .88rem; }
+
+
+/* Summary rows (J5.43 summary, read-only details) */
+.fs-summary { border: 1px solid var(--sms-border); border-radius: var(--sms-radius-sm, 9px); overflow: hidden; margin: 0; }
+.fs-summary > div { display: flex; gap: .75rem; padding: .55rem .85rem; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-summary > div:last-child { border-bottom: 0; }
+.fs-summary dt {
+    flex: 0 0 9.5rem; margin: 0; font-size: .72rem; font-weight: 800; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--sms-text-muted); padding-top: .1rem;
+}
+.fs-summary dd { margin: 0; color: var(--sms-text-strong); font-weight: 550; word-break: break-word; }
+
+/* Check lists (open checks, close blockers) */
+.fs-checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--sms-border); border-radius: var(--sms-radius-sm, 9px); }
+.fs-checks > li { display: flex; gap: .65rem; padding: .65rem .85rem; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-checks > li:last-child { border-bottom: 0; }
+.fs-checks .is-note .fs-check-icon { color: var(--sms-info); }
+.fs-checks .fs-check-icon { font-size: 1.15rem; line-height: 1.3; }
+.fs-checks .is-pass .fs-check-icon { color: var(--sms-success); }
+.fs-checks .is-fail .fs-check-icon { color: var(--sms-danger); }
+.fs-check-title { font-weight: 650; color: var(--sms-text-strong); }
+.fs-check-detail { font-size: .84rem; color: var(--sms-text-muted); }
+.fs-check-detail ul { margin: .25rem 0 0; padding-left: 1.1rem; }
+.fs-section-title {
+    font-size: .72rem; letter-spacing: .5px; font-weight: 800; text-transform: uppercase;
+    color: var(--sms-text-muted); margin: 1rem 0 .5rem;
+}
+.fs-section-title:first-child { margin-top: 0; }
+
+/* Permanent-action notice inside a confirmation dialog (part of the dialog, not a page banner) */
+.fs-dialog-note {
+    display: flex; gap: .65rem; align-items: flex-start;
+    padding: .7rem .85rem; border-radius: var(--sms-radius-sm, 9px);
+    border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; font-size: .88rem;
+}
+.fs-dialog-note .ti { font-size: 1.2rem; line-height: 1.2; }
+.fs-dialog-note.is-warning { border-color: #fde68a; background: #fffbeb; color: #92400e; }
+
+/* Forms */
+.fs-dialog .form-label { font-weight: 650; font-size: .85rem; color: var(--sms-text-strong); }
+.fs-dialog .form-control, .fs-dialog .form-select {
+    background-color: var(--sms-input-bg, var(--sms-surface-solid)); color: var(--sms-text-strong);
+    border-color: var(--sms-input-border, var(--sms-border));
+}
+.fs-dialog .form-control:disabled, .fs-dialog .form-select:disabled {
+    background-color: var(--sms-surface-muted); color: var(--sms-text-muted); cursor: not-allowed;
+}
+.fs-lock-hint { display: flex; gap: .3rem; align-items: center; font-size: .78rem; color: var(--sms-text-muted); margin-top: .3rem; }
+.fs-lock-hint .ti { font-size: .95rem; }
+.fs-required { color: var(--sms-danger); }
+
+/* Details panel */
+.fs-panel.offcanvas { width: min(560px, 100vw); background: var(--sms-surface-solid); color: var(--sms-text); }
+.fs-panel .offcanvas-header { border-bottom: 1px solid var(--sms-border-soft); }
+.fs-panel .offcanvas-title { font-weight: 800; color: var(--sms-heading); }
+.fs-panel-footer { border-top: 1px solid var(--sms-border-soft); padding: .85rem 1rem; display: flex; gap: .5rem; justify-content: flex-end; flex-wrap: wrap; }
+.fs-history { font-size: .84rem; }
+.fs-history th { font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--sms-text-muted); white-space: nowrap; }
+.fs-history td { color: var(--sms-text); vertical-align: top; }
+
+@media (max-width: 991.98px) {
+    .fs-ay-actions { margin-left: 0; }
+}
+@media (max-width: 767.98px) {
+    .fs-ay .table thead { display: none; }
+    .fs-ay .table tbody tr { display: block; padding: .6rem .9rem; border-bottom: 1px solid var(--sms-border-soft); }
+    .fs-ay .table tbody td { display: block; border: 0; padding: .15rem 0; }
+    .fs-row-actions { justify-content: flex-start; margin-top: .35rem; }
+    .fs-summary dt { flex-basis: 7.5rem; }
+}
+
+.fs-term-table { table-layout: fixed; min-width: 860px; }
+@media (max-width: 767.98px) {
+    .fs-term-table { min-width: 0; table-layout: auto; }
+    .fs-term-table colgroup { display: none; }
+}
+
+/* Button icon inside the shared empty state keeps button sizing. */
+.payment-empty-state .btn .ti { display: inline; font-size: inherit; margin: 0; opacity: 1; }
+
+/* Dark theme: app-redesign.css fixes outline-primary text at #17477f in every theme,
+   which is hard to read on dark surfaces. Page-scoped fix with existing tokens (main fixes it in the shared CSS; not ported).
+   Reported as a kit finding; not changed in the shared CSS. */
+[data-theme="dark"] .payment-page .btn-outline-primary,
+[data-theme="dark"] .fs-panel .btn-outline-primary {
+    color: var(--sms-primary-light); border-color: var(--sms-border);
+}
+
+/* Busy state on a confirm button: one request even on a double-click (FS-T1 section 8). */
+.fs-dialog .btn[aria-busy="true"] { pointer-events: none; }
+
+/* ======================================================================
+ * FS-T7..FS-T9: Fee Schedule, Fee Catalogue, Copy Schedule. Ported from the approved mockup
+ * (docs/payment-rebuild/04-ui/assets/fs-t7-mockup.css, owner-approved 2026-11-14).
+ * ====================================================================== */
+/* ---------- term bar ---------- */
+.fs-termbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; padding: .85rem 1.1rem; margin-bottom: 1.25rem; }
+.fs-termbar-fields { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.fs-termbar label { font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sms-text-muted); margin: 0 .35rem 0 0; }
+.fs-termbar .form-select { width: auto; min-width: 9.5rem; font-weight: 600; }
+.fs-termbar-hint { font-size: .8rem; color: var(--sms-text-muted); }
+
+/* ---------- category heading ---------- */
+.fs-cat-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin: 1.5rem 0 .75rem; }
+.fs-cat-head:first-child { margin-top: 0; }
+.fs-cat-title { margin: 0; font-size: .75rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--sms-text-muted); }
+.fs-cat-sub { margin: .15rem 0 0; font-size: .8rem; color: var(--sms-text-muted); }
+.fs-cat-count { font-size: .8rem; font-weight: 650; color: var(--sms-text-muted); white-space: nowrap; }
+
+/* ---------- group card (schedule and catalogue) ---------- */
+.fs-group { margin-bottom: 1rem; overflow: hidden; transition: var(--sms-transition); }
+.fs-group:hover { box-shadow: var(--sms-shadow-md); }
+.fs-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; padding: .95rem 1.1rem; background: var(--sms-surface-muted); border-bottom: 1px solid var(--sms-border-soft); }
+.fs-group-id { display: flex; align-items: flex-start; gap: .75rem; min-width: 0; flex: 1 1 22rem; }
+.fs-group-name { margin: 0; font-size: 1.02rem; font-weight: 800; color: var(--sms-heading); }
+.fs-code { font-family: var(--bs-font-monospace); font-size: .74rem; color: var(--sms-text-muted); }
+.fs-group-meta { font-size: .82rem; color: var(--sms-text-muted); margin-top: .15rem; }
+.fs-group-meta strong { color: var(--sms-text-strong); font-weight: 600; }
+.fs-group-total { text-align: right; }
+.fs-group-total span { display: block; font-size: .66rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--sms-text-muted); }
+.fs-group-total strong { font-size: 1.1rem; font-weight: 800; color: var(--sms-heading); font-variant-numeric: tabular-nums; }
+.fs-group-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.fs-group-actions .fs-lock-hint { margin: 0; }
+.fs-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 700;
+    border: 1px solid var(--sms-border); background: var(--sms-surface-solid); color: var(--sms-text-strong); white-space: nowrap; }
+.fs-chip.is-priority { border-color: var(--sms-primary-light, #c7d9ee); color: var(--sms-primary); background: var(--sms-primary-xlight, #eaf2fb); }
+.fs-chip.is-unset { color: var(--sms-text-muted); }
+.fs-group-empty { border-style: dashed; background: transparent; }
+.fs-group-empty .fs-group-head { background: transparent; border-bottom: 0; }
+
+.fs-lines { margin: 0; font-size: .86rem; }
+.fs-lines thead th { font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sms-text-muted);
+    background: transparent; white-space: nowrap; border-bottom-color: var(--sms-border-soft); }
+.fs-lines td { vertical-align: middle; color: var(--sms-text); border-color: var(--sms-border-soft); }
+.fs-lines .fs-amount, .fs-amount { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; color: var(--sms-text-strong); white-space: nowrap; }
+.fs-line-name { font-weight: 650; color: var(--sms-text-strong); }
+.fs-narrow { color: var(--sms-primary); font-weight: 650; }
+
+/* ---------- catalogue ---------- */
+.fs-toolbar-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: .85rem 1.1rem; margin-bottom: 1.25rem; }
+.fs-bd-list { padding: .75rem 1.1rem 1rem; display: grid; gap: .45rem; }
+.fs-bd { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .55rem .75rem;
+    border: 1px solid var(--sms-border-soft); border-radius: var(--sms-radius-sm, 9px); background: var(--sms-surface-solid); }
+.fs-bd.is-archived { opacity: .65; }
+.fs-bd-left { display: flex; align-items: center; gap: .65rem; min-width: 0; }
+.fs-order { flex: 0 0 1.6rem; height: 1.6rem; border-radius: 6px; display: inline-grid; place-items: center; font-size: .75rem; font-weight: 800;
+    background: var(--sms-surface-muted); color: var(--sms-text-strong); }
+.fs-bd-actions { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+.fs-group-note { padding: .75rem 1.1rem 1rem; font-size: .84rem; color: var(--sms-text-muted); }
+
+/* ---------- edit draft ---------- */
+.fs-choice { border: 1px solid var(--sms-border); border-radius: var(--sms-radius-sm, 9px); padding: .75rem .9rem; }
+.fs-choice + .fs-choice { margin-top: .6rem; }
+.fs-choice-title { font-weight: 700; font-size: .85rem; color: var(--sms-text-strong); margin-bottom: .4rem; }
+.fs-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+.fs-chips .btn-check + .btn { border-radius: 999px; padding: .15rem .65rem; font-size: .78rem; }
+.fs-line-editor { border: 1px solid var(--sms-border); border-radius: var(--sms-radius-sm, 9px); overflow: hidden; }
+.fs-line-row { display: grid; grid-template-columns: 2.2rem minmax(9rem, 1.6fr) 8.5rem 8rem minmax(8rem, 1fr) 2rem; gap: .5rem; align-items: center;
+    padding: .55rem .7rem; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-line-row:last-child { border-bottom: 0; }
+.fs-line-row.is-head { font-size: .66rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sms-text-muted); background: var(--sms-surface-muted); }
+.fs-move { display: flex; flex-direction: column; gap: 2px; }
+.fs-move .btn { padding: 0 .25rem; line-height: 1; font-size: .8rem; }
+.fs-line-narrow { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .35rem; }
+.fs-total-bar { display: flex; justify-content: space-between; align-items: center; padding: .65rem .9rem; background: var(--sms-surface-muted); font-weight: 700; }
+.fs-total-bar strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; color: var(--sms-heading); }
+.fs-dialog-note.is-info { border-color: #bae6fd; background: #f0f9ff; color: #075985; }
+
+/* ---------- copy schedule ---------- */
+.fs-step { display: inline-flex; align-items: center; gap: .35rem; font-size: .72rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--sms-text-muted); }
+.fs-step.is-current { color: var(--sms-primary); }
+.fs-preview-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--sms-border); border-radius: var(--sms-radius-sm, 9px); }
+.fs-preview-list li { display: flex; justify-content: space-between; gap: .75rem; padding: .55rem .85rem; border-bottom: 1px solid var(--sms-border-soft); font-size: .86rem; }
+.fs-preview-list li:last-child { border-bottom: 0; }
+
+/* ---------- program codes drawer ---------- */
+.fs-code-row { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .6rem .75rem; border: 1px solid var(--sms-border-soft);
+    border-radius: var(--sms-radius-sm, 9px); margin-bottom: .45rem; }
+.fs-code-row.is-archived { opacity: .65; }
+
+/* ---------- skeleton ---------- */
+.fs-skeleton { height: 4.5rem; border-radius: var(--sms-radius, 12px); background: var(--sms-surface-muted); margin-bottom: 1rem; animation: fs-pulse 1.4s ease-in-out infinite; }
+.fs-skeleton.is-tall { height: 12rem; }
+@keyframes fs-pulse { 50% { opacity: .55; } }
+
+[data-theme="dark"] .fs-dialog-note.is-info { border-color: rgba(56, 189, 248, .35); background: rgba(7, 89, 133, .2); color: #7dd3fc; }
+
+@media (max-width: 767.98px) {
+    .fs-group-total { text-align: left; }
+    .fs-lines thead { display: none; }
+    .fs-lines tbody tr { display: block; padding: .55rem .9rem; border-bottom: 1px solid var(--sms-border-soft); }
+    .fs-lines tbody td { display: flex; justify-content: space-between; gap: 1rem; border: 0; padding: .12rem 0; }
+    .fs-lines tbody td:first-child { display: block; padding-bottom: .3rem; }
+    .fs-lines tbody td:first-child::before { display: none; }
+    .fs-lines tbody td::before { content: attr(data-label); font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--sms-text-muted); }
+    .fs-line-row { grid-template-columns: 2rem 1fr 2rem; }
+    .fs-line-row > .fs-line-amount, .fs-line-row > .fs-line-behavior, .fs-line-row > .fs-line-applies { grid-column: 2 / 3; }
+    .fs-line-row.is-head { display: none; }
+    .fs-cat-head { flex-wrap: wrap; }
+    .fs-bd { flex-wrap: wrap; }
+}
+
+/* ======================================================================
+ * FS-UI-R1 PART 1 (2026-11-17): design system classes and page shell.
+ * Spec: docs/payment-rebuild/04-ui/FS-UI-R1_SPEC.md ("DESIGN SYSTEM", "PAGE SHELL", "DIALOGS - common anatomy",
+ * "Result pop-ups"). Scope: the page (#feeSetupPage), its dialogs (.fs-dialog) and drawers (.fs-panel).
+ * Tab contents are restyled in PART 2; this section only sets the shared parts they will use.
+ * ====================================================================== */
+
+/* ---------- type scale ---------- */
+.fs-meta { font-size: var(--fs-text-meta); color: var(--sms-text-muted); }
+.fs-card-title { margin: 0; font-size: var(--fs-text-card); font-weight: 600; color: var(--sms-heading); }
+.fs-th,
+.fs-lines thead th, .fs-ay .table thead th, .fs-history th, .fs-line-row.is-head {
+    font-size: var(--fs-text-th); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--sms-text-muted);
+}
+/* Uppercase only in table headers: section labels, summary labels and step labels are sentence case. */
+.fs-section-title { font-size: var(--fs-text-meta); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--sms-text-muted); }
+.fs-summary dt { font-size: var(--fs-text-meta); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.fs-step { font-size: var(--fs-text-meta); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.fs-cat-title { font-size: var(--fs-text-card); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--sms-heading); }
+.fs-termbar label { font-size: var(--fs-text-meta); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.fs-group-total span { font-size: var(--fs-text-th); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.fs-panel .offcanvas-title { font-size: var(--fs-text-dialog); font-weight: 600; }
+/* Money: "₱1,000.00", right-aligned, tabular figures. Never red. */
+.fs-money { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- page shell: breadcrumb 13px, title 24px/600, one action set per tab ---------- */
+.sms-main .breadcrumb { font-size: var(--fs-text-meta); }
+.fs-page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; margin-bottom: var(--fs-card-gap); }
+.sms-app .sms-main .fs-page-header .payment-page-title {
+    margin: 0; font-size: var(--fs-text-title) !important; font-weight: 600 !important; letter-spacing: -0.01em !important; line-height: 1.25;
+}
+.fs-page-header .payment-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+
+/* ---------- sticky tab toolbar: one compact row under the navbar, no card ---------- */
+/* .sms-content is the scroll container (layout.css), so top: 0 sits right under the fixed navbar. */
+.fs-toolbar-sticky.fs-termbar, .fs-toolbar-sticky.fs-toolbar-row, .fs-toolbar-sticky.fs-toolbar,
+.fs-toolbar-sticky {
+    position: sticky; top: 0; z-index: 6;
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem;
+    min-height: 3.25rem; margin: 0 0 var(--fs-card-gap); padding: .5rem 0;
+    background: var(--sms-body-bg); border: 0; border-bottom: 1px solid var(--sms-border-soft); border-radius: 0; box-shadow: none;
+}
+.fs-toolbar-sticky .payment-filter-bar { margin: 0; }
+
+/* ---------- buttons: 36px (32px in tables and cards), 0 14px, 14px/500, radius 9px ---------- */
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .375rem;
+    min-height: var(--fs-btn-h); padding: 0 14px; border-radius: var(--fs-btn-radius);
+    font-size: var(--fs-text-body); font-weight: 500; line-height: 1.2; white-space: nowrap;
+}
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn-sm { min-height: var(--fs-btn-h-sm); }
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn .ti { font-size: 1rem; margin: 0 !important; }
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn:focus-visible { outline: 2px solid var(--sms-primary); outline-offset: 2px; box-shadow: none; }
+/* primary = navy fill, white text. "No green buttons": a success-coloured button is shown as primary. */
+:is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-primary, .btn-success) {
+    background: #17477f; border: 1px solid #17477f; color: #fff;
+}
+:is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-primary, .btn-success):is(:hover, :focus-visible, :active) {
+    background: #123660; border-color: #123660; color: #fff;
+}
+/* secondary = white, 1px border, navy text */
+:is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-outline-primary, .btn-outline-secondary, .fs-btn-secondary) {
+    background: var(--sms-surface-solid); border: 1px solid var(--sms-border); color: var(--sms-primary);
+}
+:is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-outline-primary, .btn-outline-secondary, .fs-btn-secondary):is(:hover, :focus-visible, :active, .show) {
+    background: var(--sms-primary-xlight); border-color: var(--sms-border); color: var(--sms-primary);
+}
+[data-theme="dark"] :is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-outline-primary, .btn-outline-secondary, .fs-btn-secondary),
+[data-theme="dark"] :is(#feeSetupPage, .fs-dialog, .fs-panel) :is(.btn-outline-primary, .btn-outline-secondary, .fs-btn-secondary):is(:hover, :focus-visible, :active, .show) {
+    color: var(--sms-primary-light);
+}
+/* ghost = no border, muted text */
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-btn-ghost { background: transparent; border: 1px solid transparent; color: var(--sms-text-muted); }
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-btn-ghost:is(:hover, :focus-visible) { background: var(--sms-surface-muted); color: var(--sms-text-strong); }
+/* danger = the existing danger fill; used only for Close term and the Archive confirmations. */
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn-danger { border-width: 1px; }
+.fs-icon-btn { width: var(--fs-btn-h-sm); min-height: var(--fs-btn-h-sm) !important; padding: 0 !important; }
+
+/* ---------- overflow menu: "More actions" ghost icon button 32px, 14px items, destructive items last in danger ---------- */
+.fs-more { width: var(--fs-btn-h-sm); height: var(--fs-btn-h-sm); padding: 0; display: inline-grid; place-items: center;
+    border: 1px solid transparent; border-radius: var(--fs-btn-radius); background: transparent; color: var(--sms-text-muted); font-size: 1.1rem; }
+.fs-more:is(:hover, :focus-visible, .show) { background: var(--sms-surface-muted); color: var(--sms-text-strong); }
+.fs-more:focus-visible { outline: 2px solid var(--sms-primary); outline-offset: 2px; }
+.fs-menu.dropdown-menu {
+    min-width: 12rem; padding: .25rem; font-size: var(--fs-text-body);
+    border: 1px solid var(--sms-dropdown-border, var(--sms-border)); border-radius: var(--fs-btn-radius);
+    background: var(--sms-dropdown-bg, var(--sms-surface-solid)); box-shadow: var(--sms-dropdown-shadow, var(--sms-shadow-md));
+}
+.fs-menu .dropdown-item { border-radius: 6px; padding: .5rem .75rem; color: var(--sms-text-strong); font-size: var(--fs-text-body); }
+.fs-menu .dropdown-item:is(:hover, :focus-visible) { background: var(--sms-dropdown-hover, var(--sms-primary-xlight)); color: var(--sms-text-strong); outline: 0; }
+.fs-menu .dropdown-item.is-danger { color: var(--sms-danger); }
+.fs-menu .dropdown-divider { margin: .25rem 0; border-color: var(--sms-border-soft); }
+
+/* ---------- tags (pills): 22px, 0 8px, radius 999px, 12px/600, no icons, sentence case ---------- */
+.fs-tag,
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .payment-status {
+    display: inline-flex; align-items: center; height: var(--fs-tag-h); padding: 0 8px; border-radius: 999px;
+    border-width: 1px; border-style: solid; font-size: var(--fs-text-th); font-weight: 600; line-height: 1;
+    letter-spacing: 0; text-transform: none; white-space: nowrap; vertical-align: middle;
+}
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .payment-status > .ti { display: none; }
+/* Active, Open = green; Draft = amber; Upcoming = blue; Superseded, Closed, Archived = gray */
+.fs-tag { border-color: transparent; }
+.fs-tag.is-green  { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
+.fs-tag.is-amber  { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+.fs-tag.is-blue   { color: #075985; background: #f0f9ff; border-color: #bae6fd; }
+.fs-tag.is-gray   { color: #475569; background: #f1f5f9; border-color: #cbd5e1; }
+/* One-Time = navy outline; Excluded from enrollment = gray outline */
+.fs-tag.is-outline      { color: var(--sms-primary); background: transparent; border-color: var(--sms-primary); }
+.fs-tag.is-outline-gray { color: var(--sms-text-muted); background: transparent; border-color: var(--sms-border); }
+[data-theme="dark"] .fs-tag.is-outline { color: var(--sms-primary-light); border-color: var(--sms-primary-light); }
+
+/* ---------- result pop-ups on this page: 420px, 40px icon in a soft circle, 16px/600 title, one OK ---------- */
+.fs-ui .sms-popup__dialog:not(.sms-popup__dialog--wide) { max-width: 420px; }
+.fs-ui .sms-popup__mark { flex-basis: 40px; width: 40px; height: 40px; border-radius: 50%; font-size: 1.25rem; }
+.fs-ui .sms-popup__title { font-size: 1rem; font-weight: 600; }
+.fs-ui .sms-popup__message { font-size: var(--fs-text-body); }
+.fs-ui .sms-popup__button { min-height: var(--fs-btn-h); padding: 0 14px; border-radius: var(--fs-btn-radius); font-size: var(--fs-text-body); font-weight: 500; }
+.fs-ui .sms-popup__button--primary { background: #17477f; color: #fff; }
+.fs-ui .sms-popup__button--primary:hover:not(:disabled) { background: #123660; }
+.fs-ui .sms-popup__button:focus-visible, .fs-ui .sms-popup__close:focus-visible { outline: 2px solid var(--sms-primary); outline-offset: 2px; }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 767.98px) {
+    .fs-page-header .payment-page-actions { width: 100%; }
+    .fs-page-header .payment-page-actions > .btn { flex: 1 1 auto; }
+    .fs-tabs .nav-link { padding: .625rem .75rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .fs-skeleton { animation: none; }
+}
+
+/* ======================================================================
+ * FS-UI-R1 part 1 fix-up (2026-11-18): sticky toolbar, More button, mobile tabs, edit-draft chips, checks block.
+ * ====================================================================== */
+
+/* Sticky toolbar: top 0 of .sms-content, which starts right under the fixed navbar (offset = navbar height).
+ * Solid page background across the whole content width; the 1px line shows only while stuck
+ * (fee-setup-common.js sets .is-stuck). */
+.fs-toolbar-sticky.fs-termbar, .fs-toolbar-sticky.fs-toolbar-row, .fs-toolbar-sticky.fs-toolbar,
+.fs-toolbar-sticky { border-bottom: 0; }
+.fs-toolbar-sticky.is-stuck { box-shadow: 0 0 0 100vmax var(--sms-body-bg); clip-path: inset(0 -100vmax -1px); }
+.fs-toolbar-sticky::after {
+    content: ""; position: absolute; left: -100vmax; right: -100vmax; bottom: -1px; height: 1px;
+    background: var(--sms-border); opacity: 0; pointer-events: none;
+}
+.fs-toolbar-sticky.is-stuck::after { opacity: 1; }
+
+/* "More" looks like every other secondary button, open or closed. */
+#feeSetupPage .fs-page-header .dropdown-toggle.show {
+    background: var(--sms-surface-solid); border-color: var(--sms-border); color: var(--sms-primary);
+}
+[data-theme="dark"] #feeSetupPage .fs-page-header .dropdown-toggle.show { color: var(--sms-primary-light); }
+.fs-page-header .dropdown-toggle::after { margin-left: .125rem; }
+
+/* Mobile tabs: below 576px the first word and the icon are hidden ("Schedule", "Catalogue", "Terms"),
+ * so all three tabs fit; the full name stays the accessible name (aria-label). */
+@media (max-width: 575.98px) {
+    .fs-tab-prefix, .fs-tabs .nav-link .ti { display: none; }
+    .fs-tabs .nav-link { padding: .625rem .75rem; }
+}
+
+/* Edit draft chips: a clear selected state (navy fill and a check mark). The checkbox keeps the checked state. */
+.fs-dialog .btn-check + .btn { gap: .25rem; }
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn-check:checked + .btn,
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .btn-check:checked + .btn:hover {
+    background: #17477f; border-color: #17477f; color: #fff;
+}
+.fs-dialog .btn-check:checked + .btn::before { content: "\2713"; font-weight: 700; }
+.fs-dialog .btn-check:focus-visible + .btn { outline: 2px solid var(--sms-primary); outline-offset: 2px; }
+
+/* Checks block: one summary row; the list expands under it. */
+.fs-checks > li[hidden] { display: none; }
+.fs-checks-summary { align-items: center; }
+.fs-checks-summary .fs-check-title { flex: 1 1 auto; }
+.fs-checks-summary:has(.fs-checks-toggle[aria-expanded="false"]) { border-bottom: 0; }
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-checks-toggle {
+    min-height: 0; padding: 0 .25rem; border: 0; font-size: var(--fs-text-body); font-weight: 500;
+    color: var(--sms-primary); text-decoration: none;
+}
+:is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-checks-toggle:hover { text-decoration: underline; }
+[data-theme="dark"] :is(#feeSetupPage, .fs-dialog, .fs-panel) .fs-checks-toggle { color: var(--sms-primary-light); }
+
+/* ======================================================================
+ * FS-UI-R1 PART 2 (2026-11-18): the three tab contents. Same features, less noise.
+ * ====================================================================== */
+
+/* Tabs: the label is one inline run, so words keep a single normal space. */
+.fs-tab-label { white-space: nowrap; }
+
+/* Group cards (schedule and catalogue): no coloured background for any state; total in the normal text colour. */
+.fs-group-head { background: transparent; }
+.fs-group-name { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: var(--fs-text-card); font-weight: 600; }
+.fs-group-meta { font-size: var(--fs-text-meta); color: var(--sms-text-muted); }
+.fs-group-total span { color: var(--sms-text-muted); }
+.fs-group-total strong { font-size: var(--fs-text-card); font-weight: 600; color: var(--sms-heading); }
+.fs-group-actions { align-items: center; }
+.fs-priority-unset { white-space: nowrap; padding-top: .125rem; }
+
+/* Fee Schedule toolbar: one compact row, label beside the term select. */
+.fs-toolbar-sticky.fs-termbar {
+    padding: .9rem 1.15rem;
+    border: 1px solid var(--sms-border);
+    border-top: 3px solid var(--sms-primary);
+    border-radius: .9rem;
+    background: var(--sms-surface-solid);
+    box-shadow: var(--sms-shadow-sm);
+}
+.fs-termbar-fields > div { display: flex; align-items: center; gap: .5rem; }
+.fs-termbar #tbTerm { min-width: 15rem; }
+
+/* Fee lines: Fee, Behavior, Applies to, Amount (last, right, 120px). Empty cells stay empty. */
+.fs-lines { table-layout: fixed; }
+.fs-lines td { height: var(--fs-row-min); }
+.fs-lines th:nth-child(2), .fs-lines td:nth-child(2) { width: 140px; }
+.fs-lines th:nth-child(3), .fs-lines td:nth-child(3) { width: 220px; }
+.fs-lines th:last-child, .fs-lines td:last-child { width: 120px; }
+.fs-lines .fs-line-name { font-weight: 500; }
+
+/* "⋯" menus */
+.fs-more-wrap { display: inline-flex; }
+.fs-row-actions { flex-wrap: nowrap; align-items: center; }
+
+/* Catalogue rows: order number, name, an Archived tag only when archived, a row menu. */
+.fs-bd { min-height: var(--fs-row-min); padding-top: .375rem; padding-bottom: .375rem; }
+.fs-bd-left { gap: .5rem; }
+.fs-bd-left .fs-line-name { font-weight: 500; }
+.fs-order { flex: 0 0 auto; width: auto; min-width: 1.25rem; height: auto; background: transparent; color: var(--sms-text-muted);
+    font-size: var(--fs-text-meta); font-weight: 500; }
+
+/* Terms: the Semester column is gone and the row actions never wrap. */
+.fs-term-table { min-width: 720px; }
+.fs-term-table td { vertical-align: middle; }
+
+/* Version history: a 480px drawer with a list, no horizontal scroll. */
+.fs-panel.fs-panel-480 { width: min(480px, 100vw); }
+.fs-history-list { list-style: none; margin: 0; padding: 0; }
+.fs-history-item { padding: .75rem 0; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-history-item:last-child { border-bottom: 0; }
+.fs-history-top { display: flex; align-items: center; gap: .5rem; margin-bottom: .125rem; }
+.fs-history-version { font-weight: 600; color: var(--sms-text-strong); }
+
+@media (max-width: 767.98px) {
+    .fs-term-table { min-width: 0; }
+    .fs-lines { table-layout: auto; }
+    .fs-lines th, .fs-lines td { width: auto !important; height: auto; }
+    .fs-ay .table tbody td:last-child .fs-row-actions { justify-content: flex-start; }
+}
+
+/* ======================================================================
+ * FS-UI-R1 PART 3 (2026-11-18): dialogs, drawers, states, responsive and accessibility.
+ * Spec: docs/payment-rebuild/04-ui/FS-UI-R1_SPEC.md ("DIALOGS", "STATES", "RESPONSIVE / ACCESSIBILITY / DARK MODE").
+ * ====================================================================== */
+
+/* ---------- form markers: required "*", optional "(optional)" ---------- */
+.fs-optional { font-size: var(--fs-text-meta); font-weight: 400; color: var(--sms-text-muted); }
+
+/* ---------- dialog notes: one muted 13px line, no coloured box (not an inline alert) ---------- */
+.fs-dialog-note, .fs-dialog-note.is-info, .fs-dialog-note.is-warning,
+[data-theme="dark"] .fs-dialog-note.is-info {
+    display: block; padding: 0; border: 0; border-radius: 0; background: transparent;
+    color: var(--sms-text-muted); font-size: var(--fs-text-meta); line-height: 1.5;
+}
+.fs-dialog-note strong { color: var(--sms-text-strong); font-weight: 600; }
+.fs-dialog-note[hidden] { display: none; }
+.fs-lock-hint { font-size: var(--fs-text-meta); }
+
+/* ---------- summary list: label and value, no table borders ---------- */
+.fs-summary { border: 0; border-radius: 0; overflow: visible; }
+.fs-summary > div { padding: .375rem 0; border-bottom: 0; }
+.fs-summary dt { flex: 0 0 7.5rem; padding-top: .0625rem; color: var(--sms-text-muted); }
+.fs-summary dd { flex: 1 1 auto; min-width: 0; font-weight: 500; }
+.fs-fee-list { list-style: none; margin: 0; padding: 0; }
+.fs-fee-list li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .125rem 0; }
+.fs-fee-list .fs-money { font-weight: 500; }
+
+/* ---------- checks block: rows only, no outer box ---------- */
+.fs-checks { border: 0; border-radius: 0; }
+.fs-checks > li { padding: .5rem 0; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-checks > li:last-child { border-bottom: 0; }
+.fs-check-title { font-weight: 600; }
+.fs-check-detail { font-size: var(--fs-text-meta); }
+
+/* ---------- Edit draft (880px): no bordered boxes inside ---------- */
+.fs-applies { display: grid; gap: .75rem; }
+.fs-applies-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; }
+.fs-applies-label { flex: 0 0 7.5rem; font-weight: 600; color: var(--sms-text-strong); }
+.fs-applies .fs-chips { margin-top: 0; }
+.fs-chip-set { display: flex; flex-wrap: wrap; gap: .375rem; }
+.fs-line-editor { border: 0; border-radius: 0; overflow: visible; }
+.fs-line-row { grid-template-columns: 2rem minmax(9rem, 1.6fr) 8.5rem 8rem minmax(8rem, 1fr) 2rem; padding: .5rem 0; }
+.fs-line-row.is-head { background: transparent; padding-top: 0; }
+.fs-line-row.is-dragging, .fs-sort-row.is-dragging { opacity: .5; }
+.fs-line-narrow { padding-left: .25rem; }
+.fs-drag, .fs-remove {
+    width: var(--fs-btn-h-sm); height: var(--fs-btn-h-sm); padding: 0; display: inline-grid; place-items: center;
+    border: 1px solid transparent; border-radius: var(--fs-btn-radius); background: transparent; color: var(--sms-text-muted); font-size: 1rem;
+}
+.fs-drag { cursor: grab; }
+.fs-drag:is(:hover, :focus-visible) { background: var(--sms-surface-muted); color: var(--sms-text-strong); }
+.fs-remove:is(:hover, :focus-visible) { background: var(--sms-surface-muted); color: var(--sms-danger); }
+.fs-drag:focus-visible, .fs-remove:focus-visible { outline: 2px solid var(--sms-primary); outline-offset: 2px; }
+.fs-line-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem;
+    margin-top: .25rem; padding-top: .5rem; border-top: 1px solid var(--sms-border-soft); }
+.fs-total-row { margin-left: auto; display: flex; align-items: baseline; gap: .75rem; }
+.fs-total-row > span { color: var(--sms-text-muted); }
+.fs-total-row strong { font-size: var(--fs-text-card); font-weight: 600; color: var(--sms-heading); font-variant-numeric: tabular-nums; }
+.fs-total-row strong .fs-meta { font-weight: 400; }
+
+/* ---------- Reorder fees (480px): numbered rows, drag handle and up/down ghost icons ---------- */
+.fs-sort-list { display: grid; }
+.fs-sort-row { display: flex; align-items: center; gap: .5rem; min-height: var(--fs-row-min); border-bottom: 1px solid var(--sms-border-soft); }
+.fs-sort-row:last-child { border-bottom: 0; }
+.fs-sort-row .fs-line-name { flex: 1 1 auto; min-width: 0; font-weight: 500; }
+.fs-sort-moves { display: inline-flex; gap: .125rem; }
+
+/* ---------- Copy schedule: step indicator "1 Choose terms · 2 Review" (13px) and plain lists ---------- */
+.fs-dialog-context .fs-step { color: var(--sms-text-muted); font-weight: 500; }
+.fs-dialog-context .fs-step.is-current { color: var(--sms-primary); font-weight: 600; }
+[data-theme="dark"] .fs-dialog-context .fs-step.is-current { color: var(--sms-primary-light); }
+.fs-step-no { display: inline-grid; place-items: center; width: 1.125rem; height: 1.125rem; margin-right: .25rem; border: 1px solid currentColor; border-radius: 50%; font-size: .6875rem; line-height: 1; }
+.fs-plain-list { list-style: none; margin: 0; padding: 0; }
+.fs-plain-list li { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: .375rem 0; border-bottom: 1px solid var(--sms-border-soft); }
+.fs-plain-list li:last-child { border-bottom: 0; }
+.fs-plain-list li > .fs-meta:last-child { text-align: right; }
+
+/* ---------- drawers ---------- */
+.fs-history-reason { margin-top: .125rem; color: var(--sms-text); }
+
+/* ---------- states: skeleton rows while loading; one muted sentence (+ a button) when empty or failed ---------- */
+.fs-skeleton-list { display: grid; gap: .75rem; margin-bottom: var(--fs-card-gap); }
+.fs-skeleton-row { display: grid; grid-template-columns: 2fr 1fr 6rem; gap: 1rem; align-items: center; height: var(--fs-row-min); padding: 0 var(--fs-card-pad);
+    border: 1px solid var(--sms-border-soft); border-radius: var(--fs-card-radius); background: var(--sms-surface-solid); }
+.fs-skeleton-row span { height: .75rem; border-radius: 6px; background: var(--sms-surface-muted); animation: fs-pulse 1.4s ease-in-out infinite; }
+.fs-empty { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .5rem 0 var(--fs-card-gap); }
+.fs-empty p { margin: 0; }
+.fs-empty[hidden] { display: none; }
+.fs-empty-line { margin: 0 0 var(--fs-card-gap); }
+@media (prefers-reduced-motion: reduce) { .fs-skeleton-row span { animation: none; } }
+
+/* ---------- responsive: visible actions from 768px; below 768px the same actions are in the "⋯" menu ---------- */
+.fs-wide-only { display: contents; }
+@media (min-width: 768px) { .fs-narrow-only { display: none !important; } }
+@media (max-width: 767.98px) { .fs-wide-only { display: none !important; } }
+
+/* 768-1199px: the Applies-to column moves under the fee name (and stays there on phones). */
+.fs-applies-sub { display: none; margin-top: .125rem; }
+@media (max-width: 1199.98px) {
+    .fs-applies-sub { display: block; }
+    .fs-lines th:nth-child(3), .fs-lines td:nth-child(3) { display: none; }
+}
+@media (max-width: 767.98px) {
+    /* Cards stack; a label row with no value (e.g. Behavior for a Standard fee) is not shown. */
+    .fs-lines tbody td:empty { display: none; }
+    .fs-group-head { align-items: flex-start; }
+    .fs-group-id { flex-basis: 100%; }
+    .fs-group-total { order: 2; }
+    .fs-group-actions { order: 3; margin-left: auto; }
+    .fs-applies-label { flex-basis: 100%; }
+    .fs-line-row { grid-template-columns: 2rem 1fr 2rem; }
+    .fs-line-row > .fs-drag { grid-column: 1; grid-row: 1 / span 4; align-self: start; }
+    .fs-line-row > .fs-remove { grid-column: 3; grid-row: 1; }
+    .fs-line-foot { flex-direction: column; align-items: stretch; }
+    .fs-summary dt { flex-basis: 6rem; }
+}
+
+/* Archived rows and cards: muted text, no opacity, so text keeps AA contrast (opacity dropped it to 2.6:1). */
+.fs-bd.is-archived, .fs-code-row.is-archived, .fs-group.is-archived { opacity: 1; }
+.fs-bd.is-archived .fs-line-name, .fs-group.is-archived .fs-group-name, .fs-code-row.is-archived strong { color: var(--sms-text-muted); }
+
+/* Dark theme: the shared pop-up danger button (white on #f04438) is 3.8:1. On this page it uses the existing
+   light-theme danger fill (#b42318, 6.5:1) so the Retry and danger buttons meet AA. */
+.fs-ui[data-theme="dark"] .sms-popup__button--danger, [data-theme="dark"] .fs-ui .sms-popup__button--danger { background: #b42318; }
+.fs-ui[data-theme="dark"] .sms-popup__button--danger:hover:not(:disabled), [data-theme="dark"] .fs-ui .sms-popup__button--danger:hover:not(:disabled) { background: #912018; }
+
+/* Load-error pop-up (closeout): Retry is not destructive, so it is the primary navy button. Page-scoped:
+   fee-setup-common.js adds .fs-retry to this one button; other pop-ups keep the shared styles. */
+.fs-ui .sms-popup__button.fs-retry,
+.fs-ui[data-theme="dark"] .sms-popup__button.fs-retry, [data-theme="dark"] .fs-ui .sms-popup__button.fs-retry { background: #17477f; color: #fff; }
+.fs-ui .sms-popup__button.fs-retry:hover:not(:disabled),
+.fs-ui[data-theme="dark"] .sms-popup__button.fs-retry:hover:not(:disabled), [data-theme="dark"] .fs-ui .sms-popup__button.fs-retry:hover:not(:disabled) { background: #123660; }

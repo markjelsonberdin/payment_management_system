@@ -125,41 +125,161 @@ $renderPagination = static function (string $label) use ($historyPage, $totalPag
 $pageTitle = 'Transactions';
 $activeModule = 'payment';
 $activePage = 'cashier/walk-in-transaction-history';
+$extraHeadCss = [
+    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
+    BASE_URL . '/modules/payment/assets/css/cashier/cashier-transaction-history.css?v=2',
+];
 $breadcrumbs = [['label'=>'Payment Management','url'=>BASE_URL.'/modules/payment/index.php'],['label'=>$pageTitle,'url'=>null]];
 $exportUrl = BASE_URL . '/modules/payment/api/export-cashier-history.php?' . http_build_query($filters);
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 ?>
 <?php renderBreadcrumbs($breadcrumbs); ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>/modules/payment/assets/css/cashier/cashier-transaction-history.css?v=2">
-<div class="container-fluid py-4 payment-page">
- <div class="payment-page-header">
-     <div class="payment-page-header-text">
-         <h2 class="payment-page-title"><i class="ti ti-history me-2" aria-hidden="true"></i>Transactions</h2>
-         <p class="payment-page-lede">Your completed academic cash payments and school sales only.</p>
-     </div>
-     <div class="payment-page-actions">
-         <a class="btn btn-outline-primary fw-bold shadow-sm" href="<?= htmlspecialchars($exportUrl) ?>"><i class="ti ti-file-spreadsheet me-1"></i>Export Excel</a>
-     </div>
- </div>
- <?php if($error): ?><div class="alert alert-danger"><?= htmlspecialchars($error) ?></div><?php endif; ?>
- <form class="card border-0 shadow-sm mb-4 payment-table-toolbar cashier-history-toolbar" method="get"><div class="card-body"><div class="cashier-history-filters">
-  <div class="cashier-history-filter cashier-history-filter--search"><label for="historySearch">Search transactions</label><div class="input-group"><span class="input-group-text" aria-hidden="true"><i class="ti ti-search"></i></span><input id="historySearch" class="form-control" name="search" value="<?=htmlspecialchars($filters['search'])?>" placeholder="Student, receipt, category, or item"></div></div>
-  <div class="cashier-history-filter"><label for="historyPeriod">Period</label><select class="form-select" id="historyPeriod" name="date_range"><option value="">All dates</option><?php foreach(['today'=>'Today','week'=>'This Week','month'=>'This Month','year'=>'This Year'] as $key=>$label): ?><option value="<?=$key?>" <?=$filters['date_range']===$key?'selected':''?>><?=$label?></option><?php endforeach;?></select></div>
-  <div class="cashier-history-filter" id="historyMonthWrap"><label for="historyMonth">Month</label><select class="form-select" id="historyMonth" name="period_month"><?php for($m=1;$m<=12;$m++): ?><option value="<?=$m?>" <?=((int)($filters['period_month'] ?: $reportingNow->format('n'))===$m)?'selected':''?>><?=htmlspecialchars(DateTimeImmutable::createFromFormat('!m',(string)$m)->format('F'))?></option><?php endfor;?></select></div>
-  <div class="cashier-history-filter" id="historyYearWrap"><label for="historyYear">Year</label><select class="form-select" id="historyYear" name="period_year"><?php $selectedYear=(int)($filters['period_year'] ?: $reportingNow->format('Y')); if(!in_array($selectedYear,$availableYears,true)) array_unshift($availableYears,$selectedYear); foreach($availableYears as $year): ?><option value="<?=$year?>" <?=$selectedYear===$year?'selected':''?>><?=$year?></option><?php endforeach;?></select></div>
-  <div class="cashier-history-filter"><label for="historyStatus">Status</label><select class="form-select" id="historyStatus" name="status"><option value="">All completed</option><option value="Verified" <?=$filters['status']==='Verified'?'selected':''?>>Academic verified</option><option value="Completed" <?=$filters['status']==='Completed'?'selected':''?>>School sale completed</option></select></div>
-  <div class="cashier-history-filter"><label for="historyChannel">Payment method</label><select class="form-select" id="historyChannel" name="channel"><option value="">Cash only</option><option value="Cash" <?=$filters['channel']==='Cash'?'selected':''?>>Cash</option></select></div>
-  <div class="cashier-history-filter cashier-history-filter--page-size"><label for="historyPageSize">Rows per page</label><select class="form-select" id="historyPageSize" name="per_page"><?php foreach ($allowedPageSizes as $size): ?><option value="<?=$size?>" <?=$pageSize===$size?'selected':''?>><?=$size?> rows</option><?php endforeach;?></select></div>
-  <div class="cashier-history-filter cashier-history-filter--actions"><button class="btn btn-primary"><i class="ti ti-adjustments me-1" aria-hidden="true"></i>Apply filters</button><a class="btn btn-outline-secondary" href="walk-in-transaction-history.php">Reset</a></div>
- </div></div></form>
- <div class="cashier-history-results"><p class="small text-muted mb-0">Showing <strong><?= $totalRows ? (($historyPage-1)*$pageSize+1) : 0 ?>–<?= min($historyPage*$pageSize,$totalRows) ?></strong> of <strong><?= number_format($totalRows) ?></strong> transactions</p><?php $renderPagination('Transaction history pages'); ?></div>
- <div class="card border-0 shadow-sm payment-operational-table"><div class="card-body p-0"><div class="table-responsive"><table class="table align-middle mb-0"><thead><tr><th>Date / Time</th><th>OR / Reference</th><th>Student</th><th>Type</th><th>Category / Items</th><th>Academic Context</th><th class="text-end">Amount</th><th>Action</th></tr></thead><tbody>
- <?php if(!$rows): ?><tr><td colspan="8" class="payment-table-empty">No cashier transactions found for the selected filters.</td></tr><?php endif; foreach($rows as $row): $receiptUrl = $row['transaction_type']==='School Sale' ? 'print-receipt.php?cash_sale_id='.(int)$row['record_id'] : 'print-receipt.php?payment_id='.(int)$row['record_id']; $allocationMismatch=(int)$row['allocation_mismatch']===1; ?>
- <tr><td><span class="payment-table-primary"><?=htmlspecialchars($row['recorded_at'])?></span></td><td class="payment-table-primary"><?=htmlspecialchars($row['receipt'])?></td><td><span class="payment-table-primary"><?=htmlspecialchars($row['full_name'])?></span><small class="payment-table-secondary"><?=htmlspecialchars($row['student_number'])?></small></td><td><span class="badge <?=$row['transaction_type']==='School Sale'?'bg-info':'bg-primary'?>"><?=htmlspecialchars($row['transaction_type'])?></span></td><td class="payment-table-secondary"><?=htmlspecialchars($row['details'] ?: '—')?></td><td><span class="payment-table-primary"><?=htmlspecialchars(trim(($row['academic_year'] ?: '') . ' ' . ($row['semester'] ?: '')) ?: '—')?></span><small class="payment-table-secondary"><?=htmlspecialchars($row['billing_type'] ?: '')?></small></td><td class="payment-table-money">₱<?=number_format((float)$row['total'],2)?><?php if($allocationMismatch): ?><small class="d-block text-danger"><span class="badge bg-danger">Allocation mismatch</span><br>Header: ₱<?=number_format((float)$row['header_amount'],2)?><br>Allocated: ₱<?=number_format((float)$row['total'],2)?><br>Difference: ₱<?=number_format((float)$row['amount_difference'],2)?></small><?php endif; ?></td><td><div class="payment-table-actions"><a class="btn btn-sm btn-outline-primary" title="Print receipt" aria-label="Print receipt" target="_blank" href="<?=$receiptUrl?>"><i class="ti ti-printer"></i></a></div></td></tr>
- <?php endforeach; ?></tbody></table></div></div></div>
- <div class="cashier-history-footer"><p class="small text-muted mb-0">Page <?= $historyPage ?> of <?= $totalPages ?></p><?php $renderPagination('Transaction history pages, bottom'); ?></div>
-</div>
+<main class="container-fluid py-4 payment-page pms-ui accounting-dashboard">
+  <!-- Compact MIS/Stitch Header -->
+  <header class="mgr-header">
+    <div class="mgr-header__title-group">
+      <span class="mgr-header__icon"><i class="ti ti-history" aria-hidden="true"></i></span>
+      <div>
+        <div class="mgr-header__title-row">
+          <h1>Transactions</h1>
+          <span class="mgr-code-pill">Cashier Scoped</span>
+        </div>
+        <p class="mgr-header__sub">Your completed academic cash payments and school sales only.</p>
+      </div>
+    </div>
+    <div class="mgr-header__actions">
+      <a class="btn btn-outline-primary btn-sm fw-semibold" href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>">
+        <i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i>Export Excel
+      </a>
+    </div>
+  </header>
+
+  <?php if ($error): ?>
+    <section class="accounting-panel mb-4" role="status">
+      <div class="mgr-modal-empty">
+        <span class="mgr-modal-empty__icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>
+        <h3>Transaction History Temporarily Unavailable</h3>
+        <p><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
+      </div>
+    </section>
+  <?php endif; ?>
+
+  <form class="accounting-panel mb-4 payment-table-toolbar cashier-history-toolbar" method="get">
+    <div class="cashier-history-filters">
+      <div class="cashier-history-filter cashier-history-filter--search">
+        <label for="historySearch">Search transactions</label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text" aria-hidden="true"><i class="ti ti-search"></i></span>
+          <input id="historySearch" class="form-control" name="search" value="<?= htmlspecialchars($filters['search'], ENT_QUOTES, 'UTF-8') ?>" placeholder="Student, receipt, category, or item">
+        </div>
+      </div>
+      <div class="cashier-history-filter"><label for="historyPeriod">Period</label><select class="form-select form-select-sm" id="historyPeriod" name="date_range"><option value="">All dates</option><?php foreach (['today' => 'Today', 'week' => 'This Week', 'month' => 'This Month', 'year' => 'This Year'] as $key => $label): ?><option value="<?= $key ?>" <?= $filters['date_range'] === $key ? 'selected' : '' ?>><?= $label ?></option><?php endforeach; ?></select></div>
+      <div class="cashier-history-filter" id="historyMonthWrap"><label for="historyMonth">Month</label><select class="form-select form-select-sm" id="historyMonth" name="period_month"><?php for ($m = 1; $m <= 12; $m++): ?><option value="<?= $m ?>" <?= ((int) ($filters['period_month'] ?: $reportingNow->format('n')) === $m) ? 'selected' : '' ?>><?= htmlspecialchars(DateTimeImmutable::createFromFormat('!m', (string) $m)->format('F')) ?></option><?php endfor; ?></select></div>
+      <div class="cashier-history-filter" id="historyYearWrap"><label for="historyYear">Year</label><select class="form-select form-select-sm" id="historyYear" name="period_year"><?php $selectedYear = (int) ($filters['period_year'] ?: $reportingNow->format('Y')); if (!in_array($selectedYear, $availableYears, true)) array_unshift($availableYears, $selectedYear); foreach ($availableYears as $year): ?><option value="<?= $year ?>" <?= $selectedYear === $year ? 'selected' : '' ?>><?= $year ?></option><?php endforeach; ?></select></div>
+      <div class="cashier-history-filter"><label for="historyStatus">Status</label><select class="form-select form-select-sm" id="historyStatus" name="status"><option value="">All completed</option><option value="Verified" <?= $filters['status'] === 'Verified' ? 'selected' : '' ?>>Academic verified</option><option value="Completed" <?= $filters['status'] === 'Completed' ? 'selected' : '' ?>>School sale completed</option></select></div>
+      <div class="cashier-history-filter"><label for="historyChannel">Payment method</label><select class="form-select form-select-sm" id="historyChannel" name="channel"><option value="">Cash only</option><option value="Cash" <?= $filters['channel'] === 'Cash' ? 'selected' : '' ?>>Cash</option></select></div>
+      <div class="cashier-history-filter cashier-history-filter--page-size"><label for="historyPageSize">Rows per page</label><select class="form-select form-select-sm" id="historyPageSize" name="per_page"><?php foreach ($allowedPageSizes as $size): ?><option value="<?= $size ?>" <?= $pageSize === $size ? 'selected' : '' ?>><?= $size ?> rows</option><?php endforeach; ?></select></div>
+      <div class="cashier-history-filter cashier-history-filter--actions"><button class="btn btn-primary btn-sm"><i class="ti ti-adjustments me-1" aria-hidden="true"></i>Apply filters</button><a class="btn btn-outline-secondary btn-sm" href="walk-in-transaction-history.php">Reset</a></div>
+    </div>
+  </form>
+
+  <div class="cashier-history-results mb-3">
+    <p class="small text-muted mb-0">Showing <strong><?= $totalRows ? (($historyPage - 1) * $pageSize + 1) : 0 ?>–<?= min($historyPage * $pageSize, $totalRows) ?></strong> of <strong><?= number_format($totalRows) ?></strong> transactions</p>
+    <?php $renderPagination('Transaction history pages'); ?>
+  </div>
+
+  <section class="accounting-panel payment-operational-table" aria-label="Cashier completed transactions">
+    <div class="table-responsive mgr-desktop-table">
+      <table class="table table-hover align-middle mb-0">
+        <thead>
+          <tr>
+            <th>Date / Time</th>
+            <th>OR / Reference</th>
+            <th>Student</th>
+            <th>Type</th>
+            <th>Category / Items</th>
+            <th>Academic Context</th>
+            <th class="text-end">Amount</th>
+            <th class="text-end">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php if (!$rows): ?>
+            <tr>
+              <td colspan="8">
+                <div class="mgr-modal-empty">
+                  <span class="mgr-modal-empty__icon"><i class="ti ti-receipt-off" aria-hidden="true"></i></span>
+                  <h3>No Transactions Found</h3>
+                  <p>No cashier transactions match the selected filters.</p>
+                </div>
+              </td>
+            </tr>
+          <?php endif; ?>
+          <?php foreach ($rows as $row):
+            $receiptUrl = $row['transaction_type'] === 'School Sale' ? 'print-receipt.php?cash_sale_id=' . (int) $row['record_id'] : 'print-receipt.php?payment_id=' . (int) $row['record_id'];
+            $allocationMismatch = (int) $row['allocation_mismatch'] === 1;
+            $typeTone = $row['transaction_type'] === 'School Sale' ? 'is-info' : 'is-neutral';
+          ?>
+            <tr>
+              <td><span class="payment-table-primary mgr-tabular"><?= htmlspecialchars($row['recorded_at']) ?></span></td>
+              <td class="payment-table-primary fw-semibold text-primary mgr-tabular"><?= htmlspecialchars($row['receipt']) ?></td>
+              <td>
+                <span class="payment-table-primary"><?= htmlspecialchars($row['full_name']) ?></span>
+                <small class="payment-table-secondary d-block mgr-tabular"><?= htmlspecialchars($row['student_number']) ?></small>
+              </td>
+              <td><span class="mgr-status-pill <?= $typeTone ?>"><?= htmlspecialchars($row['transaction_type']) ?></span></td>
+              <td class="payment-table-secondary"><?= htmlspecialchars($row['details'] ?: '—') ?></td>
+              <td>
+                <span class="payment-table-primary"><?= htmlspecialchars(trim(($row['academic_year'] ?: '') . ' ' . ($row['semester'] ?: '')) ?: '—') ?></span>
+                <small class="payment-table-secondary d-block"><?= htmlspecialchars($row['billing_type'] ?: '') ?></small>
+              </td>
+              <td class="payment-table-money">₱<?= number_format((float) $row['total'], 2) ?><?php if ($allocationMismatch): ?><small class="d-block text-danger mt-1"><span class="mgr-status-pill is-danger">Allocation mismatch</span><br>Header: ₱<?= number_format((float) $row['header_amount'], 2) ?><br>Allocated: ₱<?= number_format((float) $row['total'], 2) ?><br>Difference: ₱<?= number_format((float) $row['amount_difference'], 2) ?></small><?php endif; ?></td>
+              <td class="text-end">
+                <div class="payment-table-actions">
+                  <a class="btn btn-sm btn-outline-primary" title="Print receipt" aria-label="Print receipt" target="_blank" rel="noopener" href="<?= $receiptUrl ?>"><i class="ti ti-printer" aria-hidden="true"></i></a>
+                </div>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+
+    <div id="cashierHistoryMobile" class="mgr-mobile-cards" aria-label="Cashier transactions mobile list">
+      <?php if (!$rows): ?>
+        <div class="mgr-modal-empty">
+          <span class="mgr-modal-empty__icon"><i class="ti ti-receipt-off" aria-hidden="true"></i></span>
+          <h3>No Transactions Found</h3>
+          <p>No cashier transactions match the selected filters.</p>
+        </div>
+      <?php else: foreach ($rows as $row):
+        $receiptUrl = $row['transaction_type'] === 'School Sale' ? 'print-receipt.php?cash_sale_id=' . (int) $row['record_id'] : 'print-receipt.php?payment_id=' . (int) $row['record_id'];
+        $typeTone = $row['transaction_type'] === 'School Sale' ? 'is-info' : 'is-neutral';
+      ?>
+        <div class="mgr-mobile-card">
+          <div class="mgr-mobile-card__row">
+            <strong class="text-primary mgr-tabular"><?= htmlspecialchars($row['receipt']) ?></strong>
+            <span class="mgr-status-pill <?= $typeTone ?>"><?= htmlspecialchars($row['transaction_type']) ?></span>
+          </div>
+          <div class="fw-semibold mt-1"><?= htmlspecialchars($row['full_name']) ?> <small class="text-muted mgr-tabular">(<?= htmlspecialchars($row['student_number']) ?>)</small></div>
+          <div class="mgr-mobile-card__meta"><?= htmlspecialchars($row['recorded_at']) ?> · <?= htmlspecialchars($row['details'] ?: '—') ?></div>
+          <div class="mgr-mobile-card__row mt-2">
+            <strong class="mgr-tabular">₱ <?= number_format((float) $row['total'], 2) ?></strong>
+            <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="<?= $receiptUrl ?>">
+              <i class="ti ti-printer me-1" aria-hidden="true"></i>Receipt
+            </a>
+          </div>
+        </div>
+      <?php endforeach; endif; ?>
+    </div>
+  </section>
+
+  <div class="cashier-history-footer mt-3">
+    <p class="small text-muted mb-0">Page <?= $historyPage ?> of <?= $totalPages ?></p>
+    <?php $renderPagination('Transaction history pages, bottom'); ?>
+  </div>
+</main>
 <script>
 (()=>{const period=document.getElementById('historyPeriod'),month=document.getElementById('historyMonthWrap'),year=document.getElementById('historyYearWrap');function update(){month.classList.toggle('d-none',period.value!=='month');year.classList.toggle('d-none',!['month','year'].includes(period.value));}period.addEventListener('change',update);update();})();
 </script>
