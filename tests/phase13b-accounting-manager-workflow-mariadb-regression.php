@@ -294,7 +294,16 @@ try {
     $closingCapped = $closingSvc->listRecentDecisions(1);
     p13bAssert(count($closingCapped) === 1 && (int) $closingCapped[0]['closing_id'] === $closingNewerResolvedId, 'SchoolSalesDailyClosingService::listRecentDecisions caps at requested limit');
 
-    // 8. Static contract checks for all 4 Manager approval APIs
+    // 8. Static contract checks for all 4 Manager approval APIs & navbar bell notification reader
+    $bellNotifSrc = (string) file_get_contents(ROOT_PATH . '/includes/notifications.php');
+    p13bAssert(
+        str_contains($bellNotifSrc, "'accounting_manager'")
+        && str_contains($bellNotifSrc, "'cashier'")
+        && str_contains($bellNotifSrc, "'accounting_officer'")
+        && str_contains($bellNotifSrc, "'student'"),
+        'includes/notifications.php allows accounting_manager and cashier in navbar bell payment notifications'
+    );
+
     $readyApiSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/ready-to-bill.php');
     p13bAssert(
         str_contains($readyApiSrc, 'PaymentNotificationService')
@@ -302,9 +311,11 @@ try {
         && str_contains($readyApiSrc, 'notifyStaffWorkflowDecision(')
         && str_contains($readyApiSrc, 'mgr-bulk-submit:')
         && str_contains($readyApiSrc, 'off-bulk-decision:')
+        && str_contains($readyApiSrc, 'assignment_id')
+        && str_contains($readyApiSrc, ':a{$assignmentId}')
         && str_contains($readyApiSrc, '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php')
         && str_contains($readyApiSrc, '/modules/payment/pages/accounting/student-billing-invoicing.php'),
-        'ready-to-bill.php wires cross-portal Manager & Officer notifications with exact keys and URLs'
+        'ready-to-bill.php wires cross-portal Manager & Officer notifications and disambiguates return-assessment with assignment_id'
     );
 
     $corrApiSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/billing-corrections.php');
@@ -340,10 +351,12 @@ try {
         && str_contains($closingApiSrc, 'notifyStaffWorkflowDecision(')
         && str_contains($closingApiSrc, 'mgr-closing-escalate:')
         && str_contains($closingApiSrc, 'closing-resolved:')
+        && str_contains($closingApiSrc, '/modules/payment/pages/accounting/collection-reporting-integrated.php')
+        && str_contains($closingApiSrc, '/modules/payment/pages/cashier/payment-collection-portal.php?view=school-items')
         && str_contains($closingApiSrc, "'recent_decisions'")
         && str_contains($closingApiSrc, 'listRecentDecisions(')
         && str_contains($closingApiSrc, "paymentEffectivePermission(\$role, 'cashier.void.approve')"),
-        'school-sales-daily-closing.php wires notifications and Manager-guarded GET recent_decisions'
+        'school-sales-daily-closing.php wires notifications, routes Cashier to payment-collection-portal.php?view=school-items, and guards GET recent_decisions'
     );
 
     // =========================================================================

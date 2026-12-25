@@ -91,9 +91,13 @@ try{
                                 ?sprintf('Accounting Manager approved Bulk Billing Run #%d (Rev %d). Status: %s.',$runId,$rev,$runStatus!==''?$runStatus:'APPROVED_PENDING_POSTING')
                                 :sprintf('Accounting Manager returned Bulk Billing Run #%d (Rev %d) for correction.',$runId,$rev);
                         }
+                        $assignmentId=(int)($input['assignment_id']??0);
+                        $eventKey=$act==='return-assessment'
+                            ?"off-bulk-decision:{$runId}:{$act}:v{$rev}:a{$assignmentId}"
+                            :"off-bulk-decision:{$runId}:{$act}:v{$rev}";
                         $notifier->notifyStaffWorkflowDecision(
                             $officerId,
-                            "off-bulk-decision:{$runId}:{$act}:v{$rev}",
+                            $eventKey,
                             "Bulk Billing Run #{$runId} {$label}",
                             $remarksText,
                             '/modules/payment/pages/accounting/student-billing-invoicing.php'

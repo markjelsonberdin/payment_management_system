@@ -106,17 +106,22 @@ try {
                 if ($remarks === '') {
                     $remarks = "Accounting Manager resolved escalated cash closing #{$closingId}.";
                 }
-                $recipientIds = array_values(array_unique(array_filter([
-                    (int)($data['escalated_by'] ?? $data['verified_by'] ?? 0),
-                    (int)($data['cashier_user_id'] ?? 0),
-                ], static fn(int $id): bool => $id > 0)));
-                foreach ($recipientIds as $uid) {
+                $officerUid = (int)($data['escalated_by'] ?? $data['verified_by'] ?? 0);
+                $cashierUid = (int)($data['cashier_user_id'] ?? 0);
+                $recipientTargets = [];
+                if ($officerUid > 0) {
+                    $recipientTargets[$officerUid] = '/modules/payment/pages/accounting/collection-reporting-integrated.php';
+                }
+                if ($cashierUid > 0 && !isset($recipientTargets[$cashierUid])) {
+                    $recipientTargets[$cashierUid] = '/modules/payment/pages/cashier/payment-collection-portal.php?view=school-items';
+                }
+                foreach ($recipientTargets as $uid => $targetUrl) {
                     $notifier->notifyStaffWorkflowDecision(
                         $uid,
                         "closing-resolved:{$closingId}:u{$uid}",
                         "Cash Closing #{$closingId} Resolved",
                         $remarks,
-                        '/modules/payment/pages/accounting/collection-reporting-integrated.php'
+                        $targetUrl
                     );
                 }
             }

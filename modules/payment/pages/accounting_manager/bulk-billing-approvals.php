@@ -10,7 +10,7 @@ requirePaymentPermission('billing.bulk.approve');
 $pageTitle = 'Bulk Billing Approvals';
 $activeModule = 'payment';
 $activePage = 'accounting_manager/bulk-billing-approvals';
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=8'];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Financial Oversight', 'url' => BASE_URL . '/modules/payment/pages/accounting_manager/dashboard.php'],
