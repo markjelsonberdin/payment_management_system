@@ -20,7 +20,7 @@ $activeModule = 'payment';
 $activePage = 'accounting/student-billing-invoicing';
 $pageTitle = 'Student Billing & Invoicing';
 $extraHeadCss = [
-    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
+    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=8',
     BASE_URL . '/modules/payment/assets/css/ready-to-bill.css?v=2',
 ];
 $breadcrumbs = [
@@ -297,5 +297,5 @@ renderBreadcrumbs($breadcrumbs);
 </section>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=3"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=4"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

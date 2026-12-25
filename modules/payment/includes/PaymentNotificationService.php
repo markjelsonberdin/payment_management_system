@@ -81,4 +81,72 @@ final class PaymentNotificationService
             error_log('Staff bank match notification failed: ' . $e->getMessage());
         }
     }
+
+    /**
+     * Resolves active accounting_manager user IDs from Core DB and writes idempotent
+     * cross-portal notifications to Payment DB without throwing on failure.
+     */
+    public function notifyAccountingManagers(
+        string $eventKeyPrefix,
+        string $title,
+        string $body,
+        string $targetUrl,
+        ?PDO $corePdo = null
+    ): int {
+        try {
+            $prefix = trim($eventKeyPrefix);
+            if ($prefix === '') {
+                return 0;
+            }
+            $core = $corePdo ?? (function_exists('db') ? db() : null);
+            if (!$core instanceof PDO) {
+                return 0;
+            }
+            $stmt = $core->query("SELECT id FROM users WHERE role_key = 'accounting_manager' AND status = 'active' ORDER BY id ASC");
+            $ids = $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+            $sent = 0;
+            foreach ($ids as $rawId) {
+                $uid = (int) $rawId;
+                if ($uid > 0 && $this->notifyStaffWorkflowDecision($uid, $prefix . ':u' . $uid, $title, $body, $targetUrl)) {
+                    $sent++;
+                }
+            }
+            return $sent;
+        } catch (Throwable $e) {
+            error_log('Accounting manager notification failed: ' . $e->getMessage());
+            return 0;
+        }
+    }
+
+    /**
+     * Writes an idempotent workflow decision notification to a single staff recipient.
+     */
+    public function notifyStaffWorkflowDecision(
+        int $recipientUserId,
+        string $eventKey,
+        string $title,
+        string $body,
+        string $targetUrl
+    ): bool {
+        try {
+            $trimmedKey = trim($eventKey);
+            if ($recipientUserId <= 0 || $trimmedKey === '') {
+                return false;
+            }
+            $notice = $this->pdo->prepare(
+                'INSERT IGNORE INTO payment_notifications (recipient_user_id, event_key, title, body, target_url) VALUES (?, ?, ?, ?, ?)'
+            );
+            $notice->execute([
+                $recipientUserId,
+                mb_substr($trimmedKey, 0, 120, 'UTF-8'),
+                mb_substr(trim($title), 0, 140, 'UTF-8'),
+                mb_substr(trim($body), 0, 500, 'UTF-8'),
+                mb_substr(trim($targetUrl), 0, 255, 'UTF-8'),
+            ]);
+            return $notice->rowCount() === 1;
+        } catch (Throwable $e) {
+            error_log('Staff workflow decision notification failed: ' . $e->getMessage());
+            return false;
+        }
+    }
 }

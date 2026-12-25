@@ -2,7 +2,8 @@
  * Accounting Manager — Financial Oversight Dashboard
  * Retains native SMS2 palette (--sms-*) and MIS Admin rounded-card / 3px top-accent language.
  */
-.accounting-dashboard {
+.accounting-dashboard,
+.mgr-modal {
   --acct-navy: var(--sms-text-strong, #172943);
   --acct-blue: var(--sms-primary, #1e40af);
   --acct-green: var(--sms-success, #08734e);
@@ -15,7 +16,8 @@
   --acct-soft: var(--sms-surface-muted, color-mix(in srgb, var(--bs-primary, #1e40af) 6%, var(--bs-body-bg, #fff)));
   color: var(--acct-ink);
 }
-[data-theme="dark"] .accounting-dashboard {
+[data-theme="dark"] .accounting-dashboard,
+[data-theme="dark"] .mgr-modal {
   --acct-ink: var(--sms-text-strong, #f1f5f9);
   --acct-muted: var(--sms-text-muted, #94a3b8);
 }
@@ -103,6 +105,77 @@
   flex-wrap: wrap;
   align-items: center;
   gap: .5rem;
+}
+.mgr-pending-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .42rem .78rem;
+  border: 1px solid var(--acct-border);
+  border-radius: 999px;
+  background: var(--acct-panel);
+  color: var(--acct-ink);
+  font-size: .8rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.mgr-pending-pill:hover {
+  background: var(--acct-soft);
+  border-color: color-mix(in srgb, var(--acct-blue) 45%, var(--acct-border));
+  color: var(--acct-blue);
+}
+.mgr-pending-pill.has-pending {
+  color: var(--acct-blue);
+  background: color-mix(in srgb, var(--acct-blue) 10%, var(--acct-panel));
+  border-color: color-mix(in srgb, var(--acct-blue) 30%, var(--acct-border));
+}
+.mgr-expiry-soon {
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  padding: .12rem .46rem;
+  border-radius: 999px;
+  font-size: .66rem;
+  font-weight: 800;
+  letter-spacing: .02em;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--acct-warning) 86%, var(--acct-ink));
+  background: color-mix(in srgb, var(--acct-warning) 16%, var(--acct-panel));
+  border: 1px solid color-mix(in srgb, var(--acct-warning) 35%, var(--acct-border));
+}
+.mgr-modal-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem;
+  padding: .24rem;
+  margin-bottom: .9rem;
+  border: 1px solid var(--acct-border);
+  border-radius: .65rem;
+  background: var(--acct-soft);
+}
+.mgr-modal-tabs__btn {
+  border: 1px solid transparent;
+  border-radius: .48rem;
+  padding: .34rem .78rem;
+  background: transparent;
+  color: var(--acct-muted);
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.mgr-modal-tabs__btn:hover {
+  color: var(--acct-ink);
+}
+.mgr-modal-tabs__btn.is-active {
+  background: var(--acct-panel);
+  color: var(--acct-blue);
+  border-color: var(--acct-border);
+  box-shadow: 0 .1rem .3rem rgba(18, 45, 82, .06);
 }
 .accounting-dashboard__refresh-button {
   display: inline-flex;

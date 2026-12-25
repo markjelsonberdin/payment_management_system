@@ -158,6 +158,29 @@ final class CashierSaleVoidService
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
+    /** @return list<array<string,mixed>> */
+    public function listRecentDecisions(int $limit = 20): array
+    {
+        $limit = max(1, min(50, $limit));
+        $sql = "SELECT q.request_id, q.original_cash_sale_id, q.original_cash_sale_line_id,
+                       q.requesting_cashier_user_id, q.quantity_snapshot, q.unit_price_snapshot,
+                       q.refund_total, q.item_name_snapshot, q.variant_name_snapshot, q.reason, q.status,
+                       q.approved_by, q.approved_at, q.rejected_by, q.rejected_at,
+                       q.decision_note, q.executed_by, q.cashier_sale_void_id, q.executed_at,
+                       q.created_at, cs.receipt_number, cs.sold_at, v.refund_slip_number,
+                       s.student_number, s.full_name,
+                       COALESCE(q.executed_at, q.approved_at, q.rejected_at, q.created_at) AS decided_at
+                FROM cashier_sale_void_requests q
+                JOIN cash_sales cs ON cs.cash_sale_id = q.original_cash_sale_id
+                JOIN students s ON s.student_id = cs.student_id
+                LEFT JOIN cashier_sale_voids v ON v.cashier_sale_void_id = q.cashier_sale_void_id
+                WHERE q.status IN ('Approved','Rejected','Executed')
+                ORDER BY COALESCE(q.executed_at, q.approved_at, q.rejected_at, q.created_at) DESC, q.request_id DESC
+                LIMIT " . $limit;
+        $stmt = $this->pdo->query($sql);
+        return $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+    }
+
     /** @return array<string,mixed> */
     public function decide(int $requestId, int $managerId, bool $approve, string $note = '', array $actorContext = []): array
     {

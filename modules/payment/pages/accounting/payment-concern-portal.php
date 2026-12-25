@@ -95,7 +95,7 @@ $concernSafeError = PaymentSafeError::takeFlash('concern-portal');
 $pageTitle    = $isManagerReadOnly ? 'Payment Concerns Oversight' : 'Payment Concern Portal';
 $activeModule = 'payment';
 $activePage   = 'accounting/payment-concerns';
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=8'];
 $breadcrumbs  = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => $pageTitle, 'url' => null],
@@ -125,7 +125,28 @@ if (!$isManagerReadOnly && !isset($dbError)) {
 // Read-only Manager Oversight dataset (Phase 3B workflow overview + safe legacy fallback).
 $mgrOverviewRows = [];
 $mgrKpis = ['open' => 0, 'waiting_bank' => 0, 'manual_verification' => 0, 'overdue' => 0];
+$mgrOversight = ['sla_at_risk_count' => 0, 'on_duty_officers_available' => 0];
 if ($isManagerReadOnly && !isset($dbError)) {
+    try {
+        $mgrTblCheck = $pdo->prepare('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1');
+        $mgrTblCheck->execute(['payment_concern_sla_tracking']);
+        $hasSlaTbl = (bool) $mgrTblCheck->fetchColumn();
+        $mgrTblCheck->execute(['payment_concern_workflows']);
+        $hasWfTbl = (bool) $mgrTblCheck->fetchColumn();
+        if ($hasSlaTbl && $hasWfTbl) {
+            $mgrOversight['sla_at_risk_count'] = (int) $pdo->query(
+                "SELECT COUNT(*) FROM payment_concern_sla_tracking s INNER JOIN payment_concern_workflows w ON w.concern_id = s.concern_id WHERE w.workflow_status NOT IN ('Resolved','Rejected') AND s.completed_at IS NULL AND s.is_paused = 0 AND s.sla_due_at <= NOW()"
+            )->fetchColumn();
+        }
+        $mgrTblCheck->execute(['payment_concern_staff_availability']);
+        if ((bool) $mgrTblCheck->fetchColumn()) {
+            $mgrOversight['on_duty_officers_available'] = (int) $pdo->query(
+                "SELECT COUNT(*) FROM payment_concern_staff_availability WHERE role_key = 'accounting_officer' AND availability_status = 'Available'"
+            )->fetchColumn();
+        }
+    } catch (Throwable $e) {
+        error_log('Manager Payment Concerns read-only SLA/availability counters: ' . $e->getMessage());
+    }
     try {
         $wfService = new PaymentConcernWorkflowService($pdo);
         $wfOverview = $wfService->getQueueOverview(null, null);
@@ -271,6 +292,18 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             </div>
         </section>
     <?php else: ?>
+        <!-- Read-Only Oversight Summary Strip (SLA & On-Duty Officers) -->
+        <div class="mgr-reminders-meta mb-3" aria-label="Read-only SLA and officer availability oversight">
+            <span class="mgr-oversight-chip" id="mgrConcernSlaAtRiskChip">
+                <i class="ti ti-clock-exclamation text-danger" aria-hidden="true"></i>
+                <span>SLA At-Risk / Breached (&gt; 3 days): <strong class="mgr-tabular"><?= number_format($mgrOversight['sla_at_risk_count']) ?></strong></span>
+            </span>
+            <span class="mgr-oversight-chip" id="mgrConcernOnDutyOfficersChip">
+                <i class="ti ti-user-check text-success" aria-hidden="true"></i>
+                <span>On-Duty Officers Available: <strong class="mgr-tabular"><?= number_format($mgrOversight['on_duty_officers_available']) ?></strong></span>
+            </span>
+        </div>
+
         <!-- 2. 4 Compact SLA & Queue KPI Cards (3px top accent) -->
         <section class="mgr-kpi-4grid" aria-label="Payment concern SLA summary">
             <article class="accounting-kpi">

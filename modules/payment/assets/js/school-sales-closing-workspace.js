@@ -34,7 +34,8 @@
             SUBMITTED: 'bg-warning-subtle text-warning-emphasis',
             VERIFIED: 'bg-success-subtle text-success-emphasis',
             DISCREPANCY_ESCALATED: 'bg-danger',
-            DISCREPANCY_RESOLVED: 'bg-primary-subtle text-primary-emphasis'
+            DISCREPANCY_RESOLVED: 'bg-primary-subtle text-primary-emphasis',
+            RESOLVED: 'bg-primary-subtle text-primary-emphasis'
         };
         return '<span class="badge ' + (map[s] || 'bg-secondary') + '">' + esc(s) + '</span>';
     }
@@ -328,6 +329,51 @@
         const closingApi = managerApp.dataset.closingApi || '';
         const csrfRef = { token: managerApp.dataset.csrf || '' };
         const discBadge = document.getElementById('mgrBadgeDiscrepancies');
+        const tabButtons = Array.from(managerApp.querySelectorAll('[data-closing-tab]'));
+        let activeTab = 'escalated';
+        let recentCache = null;
+
+        const renderRecentDecisions = (rows) => {
+            const box = document.getElementById('managerCashClosingEscalationList');
+            if (!box) return;
+            if (!rows.length) {
+                box.innerHTML = '<div class="mgr-modal-empty"><span class="mgr-modal-empty__icon"><i class="ti ti-history" aria-hidden="true"></i></span><h3>No recent decisions</h3><p>No recently resolved escalated School Sales cash discrepancies yet.</p></div>';
+                return;
+            }
+            box.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Closing # &amp; Business Date</th><th class="text-end">Expected Cash</th><th class="text-end">Actual Cash</th><th class="text-end">Variance</th><th>Status</th><th>Manager Resolution Remarks</th></tr></thead><tbody>'
+                + rows.map((r) => '<tr>'
+                    + '<td class="fw-semibold mgr-tabular">#CL-' + esc(r.closing_id) + '<small class="d-block text-muted fw-normal">' + esc(r.business_date) + '</small></td>'
+                    + '<td class="text-end mgr-tabular">' + peso(r.expected_cash) + '</td>'
+                    + '<td class="text-end mgr-tabular">' + (r.actual_cash != null && r.actual_cash !== '' ? peso(r.actual_cash) : '—') + '</td>'
+                    + '<td class="text-end mgr-tabular">' + (r.variance_amount != null && r.variance_amount !== '' ? peso(r.variance_amount) : '—') + '</td>'
+                    + '<td>' + statusBadge(r.status) + '</td>'
+                    + '<td class="small"><div>' + esc(r.resolution_remarks || '—') + '</div><small class="d-block text-muted mgr-tabular">' + esc(r.resolved_at || r.updated_at || '—') + '</small></td>'
+                    + '</tr>').join('')
+                + '</tbody></table></div>';
+        };
+
+        const loadRecentDecisions = async (forceRefresh = false) => {
+            const box = document.getElementById('managerCashClosingEscalationList');
+            if (!box || !closingApi) return;
+            if (!forceRefresh && Array.isArray(recentCache)) {
+                renderRecentDecisions(recentCache);
+                return;
+            }
+            box.innerHTML = '<p class="text-muted small mb-0">Loading recent discrepancy resolutions…</p>';
+            try {
+                const data = await apiGet(closingApi + '?action=recent_decisions&limit=20');
+                recentCache = Array.isArray(data?.decisions) ? data.decisions : [];
+                if (activeTab === 'recent') renderRecentDecisions(recentCache);
+            } catch (err) {
+                if (activeTab === 'recent') {
+                    box.textContent = '';
+                    const p = document.createElement('p');
+                    p.className = 'text-danger small mb-0';
+                    p.appendChild(document.createTextNode(err.message));
+                    box.appendChild(p);
+                }
+            }
+        };
 
         const loadEscalations = async () => {
             const box = document.getElementById('managerCashClosingEscalationList');
@@ -335,6 +381,7 @@
             try {
                 const rows = await apiGet(closingApi + '?action=list&status=DISCREPANCY_ESCALATED&limit=25');
                 if (discBadge) discBadge.textContent = (rows ? rows.length : 0) + ' Escalated';
+                if (activeTab !== 'escalated') return;
                 if (!rows || !rows.length) {
                     box.innerHTML = '<div class="mgr-modal-empty"><span class="mgr-modal-empty__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span><h3>All caught up</h3><p>All caught up — no escalated School Sales cash discrepancies awaiting Manager decision.</p></div>';
                     return;
@@ -376,6 +423,7 @@
                                 closing_id: cid,
                                 resolution_remarks: notes
                             });
+                            recentCache = null;
                             notify('success', 'Discrepancy Resolved', 'Escalated Closing #' + cid + ' resolved and logged to append-only audit trail.');
                             await loadEscalations();
                         } catch (err) {
@@ -386,16 +434,36 @@
                     });
                 });
             } catch (err) {
-                box.textContent = '';
-                const p = document.createElement('p');
-                p.className = 'text-danger small mb-0';
-                p.appendChild(document.createTextNode(err.message));
-                box.appendChild(p);
+                if (activeTab === 'escalated') {
+                    box.textContent = '';
+                    const p = document.createElement('p');
+                    p.className = 'text-danger small mb-0';
+                    p.appendChild(document.createTextNode(err.message));
+                    box.appendChild(p);
+                }
             }
         };
 
+        const switchTab = (tab, forceRefresh = false) => {
+            activeTab = tab === 'recent' ? 'recent' : 'escalated';
+            tabButtons.forEach((btn) => {
+                const isActive = btn.dataset.closingTab === activeTab;
+                btn.classList.toggle('is-active', isActive);
+                btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            });
+            if (activeTab === 'recent') loadRecentDecisions(forceRefresh);
+            else loadEscalations();
+        };
+
+        tabButtons.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.closingTab, false)));
+
         const modal = document.getElementById('modalCashDiscrepancies');
-        if (modal) modal.addEventListener('shown.bs.modal', loadEscalations);
+        if (modal) {
+            modal.addEventListener('shown.bs.modal', () => {
+                recentCache = null;
+                switchTab(activeTab, true);
+            });
+        }
         loadEscalations();
     }
 })();

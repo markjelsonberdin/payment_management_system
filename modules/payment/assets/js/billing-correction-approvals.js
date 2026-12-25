@@ -5,13 +5,17 @@
   const list = document.getElementById('billingCorrectionApprovalList');
   const notice = document.getElementById('billingCorrectionApprovalNotice');
   const badge = document.getElementById('mgrBadgeCorrections');
+  const tabButtons = Array.from(app.querySelectorAll('[data-corr-tab]'));
   const moneyFmt = window.SMS2MoneyFormat || null;
   const popup = window.smsPopup || null;
+  let activeTab = 'pending';
+  let recentCache = null;
+
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const money = (value) => '₱' + (moneyFmt && typeof moneyFmt.formatDecimal === 'function' ? moneyFmt.formatDecimal(String(value ?? '0.00')) : String(value ?? '0.00'));
-  const notify = (type, msg) => {
+  const notify = (type, msg, title = 'Billing Corrections') => {
     const mapped = type === 'danger' ? 'error' : type;
-    if (popup && typeof popup.notify === 'function') popup.notify({ type: mapped, message: msg });
+    if (popup && typeof popup.notify === 'function') popup.notify({ type: mapped, title, message: msg });
     if (notice) {
       notice.textContent = msg;
       notice.className = 'small mb-2 ' + (mapped === 'error' ? 'text-danger' : mapped === 'warning' ? 'text-warning' : 'text-success');
@@ -36,7 +40,60 @@
     return body.data;
   };
 
-  const load = async () => {
+  const decisionStatusPill = (status) => {
+    const s = String(status || '');
+    const cls = s === 'Posted'
+      ? 'is-success'
+      : s === 'ApprovedPendingPosting'
+        ? 'is-info'
+        : s === 'Rejected'
+          ? 'is-danger'
+          : 'is-neutral';
+    return '<span class="mgr-status-pill ' + cls + '">' + esc(s || 'Unknown') + '</span>';
+  };
+
+  const renderRecent = (rows) => {
+    if (!rows.length) {
+      list.innerHTML = '<div class="mgr-modal-empty"><span class="mgr-modal-empty__icon"><i class="ti ti-history" aria-hidden="true"></i></span><h3>No recent decisions</h3><p>No recent OR-03 billing correction decisions have been recorded yet.</p></div>';
+      return;
+    }
+    const html = rows.map((r) => {
+      const deltaStr = String(r.requested_delta ?? '0.00');
+      const isNeg = deltaStr.trim().startsWith('-');
+      const decidedAt = r.decided_at || r.posted_at || r.created_at || '—';
+      const srcMod = r.source_module ? esc(r.source_module) + ' · ' : '';
+      const evRef = r.evidence_reference ? '<small class="d-block text-primary mt-1">Ref: ' + esc(r.evidence_reference) + '</small>' : '';
+      return '<tr>' +
+        '<td><strong>#BC-' + esc(r.correction_request_id) + '</strong><small class="d-block text-muted">' + srcMod + esc(decidedAt) + '</small></td>' +
+        '<td><strong>' + esc(r.full_name) + '</strong><small class="d-block text-muted mgr-tabular">' + esc(r.student_number) + '</small></td>' +
+        '<td>' + esc(r.fee_name_snapshot) + '</td>' +
+        '<td class="text-end mgr-tabular"><span class="text-muted text-decoration-line-through d-block small">' + money(r.original_amount) + '</span><span class="fw-bold d-block">' + money(r.requested_amount) + '</span><small class="d-block fw-semibold ' + (isNeg ? 'text-danger' : 'text-success') + '">' + (isNeg ? '' : '+') + money(r.requested_delta) + '</small></td>' +
+        '<td>' + decisionStatusPill(r.status) + '</td>' +
+        '<td class="text-wrap small" style="min-width:190px">' + esc(r.decision_reason || '—') + evRef + '</td>' +
+        '<td class="small">' + esc(r.approved_by_name || '—') + '<small class="d-block text-muted">Req: ' + esc(r.requested_by_name || '—') + '</small></td>' +
+        '</tr>';
+    }).join('');
+    list.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Request # &amp; Decided</th><th>Student Name &amp; ID</th><th>Billing Item</th><th class="text-end">Original vs Requested (Delta)</th><th>Status</th><th>Decision Remarks</th><th>Decided By</th></tr></thead><tbody>' + html + '</tbody></table></div>';
+  };
+
+  const loadRecent = async (forceRefresh = false) => {
+    if (!forceRefresh && Array.isArray(recentCache)) {
+      renderRecent(recentCache);
+      return;
+    }
+    list.innerHTML = '<p class="text-muted small mb-0">Loading recent OR-03 correction decisions…</p>';
+    try {
+      const data = await call('list_recent_decisions', { limit: 20 });
+      recentCache = Array.isArray(data?.decisions) ? data.decisions : [];
+      if (activeTab === 'recent') renderRecent(recentCache);
+    } catch (error) {
+      if (activeTab === 'recent') {
+        list.innerHTML = '<p class="text-danger small mb-0">' + esc(error.message) + '</p>';
+      }
+    }
+  };
+
+  const loadPending = async () => {
     list.innerHTML = '<p class="text-muted small mb-0">Loading OR-03 correction requests…</p>';
     try {
       const rows = await call('list_pending', { limit: 50 });
@@ -44,6 +101,7 @@
         const pendingCount = rows.filter((r) => r.status === 'PendingManagerReview').length;
         badge.textContent = `${pendingCount} Pending`;
       }
+      if (activeTab !== 'pending') return;
       if (!rows.length) {
         list.innerHTML = '<div class="mgr-modal-empty"><span class="mgr-modal-empty__icon"><i class="ti ti-circle-check" aria-hidden="true"></i></span><h3>All caught up</h3><p>All caught up — no pending items awaiting Manager decision.</p></div>';
         return;
@@ -101,11 +159,12 @@
             decision_reason: decisionReason,
             auto_post: decision === 'approve'
           });
+          recentCache = null;
           if (result.status === 'Posted') notify('success', `OR-03 adjustment #${id} approved and posted atomically.`);
           else if (result.status === 'ApprovedPendingPosting') notify('info', `OR-03 request #${id} approved; ready for posting.`);
           else if (result.status === 'Rejected') notify('info', `OR-03 request #${id} rejected. No financial record changed.`);
           else notify('warning', `OR-03 request #${id} became ${result.status}. No adjustment was posted.`);
-          await load();
+          await loadPending();
         } catch (error) {
           notify('error', error.message);
           button.disabled = false;
@@ -119,19 +178,40 @@
         button.disabled = true;
         try {
           const result = await call('post_adjustment', { correction_request_id: id });
+          recentCache = null;
           notify('success', `OR-03 adjustment #${id} posted (${result.status}).`);
-          await load();
+          await loadPending();
         } catch (error) {
           notify('error', error.message);
           button.disabled = false;
         }
       }));
     } catch (error) {
-      list.innerHTML = '<p class="text-danger small mb-0">' + esc(error.message) + '</p>';
+      if (activeTab === 'pending') {
+        list.innerHTML = '<p class="text-danger small mb-0">' + esc(error.message) + '</p>';
+      }
     }
   };
 
+  const switchTab = (tab, forceRefresh = false) => {
+    activeTab = tab === 'recent' ? 'recent' : 'pending';
+    tabButtons.forEach((btn) => {
+      const isActive = btn.dataset.corrTab === activeTab;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    if (activeTab === 'recent') loadRecent(forceRefresh);
+    else loadPending();
+  };
+
+  tabButtons.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.corrTab, false)));
+
   const modal = document.getElementById('modalBillingCorrections');
-  if (modal) modal.addEventListener('shown.bs.modal', load);
-  load();
+  if (modal) {
+    modal.addEventListener('shown.bs.modal', () => {
+      recentCache = null;
+      switchTab(activeTab, true);
+    });
+  }
+  loadPending();
 })();
