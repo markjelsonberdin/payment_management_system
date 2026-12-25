@@ -480,6 +480,20 @@ final class BillingCorrectionRequestService
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function listRecentDecisions(int $limit = 20): array
+    {
+        $limit = max(1, min(50, $limit));
+        $q = $this->pdo->query(
+            "SELECT r.*, s.student_number, s.full_name
+             FROM billing_correction_requests r
+             JOIN students s ON s.student_id = r.student_id
+             WHERE r.status IN ('ApprovedPendingPosting','Posted','Rejected')
+             ORDER BY COALESCE(r.decided_at, r.created_at) DESC, r.correction_request_id DESC
+             LIMIT " . $limit
+        );
+        return $q ? $q->fetchAll(PDO::FETCH_ASSOC) : [];
+    }
+
     public function detail(int $requestId): array
     {
         $q = $this->pdo->prepare('SELECT * FROM billing_correction_requests WHERE correction_request_id = ?');

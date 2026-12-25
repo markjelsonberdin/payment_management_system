@@ -15,6 +15,7 @@ header('Cache-Control: no-store');
 
 require_once __DIR__ . '/../../database/db_connect.php';
 require_once __DIR__ . '/../../includes/SchoolSalesDailyClosingService.php';
+require_once __DIR__ . '/../../includes/PaymentNotificationService.php';
 
 function ssCloseRespond(array $body, int $status = 200): never
 {
@@ -30,11 +31,18 @@ try {
     $svc = new SchoolSalesDailyClosingService($pdo);
 
     if ($method === 'GET') {
+        $action = (string)($_GET['action'] ?? 'list');
+        if ($action === 'recent_decisions') {
+            if (!paymentEffectivePermission($role, 'cashier.void.approve')) {
+                smsLogAccessDenied('School Sales closing recent decisions denied');
+                ssCloseRespond(['ok' => false, 'error' => 'FORBIDDEN', 'message' => 'Accounting Manager authority is required.'], 403);
+            }
+            ssCloseRespond(['ok' => true, 'data' => ['decisions' => $svc->listRecentDecisions((int)($_GET['limit'] ?? 20))]]);
+        }
         if (!paymentEffectivePermission($role, 'payment.school_sales') && !paymentEffectivePermission($role, 'payment.reconciliation.view') && !paymentEffectivePermission($role, 'cashier.void.approve') && !paymentEffectivePermission($role, 'report.view')) {
             smsLogAccessDenied('School Sales closing list denied');
             ssCloseRespond(['ok' => false, 'error' => 'FORBIDDEN'], 403);
         }
-        $action = (string)($_GET['action'] ?? 'list');
         $data = match ($action) {
             'list' => $svc->listClosings(isset($_GET['status']) ? (string)$_GET['status'] : null, (int)($_GET['limit'] ?? 50)),
             'detail' => $svc->detail((int)($_GET['closing_id'] ?? 0)),
@@ -72,6 +80,50 @@ try {
         default => throw new SchoolSalesClosingException('UNKNOWN_ACTION', 'Unknown daily closing action.', 404),
     };
     logActivity('school_sales_closing_' . $action, 'School Sales daily closing ' . $action, 'payment');
+    if (($action === 'verify_closing' && !empty($input['escalate_to_manager'])) || $action === 'resolve_discrepancy') {
+        try {
+            $notifier = new PaymentNotificationService($pdo);
+            $closingId = (int)($data['closing_id'] ?? $input['closing_id'] ?? 0);
+            if ($action === 'verify_closing' && !empty($input['escalate_to_manager']) && $closingId > 0) {
+                $bDate = (string)($data['business_date'] ?? '');
+                $variance = (string)($data['variance_amount'] ?? '0.00');
+                $reason = trim((string)($data['escalation_reason'] ?? $input['verification_remarks'] ?? ''));
+                $body = sprintf(
+                    'Daily cash closing #%d (%s) was escalated with variance PHP %s.%s',
+                    $closingId,
+                    $bDate !== '' ? $bDate : 'N/A',
+                    $variance,
+                    $reason !== '' ? ' Reason: ' . $reason : ''
+                );
+                $notifier->notifyAccountingManagers(
+                    "mgr-closing-escalate:{$closingId}",
+                    "Cash Closing #{$closingId} Escalated",
+                    $body,
+                    '/modules/payment/pages/accounting_manager/dashboard.php#managerTaskReminders'
+                );
+            } elseif ($action === 'resolve_discrepancy' && $closingId > 0) {
+                $remarks = trim((string)($data['resolution_remarks'] ?? $input['resolution_remarks'] ?? ''));
+                if ($remarks === '') {
+                    $remarks = "Accounting Manager resolved escalated cash closing #{$closingId}.";
+                }
+                $recipientIds = array_values(array_unique(array_filter([
+                    (int)($data['escalated_by'] ?? $data['verified_by'] ?? 0),
+                    (int)($data['cashier_user_id'] ?? 0),
+                ], static fn(int $id): bool => $id > 0)));
+                foreach ($recipientIds as $uid) {
+                    $notifier->notifyStaffWorkflowDecision(
+                        $uid,
+                        "closing-resolved:{$closingId}:u{$uid}",
+                        "Cash Closing #{$closingId} Resolved",
+                        $remarks,
+                        '/modules/payment/pages/accounting/collection-reporting-integrated.php'
+                    );
+                }
+            }
+        } catch (Throwable $notifyErr) {
+            error_log('School Sales daily closing notification failed: ' . $notifyErr->getMessage());
+        }
+    }
     ssCloseRespond(['ok' => true, 'data' => $data, 'csrf_token' => generateCsrfToken()]);
 } catch (SchoolSalesClosingException $e) {
     ssCloseRespond(['ok' => false, 'error' => $e->errorCode, 'message' => $e->getMessage()], $e->httpStatus);

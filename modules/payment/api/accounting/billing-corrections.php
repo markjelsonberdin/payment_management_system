@@ -7,6 +7,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 require_once __DIR__ . '/../../database/db_connect.php';
 require_once __DIR__ . '/../../includes/BillingCorrectionRequestService.php';
+require_once __DIR__ . '/../../includes/PaymentNotificationService.php';
 
 function billingCorrectionRespond(array $body, int $status = 200): never
 {
@@ -43,7 +44,7 @@ try {
         smsLogAccessDenied('OR-03 correction request denied');
         billingCorrectionRespond(['ok' => false, 'error' => 'CORRECTION_REQUEST_FORBIDDEN', 'message' => 'Accounting Officer correction-request authority is required.'], 403);
     }
-    if (in_array($action, ['list_pending', 'decide', 'post_adjustment'], true)) {
+    if (in_array($action, ['list_pending', 'list_recent_decisions', 'decide', 'post_adjustment'], true)) {
         $perm = $action === 'list_pending' ? 'billing.correction.view' : 'billing.correction.approve';
         if (!paymentEffectivePermission($role, $perm)) {
             smsLogAccessDenied('OR-03 Manager action denied: ' . $action);
@@ -65,6 +66,7 @@ try {
             isset($input['evidence_content_hash']) ? (string)$input['evidence_content_hash'] : null
         ),
         'list_pending' => $service->listPending((int)($input['limit'] ?? 50)),
+        'list_recent_decisions' => ['decisions' => $service->listRecentDecisions((int)($input['limit'] ?? 20))],
         'decide' => !empty($input['auto_post'])
             ? $service->decideAndPost(
                 (int)($input['correction_request_id'] ?? 0),
@@ -90,6 +92,70 @@ try {
 
     if (in_array($action, ['request_amount_change', 'decide', 'post_adjustment'], true)) {
         logActivity('billing_correction_' . $action, 'OR-03 correction workflow action ' . $action, 'payment');
+        try {
+            $notifier = new PaymentNotificationService($pdo);
+            $reqId = (int)($data['correction_request_id'] ?? $input['correction_request_id'] ?? 0);
+            if ($action === 'request_amount_change' && $reqId > 0) {
+                $actorLabel = trim((string)($data['requested_by_name'] ?? getCurrentUserName() ?? 'Accounting Officer'));
+                $feeName = trim((string)($data['fee_name_snapshot'] ?? 'Billing Item'));
+                $origAmt = (string)($data['original_amount'] ?? '0.00');
+                $reqAmt = (string)($data['requested_amount'] ?? '0.00');
+                $evRef = trim((string)($data['evidence_reference'] ?? $input['evidence_reference'] ?? 'N/A'));
+                $body = sprintf(
+                    '%s requested Billing Correction #%d (%s: PHP %s -> PHP %s). Ref: %s.',
+                    $actorLabel !== '' ? $actorLabel : 'Accounting Officer',
+                    $reqId,
+                    $feeName !== '' ? $feeName : 'Billing Item',
+                    $origAmt,
+                    $reqAmt,
+                    $evRef !== '' ? $evRef : 'N/A'
+                );
+                $notifier->notifyAccountingManagers(
+                    "mgr-corr-submit:{$reqId}",
+                    "Billing Correction #{$reqId} Pending",
+                    $body,
+                    '/modules/payment/pages/accounting_manager/dashboard.php#managerTaskReminders'
+                );
+            } elseif (in_array($action, ['decide', 'post_adjustment'], true) && $reqId > 0) {
+                $officerId = (int)($data['requested_by'] ?? 0);
+                if ($officerId <= 0) {
+                    $qOfficer = $pdo->prepare('SELECT requested_by FROM billing_correction_requests WHERE correction_request_id = ? LIMIT 1');
+                    $qOfficer->execute([$reqId]);
+                    $officerId = (int)$qOfficer->fetchColumn();
+                }
+                if ($officerId > 0) {
+                    $status = (string)($data['status'] ?? '');
+                    if ($action === 'post_adjustment') {
+                        $decision = 'Posted';
+                        $decisionReason = trim((string)($data['decision_reason'] ?? ''));
+                        if ($decisionReason === '') {
+                            $decisionReason = "Approved Billing Correction #{$reqId} was posted to the ledger.";
+                        }
+                    } else {
+                        $decision = match ($status) {
+                            'Posted' => 'Posted',
+                            'ApprovedPendingPosting' => 'Approved',
+                            'Rejected' => 'Rejected',
+                            'Stale' => 'Stale',
+                            default => ucfirst(strtolower(trim((string)($input['decision'] ?? 'Decided')))),
+                        };
+                        $decisionReason = trim((string)($data['decision_reason'] ?? $input['decision_reason'] ?? ''));
+                        if ($decisionReason === '') {
+                            $decisionReason = "Billing Correction #{$reqId} status updated to {$decision}.";
+                        }
+                    }
+                    $notifier->notifyStaffWorkflowDecision(
+                        $officerId,
+                        "off-corr-decision:{$reqId}:{$decision}",
+                        "Billing Correction #{$reqId} {$decision}",
+                        $decisionReason,
+                        '/modules/payment/pages/accounting/student-billing-invoicing.php'
+                    );
+                }
+            }
+        } catch (Throwable $notifyErr) {
+            error_log('Billing correction notification failed: ' . $notifyErr->getMessage());
+        }
     }
     billingCorrectionRespond(['ok' => true, 'data' => $data, 'csrf_token' => generateCsrfToken()]);
 } catch (BillingCorrectionWorkflowException $e) {

@@ -4,6 +4,7 @@ require_once __DIR__.'/../../../../config/config.php';
 require_once ROOT_PATH.'/includes/authentication.php';
 require_once __DIR__.'/../../includes/billing/ready/ReadyBillingFactory.php';
 require_once __DIR__.'/../../includes/billing/ready/ReadyBillingApiController.php';
+require_once __DIR__.'/../../includes/PaymentNotificationService.php';
 header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
 $cid=PublishedBillingCorrelationId::generate();header('X-Correlation-ID: '.$cid);
 try{
@@ -39,6 +40,70 @@ try{
             logActivity('ready_billing_read','Ready billing; action='.$act.'; correlation='.$cid,'payment');
         elseif(in_array($act,['confirm','submit','resubmit','cancel','approve','return-run','return-assessment','process','hold'],true))
             logActivity('ready_billing_'.$act,'Ready billing mutation; action='.$act.'; correlation='.$cid,'payment');
+        if($method==='POST' && is_array($r['body']['data']??null)){
+            try{
+                $runData=$r['body']['data'];
+                $runId=(int)($runData['run_id']??$input['run_id']??0);
+                $rev=max(1,(int)($runData['revision_no']??1));
+                $runStatus=(string)($runData['status']??'');
+                $notifier=new PaymentNotificationService($pdo);
+                if(
+                    in_array($act,['submit','resubmit'],true)
+                    || ($act==='confirm' && $runStatus==='SUBMITTED')
+                ){
+                    if($runId>0){
+                        $actorLabel=trim((string)($runData['submitted_by_name_snapshot']??getCurrentUserName()??'Accounting Officer'));
+                        $included=(int)($runData['summary']['included_count']??0);
+                        $totalAmount=(string)($runData['summary']['total_amount']??'');
+                        $actionWord=$act==='resubmit'?'resubmitted':'submitted';
+                        $body=sprintf(
+                            '%s %s Bulk Billing Run #%d (Rev %d%s%s) for Accounting Manager approval.',
+                            $actorLabel!==''?$actorLabel:'Accounting Officer',
+                            $actionWord,
+                            $runId,
+                            $rev,
+                            $included>0?', '.$included.' student(s)':'',
+                            $totalAmount!==''?', PHP '.$totalAmount:''
+                        );
+                        $notifier->notifyAccountingManagers(
+                            "mgr-bulk-submit:{$runId}:v{$rev}",
+                            "Bulk Billing Run #{$runId} Submitted",
+                            $body,
+                            '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php'
+                        );
+                    }
+                }elseif(in_array($act,['approve','return-run','return-assessment'],true)){
+                    $officerId=(int)($runData['submitted_by']??$runData['actor_id']??0);
+                    if($runId>0 && $officerId<=0){
+                        $qOfficer=$pdo->prepare('SELECT COALESCE(submitted_by, actor_id) FROM ready_billing_runs WHERE run_id = ? LIMIT 1');
+                        $qOfficer->execute([$runId]);
+                        $officerId=(int)$qOfficer->fetchColumn();
+                    }
+                    if($runId>0 && $officerId>0){
+                        $label=match($act){
+                            'approve'=>$runStatus==='POSTED'?'Approved & Posted':'Approved',
+                            'return-run'=>'Returned for Correction',
+                            'return-assessment'=>'Assessment Returned for Correction',
+                        };
+                        $remarksText=trim((string)($input['remarks']??$runData['return_remarks']??''));
+                        if($remarksText===''){
+                            $remarksText=$act==='approve'
+                                ?sprintf('Accounting Manager approved Bulk Billing Run #%d (Rev %d). Status: %s.',$runId,$rev,$runStatus!==''?$runStatus:'APPROVED_PENDING_POSTING')
+                                :sprintf('Accounting Manager returned Bulk Billing Run #%d (Rev %d) for correction.',$runId,$rev);
+                        }
+                        $notifier->notifyStaffWorkflowDecision(
+                            $officerId,
+                            "off-bulk-decision:{$runId}:{$act}:v{$rev}",
+                            "Bulk Billing Run #{$runId} {$label}",
+                            $remarksText,
+                            '/modules/payment/pages/accounting/student-billing-invoicing.php'
+                        );
+                    }
+                }
+            }catch(Throwable $notifyErr){
+                error_log('Ready billing notification failed: '.$notifyErr->getMessage());
+            }
+        }
     }
     http_response_code($r['status']);echo json_encode($r['body'],JSON_INVALID_UTF8_SUBSTITUTE|JSON_THROW_ON_ERROR);
 }catch(PublishedBillingException $e){

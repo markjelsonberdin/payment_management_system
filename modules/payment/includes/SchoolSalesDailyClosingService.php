@@ -376,6 +376,18 @@ final class SchoolSalesDailyClosingService
         return $q->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public function listRecentDecisions(int $limit = 20): array
+    {
+        $limit = max(1, min(50, $limit));
+        $q = $this->pdo->query(
+            "SELECT * FROM school_sales_daily_closings
+             WHERE status = 'RESOLVED'
+             ORDER BY COALESCE(resolved_at, updated_at, created_at) DESC, closing_id DESC
+             LIMIT " . $limit
+        );
+        return $q ? $q->fetchAll(PDO::FETCH_ASSOC) : [];
+    }
+
     private function computeDayTotalsCentavos(string $businessDate, int $cashierId): array
     {
         $start = $businessDate . ' 00:00:00';
