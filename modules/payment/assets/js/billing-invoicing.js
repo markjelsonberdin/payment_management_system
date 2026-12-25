@@ -25,6 +25,52 @@
     const termLabel = t => E(t.ay_code) + ' · ' + (t.semester_type === '1st' ? '1st semester' : '2nd semester');
     const scope = () => ({tab: state.tab, operation: state.operation, joined_since: $('rbSince').value, search: $('rbSearch').value.trim()});
 
+    function formatExpiryCountdown(expiresAt) {
+        if (!expiresAt) return null;
+        const raw = String(expiresAt).trim();
+        if (!raw) return null;
+        const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?$/.test(raw)
+            ? raw.replace(' ', 'T') + '+08:00'
+            : raw;
+        const targetMs = Date.parse(normalized);
+        if (!Number.isFinite(targetMs)) return null;
+        const diffMs = targetMs - Date.now();
+        if (diffMs <= 0) {
+            return { label: 'Expired', soon: true, expired: true };
+        }
+        const totalMinutes = Math.floor(diffMs / 60000);
+        const totalHours = Math.floor(totalMinutes / 60);
+        if (totalHours < 24) {
+            const mins = totalMinutes % 60;
+            const label = totalHours < 1 ? '< 1h left' : `${totalHours}h ${mins}m left`;
+            return { label, soon: true, expired: false };
+        }
+        const days = Math.floor(totalHours / 24);
+        const remHours = totalHours % 24;
+        return {
+            label: `${days}d ${remHours}h left`,
+            soon: totalHours <= 48,
+            expired: false
+        };
+    }
+
+    function renderRunExpiryHtml(runStatus, expiresAt) {
+        const st = String(runStatus || '').toUpperCase();
+        const isAwaitingManager = st === 'SUBMITTED' || st === 'RESUBMITTED';
+        if (isAwaitingManager && expiresAt) {
+            const cd = formatExpiryCountdown(expiresAt);
+            if (cd) {
+                const text = cd.expired
+                    ? 'Awaiting Manager · Expired'
+                    : `Awaiting Manager · expires in ${cd.label.replace(/ left$/, '')}`;
+                return cd.soon
+                    ? `<br><span class="mgr-expiry-soon" title="${E(expiresAt)}">${E(text)}</span>`
+                    : `<br><small class="text-muted" title="${E(expiresAt)}">${E(text)}</small>`;
+            }
+        }
+        return expiresAt ? `<br><small class="text-muted">Exp: ${E(expiresAt)}</small>` : '';
+    }
+
     async function api(action, input = {}, method = 'POST') {
         const options = {method, credentials: 'same-origin', headers: {'Accept': 'application/json'}};
         let url = app.dataset.api;
@@ -172,6 +218,7 @@
                 const canCancel = canWrite && ['DRAFT', 'SUBMITTED', 'RETURNED_FOR_CORRECTION', 'RESUBMITTED'].includes(r.status);
                 const canPost = canWrite && ['APPROVED_PENDING_POSTING', 'POSTING_FAILED'].includes(r.status);
                 const canResubmit = canWrite && ['RETURNED_FOR_CORRECTION', 'EXPIRED', 'DRAFT'].includes(r.status);
+                const expiryHtml = renderRunExpiryHtml(r.status, r.expires_at);
                 html += `<tr>
                     <td><strong>#${r.run_id}</strong>${r.parent_run_id ? `<br><small class="text-muted">Supplemental of #${r.parent_run_id}</small>` : ''}</td>
                     <td><span class="rb-tag">${E(r.status)}</span>${r.return_remarks ? `<br><small class="text-danger">${E(r.return_remarks)}</small>` : ''}</td>
@@ -179,7 +226,7 @@
                     <td>${E(r.operation)}</td>
                     <td class="text-end">${s.included_count ?? '—'} / ${s.total_students ?? '—'}</td>
                     <td class="text-end">${s.total_amount !== undefined ? amount(s.total_amount) : '—'}</td>
-                    <td><small>${E(r.submitted_at || r.created_at || '—')}${r.expires_at ? '<br>Exp: ' + E(r.expires_at) : ''}</small></td>
+                    <td><small>${E(r.submitted_at || r.created_at || '—')}</small>${expiryHtml}</td>
                     <td class="text-end">
                         <button type="button" class="btn btn-outline-primary btn-sm" data-run-view="${r.run_id}">Inspect</button>
                         ${canPost ? `<button type="button" class="btn btn-primary btn-sm ms-1" data-run-post="${r.run_id}">Post</button>` : ''}
@@ -210,8 +257,10 @@
             const breakdown = (s.fee_breakdown || []).map(b => `<li>${E(b.group_name)} — ${E(b.breakdown_name)} (${b.student_count} students): <strong>${amount(b.amount)}</strong></li>`).join('') || '<li>No fee lines</li>';
             const dups = (d.duplicate_report || []).map(x => `<li>${E(x.full_name)} (${E(x.student_number)}): ${E(x.duplicate_reason)}</li>`).join('') || '<li>No duplicates detected.</li>';
             const returned = (d.assignments || []).filter(a => a.status === 'Returned').map(a => `<li class="text-danger">${E(a.student.full_name)} (${E(a.student.student_number)}): ${E(a.return_remarks)}</li>`).join('');
+            const inspectExpiryHtml = renderRunExpiryHtml(d.status, d.expires_at).replace(/^<br>/, '');
             open(`Bulk Billing Run #${d.run_id} (${d.status})`, `
                 <p><strong>Revision:</strong> v${d.revision_no} · <strong>Total:</strong> ${s.total_amount !== undefined ? amount(s.total_amount) : '—'} · <strong>Included:</strong> ${s.included_count ?? 0} · <strong>Held:</strong> ${d.counts.Held} · <strong>Billed:</strong> ${d.counts.Billed}</p>
+                ${inspectExpiryHtml ? `<p class="mb-2">${inspectExpiryHtml}</p>` : ''}
                 ${d.return_remarks ? `<p class="rb-error"><strong>Manager Return Remarks:</strong> ${E(d.return_remarks)}</p>` : ''}
                 ${returned ? `<h3 class="h6 mt-3">Returned Individual Assessments</h3><ul>${returned}</ul>` : ''}
                 <h3 class="h6 mt-3">Fee Breakdown</h3><ul>${breakdown}</ul>

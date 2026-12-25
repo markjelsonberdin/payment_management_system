@@ -5,6 +5,7 @@ declare(strict_types=1);
  * Phase 13B Live MariaDB 11.8.8 Regression Test:
  * - Task 1: Cross-Portal Staff Notification Helpers (PaymentNotificationService)
  * - Task 2: Manager Approval Recent Decisions History & Cross-Portal Notification Wiring
+ * - Task 4: Synced 7-Day Bulk Billing Expiry Countdown (OR-05) & Unified CI Gate Registration
  *
  * Runs strictly on disposable schemas `p13b_core_test` and `p13b_pay_test` (dropped in finally).
  */
@@ -516,6 +517,38 @@ try {
         (bool) preg_match('/\.accounting-dashboard\s*,\s*\.mgr-modal\s*\{[^}]*--acct-panel\s*:/s', $dashCss)
         && (bool) preg_match('/\[data-theme="dark"\]\s+\.accounting-dashboard\s*,\s*\[data-theme="dark"\]\s+\.mgr-modal\s*\{[^}]*--acct-ink\s*:/s', $dashCss),
         'accounting-admin-dashboard.css scopes --acct-* custom properties to reparented .mgr-modal in both light and dark modes'
+    );
+
+    // =========================================================================
+    // Task 4: Synced 7-Day Bulk Billing Expiry Countdown (OR-05) & CI Gate
+    // =========================================================================
+    $bulkPhp = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_manager/bulk-billing-approvals.php');
+    $billJs = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/billing-invoicing.js');
+    $gatePhp = (string) file_get_contents(ROOT_PATH . '/scripts/run-phase-gate.php');
+
+    p13bAssert(
+        str_contains($bulkPhp, 'function formatExpiryCountdown(')
+        && str_contains($bulkPhp, '+08:00')
+        && (bool) preg_match('/totalHours\s*<=\s*48/', $bulkPhp)
+        && str_contains($bulkPhp, 'mgr-expiry-soon')
+        && str_contains($bulkPhp, '<td>${expiryBadgeHtml}</td>')
+        && str_contains($bulkPhp, 'mgr-mobile-card__meta mt-0">${s.included_count ?? \'—\'} / ${s.held_count ?? 0} · ${expiryBadgeHtml}</div>'),
+        'bulk-billing-approvals.php defines formatExpiryCountdown (+08:00, <= 48h threshold) and renders mgr-expiry-soon in both desktop and mobile cards'
+    );
+
+    p13bAssert(
+        str_contains($billJs, 'function formatExpiryCountdown(')
+        && str_contains($billJs, '+08:00')
+        && (bool) preg_match('/totalHours\s*<=\s*48/', $billJs)
+        && str_contains($billJs, 'Awaiting Manager')
+        && str_contains($billJs, 'mgr-expiry-soon')
+        && !preg_match('/\bparseFloat\s*\(|\.toFixed\s*\(/', $billJs),
+        'billing-invoicing.js defines formatExpiryCountdown (+08:00, <= 48h threshold), renders Awaiting Manager with mgr-expiry-soon, and has zero float money ops'
+    );
+
+    p13bAssert(
+        str_contains($gatePhp, "'tests/phase13b-accounting-manager-workflow-mariadb-regression.php'"),
+        'scripts/run-phase-gate.php registers tests/phase13b-accounting-manager-workflow-mariadb-regression.php'
     );
 
     echo "\nPhase 13B Summary: {$pass} passed.\n";

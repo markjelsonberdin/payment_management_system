@@ -247,6 +247,54 @@ renderBreadcrumbs($breadcrumbs);
         return `<span class="mgr-status-pill ${cls}">${esc(label)}${extraLabel ? ' · ' + esc(extraLabel) : ''}</span>`;
     }
 
+    function formatExpiryCountdown(expiresAt) {
+        if (!expiresAt) return null;
+        const raw = String(expiresAt).trim();
+        if (!raw) return null;
+        const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?$/.test(raw)
+            ? raw.replace(' ', 'T') + '+08:00'
+            : raw;
+        const targetMs = Date.parse(normalized);
+        if (!Number.isFinite(targetMs)) return null;
+        const diffMs = targetMs - Date.now();
+        if (diffMs <= 0) {
+            return { label: 'Expired', soon: true, expired: true };
+        }
+        const totalMinutes = Math.floor(diffMs / 60000);
+        const totalHours = Math.floor(totalMinutes / 60);
+        if (totalHours < 24) {
+            const mins = totalMinutes % 60;
+            const label = totalHours < 1 ? '< 1h left' : `${totalHours}h ${mins}m left`;
+            return { label, soon: true, expired: false };
+        }
+        const days = Math.floor(totalHours / 24);
+        const remHours = totalHours % 24;
+        return {
+            label: `${days}d ${remHours}h left`,
+            soon: totalHours <= 48,
+            expired: false
+        };
+    }
+
+    function renderExpiryBadge(runStatus, expiresAt) {
+        const st = String(runStatus || '').toUpperCase();
+        if (st === 'POSTED') {
+            return '<small class="text-muted">Completed</small>';
+        }
+        if ((st === 'SUBMITTED' || st === 'RESUBMITTED') && expiresAt) {
+            const cd = formatExpiryCountdown(expiresAt);
+            if (cd) {
+                const titleAttr = ` title="${esc(expiresAt)}"`;
+                if (cd.soon) {
+                    const text = cd.expired ? 'Expired' : `expires in ${cd.label.replace(/ left$/, '')}`;
+                    return `<span class="mgr-expiry-soon"${titleAttr}><i class="ti ti-clock-exclamation" aria-hidden="true"></i>${esc(text)}</span>`;
+                }
+                return `<small class="text-muted"${titleAttr}>${esc(cd.label)}</small>`;
+            }
+        }
+        return `<small class="text-muted">${esc(expiresAt || '—')}</small>`;
+    }
+
     async function apiGet(action, params = {}) {
         const res = await fetch(endpoint + '?' + new URLSearchParams({ action, ...params }), {
             method: 'GET', credentials: 'same-origin', headers: { 'Accept': 'application/json' }
@@ -326,7 +374,7 @@ renderBreadcrumbs($breadcrumbs);
             const btnClass = isSelected ? 'btn-primary' : (isActionable ? 'btn-outline-primary' : 'btn-outline-secondary');
             const termLabel = (run.ay_code || '') + (run.semester_type ? ' · ' + run.semester_type : '');
             const submitter = run.submitted_by_name_snapshot || ('User #' + (run.submitted_by || run.actor_id));
-            const expiresText = String(run.status || '').toUpperCase() === 'POSTED' ? 'Completed' : (run.expires_at || '—');
+            const expiryBadgeHtml = renderExpiryBadge(run.status, run.expires_at);
 
             const tr = document.createElement('tr');
             if (isSelected) tr.className = 'mgr-table-row-active';
@@ -342,7 +390,7 @@ renderBreadcrumbs($breadcrumbs);
                 <td>${esc(submitter)}</td>
                 <td class="text-end mgr-tabular">${s.included_count ?? '—'} / ${s.held_count ?? 0}</td>
                 <td class="text-end fw-semibold mgr-tabular">${fmt(s.total_amount)}</td>
-                <td><small class="text-muted">${esc(expiresText)}</small></td>
+                <td>${expiryBadgeHtml}</td>
                 <td class="text-end">
                     <button type="button" class="btn ${btnClass} btn-sm" data-inspect="${Number(run.run_id)}">${btnLabel}</button>
                 </td>
@@ -364,7 +412,7 @@ renderBreadcrumbs($breadcrumbs);
                     <div class="mgr-mobile-card__row mt-2">
                         <div>
                             <div class="fw-bold mgr-tabular">${fmt(s.total_amount)}</div>
-                            <div class="mgr-mobile-card__meta mt-0">${s.included_count ?? '—'} / ${s.held_count ?? 0} · ${esc(expiresText)}</div>
+                            <div class="mgr-mobile-card__meta mt-0">${s.included_count ?? '—'} / ${s.held_count ?? 0} · ${expiryBadgeHtml}</div>
                         </div>
                         <button type="button" class="btn ${btnClass} btn-sm" data-inspect="${Number(run.run_id)}">${btnLabel}</button>
                     </div>
@@ -413,7 +461,10 @@ renderBreadcrumbs($breadcrumbs);
             const actionable = ['SUBMITTED', 'RESUBMITTED'].includes(String(d.status || '').toUpperCase());
             reviewTitle.textContent = `Bulk Billing Run #${d.run_id}`;
             if (reviewStatusBadge) reviewStatusBadge.innerHTML = statusPill(d.status, 'v' + Number(d.revision_no));
-            reviewMeta.innerHTML = `Submitted by <strong>${esc(d.submitted_by_name_snapshot || ('User #' + (d.submitted_by || d.actor_id)))}</strong> · Expires ${esc(d.expires_at || '—')} · Snapshot SHA-256: <code class="small">${esc(String(d.manifest_hash || '').slice(0, 16))}…</code>`;
+            const reviewExpiryHtml = actionable
+                ? renderExpiryBadge(d.status, d.expires_at)
+                : `Expires ${esc(d.expires_at || '—')}`;
+            reviewMeta.innerHTML = `Submitted by <strong>${esc(d.submitted_by_name_snapshot || ('User #' + (d.submitted_by || d.actor_id)))}</strong> · ${reviewExpiryHtml} · Snapshot SHA-256: <code class="small">${esc(String(d.manifest_hash || '').slice(0, 16))}…</code>`;
 
             const breakdownRows = (s.fee_breakdown || []).map((b) => `<tr><td>${esc(b.group_name)}</td><td class="fw-medium">${esc(b.breakdown_name)}</td><td>${statusPill(b.behavior)}</td><td class="text-end mgr-tabular">${Number(b.student_count)}</td><td class="text-end fw-semibold mgr-tabular">${fmt(b.amount)}</td></tr>`).join('') || '<tr><td colspan="5" class="text-muted text-center py-3">No fee breakdown lines.</td></tr>';
             const exclusionRows = (s.exclusion_report || []).map((x) => `<tr><td>${esc(x.full_name)}</td><td class="mgr-tabular text-muted">${esc(x.student_number)}</td><td class="text-danger small">${esc(x.reason)}</td></tr>`).join('') || '<tr><td colspan="3" class="text-muted text-center py-3">No excluded or held students.</td></tr>';
