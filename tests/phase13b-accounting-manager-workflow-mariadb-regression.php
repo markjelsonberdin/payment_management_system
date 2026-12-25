@@ -19,6 +19,7 @@ if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
 }
 
 require_once __DIR__ . '/helpers/published-billing-test-db.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentMoney.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentNotificationService.php';
 require_once ROOT_PATH . '/modules/payment/includes/BillingCorrectionRequestService.php';
 require_once ROOT_PATH . '/modules/payment/includes/SchoolSalesCatalogMutationInfrastructure.php';
@@ -342,6 +343,174 @@ try {
         && str_contains($closingApiSrc, 'listRecentDecisions(')
         && str_contains($closingApiSrc, "paymentEffectivePermission(\$role, 'cashier.void.approve')"),
         'school-sales-daily-closing.php wires notifications and Manager-guarded GET recent_decisions'
+    );
+
+    // =========================================================================
+    // Task 3: Credit Pool Bugfix, Pending Jump Pill, Modal Tabs & Read-Only SLA
+    // =========================================================================
+    $dashPhp = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_manager/dashboard.php');
+    $concernPhp = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting/payment-concern-portal.php');
+    $corrJs = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/billing-correction-approvals.js');
+    $voidJs = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/cashier-void-approvals.js');
+    $closingJs = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/school-sales-closing-workspace.js');
+    $dashCss = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/css/accounting-admin-dashboard.css');
+
+    // 9. Live MariaDB test: Student Credit Pool SQL in dashboard.php (Bugfix #6a)
+    $insCredit = $payPdo->prepare(
+        "INSERT INTO student_credit_ledger (
+            idempotency_key, student_id, entry_type, source_type, amount,
+            reference_number, reason, actor_user_id, approved_by, correlation_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    );
+    $insCredit->execute(['p13b-cred-1', $studentId, 'CREDIT_DEPOSIT', 'OVERPAYMENT', '1250.00', 'REF-CR-1', 'Overpayment deposit', $officerId, $mgr1Id, '44444444-4444-4444-8444-444444444401']);
+    $insCredit->execute(['p13b-cred-2', $studentId, 'CREDIT_APPLICATION', 'OVERPAYMENT', '250.00', 'REF-CR-2', 'Applied to balance', $officerId, $mgr1Id, '44444444-4444-4444-8444-444444444402']);
+
+    $creditSqlMatch = [];
+    $hasCreditSql = preg_match('/\$pdo->query\(\s*"(SELECT COALESCE\(SUM\(CASE[\s\S]*?FROM student_credit_ledger)"\s*\)/', $dashPhp, $creditSqlMatch) === 1;
+    p13bAssert($hasCreditSql, 'dashboard.php defines student_credit_ledger pool SQL expression');
+    $creditRaw = $hasCreditSql ? trim((string) ($payPdo->query($creditSqlMatch[1])->fetchColumn() ?: '0.00')) : '0.00';
+    $creditPool = str_starts_with($creditRaw, '-') ? '0.00' : PaymentMoney::fromDecimalString($creditRaw)->toDecimalString();
+    p13bAssert($creditPool === '1000.00', "dashboard.php student_credit_ledger SQL computes 1000.00 from +1250.00 deposit and -250.00 application (got {$creditPool})");
+
+    // 10. Live MariaDB test: Expiring Bulk Billing Runs (< 48h) query on ready_billing_runs
+    $payPdo->exec("INSERT INTO academic_years (ay_code, start_date, end_date, created_by) VALUES ('2026-2027', '2026-08-01', '2027-05-31', {$mgr1Id})");
+    $ayId = (int) $payPdo->lastInsertId();
+    $payPdo->exec("INSERT INTO academic_terms (academic_year_id, semester_type, term_name, start_date, end_date, status, opened_at, opened_by, created_by) VALUES ({$ayId}, '1st', '1st Sem 2026-2027', '2026-08-01', '2026-12-20', 'OPEN', NOW(), {$mgr1Id}, {$mgr1Id})");
+    $termId = (int) $payPdo->lastInsertId();
+    $insRun = $payPdo->prepare(
+        "INSERT INTO ready_billing_runs (
+            academic_term_id, operation, revision_no, actor_id, submitted_by,
+            submitted_at, expires_at, request_key, session_hash, manifest_hash, confirmed_manifest, status
+        ) VALUES (?, 'Generate', 1, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL ? HOUR), ?, ?, ?, '{}', ?)"
+    );
+    $insRun->execute([$termId, $officerId, $officerId, 12, str_repeat('a', 64), str_repeat('b', 64), str_repeat('c', 64), 'SUBMITTED']);
+    $insRun->execute([$termId, $officerId, $officerId, 36, str_repeat('d', 64), str_repeat('b', 64), str_repeat('c', 64), 'RESUBMITTED']);
+    $insRun->execute([$termId, $officerId, $officerId, 72, str_repeat('e', 64), str_repeat('b', 64), str_repeat('c', 64), 'SUBMITTED']);
+    $insRun->execute([$termId, $officerId, $officerId, -2, str_repeat('f', 64), str_repeat('b', 64), str_repeat('c', 64), 'SUBMITTED']);
+    $insRun->execute([$termId, $officerId, $officerId, 10, str_repeat('1', 64), str_repeat('b', 64), str_repeat('c', 64), 'POSTED']);
+
+    $expiringSqlMatch = [];
+    $hasExpiringSql = preg_match('/\$oversight\[\'expiring_bulk_runs\'\]\s*=\s*\(int\)\s*\$pdo->query\(\s*"([^"]+)"\s*\)->fetchColumn\(\);/', $dashPhp, $expiringSqlMatch) === 1;
+    p13bAssert($hasExpiringSql, 'dashboard.php defines expiring_bulk_runs query against ready_billing_runs.expires_at');
+    $expiringCount = $hasExpiringSql ? (int) $payPdo->query($expiringSqlMatch[1])->fetchColumn() : -1;
+    p13bAssert($expiringCount === 2, "dashboard.php expiring_bulk_runs SQL returns 2 runs expiring within 48h (got {$expiringCount})");
+
+    // 11. Live MariaDB test: SLA At-Risk & On-Duty Officers queries against staging_payment_schema.sql
+    $insConcern = $payPdo->prepare("INSERT INTO payment_concerns (student_id, receipt_path, verification_status, ocr_status) VALUES (?, '/uploads/test.jpg', 'Pending', 'Not Scanned')");
+    $insWf = $payPdo->prepare(
+        "INSERT INTO payment_concern_workflows (
+            concern_id, student_number_snapshot, concern_category, hellomoney_reference,
+            claimed_payment_date, claimed_amount, concern_description, workflow_status
+        ) VALUES (?, '2026-P13B-01', 'Payment Not Reflected', ?, '2026-12-18', '500.00', 'Test concern', ?)"
+    );
+    $insSla = $payPdo->prepare(
+        "INSERT INTO payment_concern_sla_tracking (
+            concern_id, target_business_days, started_at, sla_due_at, is_paused, completed_at
+        ) VALUES (?, 3, DATE_ADD(NOW(), INTERVAL ? HOUR), DATE_ADD(NOW(), INTERVAL ? HOUR), ?, IF(? = 1, NOW(), NULL))"
+    );
+    $slaFixtures = [
+        ['HM-P13B-01', 'Under Review', -96, -4, 0, 0], // Breached open
+        ['HM-P13B-02', 'Waiting for Bank Verification', -96, -4, 1, 0], // Paused
+        ['HM-P13B-03', 'Submitted', -12, 48, 0, 0], // On track
+        ['HM-P13B-04', 'Resolved', -96, -4, 0, 1], // Resolved
+    ];
+    foreach ($slaFixtures as [$hmRef, $wfStatus, $startedOffsetHrs, $dueOffsetHrs, $paused, $isCompleted]) {
+        $insConcern->execute([$studentId]);
+        $cid = (int) $payPdo->lastInsertId();
+        $insWf->execute([$cid, $hmRef, $wfStatus]);
+        $insSla->execute([$cid, $startedOffsetHrs, $dueOffsetHrs, $paused, $isCompleted]);
+    }
+
+    $insAvail = $payPdo->prepare(
+        "INSERT INTO payment_concern_staff_availability (
+            staff_user_id, staff_name, role_key, availability_status, last_status_change_at
+        ) VALUES (?, ?, ?, ?, NOW())"
+    );
+    $insAvail->execute([201, 'Officer One', 'accounting_officer', 'Available']);
+    $insAvail->execute([202, 'Officer Two', 'accounting_officer', 'Available']);
+    $insAvail->execute([203, 'Officer Busy', 'accounting_officer', 'Busy']);
+    $insAvail->execute([204, 'Officer Off', 'accounting_officer', 'Offline']);
+    $insAvail->execute([205, 'Manager Avail', 'accounting_manager', 'Available']);
+
+    $dashSlaSqlMatch = [];
+    $hasDashSlaSql = preg_match('/\$oversight\[\'sla_at_risk_concerns\'\]\s*=\s*\(int\)\s*\$pdo->query\(\s*"([^"]+)"\s*\)->fetchColumn\(\);/s', $dashPhp, $dashSlaSqlMatch) === 1;
+    p13bAssert($hasDashSlaSql, 'dashboard.php defines sla_at_risk_concerns query against payment_concern_sla_tracking');
+    $dashSlaCount = $hasDashSlaSql ? (int) $payPdo->query($dashSlaSqlMatch[1])->fetchColumn() : -1;
+    p13bAssert($dashSlaCount === 1, "dashboard.php sla_at_risk_concerns SQL returns 1 open unpaused breached concern (got {$dashSlaCount})");
+
+    $portalSlaSqlMatch = [];
+    $hasPortalSlaSql = preg_match('/\$mgrOversight\[\'sla_at_risk_count\'\]\s*=\s*\(int\)\s*\$pdo->query\(\s*"([^"]+)"\s*\)->fetchColumn\(\);/s', $concernPhp, $portalSlaSqlMatch) === 1;
+    p13bAssert($hasPortalSlaSql, 'payment-concern-portal.php defines Manager read-only sla_at_risk_count query');
+    $portalSlaCount = $hasPortalSlaSql ? (int) $payPdo->query($portalSlaSqlMatch[1])->fetchColumn() : -1;
+    p13bAssert($portalSlaCount === 1, "payment-concern-portal.php SLA at-risk SQL returns 1 (got {$portalSlaCount})");
+
+    $portalAvailSqlMatch = [];
+    $hasPortalAvailSql = preg_match('/\$mgrOversight\[\'on_duty_officers_available\'\]\s*=\s*\(int\)\s*\$pdo->query\(\s*"([^"]+)"\s*\)->fetchColumn\(\);/s', $concernPhp, $portalAvailSqlMatch) === 1;
+    p13bAssert($hasPortalAvailSql, 'payment-concern-portal.php defines Manager read-only on_duty_officers_available query');
+    $portalAvailCount = $hasPortalAvailSql ? (int) $payPdo->query($portalAvailSqlMatch[1])->fetchColumn() : -1;
+    p13bAssert($portalAvailCount === 2, "payment-concern-portal.php On-Duty Officers SQL returns 2 available accounting_officer rows (got {$portalAvailCount})");
+
+    // 12. Static UI/RBAC/CSS/JS checks for Task 3
+    p13bAssert(
+        str_contains($dashPhp, "entry_type = 'CREDIT_DEPOSIT'")
+        && str_contains($dashPhp, "'CREDIT_APPLICATION'")
+        && str_contains($dashPhp, "'CREDIT_REFUND'")
+        && !str_contains($dashPhp, "entry_type = 'CREDIT'"),
+        'dashboard.php uses canonical CREDIT_DEPOSIT/CREDIT_APPLICATION/CREDIT_REFUND enum values'
+    );
+    p13bAssert(
+        str_contains($dashPhp, 'mgr-pending-pill')
+        && str_contains($dashPhp, 'href="#managerTaskReminders"')
+        && str_contains($dashPhp, 'mgr-expiry-soon')
+        && str_contains($dashPhp, 'SLA At-Risk'),
+        'dashboard.php renders top-header Pending jump pill, < 48h expiring badge, and SLA At-Risk indicator'
+    );
+    p13bAssert(
+        !str_contains($dashPhp, 'class="modal fade mgr-modal"')
+        && substr_count($dashPhp, 'class="modal-content mgr-modal"') === 3
+        && substr_count($dashPhp, 'class="mgr-modal-tabs"') === 3,
+        'dashboard.php places mgr-modal on modal-content (not outer modal fade) and includes mgr-modal-tabs in all 3 modals'
+    );
+
+    $mgrStart = strpos($concernPhp, '<?php if ($isManagerReadOnly): ?>');
+    $offMarker = $mgrStart !== false ? strpos($concernPhp, 'payment-operational-tables.css', $mgrStart) : false;
+    $mgrBranchHtml = ($mgrStart !== false && $offMarker !== false) ? substr($concernPhp, $mgrStart, $offMarker - $mgrStart) : '';
+    $offBranchHtml = $offMarker !== false ? substr($concernPhp, $offMarker) : '';
+    p13bAssert(
+        str_contains($mgrBranchHtml, 'SLA At-Risk / Breached')
+        && str_contains($mgrBranchHtml, 'On-Duty Officers Available')
+        && !str_contains($mgrBranchHtml, 'pcwSetAvailability')
+        && !str_contains($mgrBranchHtml, 'action_concern')
+        && !str_contains($mgrBranchHtml, 'scanConcernOCR')
+        && !str_contains($offBranchHtml, 'mgrConcernSlaAtRiskChip')
+        && !str_contains($offBranchHtml, 'mgrConcernOnDutyOfficersChip'),
+        'payment-concern-portal.php renders read-only SLA & On-Duty Officer counters exclusively in Manager branch with zero write controls'
+    );
+
+    p13bAssert(
+        str_contains($corrJs, 'list_recent_decisions')
+        && str_contains($corrJs, 'data-corr-tab')
+        && !preg_match('/\bparseFloat\s*\(|\.toFixed\s*\(/', $corrJs),
+        'billing-correction-approvals.js wires list_recent_decisions modal tabs with zero float money ops'
+    );
+    p13bAssert(
+        str_contains($voidJs, 'recent_decisions')
+        && str_contains($voidJs, 'data-void-tab')
+        && !preg_match('/\bparseFloat\s*\(|\.toFixed\s*\(/', $voidJs),
+        'cashier-void-approvals.js wires recent_decisions modal tabs with zero float money ops'
+    );
+    p13bAssert(
+        str_contains($closingJs, 'recent_decisions')
+        && str_contains($closingJs, 'data-closing-tab')
+        && (bool) preg_match('/\bRESOLVED\s*:/', $closingJs)
+        && !preg_match('/\bparseFloat\s*\(|\.toFixed\s*\(/', $closingJs),
+        'school-sales-closing-workspace.js wires recent_decisions modal tabs, RESOLVED statusBadge, and zero float money ops'
+    );
+    p13bAssert(
+        str_contains($dashCss, '.mgr-pending-pill')
+        && str_contains($dashCss, '.mgr-expiry-soon')
+        && str_contains($dashCss, '.mgr-modal-tabs'),
+        'accounting-admin-dashboard.css defines .mgr-pending-pill, .mgr-expiry-soon, and .mgr-modal-tabs'
     );
 
     echo "\nPhase 13B Summary: {$pass} passed.\n";

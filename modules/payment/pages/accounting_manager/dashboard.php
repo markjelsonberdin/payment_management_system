@@ -81,15 +81,18 @@ $fmtPeso = static function (string $decimal): string {
 
 $oversight = [
     'pending_bulk_runs' => 0,
+    'expiring_bulk_runs' => 0,
     'pending_corrections' => 0,
     'pending_voids' => 0,
     'escalated_closings' => 0,
     'student_credit_pool' => '0.00',
     'open_concerns_count' => 0,
+    'sla_at_risk_concerns' => 0,
 ];
 try {
     if ($mgrTblExists($pdo, 'ready_billing_runs')) {
         $oversight['pending_bulk_runs'] = (int) $pdo->query("SELECT COUNT(*) FROM ready_billing_runs WHERE status IN ('SUBMITTED','RESUBMITTED')")->fetchColumn();
+        $oversight['expiring_bulk_runs'] = (int) $pdo->query("SELECT COUNT(*) FROM ready_billing_runs WHERE status IN ('SUBMITTED','RESUBMITTED') AND expires_at IS NOT NULL AND expires_at > NOW() AND expires_at <= DATE_ADD(NOW(), INTERVAL 48 HOUR)")->fetchColumn();
     }
     if ($mgrTblExists($pdo, 'billing_correction_requests')) {
         $oversight['pending_corrections'] = (int) $pdo->query("SELECT COUNT(*) FROM billing_correction_requests WHERE status = 'PendingManagerReview'")->fetchColumn();
@@ -101,12 +104,20 @@ try {
         $oversight['escalated_closings'] = (int) $pdo->query("SELECT COUNT(*) FROM school_sales_daily_closings WHERE status = 'DISCREPANCY_ESCALATED'")->fetchColumn();
     }
     if ($mgrTblExists($pdo, 'student_credit_ledger')) {
-        $val = $pdo->query("SELECT COALESCE(SUM(CASE WHEN entry_type = 'CREDIT' THEN amount ELSE -amount END), 0) FROM student_credit_ledger")->fetchColumn();
-        $creditMoney = PaymentMoney::fromDecimalString((string) ($val ?: '0.00'));
-        $oversight['student_credit_pool'] = $creditMoney->toCentavos() > 0 ? $creditMoney->toDecimalString() : '0.00';
+        $val = trim((string) ($pdo->query(
+            "SELECT COALESCE(SUM(CASE WHEN entry_type = 'CREDIT_DEPOSIT' THEN amount WHEN entry_type IN ('CREDIT_APPLICATION','CREDIT_REFUND') THEN -amount ELSE 0 END), 0) FROM student_credit_ledger"
+        )->fetchColumn() ?: '0.00'));
+        $oversight['student_credit_pool'] = str_starts_with($val, '-')
+            ? '0.00'
+            : PaymentMoney::fromDecimalString($val)->toDecimalString();
     }
     if ($mgrTblExists($pdo, 'payment_concern_workflows')) {
         $oversight['open_concerns_count'] = (int) $pdo->query("SELECT COUNT(*) FROM payment_concern_workflows WHERE workflow_status NOT IN ('Resolved','Rejected')")->fetchColumn();
+        if ($mgrTblExists($pdo, 'payment_concern_sla_tracking')) {
+            $oversight['sla_at_risk_concerns'] = (int) $pdo->query(
+                "SELECT COUNT(*) FROM payment_concern_sla_tracking s INNER JOIN payment_concern_workflows w ON w.concern_id = s.concern_id WHERE w.workflow_status NOT IN ('Resolved','Rejected') AND s.completed_at IS NULL AND s.is_paused = 0 AND s.sla_due_at <= NOW()"
+            )->fetchColumn();
+        }
     }
 } catch (Throwable $e) {
     error_log('Accounting Manager oversight counts fallback: ' . $e->getMessage());
@@ -117,7 +128,7 @@ $pageTitle = 'Financial Oversight — Accounting Manager';
 $activeModule = 'payment';
 $activePage = 'accounting_manager/dashboard';
 $loadChartJs = true;
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=8'];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Financial Oversight', 'url' => null],
@@ -152,6 +163,13 @@ $managerCsrf = csrfToken();
             </div>
         </div>
         <div class="mgr-header__actions">
+            <a href="#managerTaskReminders" class="mgr-pending-pill<?= $totalPendingApprovals > 0 ? ' has-pending' : '' ?>" id="mgrPendingJumpPill" title="Jump to Manager's Pending Approvals &amp; Task Reminders">
+                <i class="ti ti-bell-ringing" aria-hidden="true"></i>
+                <span class="mgr-tabular" id="mgrPendingJumpCount"><?= number_format($totalPendingApprovals) ?> Pending ↓</span>
+                <?php if ($oversight['expiring_bulk_runs'] > 0): ?>
+                    <span class="mgr-expiry-soon" title="<?= (int) $oversight['expiring_bulk_runs'] ?> bulk billing run(s) expiring within 48 hours">&lt; 48h</span>
+                <?php endif; ?>
+            </a>
             <button type="button" class="accounting-dashboard__refresh-button" id="accountingRefreshButton" title="Refresh financial oversight data" aria-label="Refresh financial oversight data">
                 <i class="ti ti-refresh" aria-hidden="true"></i>
                 <span>Refresh Data</span>
@@ -332,6 +350,9 @@ $managerCsrf = csrfToken();
                 <a class="mgr-oversight-chip" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-concern-portal.php', ENT_QUOTES, 'UTF-8') ?>">
                     <i class="ti ti-message-report" aria-hidden="true"></i>
                     <span>Open Concerns (Read-Only): <strong><?= number_format($oversight['open_concerns_count']) ?></strong></span>
+                    <?php if ($oversight['sla_at_risk_concerns'] > 0): ?>
+                        <span class="mgr-status-pill is-danger" title="Open concerns breaching 3-business-day SLA"><?= number_format($oversight['sla_at_risk_concerns']) ?> SLA At-Risk</span>
+                    <?php endif; ?>
                 </a>
             </div>
         </div>
@@ -344,7 +365,12 @@ $managerCsrf = csrfToken();
                 <div>
                     <div class="mgr-reminder-card__top">
                         <span class="mgr-reminder-card__code">OR-05 · Bulk Billing</span>
-                        <span class="mgr-reminder-card__count" id="mgrBadgeBulkRuns"><?= $oversight['pending_bulk_runs'] ?> Pending</span>
+                        <div class="d-inline-flex align-items-center gap-1">
+                            <?php if ($oversight['expiring_bulk_runs'] > 0): ?>
+                                <span class="mgr-expiry-soon" title="Pending run(s) expiring within 48 hours">&lt; 48h</span>
+                            <?php endif; ?>
+                            <span class="mgr-reminder-card__count" id="mgrBadgeBulkRuns"><?= $oversight['pending_bulk_runs'] ?> Pending</span>
+                        </div>
                     </div>
                     <h3>Bulk Billing Approvals</h3>
                     <p><?= $oversight['pending_bulk_runs'] > 0 ? 'Submitted or resubmitted student assessment runs awaiting Manager approval before posting.' : 'All bulk billing assessment runs are currently reviewed.' ?></p>
@@ -402,9 +428,9 @@ $managerCsrf = csrfToken();
     </section>
 
     <!-- Modal 1: OR-03 Billing Correction Requests -->
-    <div class="modal fade mgr-modal" id="modalBillingCorrections" tabindex="-1" aria-labelledby="modalBillingCorrectionsLabel" aria-hidden="true">
+    <div class="modal fade" id="modalBillingCorrections" tabindex="-1" aria-labelledby="modalBillingCorrectionsLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
-            <div class="modal-content">
+            <div class="modal-content mgr-modal">
                 <div class="modal-header">
                     <div>
                         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
@@ -418,6 +444,10 @@ $managerCsrf = csrfToken();
                 <div class="modal-body" id="billingCorrectionApprovalApp"
                      data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/billing-corrections.php', ENT_QUOTES, 'UTF-8') ?>"
                      data-csrf="<?= htmlspecialchars($managerCsrf, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="mgr-modal-tabs" role="tablist" aria-label="Billing correction views">
+                        <button type="button" class="mgr-modal-tabs__btn is-active" role="tab" aria-selected="true" data-corr-tab="pending">Pending</button>
+                        <button type="button" class="mgr-modal-tabs__btn" role="tab" aria-selected="false" data-corr-tab="recent">Recent Decisions</button>
+                    </div>
                     <div id="billingCorrectionApprovalNotice" class="small mb-2" aria-live="polite"></div>
                     <div id="billingCorrectionApprovalList" aria-live="polite">Loading correction requests…</div>
                 </div>
@@ -430,9 +460,9 @@ $managerCsrf = csrfToken();
     </div>
 
     <!-- Modal 2: OR-04 Cashier School Sale Void Requests -->
-    <div class="modal fade mgr-modal" id="modalCashierVoids" tabindex="-1" aria-labelledby="modalCashierVoidsLabel" aria-hidden="true">
+    <div class="modal fade" id="modalCashierVoids" tabindex="-1" aria-labelledby="modalCashierVoidsLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
-            <div class="modal-content">
+            <div class="modal-content mgr-modal">
                 <div class="modal-header">
                     <div>
                         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
@@ -448,6 +478,10 @@ $managerCsrf = csrfToken();
                         <div id="cashierVoidApprovalApp"
                              data-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sale-voids.php', ENT_QUOTES, 'UTF-8') ?>"
                              data-csrf="<?= htmlspecialchars($managerCsrf, ENT_QUOTES, 'UTF-8') ?>">
+                            <div class="mgr-modal-tabs" role="tablist" aria-label="Cashier void views">
+                                <button type="button" class="mgr-modal-tabs__btn is-active" role="tab" aria-selected="true" data-void-tab="pending">Pending</button>
+                                <button type="button" class="mgr-modal-tabs__btn" role="tab" aria-selected="false" data-void-tab="recent">Recent Decisions</button>
+                            </div>
                             <div id="cashierVoidApprovalNotice" class="small mb-2" aria-live="polite"></div>
                             <div id="cashierVoidApprovalList" aria-live="polite">Loading Cashier void requests…</div>
                         </div>
@@ -468,9 +502,9 @@ $managerCsrf = csrfToken();
     </div>
 
     <!-- Modal 3: SS-BR-11 Escalated Cash Discrepancies -->
-    <div class="modal fade mgr-modal" id="modalCashDiscrepancies" tabindex="-1" aria-labelledby="modalCashDiscrepanciesLabel" aria-hidden="true">
+    <div class="modal fade" id="modalCashDiscrepancies" tabindex="-1" aria-labelledby="modalCashDiscrepanciesLabel" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
-            <div class="modal-content">
+            <div class="modal-content mgr-modal">
                 <div class="modal-header">
                     <div>
                         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
@@ -484,6 +518,10 @@ $managerCsrf = csrfToken();
                 <div class="modal-body" id="managerCashClosingEscalationApp"
                      data-closing-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/cashier/school-sales-daily-closing.php', ENT_QUOTES, 'UTF-8') ?>"
                      data-csrf="<?= htmlspecialchars($managerCsrf, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="mgr-modal-tabs" role="tablist" aria-label="Cash discrepancy views">
+                        <button type="button" class="mgr-modal-tabs__btn is-active" role="tab" aria-selected="true" data-closing-tab="escalated">Escalated</button>
+                        <button type="button" class="mgr-modal-tabs__btn" role="tab" aria-selected="false" data-closing-tab="recent">Recent Decisions</button>
+                    </div>
                     <div id="managerCashClosingEscalationList" aria-live="polite">Loading escalated discrepancies…</div>
                 </div>
                 <div class="mgr-modal-footer">
@@ -499,7 +537,7 @@ $managerCsrf = csrfToken();
 <script>window.ACCOUNTING_ADMIN_DASHBOARD_BOOTSTRAP = <?= json_encode($report, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
 <script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-admin-dashboard.js?v=3', ENT_QUOTES, 'UTF-8') ?>" defer></script>
 <?php endif; ?>
-<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=3"></script><?php endif; ?>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=3"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=3"></script>
+<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=4"></script><?php endif; ?>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=4"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=4"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>
