@@ -344,8 +344,8 @@
                 + rows.map((r) => '<tr>'
                     + '<td class="fw-semibold mgr-tabular">#CL-' + esc(r.closing_id) + '<small class="d-block text-muted fw-normal">' + esc(r.business_date) + '</small></td>'
                     + '<td class="text-end mgr-tabular">' + peso(r.expected_cash) + '</td>'
-                    + '<td class="text-end mgr-tabular">' + (r.actual_cash !== null && r.actual_cash !== '' ? peso(r.actual_cash) : '—') + '</td>'
-                    + '<td class="text-end mgr-tabular">' + (r.variance_amount !== null && r.variance_amount !== '' ? peso(r.variance_amount) : '—') + '</td>'
+                    + '<td class="text-end mgr-tabular">' + (r.actual_cash != null && r.actual_cash !== '' ? peso(r.actual_cash) : '—') + '</td>'
+                    + '<td class="text-end mgr-tabular">' + (r.variance_amount != null && r.variance_amount !== '' ? peso(r.variance_amount) : '—') + '</td>'
                     + '<td>' + statusBadge(r.status) + '</td>'
                     + '<td class="small"><div>' + esc(r.resolution_remarks || '—') + '</div><small class="d-block text-muted mgr-tabular">' + esc(r.resolved_at || r.updated_at || '—') + '</small></td>'
                     + '</tr>').join('')
@@ -365,11 +365,13 @@
                 recentCache = Array.isArray(data?.decisions) ? data.decisions : [];
                 if (activeTab === 'recent') renderRecentDecisions(recentCache);
             } catch (err) {
-                box.textContent = '';
-                const p = document.createElement('p');
-                p.className = 'text-danger small mb-0';
-                p.appendChild(document.createTextNode(err.message));
-                box.appendChild(p);
+                if (activeTab === 'recent') {
+                    box.textContent = '';
+                    const p = document.createElement('p');
+                    p.className = 'text-danger small mb-0';
+                    p.appendChild(document.createTextNode(err.message));
+                    box.appendChild(p);
+                }
             }
         };
 
@@ -432,11 +434,13 @@
                     });
                 });
             } catch (err) {
-                box.textContent = '';
-                const p = document.createElement('p');
-                p.className = 'text-danger small mb-0';
-                p.appendChild(document.createTextNode(err.message));
-                box.appendChild(p);
+                if (activeTab === 'escalated') {
+                    box.textContent = '';
+                    const p = document.createElement('p');
+                    p.className = 'text-danger small mb-0';
+                    p.appendChild(document.createTextNode(err.message));
+                    box.appendChild(p);
+                }
             }
         };
 

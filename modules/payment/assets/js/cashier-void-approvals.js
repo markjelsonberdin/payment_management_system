@@ -89,8 +89,10 @@
       recentCache = Array.isArray(data?.decisions) ? data.decisions : [];
       if (activeTab === 'recent') renderRecent(recentCache);
     } catch (error) {
-      list.innerHTML = `<p class="text-danger small mb-0">${esc(error.message)}</p>`;
-      notify('error', error.message);
+      if (activeTab === 'recent') {
+        list.innerHTML = `<p class="text-danger small mb-0">${esc(error.message)}</p>`;
+        notify('error', error.message);
+      }
     }
   };
 
@@ -164,8 +166,10 @@
       const data = await call('manager_queue', { status: 'Pending' });
       renderPending(data.requests || []);
     } catch (error) {
-      list.innerHTML = `<p class="text-danger small mb-0">${esc(error.message)}</p>`;
-      notify('error', error.message);
+      if (activeTab === 'pending') {
+        list.innerHTML = `<p class="text-danger small mb-0">${esc(error.message)}</p>`;
+        notify('error', error.message);
+      }
     }
   };
 

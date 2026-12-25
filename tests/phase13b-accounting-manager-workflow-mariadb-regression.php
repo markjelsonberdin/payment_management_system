@@ -512,6 +512,11 @@ try {
         && str_contains($dashCss, '.mgr-modal-tabs'),
         'accounting-admin-dashboard.css defines .mgr-pending-pill, .mgr-expiry-soon, and .mgr-modal-tabs'
     );
+    p13bAssert(
+        (bool) preg_match('/\.accounting-dashboard\s*,\s*\.mgr-modal\s*\{[^}]*--acct-panel\s*:/s', $dashCss)
+        && (bool) preg_match('/\[data-theme="dark"\]\s+\.accounting-dashboard\s*,\s*\[data-theme="dark"\]\s+\.mgr-modal\s*\{[^}]*--acct-ink\s*:/s', $dashCss),
+        'accounting-admin-dashboard.css scopes --acct-* custom properties to reparented .mgr-modal in both light and dark modes'
+    );
 
     echo "\nPhase 13B Summary: {$pass} passed.\n";
 } finally {

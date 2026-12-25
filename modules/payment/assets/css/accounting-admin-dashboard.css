@@ -2,7 +2,8 @@
  * Accounting Manager — Financial Oversight Dashboard
  * Retains native SMS2 palette (--sms-*) and MIS Admin rounded-card / 3px top-accent language.
  */
-.accounting-dashboard {
+.accounting-dashboard,
+.mgr-modal {
   --acct-navy: var(--sms-text-strong, #172943);
   --acct-blue: var(--sms-primary, #1e40af);
   --acct-green: var(--sms-success, #08734e);
@@ -15,7 +16,8 @@
   --acct-soft: var(--sms-surface-muted, color-mix(in srgb, var(--bs-primary, #1e40af) 6%, var(--bs-body-bg, #fff)));
   color: var(--acct-ink);
 }
-[data-theme="dark"] .accounting-dashboard {
+[data-theme="dark"] .accounting-dashboard,
+[data-theme="dark"] .mgr-modal {
   --acct-ink: var(--sms-text-strong, #f1f5f9);
   --acct-muted: var(--sms-text-muted, #94a3b8);
 }
