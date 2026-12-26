@@ -95,6 +95,7 @@ $staticSuites = [
     'tests/phase11c-accounting-officer-ui-regression.php',
     'tests/phase11d-cashier-ui-regression.php',
     'tests/phase11e-cross-portal-ui-regression.php',
+    'tests/phase14d-accounting-admin-phase4-ui-regression.php',
 ];
 
 // 3. MariaDB 11.8.8 Integration & Privilege Gates

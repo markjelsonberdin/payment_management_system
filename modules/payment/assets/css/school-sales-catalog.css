@@ -29,3 +29,25 @@
 #catalogAlert.alert-danger { border-left-color: var(--bs-danger); }
 @media (max-width: 1199.98px) { .catalog-list-card { position: static; max-height: 30rem; min-height: 20rem; } }
 @media (max-width: 575.98px) { .price-row { grid-template-columns: 1fr; gap: .15rem; } .catalog-actions { justify-content: flex-start; } }
+[data-theme="dark"] .school-sales-catalog .catalog-list .list-group-item {
+    background: transparent;
+    color: var(--sms-text, #cbd5e1);
+    border-bottom-color: rgba(148, 163, 184, .18);
+}
+[data-theme="dark"] .school-sales-catalog .catalog-list .list-group-item:hover {
+    background: rgba(148, 163, 184, .1);
+}
+[data-theme="dark"] .school-sales-catalog .catalog-list .list-group-item.active {
+    background: rgba(59, 130, 246, .16);
+    color: var(--sms-text-strong, #f8fafc);
+    border-left-color: var(--sms-primary-light, #60a5fa);
+}
+[data-theme="dark"] .school-sales-catalog .catalog-meta {
+    background: rgba(148, 163, 184, .1);
+    border: 1px solid rgba(148, 163, 184, .18);
+}
+[data-theme="dark"] .school-sales-catalog .readiness-row,
+[data-theme="dark"] .school-sales-catalog .variant-card,
+[data-theme="dark"] .school-sales-catalog .price-history {
+    border-color: rgba(148, 163, 184, .2);
+}

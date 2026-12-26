@@ -24,7 +24,7 @@ $activeModule = 'payment';
 $activePage = 'accounting_admin/school-sales-catalog';
 $extraHeadCss = [
     BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
-    BASE_URL . '/modules/payment/assets/css/school-sales-catalog.css?v=1',
+    BASE_URL . '/modules/payment/assets/css/school-sales-catalog.css?v=2',
 ];
 $breadcrumbs = [
     ['label' => 'Accounting Admin', 'url' => BASE_URL . '/modules/payment/index.php'],
@@ -336,7 +336,7 @@ renderBreadcrumbs($breadcrumbs);
 </main>
 
 <div class="modal fade mgr-modal" id="catalogEditorModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 id="catalogEditorTitle" class="modal-title fs-5 mb-0"></h2>
@@ -374,5 +374,5 @@ renderBreadcrumbs($breadcrumbs);
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script>window.SCHOOL_SALES_CATALOG_BOOTSTRAP = <?= json_encode($catalogBootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-catalog.js?v=2"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=3"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=4"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

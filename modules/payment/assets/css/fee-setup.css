@@ -191,3 +191,34 @@
         padding-right: .5rem;
     }
 }
+
+/* ---- Theme-aware surfaces (Light & Dark parity) --------------------------- */
+.fee-setup .fee-type-title {
+    color: var(--sms-text-strong, var(--bs-emphasis-color));
+}
+.fee-setup .fee-accordion-body,
+.fee-modal-surface {
+    background-color: var(--sms-surface-muted, var(--bs-tertiary-bg, #f8fafc));
+}
+[data-theme="dark"] .fee-setup .fee-accordion-item {
+    background-color: var(--sms-surface-solid, #162033);
+    border-color: rgba(148, 163, 184, .22) !important;
+}
+[data-theme="dark"] .fee-setup .fee-accordion-item .accordion-button {
+    background-color: var(--sms-surface-solid, #162033);
+    color: var(--sms-text-strong, #f1f5f9);
+}
+[data-theme="dark"] .fee-setup .fee-accordion-item .accordion-button:not(.collapsed) {
+    background-color: rgba(59, 130, 246, .12);
+    box-shadow: inset 0 -1px 0 rgba(148, 163, 184, .2);
+}
+[data-theme="dark"] .fee-setup .fee-accordion-body,
+[data-theme="dark"] .fee-modal-surface {
+    background-color: rgba(15, 23, 42, .45);
+}
+[data-theme="dark"] #versionsList .fee-version-item,
+[data-theme="dark"] #feesEmpty {
+    background-color: var(--sms-surface-solid, #162033);
+    border-color: rgba(148, 163, 184, .22);
+    color: var(--sms-text, #cbd5e1);
+}

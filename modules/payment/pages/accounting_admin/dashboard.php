@@ -95,7 +95,7 @@ $activeModule = 'payment';
 $activePage = 'accounting_admin/dashboard';
 $extraHeadCss = [
     BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
-    BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=3',
+    BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=4',
 ];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
@@ -311,7 +311,9 @@ renderBreadcrumbs($breadcrumbs);
                             ?>
                             <div class="ap-mobile-row">
                                 <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                                    <span class="fw-semibold"><?= htmlspecialchars($row['group_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <a class="fw-semibold text-decoration-none <?= $isActiveCat ? 'text-reset' : 'text-muted' ?>" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>" title="Open selected term schedule in Fee Setup">
+                                        <?= htmlspecialchars($row['group_name'], ENT_QUOTES, 'UTF-8') ?>
+                                    </a>
                                     <span class="ap-pill <?= $catPill ?>"><?= htmlspecialchars($row['catalogue_status'], ENT_QUOTES, 'UTF-8') ?></span>
                                 </div>
                                 <div class="d-flex justify-content-between small text-muted">
