@@ -18,7 +18,7 @@ final class ReadyBillingFactory
         $outbox=new PaymentAuditOutboxService($pdo,null);
         $terms=new AcademicTermService($pdo,new SchoolSalesCatalogMutationInfrastructure($pdo,$outbox),$outbox,new BillingTermActivityReader($pdo),new PaymentTermCloseBlockerReader($pdo));
         $open=array_values(array_filter($terms->terms(),static fn(array $t):bool=>$t['status']==='OPEN'));
-        if(count($open)!==1)throw new PublishedBillingException('NO_OPEN_TERM','Wala pang Open term para sa billing.',409);
+        if(count($open)!==1)throw new PublishedBillingException('NO_OPEN_TERM','No Open academic term is available for billing.',409);
         return (int)$open[0]['academic_term_id'];
     }
 }

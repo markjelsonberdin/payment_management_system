@@ -56,6 +56,7 @@ services:
       PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
       PAYMENT_DB_USER: ${SMS2_DB_USER:-sms2_local}
       PAYMENT_DB_PASS: ${SMS2_DB_PASSWORD:-local_dev_pass_change_me}
+      PAYMENT_FEE_SETUP_TABS_ENABLED: ${PAYMENT_FEE_SETUP_TABS_ENABLED:-true}
       PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
       SVC_IDENTITY_URL: http://svc-identity:8000
       SVC_ACADEMIC_FINANCE_URL: http://svc-academic-finance:8000
@@ -319,6 +320,7 @@ services:
       PAYMENT_DB_NAME: ${SMS2_PAYMENT_DB_NAME:-payment_db}
       PAYMENT_DB_USER: ${SMS2_FEECAT_DB_USER:-sms2_local}
       PAYMENT_DB_PASS: ${SMS2_FEECAT_DB_PASS:-local_dev_pass_change_me}
+      PAYMENT_FEE_SETUP_TABS_ENABLED: ${PAYMENT_FEE_SETUP_TABS_ENABLED:-true}
       PAYMENT_SERVICE_KEYS: ${PAYMENT_SERVICE_KEYS:-}
     healthcheck:
       test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8000/health.php\") ? 0 : 1);'"]

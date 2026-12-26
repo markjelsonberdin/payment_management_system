@@ -42,6 +42,7 @@ declare(strict_types=1);
  *       'group_name' => string,                         // activation snapshot
  *       'allocation_priority' => ?int,                  // CURRENT catalogue value (FS-05); NULL until set. Billing snapshots it.
  *       'excluded_from_enrollment_priority' => bool,    // CURRENT catalogue value (FS-09 rule 10). Billing snapshots it.
+ *       'billing_basis' => 'FIXED'|'PER_UNIT',          // CURRENT catalogue value (H-4). Billing defers PER_UNIT as UNITS_UNAVAILABLE.
  *       'applies_to_all_programs' => bool, 'programs' => list<string>,         // programs empty when all
  *       'applies_to_all_year_levels' => bool, 'year_levels' => list<string>,   // year levels empty when all
  *       'total_amount' => string, 'total_centavos' => int,

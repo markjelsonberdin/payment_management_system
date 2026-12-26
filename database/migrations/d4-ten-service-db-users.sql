@@ -42,7 +42,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `pms_core_db`.`payment_rate_limits` TO '
 GRANT SELECT ON `pms_core_db`.`system_settings` TO 'svc_identity'@'%';
 
 -- ----------------------------------------------------------------------------
--- 2. Fee Catalogue & Policy Service (`svc_fee_catalogue` — 24 Payment tables)
+-- 2. Fee Catalogue & Policy Service (`svc_fee_catalogue` — 26 Payment table grants (25 data tables + service_event_outbox))
 -- ----------------------------------------------------------------------------
 CREATE USER IF NOT EXISTS 'svc_fee_catalogue'@'%' IDENTIFIED BY 'CHANGE_ME_FEE_CATALOGUE_SECRET';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`academic_calendar_lock` TO 'svc_fee_catalogue'@'%';
@@ -69,6 +69,7 @@ GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sale_item_variants` TO 'svc
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sale_variant_prices` TO 'svc_fee_catalogue'@'%';
 GRANT SELECT, INSERT, UPDATE, DELETE ON `payment_db`.`school_sale_item_applicability` TO 'svc_fee_catalogue'@'%';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sale_book_details` TO 'svc_fee_catalogue'@'%';
+GRANT SELECT, INSERT, UPDATE ON `payment_db`.`payment_audit_outbox` TO 'svc_fee_catalogue'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`service_event_outbox` TO 'svc_fee_catalogue'@'%';
 
 -- ----------------------------------------------------------------------------
@@ -113,6 +114,7 @@ GRANT SELECT ON `payment_db`.`fee_breakdown_lines` TO 'svc_financial_core'@'%';
 GRANT SELECT ON `payment_db`.`fee_group_version_scopes` TO 'svc_financial_core'@'%';
 GRANT SELECT ON `payment_db`.`fee_breakdown_line_scopes` TO 'svc_financial_core'@'%';
 GRANT SELECT ON `payment_db`.`fee_program_codes` TO 'svc_financial_core'@'%';
+GRANT SELECT ON `payment_db`.`fees` TO 'svc_financial_core'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`service_event_outbox` TO 'svc_financial_core'@'%';
 
 -- ----------------------------------------------------------------------------

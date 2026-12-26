@@ -36,6 +36,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var on = b.getAttribute('data-tab') === name;
             b.classList.toggle('active', on);
             b.setAttribute('aria-selected', on ? 'true' : 'false');
+            b.setAttribute('tabindex', on ? '0' : '-1');
         });
         ['schedule', 'catalogue', 'terms'].forEach(function (t) {
             var panel = document.getElementById('tab-' + t);
@@ -44,13 +45,27 @@ document.addEventListener('DOMContentLoaded', function () {
         var actions = document.getElementById('termsPageActions');
         if (actions) actions.hidden = !(name === 'terms' && canManage && state.loaded);
         if (updateUrl) syncTabUrl(name);
+        if (readyToLoad && name === 'terms' && canManage && !state.loaded && !state.loading) load();
     }
-    document.querySelectorAll('.fs-tabs [data-tab]').forEach(function (b) {
+    var tabButtons = Array.prototype.slice.call(document.querySelectorAll('.fs-tabs [role="tab"]'));
+    tabButtons.forEach(function (b, idx) {
         b.addEventListener('click', function () { showTab(b.getAttribute('data-tab'), true); });
+        b.addEventListener('keydown', function (e) {
+            var next = -1;
+            if (e.key === 'ArrowRight') next = (idx + 1) % tabButtons.length;
+            else if (e.key === 'ArrowLeft') next = (idx - 1 + tabButtons.length) % tabButtons.length;
+            else if (e.key === 'Home') next = 0;
+            else if (e.key === 'End') next = tabButtons.length - 1;
+            if (next === -1) return;
+            e.preventDefault();
+            tabButtons[next].focus();
+            tabButtons[next].click();
+        });
     });
 
     var canManage = page.getAttribute('data-can-manage-terms') === '1';
-    var state = { loaded: false, years: [], terms: [], currentAyId: null, csrf: '' };
+    var state = { loaded: false, loading: false, years: [], terms: [], currentAyId: null, csrf: '' };
+    var readyToLoad = false;
     var initialTab = page.getAttribute('data-initial-tab') || 'schedule';
     var hadTabFallback = (page.getAttribute('data-tab-fallback') || '') !== '';
     showTab(initialTab, hadTabFallback);
@@ -196,7 +211,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // Load error (FS-UI-R1 "STATES"): an error pop-up with Retry; the tab keeps one muted line and a Retry button.
     function reload() { $('ayLoadFailed').hidden = true; $('ayList').innerHTML = ''; $('ayLoading').hidden = false; return load(); }
     function load() {
+        state.loading = true;
         return get({ action: 'overview' }).then(function (r) {
+            state.loading = false;
             $('ayLoading').hidden = true;
             if (!r.body || !r.body.ok) {
                 $('ayLoadFailed').hidden = false;
@@ -213,6 +230,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var active = document.querySelector('.fs-tabs .nav-link.active');
             showTab(active ? active.getAttribute('data-tab') : 'terms');
         }, function () {
+            state.loading = false;
             $('ayLoading').hidden = true;
             $('ayLoadFailed').hidden = false;
             K.loadFailed('Academic years could not be loaded', null, reload);
@@ -302,9 +320,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     ['fAy', 'fStatus', 'fSort'].forEach(function (id) { $(id).addEventListener(id === 'fAy' ? 'input' : 'change', render); });
 
-    // After every successful write: reload from the server, then confirm with a pop-up.
+    // After every successful write: notify other tabs, reload from the server, then confirm with a pop-up.
     function afterWrite(modalId, title, message) {
         if (modalId) modals[modalId].hide();
+        window.dispatchEvent(new CustomEvent('sms:fee-setup-mutated', { detail: { source: 'terms' } }));
         return load().then(function () { return notify('success', title, message); });
     }
     // A stale or concurrent change: tell the user, then show fresh data.
@@ -529,7 +548,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var ISSUE = {
         AWAITING_DECISION: 'waiting for a decision', REJECTED_WITHOUT_REASON: 'rejected, no review reason recorded',
         NO_PAYMENT: 'no payment linked', PAYMENT_NOT_FOUND: 'linked payment not found', PAYMENT_WITHOUT_BILLING: 'payment has no billing',
-        UNMATCHED: 'unmatched', STATEMENT_PENDING: 'statement still pending'
+        UNMATCHED: 'unmatched', STATEMENT_PENDING: 'statement still pending',
+        STATEMENT_IN_PROGRESS: 'statement still in progress', STATEMENT_REOPENED: 'statement reopened'
     };
     function blockerLine(code, i) {
         if (code === 'PENDING_PAYMENT_VERIFICATION') return 'Payment #' + i.payment_id + ' (' + i.payment_status + ')';
@@ -662,9 +682,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 return '<li class="fs-history-item"><div class="fs-history-version">' + esc(action) + '</div><div class="fs-meta">' + esc(fmtStamp(h.created_at)) + ' by ' + esc(h.actor_name) + '</div>' +
                     (h.reason ? '<div class="fs-history-reason">' + esc(h.reason) + '</div>' : '') + '</li>';
             }).join('');
-            // Use the list copy for actions so row_version matches what the dialogs send.
-            var listed = term(t.academic_term_id) || t;
-            $('detailsActions').innerHTML = termActions(listed, true) + '<button type="button" class="btn btn-sm btn-primary" data-bs-dismiss="offcanvas">Done</button>';
+            // Sync the fresh term details (including latest row_version) into state.terms so actions launched from the drawer are never stale.
+            var idx = state.terms.findIndex(function (x) { return x.academic_term_id === t.academic_term_id; });
+            if (idx !== -1) state.terms[idx] = Object.assign({}, state.terms[idx], t);
+            $('detailsActions').innerHTML = termActions(t, true) + '<button type="button" class="btn btn-sm btn-primary" data-bs-dismiss="offcanvas">Done</button>';
             panel.show();
         }, function () { networkError('The term details could not be loaded'); });
     }
@@ -688,5 +709,6 @@ document.addEventListener('DOMContentLoaded', function () {
         else if (act === 'reload') reload();
     });
 
-    load();
+    readyToLoad = true;
+    if (initialTab === 'terms') load();
 });

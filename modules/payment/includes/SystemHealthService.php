@@ -62,25 +62,36 @@ final class SystemHealthService
         $allDepsUp = ($coreCheck['status'] === 'up') && ($paymentCheck['status'] === 'up');
         $httpStatus = $allDepsUp ? 200 : 503;
 
+        $feeSetupTabsEnabled = function_exists('paymentFeeSetupTabsEnabled')
+            ? paymentFeeSetupTabsEnabled()
+            : (strtolower(trim((string) getenv('PAYMENT_FEE_SETUP_TABS_ENABLED'))) === 'true');
+
+        $body = [
+            'status' => $allDepsUp ? 'ready' : 'degraded',
+            'service' => $serviceName,
+            'mode' => 'readiness',
+            'timestamp_utc' => gmdate('c'),
+            'fee_setup_tabs_enabled' => $feeSetupTabsEnabled,
+            'dependencies' => [
+                'core_db' => $coreCheck,
+                'payment_db' => $paymentCheck,
+                'service_identity' => [
+                    'status' => $identityAuthAvailable ? 'available' : 'missing',
+                    'service_id_configured' => $serviceIdConfigured,
+                    'keys_configured' => $serviceKeysConfigured,
+                ],
+                'settings_split' => $settingsSplit,
+                'outbox' => $outboxMetrics ?? ['status' => 'not_migrated'],
+            ],
+        ];
+
+        if (!$feeSetupTabsEnabled) {
+            $body['fee_setup_tabs_warning'] = 'FEE_SETUP_TABS_DISABLED_WHILE_LEGACY_FROZEN';
+        }
+
         return [
             'http_status' => $httpStatus,
-            'body' => [
-                'status' => $allDepsUp ? 'ready' : 'degraded',
-                'service' => $serviceName,
-                'mode' => 'readiness',
-                'timestamp_utc' => gmdate('c'),
-                'dependencies' => [
-                    'core_db' => $coreCheck,
-                    'payment_db' => $paymentCheck,
-                    'service_identity' => [
-                        'status' => $identityAuthAvailable ? 'available' : 'missing',
-                        'service_id_configured' => $serviceIdConfigured,
-                        'keys_configured' => $serviceKeysConfigured,
-                    ],
-                    'settings_split' => $settingsSplit,
-                    'outbox' => $outboxMetrics ?? ['status' => 'not_migrated'],
-                ],
-            ],
+            'body' => $body,
         ];
     }
 

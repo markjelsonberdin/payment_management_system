@@ -144,7 +144,7 @@ final class FeeSchedulePublishedReader implements PublishedFeeScheduleReader
         $sql = "
             SELECT 'V' AS row_kind, 1 AS kind_order, v.fee_group_version_id, v.version_no, v.activated_at,
                    v.fee_catalog_group_id, g.group_code, v.category_code_snapshot, v.group_name_snapshot,
-                   g.allocation_priority, g.excluded_from_enrollment_priority,
+                   g.allocation_priority, g.excluded_from_enrollment_priority, g.billing_basis,
                    v.applies_to_all_programs, v.applies_to_all_year_levels,
                    NULL AS fee_breakdown_line_id, NULL AS fee_id, NULL AS fee_code, NULL AS breakdown_name_snapshot,
                    NULL AS amount, NULL AS behavior, NULL AS sort_order, NULL AS inherits_programs, NULL AS inherits_year_levels,
@@ -153,7 +153,7 @@ final class FeeSchedulePublishedReader implements PublishedFeeScheduleReader
             WHERE $active
             UNION ALL
             SELECT 'L', 2, v.fee_group_version_id, NULL, NULL, v.fee_catalog_group_id, NULL, NULL, NULL,
-                   g.allocation_priority, NULL, NULL, NULL,
+                   g.allocation_priority, NULL, NULL, NULL, NULL,
                    l.fee_breakdown_line_id, l.fee_id, f.fee_code, l.breakdown_name_snapshot,
                    CAST(l.amount AS CHAR), l.behavior, l.sort_order, l.inherits_programs, l.inherits_year_levels,
                    NULL, NULL
@@ -163,7 +163,7 @@ final class FeeSchedulePublishedReader implements PublishedFeeScheduleReader
             WHERE $active
             UNION ALL
             SELECT 'GS', 3, v.fee_group_version_id, NULL, NULL, v.fee_catalog_group_id, NULL, NULL, NULL,
-                   g.allocation_priority, NULL, NULL, NULL,
+                   g.allocation_priority, NULL, NULL, NULL, NULL,
                    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
                    s.dimension, s.scope_value
             FROM fee_group_versions v JOIN fee_catalog_groups g ON g.fee_catalog_group_id = v.fee_catalog_group_id
@@ -171,7 +171,7 @@ final class FeeSchedulePublishedReader implements PublishedFeeScheduleReader
             WHERE $active
             UNION ALL
             SELECT 'LS', 4, v.fee_group_version_id, NULL, NULL, v.fee_catalog_group_id, NULL, NULL, NULL,
-                   g.allocation_priority, NULL, NULL, NULL,
+                   g.allocation_priority, NULL, NULL, NULL, NULL,
                    l.fee_breakdown_line_id, NULL, NULL, NULL, NULL, NULL, l.sort_order, NULL, NULL,
                    ls.dimension, ls.scope_value
             FROM fee_group_versions v JOIN fee_catalog_groups g ON g.fee_catalog_group_id = v.fee_catalog_group_id
@@ -200,6 +200,7 @@ final class FeeSchedulePublishedReader implements PublishedFeeScheduleReader
             'category_code' => (string) $r['category_code_snapshot'], 'group_name' => (string) $r['group_name_snapshot'],
             'allocation_priority' => $r['allocation_priority'] === null ? null : (int) $r['allocation_priority'],
             'excluded_from_enrollment_priority' => (int) $r['excluded_from_enrollment_priority'] === 1,
+            'billing_basis' => in_array((string) ($r['billing_basis'] ?? 'FIXED'), ['FIXED', 'PER_UNIT'], true) ? (string) $r['billing_basis'] : 'FIXED',
             'applies_to_all_programs' => (int) $r['applies_to_all_programs'] === 1,
             'programs' => [],
             'applies_to_all_year_levels' => (int) $r['applies_to_all_year_levels'] === 1,

@@ -25,6 +25,7 @@ final class FeeCatalogApiController
         'INVALID_DESCRIPTION' => 'The description is too long.',
         'ENROLLMENT_PRIORITY_CHOICE_REQUIRED' => 'Choose whether this group is left out of enrollment-priority payments.',
         'INVALID_ENROLLMENT_PRIORITY_FLAG' => 'Choose whether this group is left out of enrollment-priority payments.',
+        'INVALID_BILLING_BASIS' => 'Choose Fixed amount per term or Per unit for the billing basis.',
         'REASON_REQUIRED' => 'Enter a reason of up to 500 characters.',
         'CONFIRMATION_REQUIRED' => 'Please confirm this action.',
         'NO_CHANGES' => 'Nothing was changed. Edit at least one field, then save again.',
@@ -79,7 +80,9 @@ final class FeeCatalogApiController
             $permissions = is_array($context['permissions'] ?? null) ? $context['permissions'] : [];
 
             if ($method === 'GET') {
-                if (!in_array(self::PERMISSION_VIEW, $permissions, true)) return $this->denied();
+                if (!in_array(self::PERMISSION_VIEW, $permissions, true)) {
+                    return $this->error(403, 'FEE_VIEW_REQUIRED', 'You do not have permission to view the fee catalogue.');
+                }
                 $action = trim((string) ($query['action'] ?? 'catalogue'));
                 return $this->success(match ($action) {
                     'catalogue' => ['categories' => $this->service->categories(), 'groups' => $this->service->catalogue(),

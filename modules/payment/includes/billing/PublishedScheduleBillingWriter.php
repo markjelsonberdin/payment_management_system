@@ -201,10 +201,10 @@ final class PublishedScheduleBillingWriter
         foreach($schedule['groups'] as $group){
             $groupMatches=($group['applies_to_all_programs'] || in_array($student->programCode,$group['programs'],true)) && ($group['applies_to_all_year_levels'] || in_array($student->yearLevel,$group['year_levels'],true));
             foreach($group['lines'] as $line){
-                $line=$line+array_intersect_key($group,array_flip(['fee_group_version_id','category_code','fee_catalog_group_id','group_name','allocation_priority','excluded_from_enrollment_priority']));
+                $line=$line+array_intersect_key($group,array_flip(['fee_group_version_id','category_code','fee_catalog_group_id','group_name','allocation_priority','excluded_from_enrollment_priority','billing_basis']));
                 $reason=null;
                 if(!$groupMatches || ($line['programs']!==null && !in_array($student->programCode,$line['programs'],true)) || ($line['year_levels']!==null && !in_array($student->yearLevel,$line['year_levels'],true))) $reason='NOT_APPLICABLE';
-                elseif($group['excluded_from_enrollment_priority']) $reason='UNITS_UNAVAILABLE';
+                elseif(($group['billing_basis']??'FIXED')==='PER_UNIT') $reason='UNITS_UNAVAILABLE';
                 elseif(isset($existing[(int)$line['fee_id']])) $reason='ALREADY_BILLED';
                 elseif($line['behavior']==='One-Time'){
                     $q=$this->pdo->prepare("SELECT COUNT(*) FROM one_time_fee_ledger c WHERE c.student_id=? AND c.fee_id=? AND c.entry_type='CHARGE' AND NOT EXISTS(SELECT 1 FROM one_time_fee_ledger r WHERE r.reverses_entry_id=c.ledger_entry_id AND r.entry_type='REVERSAL')");

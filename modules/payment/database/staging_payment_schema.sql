@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS `academic_calendar_lock` (
   PRIMARY KEY (`lock_id`),
   CONSTRAINT `chk_academic_calendar_lock_single` CHECK (`lock_id` = 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+INSERT IGNORE INTO `academic_calendar_lock` (`lock_id`) VALUES (1);
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -1232,6 +1233,7 @@ CREATE TABLE IF NOT EXISTS `fee_catalog_groups` (
   `description` varchar(500) DEFAULT NULL,
   `allocation_priority` smallint(5) unsigned DEFAULT NULL,
   `excluded_from_enrollment_priority` tinyint(1) NOT NULL DEFAULT 0,
+  `billing_basis` enum('FIXED','PER_UNIT') NOT NULL DEFAULT 'FIXED',
   `status` enum('Active','Archived') NOT NULL DEFAULT 'Active',
   `archived_at` datetime DEFAULT NULL,
   `archived_by` int(10) unsigned DEFAULT NULL,

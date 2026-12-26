@@ -890,7 +890,9 @@ final class AcademicTermService
     private function ayCode(mixed $value): string
     {
         $code = is_string($value) ? trim($value) : '';
-        if (!preg_match('/^[0-9]{4}-[0-9]{4}$/', $code)) throw new AcademicTermValidationException('INVALID_AY_CODE');
+        if (!preg_match('/^([0-9]{4})-([0-9]{4})$/', $code, $m) || (int) $m[2] !== (int) $m[1] + 1) {
+            throw new AcademicTermValidationException('INVALID_AY_CODE');
+        }
         return $code;
     }
 

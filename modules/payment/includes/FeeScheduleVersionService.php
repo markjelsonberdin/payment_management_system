@@ -92,7 +92,7 @@ final class FeeScheduleVersionService implements TermDraftArchiver
     {
         $term = $this->fetchTerm($termId, false);
         $groups = $this->pdo->query('SELECT fee_catalog_group_id, category_code, group_code, group_name, allocation_priority,
-                                            excluded_from_enrollment_priority, status
+                                            excluded_from_enrollment_priority, billing_basis, status
                                      FROM fee_catalog_groups ORDER BY allocation_priority IS NULL, allocation_priority, group_name')->fetchAll(PDO::FETCH_ASSOC);
         $stmt = $this->pdo->prepare("SELECT fee_group_version_id FROM fee_group_versions WHERE academic_term_id = ? AND status IN ('Draft', 'Active')
                                      ORDER BY fee_group_version_id");
@@ -111,7 +111,8 @@ final class FeeScheduleVersionService implements TermDraftArchiver
             $out[] = [
                 'fee_catalog_group_id' => $gid, 'category_code' => $g['category_code'], 'group_code' => $g['group_code'],
                 'group_name' => $g['group_name'], 'allocation_priority' => $g['allocation_priority'] === null ? null : (int) $g['allocation_priority'],
-                'excluded_from_enrollment_priority' => (int) $g['excluded_from_enrollment_priority'] === 1, 'status' => $g['status'],
+                'excluded_from_enrollment_priority' => (int) $g['excluded_from_enrollment_priority'] === 1,
+                'billing_basis' => (string) ($g['billing_basis'] ?? 'FIXED'), 'status' => $g['status'],
                 'active_breakdowns' => (int) ($active[$gid] ?? 0), 'versions' => $byGroup[$gid] ?? [],
             ];
         }
@@ -191,7 +192,8 @@ final class FeeScheduleVersionService implements TermDraftArchiver
     {
         $v = $this->fetchVersion($versionId, false);
         $term = $this->fetchTerm((int) $v['academic_term_id'], false);
-        $checks = $this->activationChecks($v, $term);
+        $group = $this->fetchGroup((int) $v['fee_catalog_group_id'], false);
+        $checks = $this->activationChecks($v, $term, $group);
         return ['ready' => $v['status'] === 'Draft' && $this->allPassed($checks), 'checks' => $checks, 'version' => $this->version($versionId),
             'current_active_version_no' => $this->currentActiveNo((int) $v['fee_catalog_group_id'], (int) $v['academic_term_id'])];
     }
@@ -264,11 +266,12 @@ final class FeeScheduleVersionService implements TermDraftArchiver
                 $reason = $this->reason($input['reason'] ?? null);
                 // Locks first (term, group, version); $hint was read before the transaction (D-1).
                 $term = $this->fetchTerm((int) $hint['academic_term_id'], true);
-                $this->lockGroup((int) $hint['fee_catalog_group_id']);
+                $group = $this->lockGroup((int) $hint['fee_catalog_group_id']);
                 $before = $this->fetchVersion($versionId, true);
                 $this->assertSameParents($hint, $before);
                 $this->assertRowVersion($before, $input['row_version'] ?? null);
                 if ($before['status'] !== 'Draft') throw new FeeScheduleValidationException('VERSION_NOT_EDITABLE', ['status' => $before['status']]);
+                if ($group['status'] !== 'Active') throw new FeeScheduleValidationException('GROUP_IS_ARCHIVED');
                 $this->assertDraftTerm($term);
                 $beforeView = $this->version($versionId);
                 $existing = array_map(fn(array $l): int => $l['fee_id'], $beforeView['lines']);
@@ -309,7 +312,7 @@ final class FeeScheduleVersionService implements TermDraftArchiver
                 $this->assertSameParents($hint, $v);
                 $this->assertRowVersion($v, $input['row_version'] ?? null);
                 if ($v['status'] !== 'Draft') throw new FeeScheduleValidationException('VERSION_NOT_DRAFT', ['status' => $v['status']]);
-                $checks = $this->activationChecks($v, $term);
+                $checks = $this->activationChecks($v, $term, $group);
                 if (!$this->allPassed($checks)) throw new FeeScheduleValidationException('ACTIVATION_BLOCKED', ['checks' => $checks]);
                 $actorId = $this->actorId($actor);
                 $cur = $this->pdo->prepare("SELECT fee_group_version_id, version_no FROM fee_group_versions
@@ -391,9 +394,9 @@ final class FeeScheduleVersionService implements TermDraftArchiver
 
     /**
      * FS-02 Copy Schedule: the Active versions of a Closed or Archived source term are copied as Drafts into an
-     * Upcoming or Open target term. Groups that already have any version in the target are skipped (so a re-run
-     * creates nothing); archived breakdowns and archived groups are skipped with a warning. Nothing is activated;
-     * the source is never changed.
+     * Upcoming or Open target term. Groups that already have an active or draft version in the target are skipped
+     * (so a re-run creates nothing); archived breakdowns and archived groups are skipped with a warning. Nothing is
+     * activated; the source is never changed.
      */
     public function copySchedule(string $correlationId, array $input, array $actor): array
     {
@@ -455,7 +458,7 @@ final class FeeScheduleVersionService implements TermDraftArchiver
         if (!in_array($source['status'], ['CLOSED', 'ARCHIVED'], true)) throw new FeeScheduleValidationException('COPY_SOURCE_MUST_BE_CLOSED_OR_ARCHIVED', ['status' => $source['status']]);
         if (!in_array($target['status'], ['UPCOMING', 'OPEN'], true)) throw new FeeScheduleValidationException('COPY_TARGET_MUST_BE_UPCOMING_OR_OPEN', ['status' => $target['status']]);
         $stmt = $this->pdo->prepare("SELECT v.fee_group_version_id, v.fee_catalog_group_id, g.group_name, g.status AS group_status,
-                                            (SELECT COUNT(*) FROM fee_group_versions x WHERE x.fee_catalog_group_id = v.fee_catalog_group_id AND x.academic_term_id = ?) AS in_target
+                                            (SELECT COUNT(*) FROM fee_group_versions x WHERE x.fee_catalog_group_id = v.fee_catalog_group_id AND x.academic_term_id = ? AND x.status IN ('Draft', 'Active')) AS in_target
                                      FROM fee_group_versions v JOIN fee_catalog_groups g ON g.fee_catalog_group_id = v.fee_catalog_group_id
                                      WHERE v.academic_term_id = ? AND v.status = 'Active' ORDER BY g.allocation_priority IS NULL, g.allocation_priority, g.group_name");
         $stmt->execute([(int) $target['academic_term_id'], (int) $source['academic_term_id']]);
@@ -515,12 +518,13 @@ final class FeeScheduleVersionService implements TermDraftArchiver
     }
 
     /** @return list<array{check:string,passed:bool,details:array<string,mixed>}> */
-    private function activationChecks(array $v, array $term): array
+    private function activationChecks(array $v, array $term, array $group): array
     {
         $vid = (int) $v['fee_group_version_id'];
         $view = $this->version($vid);
         $checks = [];
         $checks[] = ['check' => 'TERM_IS_OPEN', 'passed' => $term['status'] === 'OPEN', 'details' => ['term_status' => $term['status']]];
+        $checks[] = ['check' => 'GROUP_IS_ACTIVE', 'passed' => $group['status'] === 'Active', 'details' => ['group_status' => $group['status']]];
         $checks[] = ['check' => 'HAS_LINES', 'passed' => $view['lines'] !== [], 'details' => ['lines' => count($view['lines'])]];
         $chosen = $view['all_programs'] !== null && $view['all_year_levels'] !== null
             && ($view['all_programs'] || $view['programs'] !== []) && ($view['all_year_levels'] || $view['year_levels'] !== []);
@@ -552,6 +556,7 @@ final class FeeScheduleVersionService implements TermDraftArchiver
             if (!is_array($list) || !array_is_list($list)) throw new FeeScheduleValidationException('INVALID_APPLICABILITY');
             $list = $this->scopeList($list, $dim);
             // "All" means no list; a list means "only these"; nothing chosen stays NULL (FS-07: blank is never All).
+            if ($flag === null && $list !== []) throw new FeeScheduleValidationException('INVALID_APPLICABILITY');
             if ($flag === true && $list !== []) throw new FeeScheduleValidationException('INVALID_APPLICABILITY');
             if ($flag === false && $list === []) throw new FeeScheduleValidationException($dim === 'PROGRAM' ? 'CHOOSE_PROGRAMS' : 'CHOOSE_YEAR_LEVELS');
             $out[$flagKey] = $flag;
@@ -725,7 +730,12 @@ final class FeeScheduleVersionService implements TermDraftArchiver
 
     private function lockGroup(int $groupId): array
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM fee_catalog_groups WHERE fee_catalog_group_id = ? FOR UPDATE');
+        return $this->fetchGroup($groupId, true);
+    }
+
+    private function fetchGroup(int $groupId, bool $lock): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM fee_catalog_groups WHERE fee_catalog_group_id = ?' . ($lock ? ' FOR UPDATE' : ''));
         $stmt->execute([$groupId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$row) throw new FeeScheduleNotFoundException('GROUP_NOT_FOUND');

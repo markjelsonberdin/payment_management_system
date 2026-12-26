@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var canManage = page.getAttribute('data-can-manage-fees') === '1';
     var state = { loaded: false, groups: [], codes: [], showArchived: false };
     function $(id) { return document.getElementById(id); }
+    function emitMutated() { window.dispatchEvent(new CustomEvent('sms:fee-setup-mutated', { detail: { source: 'catalogue' } })); }
     var CATS = [['NON_ACADEMIC', 'Non-Academic groups'], ['ACADEMIC', 'Academic groups']];
 
     // ------------------------------------------------------------------ tab hook
@@ -74,7 +75,7 @@ document.addEventListener('DOMContentLoaded', function () {
             .sort(function (x, y) { return (x.status === 'Archived') - (y.status === 'Archived') || (x.catalog_sort_order || 999) - (y.catalog_sort_order || 999); });
         return '<article class="fs-card fs-group' + (arch ? ' is-archived' : '') + '"><div class="fs-group-head"><div class="fs-group-id">' + priorityChip(g) +
             '<div><h3 class="fs-group-name">' + esc(g.group_name) + ' ' + pill(g.status) + '</h3>' +
-            '<div class="fs-group-meta">' + esc(g.description || '') + (g.excluded_from_enrollment_priority ? ' <span class="fs-tag is-outline-gray ms-1">Not included in enrollment payments</span>' : '') + '</div></div></div>' +
+            '<div class="fs-group-meta">' + esc(g.description || '') + (g.billing_basis === 'PER_UNIT' ? ' <span class="fs-tag is-outline-gray ms-1">Per unit</span>' : '') + (g.excluded_from_enrollment_priority ? ' <span class="fs-tag is-outline-gray ms-1">Not included in enrollment payments</span>' : '') + '</div></div></div>' +
             '<div class="fs-group-actions">' + K.actionSet(g.group_name, a, more) + '</div></div>' +
             // The number shown is the position among active breakdowns (1..n). Stored numbers may have gaps
             // after an archive; only their order matters. Active rows are sorted first.
@@ -118,6 +119,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var req = form.request();
         K.submit(this, formCtx, client, req.action, req.body, form.failTitle, function (r) {
             if (r.body && r.body.ok) {
+                emitMutated();
                 // Show the result only after the form has fully closed: a pop-up opened during the closing
                 // animation can leave the form unable to open again (Bootstrap ignores show() mid-transition).
                 var done = form;
@@ -158,6 +160,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 '<div class="mb-3" role="radiogroup" aria-labelledby="fcEnrLabel"><span class="form-label d-block" id="fcEnrLabel">Include in enrollment payments? <span class="fs-required">*</span></span>' +
                 '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcEnr" id="fcEnrY" value="yes"><label class="form-check-label" for="fcEnrY">Yes</label></div>' +
                 '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcEnr" id="fcEnrN" value="no"><label class="form-check-label" for="fcEnrN">No</label></div></div>' +
+                '<div class="mb-3" role="radiogroup" aria-labelledby="fcBasisLabel"><span class="form-label d-block" id="fcBasisLabel">Billing basis <span class="fs-required">*</span></span>' +
+                '<div class="form-check"><input class="form-check-input" type="radio" name="fcBasis" id="fcBasisF" value="FIXED" checked><label class="form-check-label" for="fcBasisF">Fixed amount per term</label></div>' +
+                '<div class="form-check"><input class="form-check-input" type="radio" name="fcBasis" id="fcBasisU" value="PER_UNIT"><label class="form-check-label" for="fcBasisU">Per unit (requires Registrar unit load)</label></div></div>' +
                 reasonField('Why is this group being added?'),
             check: function () {
                 var miss = [];
@@ -168,21 +173,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 return miss.length ? ['Some details are missing', 'Please choose or enter ' + K.joinWords(miss) + '.'] : null;
             },
             request: function () {
+                var basisEl = document.querySelector('[name=fcBasis]:checked');
                 return { action: 'create_group', body: { data: { category_code: document.querySelector('[name=fcCat]:checked').value, group_name: $('fcName').value,
-                    description: $('fcDesc').value.trim() || null, excluded_from_enrollment_priority: document.querySelector('[name=fcEnr]:checked').value === 'no', reason: reason() } } };
+                    description: $('fcDesc').value.trim() || null, excluded_from_enrollment_priority: document.querySelector('[name=fcEnr]:checked').value === 'no',
+                    billing_basis: basisEl ? basisEl.value : 'FIXED', reason: reason() } } };
             },
             doneTitle: 'Group added', doneMessage: function (d) { return d.group_name + ' was added. Add its breakdowns next.'; } });
     }
     function editGroup(g) {
+        var basis = g.billing_basis === 'PER_UNIT' ? 'PER_UNIT' : 'FIXED';
         openForm({ title: 'Edit group', context: g.group_name, submit: '<i class="ti ti-device-floppy me-1" aria-hidden="true"></i>Save', failTitle: 'The group was not saved',
             html: input('fcName', 'Name', g.group_name, ' maxlength="100"') +
                 optional('fcDesc', 'Description', g.description) +
                 '<div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="fcExcl"' + (g.excluded_from_enrollment_priority ? ' checked' : '') + '><label class="form-check-label" for="fcExcl">Not included in enrollment payments</label></div>' +
+                '<div class="mb-3" role="radiogroup" aria-labelledby="fcBasisLabel"><span class="form-label d-block" id="fcBasisLabel">Billing basis <span class="fs-required">*</span></span>' +
+                '<div class="form-check"><input class="form-check-input" type="radio" name="fcBasis" id="fcBasisF" value="FIXED"' + (basis === 'FIXED' ? ' checked' : '') + '><label class="form-check-label" for="fcBasisF">Fixed amount per term</label></div>' +
+                '<div class="form-check"><input class="form-check-input" type="radio" name="fcBasis" id="fcBasisU" value="PER_UNIT"' + (basis === 'PER_UNIT' ? ' checked' : '') + '><label class="form-check-label" for="fcBasisU">Per unit (requires Registrar unit load)</label></div></div>' +
                 reasonField('Why is this changing?') + noteInfo('The new name is used in drafts only. Active schedules and bills keep the old name.'),
             check: function () { return $('fcName').value.trim() ? needReason() : ['Add a name', 'Please enter the group name.']; },
             request: function () {
+                var basisEl = document.querySelector('[name=fcBasis]:checked');
                 return { action: 'update_group', body: { fee_catalog_group_id: g.fee_catalog_group_id, data: { group_name: $('fcName').value, description: $('fcDesc').value.trim() || null,
-                    excluded_from_enrollment_priority: $('fcExcl').checked, reason: reason() } } };
+                    excluded_from_enrollment_priority: $('fcExcl').checked, billing_basis: basisEl ? basisEl.value : 'FIXED', reason: reason() } } };
             },
             doneTitle: 'Group saved', doneMessage: function () { return 'Your changes were saved and recorded.'; } });
     }
@@ -288,33 +300,40 @@ document.addEventListener('DOMContentLoaded', function () {
         $('fcCodesList').innerHTML = state.codes.length ? state.codes.map(function (p) {
             var arch = p.status === 'Archived';
             return '<div class="fs-code-row' + (arch ? ' is-archived' : '') + '"><div><strong>' + esc(p.program_code) + '</strong><div class="fs-dialog-sub m-0">' + esc(p.program_name) + '</div></div>' +
-                '<div class="d-flex gap-2 align-items-center">' + pill(p.status) + (canManage && !arch ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-archive-code="' + esc(p.program_code) + '">Archive</button>' : '') + '</div></div>';
+                '<div class="d-flex gap-2 align-items-center">' + pill(p.status) + (canManage && !arch ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-archive-code="' + esc(p.program_code) + '" data-busy="Archiving…">Archive</button>' : '') + '</div></div>';
         }).join('') : '<div class="fs-group-note px-0">No program codes yet.</div>';
     }
     $('fcCodesList').addEventListener('click', function (e) {
-        var b = e.target.closest('[data-archive-code]'); if (!b) return;
+        var b = e.target.closest('[data-archive-code]'); if (!b || b.getAttribute('aria-busy') === 'true') return;
         var code = b.getAttribute('data-archive-code'), reasons = { 'Program closed': 'Program closed', 'Added by mistake': 'Added by mistake', 'Code changed by the Registrar': 'Code changed by the Registrar' };
+        var ctx = b._archiveCtx || (b._archiveCtx = { cid: null });
         window.smsPopup.confirm({ tone: 'danger', icon: 'ti-archive', title: 'Archive ' + code + '?', message: 'It can no longer be chosen in new drafts. Schedules that already use it are not changed.',
             reasons: reasons, reasonLabel: 'Reason', actionLabel: 'Yes, archive', actionIcon: 'ti-archive' }).then(function (r) {
             if (!r) return;
-            K.submit(null, { cid: null }, client, 'archive_program_code', { data: { program_code: code, reason: r.reason, confirm: true } }, 'The program code was not archived', function (res) {
-                if (res.body && res.body.ok) load().then(function () { renderCodes(); K.notify('success', 'Program code archived', code + ' was archived.'); });
-                else K.serverError(res, 'The program code was not archived');
+            K.submit(b, ctx, client, 'archive_program_code', { data: { program_code: code, reason: r.reason, confirm: true } }, 'The program code was not archived', function (res) {
+                if (res.body && res.body.ok) {
+                    emitMutated();
+                    load().then(function () { renderCodes(); K.notify('success', 'Program code archived', code + ' was archived.'); });
+                } else K.serverError(res, 'The program code was not archived');
             });
         });
     });
-    var codeGate = K.gate($('fcCodesPanel'), $('fcCodeAdd'), function () { return !!($('fcCode').value.trim() && $('fcCodeName').value.trim() && $('fcCodeReason').value.trim()); });
-    codeGate();
-    $('fcCodeAdd').addEventListener('click', function () {
-        var code = $('fcCode').value, name = $('fcCodeName').value.trim(), why = $('fcCodeReason').value.trim();
-        if (!code || !name || !why) return K.notify('warning', 'Some details are missing', 'Please enter the code, the program name, and a reason.');
-        K.submit(this, codeCtx, client, 'add_program_code', { data: { program_code: code, program_name: name, reason: why } }, 'The program code was not added', function (r) {
-            if (r.body && r.body.ok) {
-                ['fcCode', 'fcCodeName', 'fcCodeReason'].forEach(function (id) { $(id).value = ''; });
-                load().then(function () { renderCodes(); K.notify('success', 'Program code added', r.body.data.program_code + ' can now be chosen in drafts.'); });
-            } else K.serverError(r, 'The program code was not added');
+    var codeAddBtn = $('fcCodeAdd');
+    if (canManage && codeAddBtn) {
+        var codeGate = K.gate($('fcCodesPanel'), codeAddBtn, function () { return !!($('fcCode').value.trim() && $('fcCodeName').value.trim() && $('fcCodeReason').value.trim()); });
+        codeGate();
+        codeAddBtn.addEventListener('click', function () {
+            var code = $('fcCode').value, name = $('fcCodeName').value.trim(), why = $('fcCodeReason').value.trim();
+            if (!code || !name || !why) return K.notify('warning', 'Some details are missing', 'Please enter the code, the program name, and a reason.');
+            K.submit(this, codeCtx, client, 'add_program_code', { data: { program_code: code, program_name: name, reason: why } }, 'The program code was not added', function (r) {
+                if (r.body && r.body.ok) {
+                    emitMutated();
+                    ['fcCode', 'fcCodeName', 'fcCodeReason'].forEach(function (id) { $(id).value = ''; });
+                    load().then(function () { renderCodes(); K.notify('success', 'Program code added', r.body.data.program_code + ' can now be chosen in drafts.'); });
+                } else K.serverError(r, 'The program code was not added');
+            });
         });
-    });
+    }
 
     // ------------------------------------------------------------------ events
     document.addEventListener('click', function (e) {

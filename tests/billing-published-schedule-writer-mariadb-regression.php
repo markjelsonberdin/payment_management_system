@@ -35,7 +35,7 @@ try{
  $term=$k->term($ay,'1st','PB13 synthetic term','2609-08-01','2609-12-20');$tid=(int)$term['academic_term_id'];$k->open($tid);
  $upcoming=$k->term($ay,'2nd','PB13 synthetic upcoming','2610-01-01','2610-05-10');
  $misc=$k->group('PB13 synthetic non-academic');
- $tuition=$k->catalogue->createGroup(ScheduleKit::cid(),['category_code'=>'ACADEMIC','group_name'=>'PB13 synthetic tuition','excluded_from_enrollment_priority'=>true,'reason'=>'Synthetic units-unavailable fixture'],$k->admin)['result'];
+ $tuition=$k->catalogue->createGroup(ScheduleKit::cid(),['category_code'=>'ACADEMIC','group_name'=>'PB13 synthetic tuition','excluded_from_enrollment_priority'=>true,'billing_basis'=>'PER_UNIT','reason'=>'Synthetic units-unavailable fixture'],$k->admin)['result'];
  $mismatch=$k->group('PB13 mismatching group');
  $standard=$k->breakdown((int)$misc['fee_catalog_group_id'],'PB13 Library');
  $one=$k->breakdown((int)$misc['fee_catalog_group_id'],'PB13 One-Time');
@@ -56,7 +56,16 @@ try{
  $preview=$writer->preview($tid,$a);
  pbCheck((int)$pdo->query('SELECT COUNT(*) FROM billing')->fetchColumn()===$before,'preview is financially read-only');
  pbCheck($preview['amount']==='21.35' && $preview['amount_centavos']===2135,'AC-20.14 applicability total is exact centavos');
- pbCheck(count(array_filter($preview['skipped_items'],static fn(array $x):bool=>$x['skipped_reason']==='UNITS_UNAVAILABLE'))===1,'AC-20.08 tuition identified by flag and skipped');
+ pbCheck(count(array_filter($preview['skipped_items'],static fn(array $x):bool=>$x['skipped_reason']==='UNITS_UNAVAILABLE'))===1,'AC-20.08 tuition identified by PER_UNIT billing_basis and skipped');
+ pbCase($pdo,function()use($pdo,$k,$tid,$writer,$line):void{
+  $rfid=$k->catalogue->createGroup(ScheduleKit::cid(),['category_code'=>'NON_ACADEMIC','group_name'=>'PB13 synthetic RFID','excluded_from_enrollment_priority'=>true,'billing_basis'=>'FIXED','reason'=>'H-4 FIXED excluded fixture'],$k->admin)['result'];
+  $rfidFee=$k->breakdown((int)$rfid['fee_catalog_group_id'],'PB13 RFID Card');
+  pbActivate($k,$tid,$rfid,[$line($rfidFee,'150.00')]);
+  $st=pbStudent($pdo,99);
+  $res=$writer->generate($tid,$st,990801);
+  $row=$pdo->query("SELECT amount,excluded_from_enrollment_priority_snapshot FROM billing_items WHERE billing_id=".(int)$res['billing_id']." AND fee_id={$rfidFee}")->fetch();
+  pbCheck(is_array($row) && $row['amount']==='150.00' && (int)$row['excluded_from_enrollment_priority_snapshot']===1,'H-4 FIXED group with excluded_from_enrollment_priority=true IS billed with snapshot=1');
+ });
  pbCheck(count(array_filter($preview['skipped_items'],static fn(array $x):bool=>$x['skipped_reason']==='NOT_APPLICABLE'))===2,'AC-20.04 group scope and line narrowing both exclude');
  $first=$writer->generate($tid,$a,990801);$bid=(int)$first['billing_id'];
  pbCheck($first['outcome']==='ADDED' && $first['added_item_count']===2,'generate adds only applicable non-tuition lines');

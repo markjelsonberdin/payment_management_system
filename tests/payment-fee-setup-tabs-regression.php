@@ -9,7 +9,7 @@ declare(strict_types=1);
  */
 
 if (PHP_SAPI !== 'cli') throw new RuntimeException('CLI only');
-putenv('PAYMENT_FEE_SETUP_TABS_ENABLED'); // start with the flag unset
+putenv('PAYMENT_FEE_SETUP_TABS_ENABLED='); // start with the flag explicitly empty (ignores local .env)
 require_once __DIR__ . '/../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 
