@@ -58,7 +58,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
      data-schedule-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/fee-schedule.php') ?>"
      data-can-activate-fees="<?= $canActivateFees ? '1' : '0' ?>"
      data-initial-tab="<?= $e($initialTab) ?>"
-     data-tab-fallback="<?= $e((string) ($feeSetupNav['tab_fallback_reason'] ?? '')) ?>"
+     data-tab-fallback="<?= $e((string) ($navContext['tab_fallback_reason'] ?? '')) ?>"
      data-initial-term-id="<?= $initialTermId !== null ? $e((string) $initialTermId) : '' ?>">
     <!-- FS-UI-R1 + Stitch page shell: MIS icon-tile header with context-aware tab actions. -->
     <header class="mgr-header fs-page-header">

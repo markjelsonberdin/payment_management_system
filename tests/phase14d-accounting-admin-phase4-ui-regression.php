@@ -125,7 +125,7 @@ p14dAssert(
     str_contains($legacyPhp, "'read_only' => true")
     && str_contains($legacyPhp, "requirePaymentPermission('fee.view')")
     && str_contains($legacyPhp, 'fee-setup.css?v=4')
-    && str_contains($legacyPhp, 'fee-setup.js?v=6')
+    && str_contains($legacyPhp, 'fee-setup.js?v=7')
     && str_contains($legacyPhp, 'fee-modal-surface')
     && str_contains($legacyCss, '[data-theme="dark"] .fee-setup .fee-accordion-item'),
     'Legacy fee-setup-configuration.php preserves FS-T10 read-only freeze while aligning dark-mode surfaces and Tabler icons'

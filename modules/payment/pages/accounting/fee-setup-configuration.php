@@ -104,5 +104,5 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 <script>
 window.FEE_SETUP_BOOTSTRAP = <?= json_encode($feeSetupBootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
 </script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/fee-setup.js?v=6"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/fee-setup.js?v=7"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>
