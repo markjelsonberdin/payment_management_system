@@ -119,6 +119,42 @@ final class PaymentNotificationService
     }
 
     /**
+     * Resolves active accounting_admin user IDs from Core DB and writes idempotent
+     * administrative notifications (e.g., low-stock / out-of-stock alerts) without throwing.
+     */
+    public function notifyAccountingAdmins(
+        string $eventKeyPrefix,
+        string $title,
+        string $body,
+        string $targetUrl,
+        ?PDO $corePdo = null
+    ): int {
+        try {
+            $prefix = trim($eventKeyPrefix);
+            if ($prefix === '') {
+                return 0;
+            }
+            $core = $corePdo ?? (function_exists('db') ? db() : null);
+            if (!$core instanceof PDO) {
+                return 0;
+            }
+            $stmt = $core->query("SELECT id FROM users WHERE role_key = 'accounting_admin' AND status = 'active' ORDER BY id ASC");
+            $ids = $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+            $sent = 0;
+            foreach ($ids as $rawId) {
+                $uid = (int) $rawId;
+                if ($uid > 0 && $this->notifyStaffWorkflowDecision($uid, $prefix . ':u' . $uid, $title, $body, $targetUrl)) {
+                    $sent++;
+                }
+            }
+            return $sent;
+        } catch (Throwable $e) {
+            error_log('Accounting admin notification failed: ' . $e->getMessage());
+            return 0;
+        }
+    }
+
+    /**
      * Writes an idempotent workflow decision notification to a single staff recipient.
      */
     public function notifyStaffWorkflowDecision(

@@ -44,7 +44,7 @@ $breadcrumbs = [
     ['label' => 'Fee Setup Configuration', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/fee-setup.css?v=3']);
+paymentUiUseSharedCss(['css/fee-setup.css?v=4']);
 require_once ROOT_PATH . '/includes/layout-start.php';
 ?>
 <?php renderBreadcrumbs($breadcrumbs); ?>
@@ -60,11 +60,11 @@ require_once ROOT_PATH . '/includes/layout-start.php';
         </div>
         <div class="payment-page-actions">
             <div class="input-group w-auto shadow-sm fee-search-box">
-                <span class="input-group-text bg-white border-end-0"><i class="ti ti-search text-muted"></i></span>
+                <span class="input-group-text border-end-0"><i class="ti ti-search text-muted" aria-hidden="true"></i></span>
                 <input class="form-control border-start-0 ps-0" id="feeSearch" placeholder="Search fee name or code...">
             </div>
-            <button class="btn btn-light border shadow-sm fw-bold px-4" id="archivesButton" type="button">
-                <i class="ti ti-archive me-1"></i> Archives
+            <button class="btn btn-outline-secondary shadow-sm fw-bold px-4" id="archivesButton" type="button">
+                <i class="ti ti-archive me-1" aria-hidden="true"></i> Archives
             </button>
             <?php if ($newFeeSetupUrl): ?>
             <a class="btn btn-primary shadow-sm fw-bold px-4" href="<?= htmlspecialchars($newFeeSetupUrl, ENT_QUOTES, 'UTF-8') ?>">
@@ -84,25 +84,25 @@ require_once ROOT_PATH . '/includes/layout-start.php';
      container stays because fee-setup.js toggles it. -->
 <div class="modal fade payment-modal" id="versionsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content shadow-lg">
-        <div class="modal-header bg-white border-bottom pb-3"><div><h5 class="modal-title fw-bold text-primary"><i class="ti ti-versions me-2"></i><span id="versionsTitle">Fee Versions</span></h5><small class="text-muted" id="versionsCode"></small></div><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <div class="modal-body bg-light p-4"><div class="d-none" id="newVersionActions"></div><div id="versionsList"></div></div>
-        <div class="modal-footer border-0"><button class="btn btn-light shadow-sm" data-bs-dismiss="modal">Close</button></div>
+        <div class="modal-header border-bottom pb-3"><div><h5 class="modal-title fw-bold text-primary"><i class="ti ti-versions me-2" aria-hidden="true"></i><span id="versionsTitle">Fee Versions</span></h5><small class="text-muted" id="versionsCode"></small></div><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body fee-modal-surface p-4"><div class="d-none" id="newVersionActions"></div><div id="versionsList"></div></div>
+        <div class="modal-footer border-0"><button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button></div>
     </div></div>
 </div>
 
 <div class="modal fade payment-modal" id="archivesModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content shadow-lg">
-        <div class="modal-header"><div><h5 class="modal-title fw-bold"><i class="fas fa-box-archive me-2"></i>Archives</h5><small class="text-muted">Read-only managed fee history.</small></div><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <div class="modal-body bg-light p-4"><div id="archivesLoading" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading archives...</div>
+        <div class="modal-header"><div><h5 class="modal-title fw-bold"><i class="ti ti-archive me-2" aria-hidden="true"></i>Archives</h5><small class="text-muted">Read-only managed fee history.</small></div><button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body fee-modal-surface p-4"><div id="archivesLoading" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading archives...</div>
             <!-- Load failure: an empty-state card with a retry button, not an alert. -->
             <div id="archivesError" class="payment-empty-state d-none"><i class="ti ti-cloud-off" aria-hidden="true"></i><p class="mb-2" id="archivesErrorText"></p><button class="btn btn-sm btn-outline-primary" id="archivesRetry" type="button">Try again</button></div>
             <div id="archivesContent" class="d-none"><h6 class="payment-modal-section-title">Archived Fee Identities</h6><div class="payment-operational-table border-0 shadow-sm mb-4"><div class="table-responsive"><table class="table mb-0"><thead><tr><th class="ps-4">Fee</th><th>Classification</th><th>Versions</th><th>Archived</th></tr></thead><tbody id="archivedIdentityRows"></tbody></table></div></div><h6 class="payment-modal-section-title">Archived Fee Versions</h6><div class="payment-operational-table border-0 shadow-sm"><div class="table-responsive"><table class="table mb-0"><thead><tr><th class="ps-4">Fee</th><th>Version / Term</th><th>Configuration</th><th>Archived</th></tr></thead><tbody id="archivedVersionRows"></tbody></table></div></div><div id="archivesEmpty" class="text-center text-muted py-4 d-none">No archived managed fees or versions.</div></div></div>
-        <div class="modal-footer"><button class="btn btn-light" data-bs-dismiss="modal">Close</button></div>
+        <div class="modal-footer"><button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button></div>
     </div></div>
 </div>
 
 <script>
 window.FEE_SETUP_BOOTSTRAP = <?= json_encode($feeSetupBootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
 </script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/fee-setup.js?v=5"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/fee-setup.js?v=7"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

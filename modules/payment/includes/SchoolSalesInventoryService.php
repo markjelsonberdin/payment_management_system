@@ -19,7 +19,10 @@ final class SchoolSalesInventoryException extends RuntimeException
  */
 final class SchoolSalesInventoryService
 {
-    public function __construct(private readonly PDO $pdo) {}
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly ?PDO $corePdo = null
+    ) {}
 
     public function configureInitialStock(int $variantId, int $initialQty, int $lowStockThreshold, int $adminId, string $reason, string $idempotencyKey): array
     {
@@ -47,6 +50,7 @@ final class SchoolSalesInventoryService
             $movement = $this->appendMovement($idempotencyKey, $variantId, 'INITIAL_STOCK', $initialQty, 0, $initialQty, 'CATALOG_VARIANT', $variantId, $reason, $adminId, self::uuidV4());
             $stock = $this->variantStock($variantId);
             $this->pdo->commit();
+            $this->syncAlertFromLiveStockSafely($variantId);
             return ['inventory' => $stock, 'movement' => $movement, 'replayed' => false];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -77,7 +81,7 @@ final class SchoolSalesInventoryService
      * Invoked atomically INSIDE CashSaleService::create()'s active DB transaction.
      * Never opens or commits its own transaction.
      */
-    public function deductForSaleInTx(int $variantId, int $quantity, int $cashSaleId, int $cashierId, string $correlationId): array
+    public function deductForSaleInTx(int $variantId, int $quantity, int $cashSaleId, int $cashierId, string $correlationId, bool $deferAlertSync = false): array
     {
         if (!$this->pdo->inTransaction()) {
             throw new LogicException('Sale stock deduction must execute inside the active sale transaction.');
@@ -95,7 +99,27 @@ final class SchoolSalesInventoryService
         $this->pdo->prepare('UPDATE school_sales_inventory SET available_qty = ?, updated_by = ? WHERE sale_variant_id = ?')
             ->execute([$after, $cashierId, $variantId]);
         $idem = "sale:{$cashSaleId}:variant:{$variantId}";
-        return $this->appendMovement($idem, $variantId, 'SALE_DEDUCTION', -$quantity, $before, $after, 'CASH_SALE', $cashSaleId, "Automatic stock deduction for Cash Sale #{$cashSaleId}", $cashierId, $correlationId);
+        $movement = $this->appendMovement($idem, $variantId, 'SALE_DEDUCTION', -$quantity, $before, $after, 'CASH_SALE', $cashSaleId, "Automatic stock deduction for Cash Sale #{$cashSaleId}", $cashierId, $correlationId);
+        if (!$deferAlertSync) {
+            $this->syncAlertSafely($variantId, $after, (int) $inv['low_stock_threshold']);
+        }
+        return $movement;
+    }
+
+    /**
+     * Post-commit alert sync helper for callers (such as CashSaleService::create) that pass
+     * $deferAlertSync = true to deductForSaleInTx() to avoid holding OR/sale locks across
+     * notification queries.
+     *
+     * @param list<int> $variantIds
+     */
+    public function syncAlertsAfterCommit(array $variantIds): void
+    {
+        foreach (array_unique(array_map('intval', $variantIds)) as $variantId) {
+            if ($variantId > 0) {
+                $this->syncAlertFromLiveStockSafely($variantId);
+            }
+        }
     }
 
     /**
@@ -175,6 +199,9 @@ final class SchoolSalesInventoryService
             $q->execute([$inspId]);
             $inspection = $q->fetch(PDO::FETCH_ASSOC);
             $this->pdo->commit();
+            if ($inspectionResult === 'RESELLABLE') {
+                $this->syncAlertFromLiveStockSafely($saleVariantId);
+            }
             return ['inspection' => $inspection, 'restocked' => $movementId !== null, 'replayed' => false];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -267,6 +294,7 @@ final class SchoolSalesInventoryService
             $movement = $this->appendMovement($idempotencyKey, $variantId, $type, $delta, $before, $after, $refType, $refId, $reason, $actorId, self::uuidV4());
             $stock = $this->variantStock($variantId);
             $this->pdo->commit();
+            $this->syncAlertFromLiveStockSafely($variantId);
             return ['inventory' => $stock, 'movement' => $movement, 'replayed' => false];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -310,6 +338,46 @@ final class SchoolSalesInventoryService
         $q = $this->pdo->prepare('SELECT * FROM school_sales_inventory_movements WHERE movement_id = ?');
         $q->execute([$id]);
         return $q->fetch(PDO::FETCH_ASSOC);
+    }
+
+    private function loadAlertService(): ?SchoolSalesInventoryAlertService
+    {
+        if (!class_exists('SchoolSalesInventoryAlertService', false)) {
+            $path = __DIR__ . '/SchoolSalesInventoryAlertService.php';
+            if (!is_file($path)) {
+                return null;
+            }
+            require_once $path;
+        }
+        return new SchoolSalesInventoryAlertService($this->pdo, $this->corePdo);
+    }
+
+    private function syncAlertFromLiveStockSafely(int $variantId): void
+    {
+        try {
+            $svc = $this->loadAlertService();
+            if ($svc !== null) {
+                $svc->syncVariantAlertFromLiveStock($variantId);
+            }
+        } catch (Throwable $e) {
+            error_log('School sales inventory live alert sync failed (non-fatal): ' . $e->getMessage());
+        }
+    }
+
+    private function syncAlertSafely(int $variantId, int $availableQty, int $threshold): void
+    {
+        $wasInTx = $this->pdo->inTransaction();
+        try {
+            $svc = $this->loadAlertService();
+            if ($svc !== null) {
+                $svc->syncVariantAlert($variantId, $availableQty, $threshold);
+            }
+        } catch (Throwable $e) {
+            if ($wasInTx && !$this->pdo->inTransaction()) {
+                throw $e;
+            }
+            error_log('School sales inventory alert sync failed (non-fatal): ' . $e->getMessage());
+        }
     }
 
     private static function uuidV4(): string

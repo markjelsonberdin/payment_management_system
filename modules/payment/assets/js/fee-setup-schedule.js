@@ -17,7 +17,17 @@ document.addEventListener('DOMContentLoaded', function () {
     var canManage = page.getAttribute('data-can-manage-fees') === '1';
     var canActivate = page.getAttribute('data-can-activate-fees') === '1';
     var canManageTerms = page.getAttribute('data-can-manage-terms') === '1';
-    var state = { loaded: false, terms: [], termId: null, schedule: null, catalogue: [], programs: [] };
+    var initialTermAttr = parseInt(page.getAttribute('data-initial-term-id') || '0', 10);
+    var state = { loaded: false, terms: [], termId: initialTermAttr > 0 ? initialTermAttr : null, schedule: null, catalogue: [], programs: [] };
+    function syncTermUrl(termId) {
+        if (!termId || !window.history || typeof window.history.replaceState !== 'function') return;
+        try {
+            var url = new URL(window.location.href);
+            url.searchParams.set('tab', 'schedule');
+            url.searchParams.set('term_id', String(termId));
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        } catch (e) { /* non-fatal */ }
+    }
     function $(id) { return document.getElementById(id); }
     var SEM = { '1st': '1st Semester', '2nd': '2nd Semester', 'Summer': 'Summer' };
     var WORD = { UPCOMING: 'Upcoming', OPEN: 'Open', CLOSED: 'Closed', ARCHIVED: 'Archived' };
@@ -36,6 +46,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var a = $('schedulePageActions');
         if (a) a.hidden = !(name === 'schedule' && canManage && state.loaded);
         if (name === 'schedule' && !state.loaded) loadAll();
+        else if (name === 'schedule' && state.loaded && state.termId) syncTermUrl(state.termId);
     }
     document.querySelectorAll('.fs-tabs [data-tab]').forEach(function (b) { b.addEventListener('click', function () { onTab(b.getAttribute('data-tab')); }); });
 
@@ -100,6 +111,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     $('tbTerm').addEventListener('change', function () {
         state.termId = parseInt($('tbTerm').value, 10);
+        syncTermUrl(state.termId);
         $('scheduleBody').innerHTML = ''; $('scheduleLoading').hidden = false;
         loadSchedule();
     });

@@ -95,6 +95,7 @@ $staticSuites = [
     'tests/phase11c-accounting-officer-ui-regression.php',
     'tests/phase11d-cashier-ui-regression.php',
     'tests/phase11e-cross-portal-ui-regression.php',
+    'tests/phase14d-accounting-admin-phase4-ui-regression.php',
 ];
 
 // 3. MariaDB 11.8.8 Integration & Privilege Gates
@@ -116,6 +117,9 @@ $mariaSuites = [
     'tests/phase12-e2e-and-backup-restore-mariadb-regression.php',
     'tests/phase13b-accounting-manager-workflow-mariadb-regression.php',
     'tests/phase13c-student-credit-workflow-mariadb-regression.php',
+    'tests/phase14a-accounting-admin-phase1-mariadb-regression.php',
+    'tests/phase14b-accounting-admin-phase2-mariadb-regression.php',
+    'tests/phase14c-accounting-admin-phase3-mariadb-regression.php',
 ];
 
 $runSuite = static function (string $relPath, bool $failOnSkip) use ($root, $phpBin, &$passed, &$skipped, &$failed, &$results): void {

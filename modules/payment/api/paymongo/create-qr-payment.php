@@ -46,6 +46,7 @@ require_once __DIR__ . '/../../includes/PaymentValidationService.php';
 require_once __DIR__ . '/../../includes/ConvenienceFeeService.php';
 require_once __DIR__ . '/../../includes/PaymentChannelService.php';
 require_once __DIR__ . '/../../includes/PaymentMoney.php';
+require_once __DIR__ . '/../../includes/ServiceSettingsRepository.php';
 require_once __DIR__ . '/../../includes/ledger/InProcessPaymentLedger.php';
 
 // 1.6 Rate Limiting (5 requests per minute)
@@ -160,9 +161,8 @@ try {
     $amountMoney = PaymentMoney::fromDecimalString($rawAmount, PaymentMoney::maxCentavosForDecimal(10, 2));
     $amountDecimal = $amountMoney->toDecimalString();
 
-    $stmtFee = $pdo->query("SELECT setting_value FROM payment_gateway_settings WHERE setting_key = 'fee_policy'");
-    $feePolicyRow = $stmtFee->fetch(PDO::FETCH_ASSOC);
-    $feePolicy = $feePolicyRow ? $feePolicyRow['setting_value'] : 'absorb_by_school';
+    $feePolicyRepo = new ServiceSettingsRepository($pdo);
+    $feePolicy = $feePolicyRepo->get(ServiceSettingsRepository::OWNER_FEE_POLICY, 'fee_policy', 'absorb_by_school') ?? 'absorb_by_school';
 
     $feeService = new ConvenienceFeeService();
     $feeData = $feeService->calculateFeeExact($amountDecimal, $channel, $feePolicy);

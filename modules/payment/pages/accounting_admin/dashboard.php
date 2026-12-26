@@ -8,188 +8,24 @@ if (($_GET['format'] ?? '') === 'json' && !defined('SMS_PASSIVE_REQUEST')) {
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once __DIR__ . '/../../database/db_connect.php';
-require_once __DIR__ . '/../../includes/ServiceSettingsRepository.php';
+require_once __DIR__ . '/../../includes/AccountingAdminReadinessService.php';
 
 requireAuth();
 requirePaymentPermission('report.admin_dashboard.view');
 
-$tblExists = static function (PDO $db, string $table): bool {
-    try {
-        $st = $db->prepare('SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1');
-        $st->execute([$table]);
-        return (bool) $st->fetchColumn();
-    } catch (Throwable) {
-        return false;
-    }
-};
+$requestedTermId = filter_input(INPUT_GET, 'term_id', FILTER_VALIDATE_INT);
+$readinessService = new AccountingAdminReadinessService($pdo);
+$readinessData = $readinessService->load($requestedTermId && $requestedTermId > 0 ? (int) $requestedTermId : null, 5);
 
-$terms = [];
-$selectedTerm = null;
-$readinessRows = [];
-$activeProgramCodes = [];
-$missingBreakdownNames = [];
-$lowStockItems = [];
-$feePolicy = 'absorb_by_school';
-$loadError = null;
-
-$kpis = [
-    'total_terms' => 0,
-    'open_terms' => 0,
-    'upcoming_terms' => 0,
-    'closed_terms' => 0,
-    'active_fee_groups' => 0,
-    'archived_fee_groups' => 0,
-    'missing_active_schedule' => 0,
-    'draft_schedules' => 0,
-    'low_stock_count' => 0,
-];
-
-try {
-    $repo = new ServiceSettingsRepository($pdo);
-    $feePolicy = $repo->get(ServiceSettingsRepository::OWNER_FEE_POLICY, 'fee_policy', 'absorb_by_school');
-
-    if ($tblExists($pdo, 'academic_terms') && $tblExists($pdo, 'academic_years')) {
-        $terms = $pdo->query(
-            "SELECT t.academic_term_id, t.semester_type, t.term_name, t.status, y.ay_code
-             FROM academic_terms t
-             INNER JOIN academic_years y ON y.academic_year_id = t.academic_year_id
-             WHERE t.status <> 'ARCHIVED'
-             ORDER BY FIELD(t.status, 'OPEN', 'UPCOMING', 'CLOSED'), y.ay_code DESC, FIELD(t.semester_type, '1st', '2nd', 'Summer')"
-        )->fetchAll(PDO::FETCH_ASSOC);
-
-        foreach ($terms as $t) {
-            $kpis['total_terms']++;
-            $st = strtoupper((string) ($t['status'] ?? ''));
-            if ($st === 'OPEN') {
-                $kpis['open_terms']++;
-            } elseif ($st === 'UPCOMING') {
-                $kpis['upcoming_terms']++;
-            } elseif ($st === 'CLOSED') {
-                $kpis['closed_terms']++;
-            }
-        }
-
-        $requestedTermId = filter_input(INPUT_GET, 'term_id', FILTER_VALIDATE_INT);
-        if ($requestedTermId && $requestedTermId > 0) {
-            foreach ($terms as $t) {
-                if ((int) $t['academic_term_id'] === $requestedTermId) {
-                    $selectedTerm = $t;
-                    break;
-                }
-            }
-        }
-        if ($selectedTerm === null && !empty($terms)) {
-            $selectedTerm = $terms[0];
-        }
-    }
-
-    if ($tblExists($pdo, 'fee_catalog_groups')) {
-        $groups = $pdo->query(
-            "SELECT fee_catalog_group_id, category_code, group_code, group_name, status
-             FROM fee_catalog_groups
-             ORDER BY FIELD(status, 'Active', 'Archived'), group_name ASC"
-        )->fetchAll(PDO::FETCH_ASSOC);
-
-        $versionsByGroup = [];
-        $hasVersions = $tblExists($pdo, 'fee_group_versions');
-        $hasLines = $tblExists($pdo, 'fee_breakdown_lines');
-
-        if ($selectedTerm !== null && $hasVersions) {
-            $termId = (int) $selectedTerm['academic_term_id'];
-            $vSql = $hasLines
-                ? "SELECT v.fee_catalog_group_id, v.fee_group_version_id, v.status, COUNT(l.fee_breakdown_line_id) AS line_count
-                   FROM fee_group_versions v
-                   LEFT JOIN fee_breakdown_lines l ON l.fee_group_version_id = v.fee_group_version_id
-                   WHERE v.academic_term_id = ? AND v.status IN ('Active', 'Draft')
-                   GROUP BY v.fee_group_version_id, v.fee_catalog_group_id, v.status"
-                : "SELECT v.fee_catalog_group_id, v.fee_group_version_id, v.status, 0 AS line_count
-                   FROM fee_group_versions v
-                   WHERE v.academic_term_id = ? AND v.status IN ('Active', 'Draft')";
-            $vStmt = $pdo->prepare($vSql);
-            $vStmt->execute([$termId]);
-            foreach ($vStmt->fetchAll(PDO::FETCH_ASSOC) as $vRow) {
-                $gid = (int) $vRow['fee_catalog_group_id'];
-                $vStatus = (string) $vRow['status'];
-                if ($vStatus === 'Draft') {
-                    $kpis['draft_schedules']++;
-                }
-                if (!isset($versionsByGroup[$gid])) {
-                    $versionsByGroup[$gid] = ['active' => null, 'draft' => null];
-                }
-                if ($vStatus === 'Active') {
-                    $versionsByGroup[$gid]['active'] = (int) $vRow['line_count'];
-                } elseif ($vStatus === 'Draft') {
-                    $versionsByGroup[$gid]['draft'] = (int) $vRow['line_count'];
-                }
-            }
-        }
-
-        foreach ($groups as $g) {
-            $gid = (int) $g['fee_catalog_group_id'];
-            $catStatus = (string) $g['status'];
-            $isActiveCat = ($catStatus === 'Active');
-
-            if ($isActiveCat) {
-                $kpis['active_fee_groups']++;
-            } else {
-                $kpis['archived_fee_groups']++;
-            }
-
-            $vInfo = $versionsByGroup[$gid] ?? ['active' => null, 'draft' => null];
-            if ($vInfo['active'] !== null) {
-                $scheduleStatus = 'Active';
-                $breakdowns = (int) $vInfo['active'];
-            } elseif ($vInfo['draft'] !== null) {
-                $scheduleStatus = 'Draft';
-                $breakdowns = (int) $vInfo['draft'];
-                if ($isActiveCat && $selectedTerm !== null) {
-                    $kpis['missing_active_schedule']++;
-                }
-            } else {
-                $scheduleStatus = 'Missing';
-                $breakdowns = 0;
-                if ($isActiveCat && $selectedTerm !== null) {
-                    $kpis['missing_active_schedule']++;
-                }
-            }
-
-            if ($isActiveCat && $selectedTerm !== null && ($scheduleStatus !== 'Active' || $breakdowns === 0)) {
-                $missingBreakdownNames[] = (string) $g['group_name'];
-            }
-
-            $readinessRows[] = [
-                'group_id' => $gid,
-                'group_name' => (string) $g['group_name'],
-                'category_code' => (string) $g['category_code'],
-                'catalogue_status' => $catStatus,
-                'schedule_status' => $scheduleStatus,
-                'active_breakdowns' => $breakdowns,
-            ];
-        }
-    }
-
-    if ($tblExists($pdo, 'fee_program_codes')) {
-        $activeProgramCodes = $pdo->query(
-            "SELECT program_code FROM fee_program_codes WHERE status = 'Active' ORDER BY program_code ASC LIMIT 24"
-        )->fetchAll(PDO::FETCH_COLUMN);
-    }
-
-    if ($tblExists($pdo, 'school_sales_inventory') && $tblExists($pdo, 'school_sale_item_variants') && $tblExists($pdo, 'school_sale_items')) {
-        $lowStockItems = $pdo->query(
-            "SELECT i.item_name, v.variant_name, inv.stock_on_hand, inv.low_stock_threshold
-             FROM school_sales_inventory inv
-             INNER JOIN school_sale_item_variants v ON v.sale_variant_id = inv.sale_variant_id
-             INNER JOIN school_sale_items i ON i.sale_item_id = v.sale_item_id
-             WHERE inv.stock_on_hand <= inv.low_stock_threshold
-             ORDER BY inv.stock_on_hand ASC
-             LIMIT 10"
-        )->fetchAll(PDO::FETCH_ASSOC);
-        $kpis['low_stock_count'] = count($lowStockItems);
-    }
-} catch (Throwable $e) {
-    error_log('Accounting Admin Term Readiness dashboard error: ' . $e->getMessage());
-    $loadError = 'Unable to load some term readiness metrics right now. Please refresh or open Fee Setup directly.';
-}
+$terms = $readinessData['terms'];
+$selectedTerm = $readinessData['selected_term'];
+$readinessRows = $readinessData['readiness_rows'];
+$activeProgramCodes = $readinessData['active_program_codes'];
+$missingBreakdownNames = $readinessData['missing_breakdown_groups'];
+$lowStockItems = $readinessData['low_stock_items'];
+$feePolicy = $readinessData['fee_policy'];
+$loadError = $readinessData['load_error'];
+$kpis = $readinessData['kpis'];
 
 if (($_GET['format'] ?? '') === 'json') {
     header('Content-Type: application/json; charset=utf-8');
@@ -200,6 +36,7 @@ if (($_GET['format'] ?? '') === 'json') {
         'readiness_rows' => $readinessRows,
         'active_program_codes' => $activeProgramCodes,
         'missing_breakdown_groups' => $missingBreakdownNames,
+        'low_stock_items' => $lowStockItems,
         'fee_policy' => $feePolicy,
     ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
@@ -241,8 +78,16 @@ if ($kpis['closed_terms'] > 0) {
 }
 $termsBreakdownText = implode(' · ', $termsBreakdownParts);
 
-$feeSetupUrl = BASE_URL . '/modules/payment/pages/accounting/' . (paymentFeeSetupTabsEnabled() ? 'fee-setup.php' : 'fee-setup-configuration.php');
+$tabsEnabled = paymentFeeSetupTabsEnabled();
+$selectedTermId = $selectedTerm !== null ? (int) $selectedTerm['academic_term_id'] : 0;
+$feeSetupBaseUrl = BASE_URL . '/modules/payment/pages/accounting/' . ($tabsEnabled ? 'fee-setup.php' : 'fee-setup-configuration.php');
+$feeSetupUrl = ($tabsEnabled && $selectedTermId > 0)
+    ? ($feeSetupBaseUrl . '?tab=schedule&term_id=' . $selectedTermId)
+    : $feeSetupBaseUrl;
+$feeSetupTermsUrl = $tabsEnabled ? ($feeSetupBaseUrl . '?tab=terms') : $feeSetupBaseUrl;
+$feeSetupCatalogueUrl = $tabsEnabled ? ($feeSetupBaseUrl . '?tab=catalogue') : $feeSetupBaseUrl;
 $schoolSalesCatalogUrl = BASE_URL . '/modules/payment/pages/accounting_admin/school-sales-catalog.php';
+$schoolSalesInventoryUrl = $schoolSalesCatalogUrl . '?tab=inventory';
 $feePolicyUrl = BASE_URL . '/modules/payment/pages/accounting_admin/payment-fee-policy.php';
 
 $pageTitle = 'Fee Setup & Term Readiness';
@@ -250,7 +95,7 @@ $activeModule = 'payment';
 $activePage = 'accounting_admin/dashboard';
 $extraHeadCss = [
     BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
-    BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=3',
+    BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=4',
 ];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
@@ -433,7 +278,9 @@ renderBreadcrumbs($breadcrumbs);
                                     ?>
                                     <tr>
                                         <td class="<?= $isActiveCat ? 'fw-medium' : 'text-muted' ?>">
-                                            <?= htmlspecialchars($row['group_name'], ENT_QUOTES, 'UTF-8') ?>
+                                            <a class="text-decoration-none <?= $isActiveCat ? 'text-reset' : 'text-muted' ?>" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>" title="Open selected term schedule in Fee Setup">
+                                                <?= htmlspecialchars($row['group_name'], ENT_QUOTES, 'UTF-8') ?>
+                                            </a>
                                         </td>
                                         <td>
                                             <span class="ap-pill <?= $catPill ?>"><i class="ti <?= $catIcon ?>" aria-hidden="true"></i><?= htmlspecialchars($row['catalogue_status'], ENT_QUOTES, 'UTF-8') ?></span>
@@ -464,7 +311,9 @@ renderBreadcrumbs($breadcrumbs);
                             ?>
                             <div class="ap-mobile-row">
                                 <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                                    <span class="fw-semibold"><?= htmlspecialchars($row['group_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <a class="fw-semibold text-decoration-none <?= $isActiveCat ? 'text-reset' : 'text-muted' ?>" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>" title="Open selected term schedule in Fee Setup">
+                                        <?= htmlspecialchars($row['group_name'], ENT_QUOTES, 'UTF-8') ?>
+                                    </a>
                                     <span class="ap-pill <?= $catPill ?>"><?= htmlspecialchars($row['catalogue_status'], ENT_QUOTES, 'UTF-8') ?></span>
                                 </div>
                                 <div class="d-flex justify-content-between small text-muted">
@@ -487,7 +336,7 @@ renderBreadcrumbs($breadcrumbs);
                 </div>
 
                 <?php if (!empty($missingBreakdownNames)): ?>
-                    <div class="ap-notice ap-notice--error">
+                    <a class="ap-notice ap-notice--error text-decoration-none" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>">
                         <i class="ti ti-alert-triangle fs-5 flex-shrink-0 mt-1" aria-hidden="true"></i>
                         <div>
                             <p class="ap-notice-title">
@@ -497,7 +346,7 @@ renderBreadcrumbs($breadcrumbs);
                                 <?= htmlspecialchars(implode(', ', array_slice($missingBreakdownNames, 0, 5)), ENT_QUOTES, 'UTF-8') ?><?= count($missingBreakdownNames) > 5 ? ' +' . (count($missingBreakdownNames) - 5) . ' more' : '' ?>
                             </p>
                         </div>
-                    </div>
+                    </a>
                 <?php elseif ($kpis['active_fee_groups'] > 0 && $selectedTerm !== null): ?>
                     <div class="ap-notice ap-notice--success">
                         <i class="ti ti-circle-check fs-5 flex-shrink-0 mt-1" aria-hidden="true"></i>
@@ -539,14 +388,31 @@ renderBreadcrumbs($breadcrumbs);
                     </div>
                     <div class="d-flex justify-content-between align-items-center">
                         <span class="text-muted">Online Fee Policy</span>
-                        <span class="fw-semibold"><?= htmlspecialchars($feePolicyLabel, ENT_QUOTES, 'UTF-8') ?></span>
+                        <a class="fw-semibold text-decoration-none" href="<?= htmlspecialchars($feePolicyUrl, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($feePolicyLabel, ENT_QUOTES, 'UTF-8') ?></a>
                     </div>
                     <div class="d-flex justify-content-between align-items-center">
                         <span class="text-muted">School Sales Low-Stock</span>
-                        <span class="ap-pill <?= $kpis['low_stock_count'] > 0 ? 'ap-pill--error' : 'ap-pill--neutral' ?>">
-                            <?= number_format($kpis['low_stock_count']) ?> alert<?= $kpis['low_stock_count'] === 1 ? '' : 's' ?>
-                        </span>
+                        <a class="ap-pill text-decoration-none <?= $kpis['low_stock_count'] > 0 ? 'ap-pill--error' : 'ap-pill--neutral' ?>" href="<?= htmlspecialchars($schoolSalesInventoryUrl, ENT_QUOTES, 'UTF-8') ?>" title="Open School Sales Inventory &amp; Movement Ledger">
+                            <?= number_format($kpis['low_stock_count']) ?> alert<?= $kpis['low_stock_count'] === 1 ? '' : 's' ?><?= $kpis['out_of_stock_count'] > 0 ? ' · ' . number_format($kpis['out_of_stock_count']) . ' OOS' : '' ?>
+                        </a>
                     </div>
+                    <?php if (!empty($lowStockItems)): ?>
+                        <div class="pt-2 border-top d-flex flex-column gap-1" aria-label="Low-stock item preview">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="ap-label-xs mb-0">Inventory Alerts Preview</span>
+                                <a class="small text-decoration-none fw-semibold" href="<?= htmlspecialchars($schoolSalesInventoryUrl, ENT_QUOTES, 'UTF-8') ?>">Manage Stock →</a>
+                            </div>
+                            <?php foreach ($lowStockItems as $ls): ?>
+                                <?php $qty = (int) ($ls['available_qty'] ?? 0); $thr = (int) ($ls['low_stock_threshold'] ?? 0); ?>
+                                <a class="d-flex justify-content-between align-items-center text-decoration-none text-reset py-1 small" href="<?= htmlspecialchars($schoolSalesInventoryUrl, ENT_QUOTES, 'UTF-8') ?>">
+                                    <span class="text-truncate pe-2"><?= htmlspecialchars((string) $ls['item_name'] . ' — ' . (string) $ls['variant_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <span class="ap-pill flex-shrink-0 <?= $qty === 0 ? 'ap-pill--error' : 'ap-pill--info' ?>">
+                                        <?= $qty === 0 ? 'Out of stock' : ($qty . ' / ' . $thr) ?>
+                                    </span>
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
                 </div>
             </section>
 
@@ -555,8 +421,15 @@ renderBreadcrumbs($breadcrumbs);
                 <div class="d-flex flex-column gap-2">
                     <a class="ap-quick-link" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>">
                         <span class="ap-quick-link-left">
+                            <i class="ti ti-list-details" aria-hidden="true"></i>
+                            <span>Fee Schedule (Selected Term)</span>
+                        </span>
+                        <i class="ti ti-chevron-right text-muted" aria-hidden="true"></i>
+                    </a>
+                    <a class="ap-quick-link" href="<?= htmlspecialchars($feeSetupTermsUrl, ENT_QUOTES, 'UTF-8') ?>">
+                        <span class="ap-quick-link-left">
                             <i class="ti ti-calendar-event" aria-hidden="true"></i>
-                            <span>Fee Schedule / Academic Terms</span>
+                            <span>Academic Terms Lifecycle</span>
                         </span>
                         <i class="ti ti-chevron-right text-muted" aria-hidden="true"></i>
                     </a>

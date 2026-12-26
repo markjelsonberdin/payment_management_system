@@ -26,6 +26,8 @@ COPY modules/payment/includes/OfficialReceiptService.php /var/www/html/modules/p
 COPY modules/payment/includes/SchoolSalesCategoryManagementService.php /var/www/html/modules/payment/includes/SchoolSalesCategoryManagementService.php
 COPY modules/payment/includes/CashierSchoolSalesCatalogService.php /var/www/html/modules/payment/includes/CashierSchoolSalesCatalogService.php
 COPY modules/payment/includes/SchoolSalesCatalogMutationInfrastructure.php /var/www/html/modules/payment/includes/SchoolSalesCatalogMutationInfrastructure.php
+COPY modules/payment/includes/PaymentNotificationService.php /var/www/html/modules/payment/includes/PaymentNotificationService.php
+COPY modules/payment/includes/SchoolSalesInventoryAlertService.php /var/www/html/modules/payment/includes/SchoolSalesInventoryAlertService.php
 COPY modules/payment/includes/SchoolSalesInventoryService.php /var/www/html/modules/payment/includes/SchoolSalesInventoryService.php
 COPY modules/payment/includes/CashSaleService.php /var/www/html/modules/payment/includes/CashSaleService.php
 COPY modules/payment/includes/CashierSaleVoidService.php /var/www/html/modules/payment/includes/CashierSaleVoidService.php

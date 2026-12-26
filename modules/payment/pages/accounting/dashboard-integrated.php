@@ -16,7 +16,7 @@ $breadcrumbs = [
 ];
 $extraHeadCss = [
     BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
-    BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=3',
+    BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=4',
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';

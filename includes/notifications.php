@@ -45,7 +45,7 @@ function smsPaymentNotificationDb(): ?PDO
 
 function smsCurrentUserPaymentNotifications(): array
 {
-    if (!in_array(getCurrentUserRoleKey(), ['student', 'accounting_officer', 'accounting_manager', 'cashier'], true)) {
+    if (!in_array(getCurrentUserRoleKey(), ['student', 'accounting_officer', 'accounting_manager', 'accounting_admin', 'cashier'], true)) {
         return [];
     }
     $userId = (int) getCurrentUserId();

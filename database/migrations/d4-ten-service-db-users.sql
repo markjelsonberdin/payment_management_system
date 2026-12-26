@@ -130,6 +130,8 @@ GRANT SELECT, INSERT ON `payment_db`.`cash_sale_line_reversals` TO 'svc_cashier'
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`cashier_sale_void_requests` TO 'svc_cashier'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`cashier_sale_voids` TO 'svc_cashier'@'%';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sales_inventory` TO 'svc_cashier'@'%';
+GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sales_inventory_alerts` TO 'svc_cashier'@'%';
+GRANT INSERT ON `payment_db`.`payment_notifications` TO 'svc_cashier'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`school_sales_inventory_movements` TO 'svc_cashier'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`school_sales_return_inspections` TO 'svc_cashier'@'%';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`school_sales_daily_closings` TO 'svc_cashier'@'%';
@@ -151,6 +153,7 @@ GRANT SELECT, INSERT, UPDATE ON `payment_db`.`paymongo_transactions` TO 'svc_gat
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`payment_gateway_config` TO 'svc_gateway'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`payment_settings_audit` TO 'svc_gateway'@'%';
 GRANT SELECT ON `payment_db`.`payment_gateway_settings` TO 'svc_gateway'@'%';
+GRANT SELECT ON `payment_db`.`fee_policy_config` TO 'svc_gateway'@'%';
 GRANT SELECT ON `payment_db`.`ocr_service_config` TO 'svc_gateway'@'%';
 GRANT SELECT ON `payment_db`.`bank_statements` TO 'svc_gateway'@'%';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`students` TO 'svc_gateway'@'%';
@@ -236,6 +239,7 @@ GRANT SELECT ON `payment_db`.`managed_assessment_headers` TO 'svc_reporting'@'%'
 GRANT SELECT ON `payment_db`.`cashier_sale_void_requests` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`cashier_sale_voids` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`school_sales_inventory` TO 'svc_reporting'@'%';
+GRANT SELECT ON `payment_db`.`school_sales_inventory_alerts` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`school_sale_items` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`school_sale_item_variants` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`school_sale_categories` TO 'svc_reporting'@'%';

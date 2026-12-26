@@ -136,7 +136,7 @@
             const action = lowStockOnly ? 'low_stock' : 'overview';
             const rows = await apiGet(invApi + '?action=' + action);
             const lowCount = (rows || []).filter((r) => {
-                const qty = Number(r.stock_on_hand ?? 0);
+                const qty = Number(r.available_qty ?? r.stock_on_hand ?? 0);
                 const threshold = Number(r.low_stock_threshold ?? 5);
                 return Number(r.is_low_stock ?? (qty <= threshold ? 1 : 0)) === 1;
             }).length;
@@ -150,7 +150,7 @@
                 return;
             }
             tbody.innerHTML = rows.map((r) => {
-                const qty = Number(r.stock_on_hand ?? 0);
+                const qty = Number(r.available_qty ?? r.stock_on_hand ?? 0);
                 const threshold = Number(r.low_stock_threshold ?? 5);
                 const low = Number(r.is_low_stock ?? (qty <= threshold ? 1 : 0)) === 1;
                 const badge = low ? '<span class="mgr-status-pill is-danger ms-1">Low Stock</span>' : '<span class="mgr-status-pill is-success ms-1">OK</span>';
@@ -171,7 +171,7 @@
 
             if (mobileBox) {
                 mobileBox.innerHTML = rows.map((r) => {
-                    const qty = Number(r.stock_on_hand ?? 0);
+                    const qty = Number(r.available_qty ?? r.stock_on_hand ?? 0);
                     const threshold = Number(r.low_stock_threshold ?? 5);
                     const low = Number(r.is_low_stock ?? (qty <= threshold ? 1 : 0)) === 1;
                     const badge = low ? '<span class="mgr-status-pill is-danger">Low Stock</span>' : '<span class="mgr-status-pill is-success">OK</span>';
@@ -213,17 +213,35 @@
     async function loadMovements(variantId) {
         const box = document.getElementById('ssInvMovementsBody');
         if (!box || !invApi) return;
+        box.innerHTML = '<div class="small text-muted py-2"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading movement ledger for Variant #' + variantId + '…</div>';
         try {
             const rows = await apiGet(invApi + '?action=movements&sale_variant_id=' + encodeURIComponent(String(variantId)) + '&limit=25');
             if (!rows || !rows.length) {
-                box.innerHTML = '<p class="small text-muted mb-0">No inventory movements recorded yet for Variant #' + variantId + '.</p>';
+                box.innerHTML = '<div class="mgr-modal-empty py-3"><span class="mgr-modal-empty__icon"><i class="ti ti-history" aria-hidden="true"></i></span><h3>No movements recorded</h3><p>No inventory movements recorded yet for Variant #' + variantId + '.</p></div>';
                 return;
             }
-            box.innerHTML = '<div class="small fw-semibold mb-2">Append-Only Movement Ledger — Variant #' + variantId + '</div>'
-                + '<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>When</th><th>Type</th><th class="text-end">Delta</th><th class="text-end">After</th><th>Reason</th></tr></thead><tbody>'
-                + rows.map((m) => '<tr><td class="small">' + esc(m.created_at) + '</td><td><span class="badge bg-light text-dark border">' + esc(m.movement_type) + '</span></td><td class="text-end fw-semibold">' + (Number(m.quantity_delta) > 0 ? '+' : '') + Number(m.quantity_delta) + '</td><td class="text-end">' + Number(m.balance_after) + '</td><td class="small">' + esc(m.reason || '—') + '</td></tr>').join('')
+            const desktopTable = '<div class="table-responsive mgr-desktop-table"><table class="table table-sm align-middle mb-0"><thead><tr><th>When</th><th>Type</th><th class="text-end">Delta</th><th class="text-end">After</th><th>Reason</th></tr></thead><tbody>'
+                + rows.map((m) => {
+                    const delta = Number(m.quantity_delta);
+                    const deltaClass = delta > 0 ? 'text-success' : (delta < 0 ? 'text-danger' : 'text-muted');
+                    return '<tr><td class="small mgr-tabular text-nowrap">' + esc(m.created_at) + '</td><td><span class="mgr-status-pill is-neutral">' + esc(m.movement_type) + '</span></td><td class="text-end fw-semibold mgr-tabular ' + deltaClass + '">' + (delta > 0 ? '+' : '') + delta + '</td><td class="text-end mgr-tabular">' + Number(m.balance_after) + '</td><td class="small">' + esc(m.reason || '—') + '</td></tr>';
+                }).join('')
                 + '</tbody></table></div>';
+            const mobileCards = '<div class="mgr-mobile-cards" aria-label="Inventory movements mobile list">'
+                + rows.map((m) => {
+                    const delta = Number(m.quantity_delta);
+                    const deltaClass = delta > 0 ? 'text-success' : (delta < 0 ? 'text-danger' : 'text-muted');
+                    return '<div class="mgr-mobile-card">'
+                        + '<div class="mgr-mobile-card__row"><strong class="small mgr-tabular">' + esc(m.created_at) + '</strong><span class="mgr-status-pill is-neutral">' + esc(m.movement_type) + '</span></div>'
+                        + '<div class="mgr-mobile-card__row mt-1"><span class="small mgr-tabular">Delta: <strong class="' + deltaClass + '">' + (delta > 0 ? '+' : '') + delta + '</strong></span><span class="small mgr-tabular">After: <strong>' + Number(m.balance_after) + '</strong></span></div>'
+                        + '<div class="mgr-mobile-card__meta mt-1">' + esc(m.reason || '—') + '</div>'
+                        + '</div>';
+                }).join('')
+                + '</div>';
+            box.innerHTML = '<div class="small fw-semibold mb-2"><i class="ti ti-history me-1" aria-hidden="true"></i>Append-Only Movement Ledger — Variant #' + variantId + '</div>'
+                + desktopTable + mobileCards;
         } catch (err) {
+            box.innerHTML = '<div class="small text-danger py-2"><i class="ti ti-alert-circle me-1" aria-hidden="true"></i>' + esc(err.message || 'Unable to load movement ledger.') + '</div>';
             notify('error', 'Movement Ledger Error', err.message);
         }
     }
@@ -295,6 +313,19 @@
     if (lowToggle) {
         lowToggle.addEventListener('change', () => loadInventory(lowToggle.checked));
     }
+
+    document.querySelectorAll('#schoolSalesConfigTabs [data-tab-key]').forEach((tabBtn) => {
+        tabBtn.addEventListener('shown.bs.tab', () => {
+            const key = tabBtn.getAttribute('data-tab-key') || 'items';
+            if (window.history && typeof window.history.replaceState === 'function') {
+                try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('tab', key);
+                    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+                } catch (e) { /* non-fatal */ }
+            }
+        });
+    });
 
     loadCategories();
     loadInventory(false);
