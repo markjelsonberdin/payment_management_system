@@ -458,7 +458,7 @@ final class FeeScheduleVersionService implements TermDraftArchiver
         if (!in_array($source['status'], ['CLOSED', 'ARCHIVED'], true)) throw new FeeScheduleValidationException('COPY_SOURCE_MUST_BE_CLOSED_OR_ARCHIVED', ['status' => $source['status']]);
         if (!in_array($target['status'], ['UPCOMING', 'OPEN'], true)) throw new FeeScheduleValidationException('COPY_TARGET_MUST_BE_UPCOMING_OR_OPEN', ['status' => $target['status']]);
         $stmt = $this->pdo->prepare("SELECT v.fee_group_version_id, v.fee_catalog_group_id, g.group_name, g.status AS group_status,
-                                            (SELECT COUNT(*) FROM fee_group_versions x WHERE x.fee_catalog_group_id = v.fee_catalog_group_id AND x.academic_term_id = ?) AS in_target
+                                            (SELECT COUNT(*) FROM fee_group_versions x WHERE x.fee_catalog_group_id = v.fee_catalog_group_id AND x.academic_term_id = ? AND x.status IN ('Draft', 'Active')) AS in_target
                                      FROM fee_group_versions v JOIN fee_catalog_groups g ON g.fee_catalog_group_id = v.fee_catalog_group_id
                                      WHERE v.academic_term_id = ? AND v.status = 'Active' ORDER BY g.allocation_priority IS NULL, g.allocation_priority, g.group_name");
         $stmt->execute([(int) $target['academic_term_id'], (int) $source['academic_term_id']]);
@@ -556,6 +556,7 @@ final class FeeScheduleVersionService implements TermDraftArchiver
             if (!is_array($list) || !array_is_list($list)) throw new FeeScheduleValidationException('INVALID_APPLICABILITY');
             $list = $this->scopeList($list, $dim);
             // "All" means no list; a list means "only these"; nothing chosen stays NULL (FS-07: blank is never All).
+            if ($flag === null && $list !== []) throw new FeeScheduleValidationException('INVALID_APPLICABILITY');
             if ($flag === true && $list !== []) throw new FeeScheduleValidationException('INVALID_APPLICABILITY');
             if ($flag === false && $list === []) throw new FeeScheduleValidationException($dim === 'PROGRAM' ? 'CHOOSE_PROGRAMS' : 'CHOOSE_YEAR_LEVELS');
             $out[$flagKey] = $flag;

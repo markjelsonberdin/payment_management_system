@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var canManage = page.getAttribute('data-can-manage-fees') === '1';
     var state = { loaded: false, groups: [], codes: [], showArchived: false };
     function $(id) { return document.getElementById(id); }
+    function emitMutated() { window.dispatchEvent(new CustomEvent('sms:fee-setup-mutated', { detail: { source: 'catalogue' } })); }
     var CATS = [['NON_ACADEMIC', 'Non-Academic groups'], ['ACADEMIC', 'Academic groups']];
 
     // ------------------------------------------------------------------ tab hook
@@ -118,6 +119,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var req = form.request();
         K.submit(this, formCtx, client, req.action, req.body, form.failTitle, function (r) {
             if (r.body && r.body.ok) {
+                emitMutated();
                 // Show the result only after the form has fully closed: a pop-up opened during the closing
                 // animation can leave the form unable to open again (Bootstrap ignores show() mid-transition).
                 var done = form;
@@ -298,18 +300,21 @@ document.addEventListener('DOMContentLoaded', function () {
         $('fcCodesList').innerHTML = state.codes.length ? state.codes.map(function (p) {
             var arch = p.status === 'Archived';
             return '<div class="fs-code-row' + (arch ? ' is-archived' : '') + '"><div><strong>' + esc(p.program_code) + '</strong><div class="fs-dialog-sub m-0">' + esc(p.program_name) + '</div></div>' +
-                '<div class="d-flex gap-2 align-items-center">' + pill(p.status) + (canManage && !arch ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-archive-code="' + esc(p.program_code) + '">Archive</button>' : '') + '</div></div>';
+                '<div class="d-flex gap-2 align-items-center">' + pill(p.status) + (canManage && !arch ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-archive-code="' + esc(p.program_code) + '" data-busy="Archiving…">Archive</button>' : '') + '</div></div>';
         }).join('') : '<div class="fs-group-note px-0">No program codes yet.</div>';
     }
     $('fcCodesList').addEventListener('click', function (e) {
-        var b = e.target.closest('[data-archive-code]'); if (!b) return;
+        var b = e.target.closest('[data-archive-code]'); if (!b || b.getAttribute('aria-busy') === 'true') return;
         var code = b.getAttribute('data-archive-code'), reasons = { 'Program closed': 'Program closed', 'Added by mistake': 'Added by mistake', 'Code changed by the Registrar': 'Code changed by the Registrar' };
+        var ctx = b._archiveCtx || (b._archiveCtx = { cid: null });
         window.smsPopup.confirm({ tone: 'danger', icon: 'ti-archive', title: 'Archive ' + code + '?', message: 'It can no longer be chosen in new drafts. Schedules that already use it are not changed.',
             reasons: reasons, reasonLabel: 'Reason', actionLabel: 'Yes, archive', actionIcon: 'ti-archive' }).then(function (r) {
             if (!r) return;
-            K.submit(null, { cid: null }, client, 'archive_program_code', { data: { program_code: code, reason: r.reason, confirm: true } }, 'The program code was not archived', function (res) {
-                if (res.body && res.body.ok) load().then(function () { renderCodes(); K.notify('success', 'Program code archived', code + ' was archived.'); });
-                else K.serverError(res, 'The program code was not archived');
+            K.submit(b, ctx, client, 'archive_program_code', { data: { program_code: code, reason: r.reason, confirm: true } }, 'The program code was not archived', function (res) {
+                if (res.body && res.body.ok) {
+                    emitMutated();
+                    load().then(function () { renderCodes(); K.notify('success', 'Program code archived', code + ' was archived.'); });
+                } else K.serverError(res, 'The program code was not archived');
             });
         });
     });
@@ -322,6 +327,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!code || !name || !why) return K.notify('warning', 'Some details are missing', 'Please enter the code, the program name, and a reason.');
             K.submit(this, codeCtx, client, 'add_program_code', { data: { program_code: code, program_name: name, reason: why } }, 'The program code was not added', function (r) {
                 if (r.body && r.body.ok) {
+                    emitMutated();
                     ['fcCode', 'fcCodeName', 'fcCodeReason'].forEach(function (id) { $(id).value = ''; });
                     load().then(function () { renderCodes(); K.notify('success', 'Program code added', r.body.data.program_code + ' can now be chosen in drafts.'); });
                 } else K.serverError(r, 'The program code was not added');

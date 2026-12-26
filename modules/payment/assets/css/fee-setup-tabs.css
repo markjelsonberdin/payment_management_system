@@ -416,6 +416,12 @@
 .fs-tag.is-outline      { color: var(--sms-primary); background: transparent; border-color: var(--sms-primary); }
 .fs-tag.is-outline-gray { color: var(--sms-text-muted); background: transparent; border-color: var(--sms-border); }
 [data-theme="dark"] .fs-tag.is-outline { color: var(--sms-primary-light); border-color: var(--sms-primary-light); }
+[data-theme="dark"] .fs-tag.is-green { color: #6ee7b7; background: rgba(16, 185, 129, .16); border-color: rgba(52, 211, 153, .35); }
+[data-theme="dark"] .fs-tag.is-amber { color: #fbbf24; background: rgba(245, 158, 11, .16); border-color: rgba(251, 191, 36, .35); }
+[data-theme="dark"] .fs-tag.is-blue  { color: #7dd3fc; background: rgba(14, 165, 233, .16); border-color: rgba(56, 189, 248, .35); }
+[data-theme="dark"] .fs-tag.is-gray  { color: #cbd5e1; background: rgba(148, 163, 184, .16); border-color: rgba(148, 163, 184, .32); }
+[data-theme="dark"] .fs-tag.is-outline-gray { color: var(--sms-text); background: transparent; border-color: var(--sms-border); }
+[data-theme="dark"] .fs-chip.is-priority { color: var(--sms-primary-light); background: var(--sms-primary-xlight); border-color: rgba(96, 165, 250, .35); }
 
 /* ---------- result pop-ups on this page: 420px, 40px icon in a soft circle, 16px/600 title, one OK ---------- */
 .fs-ui .sms-popup__dialog:not(.sms-popup__dialog--wide) { max-width: 420px; }
@@ -513,8 +519,21 @@
     background: var(--sms-surface-solid);
     box-shadow: var(--sms-shadow-sm);
 }
+.fs-toolbar-sticky.fs-termbar.is-stuck {
+    box-shadow: var(--sms-shadow-md);
+    clip-path: none;
+}
+.fs-toolbar-sticky.fs-termbar::after,
+.fs-toolbar-sticky.fs-termbar.is-stuck::after {
+    display: none;
+}
 .fs-termbar-fields > div { display: flex; align-items: center; gap: .5rem; }
 .fs-termbar #tbTerm { min-width: 15rem; }
+@media (max-width: 575.98px) {
+    .fs-termbar-fields { width: 100%; }
+    .fs-termbar-fields > div { width: 100%; flex-wrap: wrap; }
+    .fs-termbar #tbTerm { min-width: 0; width: 100%; max-width: 100%; }
+}
 
 /* Fee lines: Fee, Behavior, Applies to, Amount (last, right, 120px). Empty cells stay empty. */
 .fs-lines { table-layout: fixed; }

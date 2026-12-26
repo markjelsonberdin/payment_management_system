@@ -632,11 +632,12 @@ try {
         && str_contains($schedJs, 'Fee group is active (not archived)'),
         'H-3 UI: fee-setup-schedule.js maps GROUP_IS_ACTIVE activation check to plain-English label'
     );
+    $hasCommonVer = preg_match('/fee-setup-common\.js\?v=(\d+)/', $feeSetupPhp, $mCom) === 1 && (int) $mCom[1] >= 4;
+    $hasCatVer = preg_match('/fee-setup-catalogue\.js\?v=(\d+)/', $feeSetupPhp, $mCat) === 1 && (int) $mCat[1] >= 4;
+    $hasSchVer = preg_match('/fee-setup-schedule\.js\?v=(\d+)/', $feeSetupPhp, $mSch) === 1 && (int) $mSch[1] >= 6;
     p15bAssert(
-        str_contains($feeSetupPhp, 'fee-setup-common.js?v=4')
-        && str_contains($feeSetupPhp, 'fee-setup-catalogue.js?v=4')
-        && str_contains($feeSetupPhp, 'fee-setup-schedule.js?v=6'),
-        'H-1/H-3/H-4 UI: fee-setup.php bumps cache-busters (common v4, catalogue v4, schedule v6)'
+        $hasCommonVer && $hasCatVer && $hasSchVer,
+        'H-1/H-3/H-4 UI: fee-setup.php bumps cache-busters (common >= v4, catalogue >= v4, schedule >= v6)'
     );
 
     echo "\nPhase 15B (Batch B) MariaDB 11.8.8 Regression Summary: {$pass} passed, {$fail} failed.\n";

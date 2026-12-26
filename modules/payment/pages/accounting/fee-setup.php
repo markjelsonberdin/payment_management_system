@@ -44,7 +44,7 @@ $breadcrumbs = [
     ['label' => 'Fee Setup', 'url' => null],
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/accounting-admin-dashboard.css?v=7', 'css/fee-setup-tabs.css?v=9']);
+paymentUiUseSharedCss(['css/accounting-admin-dashboard.css?v=7', 'css/fee-setup-tabs.css?v=10']);
 require_once ROOT_PATH . '/includes/layout-start.php';
 $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
@@ -92,9 +92,9 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     </header>
 
     <ul class="nav fs-tabs" role="tablist">
-        <li class="nav-item" role="presentation"><button class="nav-link<?= $initialTab === 'schedule' ? ' active' : '' ?>" type="button" role="tab" id="tabbtn-schedule" data-tab="schedule" aria-controls="tab-schedule" aria-selected="<?= $initialTab === 'schedule' ? 'true' : 'false' ?>" aria-label="Fee Schedule"><i class="ti ti-list-details" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Fee </span>Schedule</span></button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link<?= $initialTab === 'catalogue' ? ' active' : '' ?>" type="button" role="tab" id="tabbtn-catalogue" data-tab="catalogue" aria-controls="tab-catalogue" aria-selected="<?= $initialTab === 'catalogue' ? 'true' : 'false' ?>" aria-label="Fee Catalogue"><i class="ti ti-category" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Fee </span>Catalogue</span></button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link<?= $initialTab === 'terms' ? ' active' : '' ?>" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="<?= $initialTab === 'terms' ? 'true' : 'false' ?>" aria-label="Academic Terms"><i class="ti ti-calendar-event" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Academic </span>Terms</span></button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link<?= $initialTab === 'schedule' ? ' active' : '' ?>" type="button" role="tab" id="tabbtn-schedule" data-tab="schedule" aria-controls="tab-schedule" aria-selected="<?= $initialTab === 'schedule' ? 'true' : 'false' ?>" tabindex="<?= $initialTab === 'schedule' ? '0' : '-1' ?>" aria-label="Fee Schedule"><i class="ti ti-list-details" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Fee </span>Schedule</span></button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link<?= $initialTab === 'catalogue' ? ' active' : '' ?>" type="button" role="tab" id="tabbtn-catalogue" data-tab="catalogue" aria-controls="tab-catalogue" aria-selected="<?= $initialTab === 'catalogue' ? 'true' : 'false' ?>" tabindex="<?= $initialTab === 'catalogue' ? '0' : '-1' ?>" aria-label="Fee Catalogue"><i class="ti ti-category" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Fee </span>Catalogue</span></button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link<?= $initialTab === 'terms' ? ' active' : '' ?>" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="<?= $initialTab === 'terms' ? 'true' : 'false' ?>" tabindex="<?= $initialTab === 'terms' ? '0' : '-1' ?>" aria-label="Academic Terms"><i class="ti ti-calendar-event" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Academic </span>Terms</span></button></li>
     </ul>
 
     <!-- Fee Schedule (FS-T8, frames 1-2): term bar, group versions, drafts, activation. -->
@@ -472,8 +472,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 </div>
 
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=4') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=4') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=4') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=6') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=5') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=5') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=7') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-copy.js?v=2') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

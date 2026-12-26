@@ -80,7 +80,9 @@ final class FeeCatalogApiController
             $permissions = is_array($context['permissions'] ?? null) ? $context['permissions'] : [];
 
             if ($method === 'GET') {
-                if (!in_array(self::PERMISSION_VIEW, $permissions, true)) return $this->denied();
+                if (!in_array(self::PERMISSION_VIEW, $permissions, true)) {
+                    return $this->error(403, 'FEE_VIEW_REQUIRED', 'You do not have permission to view the fee catalogue.');
+                }
                 $action = trim((string) ($query['action'] ?? 'catalogue'));
                 return $this->success(match ($action) {
                     'catalogue' => ['categories' => $this->service->categories(), 'groups' => $this->service->catalogue(),

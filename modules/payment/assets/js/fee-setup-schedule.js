@@ -18,7 +18,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var canActivate = page.getAttribute('data-can-activate-fees') === '1';
     var canManageTerms = page.getAttribute('data-can-manage-terms') === '1';
     var initialTermAttr = parseInt(page.getAttribute('data-initial-term-id') || '0', 10);
-    var state = { loaded: false, terms: [], termId: initialTermAttr > 0 ? initialTermAttr : null, schedule: null, catalogue: [], programs: [] };
+    var state = { loaded: false, dirty: false, terms: [], termId: initialTermAttr > 0 ? initialTermAttr : null, schedule: null, catalogue: [], programs: [] };
     function syncTermUrl(termId) {
         if (!termId || !window.history || typeof window.history.replaceState !== 'function') return;
         try {
@@ -37,15 +37,19 @@ document.addEventListener('DOMContentLoaded', function () {
     function term(id) { return state.terms.filter(function (t) { return t.academic_term_id === id; })[0]; }
     function termText(t) { return t ? K.termContext(t.semester_type, t.ay_code) : ''; }
     function editable(t) { return t.status === 'UPCOMING' || t.status === 'OPEN'; }
-    // Preview only: whole centavos from text, never floating point.
-    function cents(s) { var m = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(String(s).trim()); return m ? parseInt(m[1], 10) * 100 + parseInt((m[2] || '0').padEnd(2, '0'), 10) : null; }
+    // Preview only: whole centavos from text, never floating point (matches server AMOUNT_PATTERN).
+    function cents(s) { var m = /^(0|[1-9]\d{0,7})(?:\.(\d{1,2}))?$/.exec(String(s).trim()); return m ? parseInt(m[1], 10) * 100 + parseInt((m[2] || '0').padEnd(2, '0'), 10) : null; }
     function centsText(c) { var s = String(c).padStart(3, '0'); return s.slice(0, -2) + '.' + s.slice(-2); }
 
     // ------------------------------------------------------------------ tab hook and load
+    window.addEventListener('sms:fee-setup-mutated', function () {
+        state.dirty = true;
+    });
     function onTab(name) {
         var a = $('schedulePageActions');
         if (a) a.hidden = !(name === 'schedule' && canManage && state.loaded);
-        if (name === 'schedule' && !state.loaded) loadAll();
+        if (name === 'schedule' && !state.loaded) { state.dirty = false; loadAll(); }
+        else if (name === 'schedule' && state.loaded && state.dirty) { state.dirty = false; loadAll(); }
         else if (name === 'schedule' && state.loaded && state.termId) syncTermUrl(state.termId);
     }
     document.querySelectorAll('.fs-tabs [data-tab]').forEach(function (b) { b.addEventListener('click', function () { onTab(b.getAttribute('data-tab')); }); });
@@ -264,13 +268,37 @@ document.addEventListener('DOMContentLoaded', function () {
         var bad = false, sum = draft.lines.reduce(function (s, l) { var c = cents(l.amount); if (c === null || c === 0) bad = true; return s + (c || 0); }, 0);
         $('dTotal').innerHTML = K.peso(centsText(sum)) + (bad ? ' <span class="fs-meta">(check amounts)</span>' : '');
     }
-    ['dProgAll', 'dProgSome'].forEach(function (id) { $(id).addEventListener('change', function () { draft.all_programs = $('dProgAll').checked; if (draft.all_programs) draft.programs = []; renderDraft(); }); });
-    ['dYearAll', 'dYearSome'].forEach(function (id) { $(id).addEventListener('change', function () { draft.all_year_levels = $('dYearAll').checked; if (draft.all_year_levels) draft.year_levels = []; renderDraft(); }); });
+    function pruneNarrowedScopes(dim) {
+        draft.lines.forEach(function (l) {
+            if (dim === 'prog' && draft.all_programs === false && Array.isArray(l.programs)) {
+                l.programs = l.programs.filter(function (v) { return draft.programs.indexOf(v) !== -1; });
+            }
+            if (dim === 'year' && draft.all_year_levels === false && Array.isArray(l.year_levels)) {
+                l.year_levels = l.year_levels.filter(function (v) { return draft.year_levels.indexOf(v) !== -1; });
+            }
+        });
+    }
+    ['dProgAll', 'dProgSome'].forEach(function (id) { $(id).addEventListener('change', function () { draft.all_programs = $('dProgAll').checked; if (draft.all_programs) draft.programs = []; else pruneNarrowedScopes('prog'); renderDraft(); }); });
+    ['dYearAll', 'dYearSome'].forEach(function (id) { $(id).addEventListener('change', function () { draft.all_year_levels = $('dYearAll').checked; if (draft.all_year_levels) draft.year_levels = []; else pruneNarrowedScopes('year'); renderDraft(); }); });
     function toggle(arr, value, on) { var i = arr.indexOf(value); if (on && i === -1) arr.push(value); if (!on && i !== -1) arr.splice(i, 1); }
     $('draftModal').addEventListener('change', function (e) {
         var c = e.target.getAttribute('data-chip'), row = e.target.closest('[data-line]');
-        if (c === 'prog') return toggle(draft.programs, e.target.value, e.target.checked);
-        if (c === 'year') return toggle(draft.year_levels, e.target.value, e.target.checked);
+        if (c === 'prog') {
+            toggle(draft.programs, e.target.value, e.target.checked);
+            pruneNarrowedScopes('prog');
+            var pId = e.target.id;
+            renderDraft();
+            if (pId && $(pId)) $(pId).focus();
+            return;
+        }
+        if (c === 'year') {
+            toggle(draft.year_levels, e.target.value, e.target.checked);
+            pruneNarrowedScopes('year');
+            var yId = e.target.id;
+            renderDraft();
+            if (yId && $(yId)) $(yId).focus();
+            return;
+        }
         if (!row) return;
         var l = draft.lines[+row.getAttribute('data-line')], f = e.target.getAttribute('data-field');
         if (f === 'behavior') l.behavior = e.target.value;
@@ -387,8 +415,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // ------------------------------------------------------------------ duplicate, archive, history
-    function duplicate(vid) {
-        K.submit(null, { cid: null }, client, 'duplicate', { fee_group_version_id: vid, data: { reason: 'New draft made from the active schedule' } }, 'The draft was not made', function (r) {
+    function duplicate(vid, triggerBtn) {
+        var ctx = triggerBtn ? (triggerBtn._dupCtx || (triggerBtn._dupCtx = { cid: null })) : { cid: null };
+        if (triggerBtn && !triggerBtn.dataset.busy) triggerBtn.dataset.busy = 'Creating draft…';
+        K.submit(triggerBtn || null, ctx, client, 'duplicate', { fee_group_version_id: vid, data: { reason: 'New draft made from the active schedule' } }, 'The draft was not made', function (r) {
             if (!(r.body && r.body.ok)) return K.serverError(r, 'The draft was not made');
             loadSchedule().then(function () { openDraft(r.body.data); });
         });
@@ -441,7 +471,7 @@ document.addEventListener('DOMContentLoaded', function () {
         else if (a === 'create') openDraft(null, catGroup(gid));
         else if (a === 'edit') openDraft(versionById(vid));
         else if (a === 'activate') openActivate(vid);
-        else if (a === 'duplicate') duplicate(vid);
+        else if (a === 'duplicate') duplicate(vid, el);
         else if (a === 'archive') openArchive(versionById(vid));
         else if (a === 'history') openHistory(gid);
         else if (a === 'copy' && window.FeeSetupCopy) window.FeeSetupCopy.open(state, loadSchedule);

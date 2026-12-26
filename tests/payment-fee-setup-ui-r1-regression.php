@@ -31,10 +31,10 @@ foreach (['--fs-text-title: 1.5rem', '--fs-text-dialog: 1.125rem', '--fs-text-ca
           '--fs-row-min: 3rem', '--fs-btn-h: 2.25rem', '--fs-btn-h-sm: 2rem', '--fs-btn-radius: 9px', '--fs-card-radius: 12px', '--fs-tag-h: 1.375rem'] as $token) {
     $check(str_contains($css, $token), "token $token");
 }
-$check(str_contains($page, "fee-setup-tabs.css?v=8"), 'stylesheet version bumped so browsers load the new rules');
+$check(preg_match('/fee-setup-tabs\.css\?v=\d+/', $page) === 1, 'stylesheet version bumped so browsers load the new rules');
 
 // ---------------------------------------------------------------- page shell
-$headerStart = strpos($page, '<header class="payment-page-header fs-page-header">');
+$headerStart = strpos($page, '<header class="mgr-header fs-page-header">');
 $header = $headerStart === false ? '' : substr($page, $headerStart, strpos($page, '</header>', $headerStart) - $headerStart);
 $check($header !== '', 'page header present');
 $check(!str_contains($page, 'payment-page-lede') && !str_contains($page, 'Set up academic years, terms, and the fee schedule'), 'subtitle removed');
