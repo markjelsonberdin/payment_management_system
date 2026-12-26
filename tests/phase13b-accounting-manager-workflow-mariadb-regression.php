@@ -120,7 +120,7 @@ try {
         'mgr-void-submit:42',
         'Cashier Void Request #42',
         'Cashier requested PHP 250.00 void.',
-        '/modules/payment/pages/accounting_manager/dashboard.php#managerTaskReminders',
+        '/modules/payment/pages/accounting_manager/dashboard.php#modalCashierVoids',
         $corePdo
     );
     p13bAssert($sentCount === 2, 'notifyAccountingManagers returns 2 for 2 active accounting managers');
@@ -129,14 +129,14 @@ try {
     p13bAssert(count($rows) === 2, 'Exactly 2 notification rows inserted in payment_notifications');
     p13bAssert((int) $rows[0]['recipient_user_id'] === $mgr1Id && $rows[0]['event_key'] === 'mgr-void-submit:42:u' . $mgr1Id, 'First row targets active manager 1 with per-user event key');
     p13bAssert((int) $rows[1]['recipient_user_id'] === $mgr2Id && $rows[1]['event_key'] === 'mgr-void-submit:42:u' . $mgr2Id, 'Second row targets active manager 2 with per-user event key');
-    p13bAssert($rows[0]['title'] === 'Cashier Void Request #42' && $rows[0]['body'] === 'Cashier requested PHP 250.00 void.' && $rows[0]['target_url'] === '/modules/payment/pages/accounting_manager/dashboard.php#managerTaskReminders', 'Manager notification stores exact title, body, and target_url');
+    p13bAssert($rows[0]['title'] === 'Cashier Void Request #42' && $rows[0]['body'] === 'Cashier requested PHP 250.00 void.' && $rows[0]['target_url'] === '/modules/payment/pages/accounting_manager/dashboard.php#modalCashierVoids', 'Manager notification stores exact title, body, and deep-link target_url');
 
     // 2. Idempotent replay of notifyAccountingManagers
     $replayCount = $svc->notifyAccountingManagers(
         'mgr-void-submit:42',
         'Cashier Void Request #42',
         'Cashier requested PHP 250.00 void.',
-        '/modules/payment/pages/accounting_manager/dashboard.php#managerTaskReminders',
+        '/modules/payment/pages/accounting_manager/dashboard.php#modalCashierVoids',
         $corePdo
     );
     p13bAssert($replayCount === 0, 'Re-calling notifyAccountingManagers with same eventKeyPrefix returns 0');
@@ -579,6 +579,28 @@ try {
         in_array('accounting/payment-concern-portal', $mgrGroupSlugs, true)
         && in_array('accounting_manager/bulk-billing-approvals', $mgrGroupSlugs, true),
         'ACCOUNTING MANAGER PORTAL navigation includes dedicated read-only payment-concern-portal link'
+    );
+
+    // =========================================================================
+    // Accounting Manager 3-Item Polish (Task 2: Direct Approval Modal Deep-Link)
+    // =========================================================================
+    p13bAssert(
+        str_contains($corrApiSrc, '/modules/payment/pages/accounting_manager/dashboard.php#modalBillingCorrections')
+        && str_contains($voidApiSrc, '/modules/payment/pages/accounting_manager/dashboard.php#modalCashierVoids')
+        && str_contains($closingApiSrc, '/modules/payment/pages/accounting_manager/dashboard.php#modalCashDiscrepancies'),
+        'OR-03, OR-04, and SS-BR-11 Manager notifications deep-link directly to their respective approval modals'
+    );
+    $deeplinkJsPath = ROOT_PATH . '/modules/payment/assets/js/manager-modal-deeplink.js';
+    $deeplinkJs = is_file($deeplinkJsPath) ? (string) file_get_contents($deeplinkJsPath) : '';
+    p13bAssert(
+        is_file($deeplinkJsPath)
+        && str_contains($dashPhp, 'manager-modal-deeplink.js?v=')
+        && str_contains($deeplinkJs, '#modalBillingCorrections')
+        && str_contains($deeplinkJs, '#modalCashierVoids')
+        && str_contains($deeplinkJs, '#modalCashDiscrepancies')
+        && str_contains($deeplinkJs, 'hashchange')
+        && str_contains($deeplinkJs, 'bootstrap.Modal.getOrCreateInstance'),
+        'dashboard.php loads manager-modal-deeplink.js which allowlists OR-03/OR-04/SS-BR-11 modals on load and hashchange'
     );
 
     echo "\nPhase 13B Summary: {$pass} passed.\n";

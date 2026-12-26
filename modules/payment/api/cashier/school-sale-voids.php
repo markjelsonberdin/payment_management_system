@@ -96,7 +96,7 @@ try {
                     "mgr-void-submit:{$voidId}",
                     "Cashier Void Request #{$voidId}",
                     $body,
-                    '/modules/payment/pages/accounting_manager/dashboard.php#managerTaskReminders',
+                    '/modules/payment/pages/accounting_manager/dashboard.php#modalCashierVoids',
                     $corePdo instanceof PDO ? $corePdo : null
                 );
             } elseif (in_array($action, ['approve', 'reject'], true) && $voidId > 0) {

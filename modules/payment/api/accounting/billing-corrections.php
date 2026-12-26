@@ -114,7 +114,7 @@ try {
                     "mgr-corr-submit:{$reqId}",
                     "Billing Correction #{$reqId} Pending",
                     $body,
-                    '/modules/payment/pages/accounting_manager/dashboard.php#managerTaskReminders'
+                    '/modules/payment/pages/accounting_manager/dashboard.php#modalBillingCorrections'
                 );
             } elseif (in_array($action, ['decide', 'post_adjustment'], true) && $reqId > 0) {
                 $officerId = (int)($data['requested_by'] ?? 0);
