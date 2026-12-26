@@ -20,7 +20,18 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!page) return;
 
     // ------------------------------------------------------------------ tabs
-    function showTab(name) {
+    function syncTabUrl(name) {
+        if (!window.history || typeof window.history.replaceState !== 'function') return;
+        try {
+            var url = new URL(window.location.href);
+            url.searchParams.set('tab', name);
+            if (name !== 'schedule') {
+                url.searchParams.delete('term_id');
+            }
+            window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+        } catch (e) { /* non-fatal */ }
+    }
+    function showTab(name, updateUrl) {
         document.querySelectorAll('.fs-tabs [data-tab]').forEach(function (b) {
             var on = b.getAttribute('data-tab') === name;
             b.classList.toggle('active', on);
@@ -32,13 +43,16 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         var actions = document.getElementById('termsPageActions');
         if (actions) actions.hidden = !(name === 'terms' && canManage && state.loaded);
+        if (updateUrl) syncTabUrl(name);
     }
     document.querySelectorAll('.fs-tabs [data-tab]').forEach(function (b) {
-        b.addEventListener('click', function () { showTab(b.getAttribute('data-tab')); });
+        b.addEventListener('click', function () { showTab(b.getAttribute('data-tab'), true); });
     });
 
     var canManage = page.getAttribute('data-can-manage-terms') === '1';
     var state = { loaded: false, years: [], terms: [], currentAyId: null, csrf: '' };
+    var initialTab = page.getAttribute('data-initial-tab') || 'schedule';
+    showTab(initialTab, false);
     if (!canManage) return; // The tab shows a "no permission" empty state; nothing to load.
 
     var API = page.getAttribute('data-terms-api');

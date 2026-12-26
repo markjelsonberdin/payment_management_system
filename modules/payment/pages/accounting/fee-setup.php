@@ -16,6 +16,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../database/db_connect.php';
+require_once __DIR__ . '/../../includes/AccountingAdminNavigationValidator.php';
 requireAuth();
 
 if (!paymentFeeSetupTabsEnabled()) {
@@ -30,6 +32,9 @@ $canManageTerms = paymentEffectivePermission($role, 'academic_term.manage');
 $canManageFees = paymentEffectivePermission($role, 'fee.manage');
 // FS-T8: activation needs fee.activate (explicit grant); the button is hidden without it, and the API refuses.
 $canActivateFees = paymentEffectivePermission($role, 'fee.activate');
+$navContext = AccountingAdminNavigationValidator::resolveFeeSetupContext($pdo ?? null, $_GET, $canManageTerms);
+$initialTab = $navContext['initial_tab'];
+$initialTermId = $navContext['initial_term_id'];
 
 $pageTitle = 'Fee Setup';
 $activeModule = 'payment';
@@ -51,7 +56,9 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
      data-catalogue-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/fee-catalog.php') ?>"
      data-can-manage-fees="<?= $canManageFees ? '1' : '0' ?>"
      data-schedule-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/fee-schedule.php') ?>"
-     data-can-activate-fees="<?= $canActivateFees ? '1' : '0' ?>">
+     data-can-activate-fees="<?= $canActivateFees ? '1' : '0' ?>"
+     data-initial-tab="<?= $e($initialTab) ?>"
+     data-initial-term-id="<?= $initialTermId !== null ? $e((string) $initialTermId) : '' ?>">
     <!-- FS-UI-R1 + Stitch page shell: MIS icon-tile header with context-aware tab actions. -->
     <header class="mgr-header fs-page-header">
         <div class="mgr-header__title-group">
@@ -84,13 +91,13 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     </header>
 
     <ul class="nav fs-tabs" role="tablist">
-        <li class="nav-item" role="presentation"><button class="nav-link active" type="button" role="tab" id="tabbtn-schedule" data-tab="schedule" aria-controls="tab-schedule" aria-selected="true" aria-label="Fee Schedule"><i class="ti ti-list-details" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Fee </span>Schedule</span></button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-catalogue" data-tab="catalogue" aria-controls="tab-catalogue" aria-selected="false" aria-label="Fee Catalogue"><i class="ti ti-category" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Fee </span>Catalogue</span></button></li>
-        <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="false" aria-label="Academic Terms"><i class="ti ti-calendar-event" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Academic </span>Terms</span></button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link<?= $initialTab === 'schedule' ? ' active' : '' ?>" type="button" role="tab" id="tabbtn-schedule" data-tab="schedule" aria-controls="tab-schedule" aria-selected="<?= $initialTab === 'schedule' ? 'true' : 'false' ?>" aria-label="Fee Schedule"><i class="ti ti-list-details" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Fee </span>Schedule</span></button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link<?= $initialTab === 'catalogue' ? ' active' : '' ?>" type="button" role="tab" id="tabbtn-catalogue" data-tab="catalogue" aria-controls="tab-catalogue" aria-selected="<?= $initialTab === 'catalogue' ? 'true' : 'false' ?>" aria-label="Fee Catalogue"><i class="ti ti-category" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Fee </span>Catalogue</span></button></li>
+        <li class="nav-item" role="presentation"><button class="nav-link<?= $initialTab === 'terms' ? ' active' : '' ?>" type="button" role="tab" id="tabbtn-terms" data-tab="terms" aria-controls="tab-terms" aria-selected="<?= $initialTab === 'terms' ? 'true' : 'false' ?>" aria-label="Academic Terms"><i class="ti ti-calendar-event" aria-hidden="true"></i><span class="fs-tab-label"><span class="fs-tab-prefix">Academic </span>Terms</span></button></li>
     </ul>
 
     <!-- Fee Schedule (FS-T8, frames 1-2): term bar, group versions, drafts, activation. -->
-    <section id="tab-schedule" role="tabpanel" aria-labelledby="tabbtn-schedule">
+    <section id="tab-schedule" role="tabpanel" aria-labelledby="tabbtn-schedule"<?= $initialTab !== 'schedule' ? ' hidden' : '' ?>>
         <div class="fs-toolbar-sticky fs-termbar">
             <div class="fs-termbar-fields">
                 <div><label for="tbTerm">Term</label><select class="form-select form-select-sm" id="tbTerm"></select></div>
@@ -102,7 +109,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
         <div id="scheduleBody" aria-live="polite"></div>
     </section>
     <!-- Fee Catalogue (FS-T7): groups, breakdowns, priority, order, program codes. -->
-    <section id="tab-catalogue" role="tabpanel" aria-labelledby="tabbtn-catalogue" hidden>
+    <section id="tab-catalogue" role="tabpanel" aria-labelledby="tabbtn-catalogue"<?= $initialTab !== 'catalogue' ? ' hidden' : '' ?>>
         <div class="fs-toolbar-sticky fs-toolbar-row">
             <div class="form-check form-switch m-0" title="Show archived groups and breakdowns. Changes here apply to new drafts only; active schedules and bills keep their names and amounts.">
                 <input class="form-check-input" type="checkbox" id="showArchived">
@@ -115,7 +122,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
         <div id="catalogueBody" aria-live="polite"></div>
     </section>
 
-    <section id="tab-terms" role="tabpanel" aria-labelledby="tabbtn-terms" hidden>
+    <section id="tab-terms" role="tabpanel" aria-labelledby="tabbtn-terms"<?= $initialTab !== 'terms' ? ' hidden' : '' ?>>
         <?php if (!$canManageTerms): ?>
             <div class="fs-card"><div class="payment-empty-state">
                 <i class="ti ti-lock" aria-hidden="true"></i>
@@ -464,8 +471,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 </div>
 
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=3') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=2') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=3') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=3') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=3') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=4') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-copy.js?v=2') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

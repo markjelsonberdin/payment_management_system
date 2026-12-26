@@ -296,6 +296,19 @@
         lowToggle.addEventListener('change', () => loadInventory(lowToggle.checked));
     }
 
+    document.querySelectorAll('#schoolSalesConfigTabs [data-tab-key]').forEach((tabBtn) => {
+        tabBtn.addEventListener('shown.bs.tab', () => {
+            const key = tabBtn.getAttribute('data-tab-key') || 'items';
+            if (window.history && typeof window.history.replaceState === 'function') {
+                try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('tab', key);
+                    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+                } catch (e) { /* non-fatal */ }
+            }
+        });
+    });
+
     loadCategories();
     loadInventory(false);
 })();

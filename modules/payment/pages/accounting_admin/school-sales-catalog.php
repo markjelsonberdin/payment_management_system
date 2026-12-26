@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
+require_once __DIR__ . '/../../includes/AccountingAdminNavigationValidator.php';
 requireAuth();
 requirePaymentPermission('school_sales.catalog.view');
 if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST') {
@@ -12,6 +13,7 @@ if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST') {
 $role = getCurrentUserRoleKey();
 $canManage = paymentRoleAllowsPermission($role, 'school_sales.catalog.manage') && userCanAccessModule('school_sales.catalog.manage');
 $canActivate = paymentRoleAllowsPermission($role, 'school_sales.catalog.activate') && userCanAccessModule('school_sales.catalog.activate');
+$initialCatalogTab = AccountingAdminNavigationValidator::resolveSchoolSalesTab($_GET);
 $catalogBootstrap = [
     'api' => BASE_URL . '/modules/payment/api/accounting/school-sales-catalog.php',
     'csrf_token' => generateCsrfToken(),
@@ -95,17 +97,17 @@ renderBreadcrumbs($breadcrumbs);
     <section class="accounting-panel mb-4 py-0 px-3" aria-label="School Sales management sections">
         <ul class="nav mgr-tabs-underline border-bottom-0" id="schoolSalesConfigTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link active py-3" id="btnTabSsItems" data-bs-toggle="tab" data-bs-target="#tabSsItems" type="button" role="tab" aria-controls="tabSsItems" aria-selected="true">
+                <button class="nav-link<?= $initialCatalogTab === 'items' ? ' active' : '' ?> py-3" id="btnTabSsItems" data-tab-key="items" data-bs-toggle="tab" data-bs-target="#tabSsItems" type="button" role="tab" aria-controls="tabSsItems" aria-selected="<?= $initialCatalogTab === 'items' ? 'true' : 'false' ?>">
                     <i class="ti ti-package me-1" aria-hidden="true"></i>Items &amp; Pricing <span class="ms-1 text-muted small mgr-tabular" id="tabCountItems"></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link py-3" id="btnTabSsCategories" data-bs-toggle="tab" data-bs-target="#tabSsCategories" type="button" role="tab" aria-controls="tabSsCategories" aria-selected="false">
+                <button class="nav-link<?= $initialCatalogTab === 'categories' ? ' active' : '' ?> py-3" id="btnTabSsCategories" data-tab-key="categories" data-bs-toggle="tab" data-bs-target="#tabSsCategories" type="button" role="tab" aria-controls="tabSsCategories" aria-selected="<?= $initialCatalogTab === 'categories' ? 'true' : 'false' ?>">
                     <i class="ti ti-category me-1" aria-hidden="true"></i>Product Categories (SS-BR-01) <span class="ms-1 text-muted small mgr-tabular" id="tabCountCategories"></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link py-3" id="btnTabSsInventory" data-bs-toggle="tab" data-bs-target="#tabSsInventory" type="button" role="tab" aria-controls="tabSsInventory" aria-selected="false">
+                <button class="nav-link<?= $initialCatalogTab === 'inventory' ? ' active' : '' ?> py-3" id="btnTabSsInventory" data-tab-key="inventory" data-bs-toggle="tab" data-bs-target="#tabSsInventory" type="button" role="tab" aria-controls="tabSsInventory" aria-selected="<?= $initialCatalogTab === 'inventory' ? 'true' : 'false' ?>">
                     <i class="ti ti-box me-1" aria-hidden="true"></i>Inventory &amp; Movement Ledger (SS-BR-06) <span class="ms-1 text-muted small mgr-tabular" id="tabCountLowStock"></span>
                 </button>
             </li>
@@ -119,7 +121,7 @@ renderBreadcrumbs($breadcrumbs);
          data-can-manage="<?= $canManage ? '1' : '0' ?>">
 
         <!-- TAB 1: Items & Pricing (Master-Detail 4/8 Split) -->
-        <div class="tab-pane fade show active" id="tabSsItems" role="tabpanel" aria-labelledby="btnTabSsItems">
+        <div class="tab-pane fade<?= $initialCatalogTab === 'items' ? ' show active' : '' ?>" id="tabSsItems" role="tabpanel" aria-labelledby="btnTabSsItems">
             <div class="row g-4 align-items-start">
                 <aside class="col-12 col-xl-4">
                     <section class="accounting-panel p-0 overflow-hidden catalog-list-card">
@@ -228,7 +230,7 @@ renderBreadcrumbs($breadcrumbs);
         </div>
 
         <!-- TAB 2: Flexible Product Categories (SS-BR-01) -->
-        <div class="tab-pane fade" id="tabSsCategories" role="tabpanel" aria-labelledby="btnTabSsCategories">
+        <div class="tab-pane fade<?= $initialCatalogTab === 'categories' ? ' show active' : '' ?>" id="tabSsCategories" role="tabpanel" aria-labelledby="btnTabSsCategories">
             <section class="accounting-panel">
                 <div class="accounting-panel__heading">
                     <div>
@@ -271,7 +273,7 @@ renderBreadcrumbs($breadcrumbs);
         </div>
 
         <!-- TAB 3: School Sales Inventory & Movement Ledger (SS-BR-06) -->
-        <div class="tab-pane fade" id="tabSsInventory" role="tabpanel" aria-labelledby="btnTabSsInventory">
+        <div class="tab-pane fade<?= $initialCatalogTab === 'inventory' ? ' show active' : '' ?>" id="tabSsInventory" role="tabpanel" aria-labelledby="btnTabSsInventory">
             <section class="accounting-panel">
                 <div class="accounting-panel__heading flex-wrap">
                     <div>
@@ -372,5 +374,5 @@ renderBreadcrumbs($breadcrumbs);
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script>window.SCHOOL_SALES_CATALOG_BOOTSTRAP = <?= json_encode($catalogBootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-catalog.js?v=2"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=2"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=3"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>
