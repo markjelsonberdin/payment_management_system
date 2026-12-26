@@ -165,6 +165,7 @@ $MODULES = [
             'ACCOUNTING MANAGER PORTAL' => [
                 'accounting_manager/dashboard',
                 'accounting_manager/bulk-billing-approvals',
+                'accounting/payment-concern-portal',
                 'accounting/payment-history-ledger-system',
                 'accounting/collection-reporting-analytics',
             ],

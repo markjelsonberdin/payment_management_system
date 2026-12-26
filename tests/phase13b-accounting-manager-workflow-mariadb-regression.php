@@ -564,6 +564,23 @@ try {
         'scripts/run-phase-gate.php registers tests/phase13b-accounting-manager-workflow-mariadb-regression.php'
     );
 
+    // =========================================================================
+    // Accounting Manager 3-Item Polish (Task 1: Payment Concerns Sidebar Link)
+    // =========================================================================
+    $configPhp = (string) file_get_contents(ROOT_PATH . '/config/config.php');
+    $mgrGroupMatch = [];
+    preg_match("/'ACCOUNTING MANAGER PORTAL'\s*=>\s*\[(.*?)\]/s", $configPhp, $mgrGroupMatch);
+    $mgrGroupSlugs = [];
+    if (!empty($mgrGroupMatch[1])) {
+        preg_match_all("/'([^']+)'/", $mgrGroupMatch[1], $mSlugs);
+        $mgrGroupSlugs = $mSlugs[1] ?? [];
+    }
+    p13bAssert(
+        in_array('accounting/payment-concern-portal', $mgrGroupSlugs, true)
+        && in_array('accounting_manager/bulk-billing-approvals', $mgrGroupSlugs, true),
+        'ACCOUNTING MANAGER PORTAL navigation includes dedicated read-only payment-concern-portal link'
+    );
+
     echo "\nPhase 13B Summary: {$pass} passed.\n";
 } finally {
     $rootPdo->exec("DROP DATABASE IF EXISTS `{$payDb}`");
