@@ -168,14 +168,19 @@ class CashSaleService
             $saleId = (int)$this->pdo->lastInsertId();
 
             $lineStmt = $this->pdo->prepare("INSERT INTO cash_sale_items (cash_sale_id,sale_item_id,sale_variant_id,sale_variant_price_id,sale_category_id,category_name_snapshot,category_code_snapshot,item_type_code_snapshot,item_type_name_snapshot,item_name_snapshot,item_code_snapshot,variant_code_snapshot,variant_name_snapshot,size_label_snapshot,unit_price_snapshot,price_effective_from_snapshot,price_effective_to_snapshot,applicability_mode_snapshot,student_program_snapshot,student_year_level_snapshot,applicability_result_snapshot,book_title_snapshot,book_author_snapshot,book_publisher_snapshot,book_edition_snapshot,book_isbn_snapshot,quantity,line_total) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'MATCHED',?,?,?,?,?,?,?)");
+            $deductedVariants = [];
             foreach ($lines as [$row, $quantity, $lineTotalDecimal]) {
                 $lineStmt->execute([$saleId, $row['sale_item_id'], $row['sale_variant_id'], $row['sale_variant_price_id'], $row['sale_category_id'], $row['category_name'], $row['category_code'], $row['item_type_code'], $row['item_type_name'], $row['item_name'], $row['item_code'], $row['variant_code'], $row['variant_name'], $row['size_label'], $row['amount'], $row['effective_from'], $row['effective_to'], $row['applicability_mode'], $student['program_code'], $student['year_level'], $row['book_title'], $row['book_author'], $row['book_publisher'], $row['book_edition'], $row['book_isbn'], $quantity, $lineTotalDecimal]);
                 if (array_key_exists((int)$row['sale_variant_id'], $trackedInventory)) {
-                    $inventoryService->deductForSaleInTx((int)$row['sale_variant_id'], $quantity, $saleId, $cashierId, $correlationId);
+                    $inventoryService->deductForSaleInTx((int)$row['sale_variant_id'], $quantity, $saleId, $cashierId, $correlationId, true);
+                    $deductedVariants[] = (int)$row['sale_variant_id'];
                 }
             }
 
             $this->pdo->commit();
+            if ($deductedVariants !== []) {
+                $inventoryService->syncAlertsAfterCommit($deductedVariants);
+            }
             return [
                 'cash_sale_id' => $saleId,
                 'receipt_number' => $receipt,

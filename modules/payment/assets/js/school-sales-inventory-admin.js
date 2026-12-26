@@ -136,7 +136,7 @@
             const action = lowStockOnly ? 'low_stock' : 'overview';
             const rows = await apiGet(invApi + '?action=' + action);
             const lowCount = (rows || []).filter((r) => {
-                const qty = Number(r.stock_on_hand ?? 0);
+                const qty = Number(r.available_qty ?? r.stock_on_hand ?? 0);
                 const threshold = Number(r.low_stock_threshold ?? 5);
                 return Number(r.is_low_stock ?? (qty <= threshold ? 1 : 0)) === 1;
             }).length;
@@ -150,7 +150,7 @@
                 return;
             }
             tbody.innerHTML = rows.map((r) => {
-                const qty = Number(r.stock_on_hand ?? 0);
+                const qty = Number(r.available_qty ?? r.stock_on_hand ?? 0);
                 const threshold = Number(r.low_stock_threshold ?? 5);
                 const low = Number(r.is_low_stock ?? (qty <= threshold ? 1 : 0)) === 1;
                 const badge = low ? '<span class="mgr-status-pill is-danger ms-1">Low Stock</span>' : '<span class="mgr-status-pill is-success ms-1">OK</span>';
@@ -171,7 +171,7 @@
 
             if (mobileBox) {
                 mobileBox.innerHTML = rows.map((r) => {
-                    const qty = Number(r.stock_on_hand ?? 0);
+                    const qty = Number(r.available_qty ?? r.stock_on_hand ?? 0);
                     const threshold = Number(r.low_stock_threshold ?? 5);
                     const low = Number(r.is_low_stock ?? (qty <= threshold ? 1 : 0)) === 1;
                     const badge = low ? '<span class="mgr-status-pill is-danger">Low Stock</span>' : '<span class="mgr-status-pill is-success">OK</span>';

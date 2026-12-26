@@ -15,7 +15,11 @@ require_once __DIR__ . '/PaymentNotificationService.php';
  * - LOW/OOS       -> OK           : resolves active alert (resolved_at = NOW()); next drop starts cycle + 1.
  * - OUT_OF_STOCK  -> LOW_STOCK    : updates state without emitting a duplicate low-stock alert.
  *
- * All errors are caught non-fatally by callers so Cashier sales or stock updates never roll back.
+ * Concurrency & transaction safety:
+ * - State upserts use atomic INSERT ... ON DUPLICATE KEY UPDATE (SQLite: ON CONFLICT DO UPDATE).
+ * - Post-commit callers use `syncVariantAlertFromLiveStock()` which locks live committed
+ *   `school_sales_inventory` + `school_sales_inventory_alerts` inside a short transaction,
+ *   commits the DB lock FIRST, and dispatches Core DB notifications outside any lock/transaction.
  */
 final class SchoolSalesInventoryAlertService
 {
@@ -62,7 +66,87 @@ final class SchoolSalesInventoryAlertService
     }
 
     /**
-     * Evaluate current stock vs threshold for a variant and apply stateful notification rules.
+     * Post-commit concurrency-safe alert sync: locks live committed inventory row in a short
+     * transaction, ignores non-Active catalog variants/items, atomically advances alert state,
+     * commits the lock FIRST, and then dispatches notifications outside the transaction.
+     *
+     * @return array{action:string,state:string,cycle:int,notifications_sent:int}
+     */
+    public function syncVariantAlertFromLiveStock(int $variantId): array
+    {
+        if (!$this->isAlertTableReady() || $variantId <= 0) {
+            return ['action' => 'SCHEMA_NOT_READY', 'state' => 'OK', 'cycle' => 0, 'notifications_sent' => 0];
+        }
+
+        $isSqlite = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        $startedTx = false;
+        $notificationPlan = null;
+        $result = ['action' => 'NO_CHANGE', 'state' => 'OK', 'cycle' => 0, 'notifications_sent' => 0];
+
+        if (!$this->pdo->inTransaction()) {
+            $this->pdo->beginTransaction();
+            $startedTx = true;
+        }
+
+        try {
+            $sql = 'SELECT inv.available_qty, inv.low_stock_threshold, v.status AS variant_status, i.status AS item_status, i.item_name, v.variant_name
+                    FROM school_sales_inventory inv
+                    INNER JOIN school_sale_item_variants v ON v.sale_variant_id = inv.sale_variant_id
+                    INNER JOIN school_sale_items i ON i.sale_item_id = v.sale_item_id
+                    WHERE inv.sale_variant_id = ?';
+            if (!$isSqlite) {
+                $sql .= ' FOR UPDATE';
+            }
+            $st = $this->pdo->prepare($sql);
+            $st->execute([$variantId]);
+            $live = $st->fetch(PDO::FETCH_ASSOC);
+
+            if (!$live) {
+                if ($startedTx && $this->pdo->inTransaction()) {
+                    $this->pdo->commit();
+                }
+                return ['action' => 'VARIANT_NOT_TRACKED', 'state' => 'OK', 'cycle' => 0, 'notifications_sent' => 0];
+            }
+
+            if ((string) $live['variant_status'] !== 'Active' || (string) $live['item_status'] !== 'Active') {
+                if ($startedTx && $this->pdo->inTransaction()) {
+                    $this->pdo->commit();
+                }
+                return ['action' => 'INACTIVE_SKIPPED', 'state' => 'OK', 'cycle' => 0, 'notifications_sent' => 0];
+            }
+
+            $qty = (int) $live['available_qty'];
+            $threshold = (int) $live['low_stock_threshold'];
+            [$result, $notificationPlan] = $this->applyTransition(
+                $variantId,
+                $qty,
+                $threshold,
+                $isSqlite,
+                [
+                    'item_name' => (string) ($live['item_name'] ?? ('Item #' . $variantId)),
+                    'variant_name' => (string) ($live['variant_name'] ?? ''),
+                ]
+            );
+
+            if ($startedTx && $this->pdo->inTransaction()) {
+                $this->pdo->commit();
+            }
+        } catch (Throwable $e) {
+            if ($startedTx && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        if ($notificationPlan !== null) {
+            $result['notifications_sent'] = $this->dispatchNotification($notificationPlan);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Evaluate provided stock vs threshold for a variant and apply stateful notification rules.
      *
      * @return array{action:string,state:string,cycle:int,notifications_sent:int}
      */
@@ -72,11 +156,31 @@ final class SchoolSalesInventoryAlertService
             return ['action' => 'SCHEMA_NOT_READY', 'state' => 'OK', 'cycle' => 0, 'notifications_sent' => 0];
         }
 
+        $isSqlite = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        [$result, $notificationPlan] = $this->applyTransition($variantId, $availableQty, $lowStockThreshold, $isSqlite, null);
+
+        if ($notificationPlan !== null) {
+            $result['notifications_sent'] = $this->dispatchNotification($notificationPlan);
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param array{item_name:string,variant_name:string}|null $knownMeta
+     * @return array{0:array{action:string,state:string,cycle:int,notifications_sent:int},1:array{prefix:string,title:string,body:string}|null}
+     */
+    private function applyTransition(
+        int $variantId,
+        int $availableQty,
+        int $lowStockThreshold,
+        bool $isSqlite,
+        ?array $knownMeta
+    ): array {
         $targetState = $availableQty <= 0
             ? 'OUT_OF_STOCK'
             : ($availableQty <= $lowStockThreshold ? 'LOW_STOCK' : 'OK');
 
-        $isSqlite = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
         $sql = 'SELECT alert_state, alert_cycle_no FROM school_sales_inventory_alerts WHERE sale_variant_id = ?';
         if (!$isSqlite && $this->pdo->inTransaction()) {
             $sql .= ' FOR UPDATE';
@@ -89,7 +193,7 @@ final class SchoolSalesInventoryAlertService
         $cycle = $existing ? (int) $existing['alert_cycle_no'] : 0;
 
         $shouldNotify = false;
-        $notifyKind = null; // 'low' | 'oos'
+        $notifyKind = null;
         $action = 'NO_CHANGE';
 
         if ($targetState === 'OK') {
@@ -99,35 +203,31 @@ final class SchoolSalesInventoryAlertService
             } else {
                 $this->upsertState($variantId, 'OK', $cycle, $availableQty, $lowStockThreshold, false, false, $isSqlite);
             }
-            return ['action' => $action, 'state' => 'OK', 'cycle' => $cycle, 'notifications_sent' => 0];
+            return [['action' => $action, 'state' => 'OK', 'cycle' => $cycle, 'notifications_sent' => 0], null];
         }
 
         if ($prevState === 'OK') {
-            // Fresh alert cycle
             $cycle++;
             $shouldNotify = true;
             $notifyKind = $targetState === 'OUT_OF_STOCK' ? 'oos' : 'low';
             $action = $targetState === 'OUT_OF_STOCK' ? 'TRIGGERED_OUT_OF_STOCK' : 'TRIGGERED_LOW_STOCK';
             $this->upsertState($variantId, $targetState, $cycle, $availableQty, $lowStockThreshold, true, false, $isSqlite);
         } elseif ($prevState === 'LOW_STOCK' && $targetState === 'OUT_OF_STOCK') {
-            // Escalate once within the active cycle
             $shouldNotify = true;
             $notifyKind = 'oos';
             $action = 'ESCALATED_OUT_OF_STOCK';
             $this->upsertState($variantId, 'OUT_OF_STOCK', $cycle, $availableQty, $lowStockThreshold, true, false, $isSqlite);
         } elseif ($prevState === $targetState) {
-            // Already alerted in this state -> suppress duplicate spam
             $action = 'SUPPRESSED_DUPLICATE';
             $this->upsertState($variantId, $targetState, $cycle, $availableQty, $lowStockThreshold, false, false, $isSqlite);
         } else {
-            // OUT_OF_STOCK -> LOW_STOCK (partial restock still below threshold)
             $action = 'STATE_UPDATED_NO_SPAM';
             $this->upsertState($variantId, $targetState, $cycle, $availableQty, $lowStockThreshold, false, false, $isSqlite);
         }
 
-        $sent = 0;
+        $plan = null;
         if ($shouldNotify && $notifyKind !== null) {
-            $meta = $this->loadVariantLabel($variantId);
+            $meta = $knownMeta ?? $this->loadVariantLabel($variantId);
             $label = $meta['item_name'] . ($meta['variant_name'] !== '' ? ' (' . $meta['variant_name'] . ')' : '');
             $eventPrefix = sprintf('ss-inv-alert:%d:c%d:%s', $variantId, $cycle, $notifyKind);
             if ($notifyKind === 'oos') {
@@ -146,16 +246,26 @@ final class SchoolSalesInventoryAlertService
                     $lowStockThreshold
                 );
             }
-            $notifier = new PaymentNotificationService($this->pdo);
-            $sent = $notifier->notifyAccountingAdmins($eventPrefix, $title, $body, self::INVENTORY_TARGET_URL, $this->corePdo);
+            $plan = ['prefix' => $eventPrefix, 'title' => $title, 'body' => $body];
         }
 
         return [
-            'action' => $action,
-            'state' => $targetState,
-            'cycle' => $cycle,
-            'notifications_sent' => $sent,
+            ['action' => $action, 'state' => $targetState, 'cycle' => $cycle, 'notifications_sent' => 0],
+            $plan,
         ];
+    }
+
+    /** @param array{prefix:string,title:string,body:string} $plan */
+    private function dispatchNotification(array $plan): int
+    {
+        $notifier = new PaymentNotificationService($this->pdo);
+        return $notifier->notifyAccountingAdmins(
+            $plan['prefix'],
+            $plan['title'],
+            $plan['body'],
+            self::INVENTORY_TARGET_URL,
+            $this->corePdo
+        );
     }
 
     private function upsertState(
@@ -169,30 +279,47 @@ final class SchoolSalesInventoryAlertService
         bool $isSqlite
     ): void {
         $nowExpr = $isSqlite ? "datetime('now')" : 'NOW()';
-        $exists = $this->pdo->prepare('SELECT 1 FROM school_sales_inventory_alerts WHERE sale_variant_id = ? LIMIT 1');
-        $exists->execute([$variantId]);
-        if ($exists->fetchColumn()) {
-            $sets = ['alert_state = ?', 'alert_cycle_no = ?', 'last_qty = ?', 'last_threshold = ?'];
-            $params = [$state, $cycle, $qty, $threshold];
+        $trigInsert = $markTriggered ? $nowExpr : 'NULL';
+        $resInsert = $markResolved ? $nowExpr : 'NULL';
+
+        if ($isSqlite) {
+            $updateSets = [
+                'alert_state = excluded.alert_state',
+                'alert_cycle_no = excluded.alert_cycle_no',
+                'last_qty = excluded.last_qty',
+                'last_threshold = excluded.last_threshold',
+            ];
             if ($markTriggered) {
-                $sets[] = "triggered_at = {$nowExpr}";
-                $sets[] = 'resolved_at = NULL';
+                $updateSets[] = "triggered_at = {$nowExpr}";
+                $updateSets[] = 'resolved_at = NULL';
             } elseif ($markResolved) {
-                $sets[] = "resolved_at = {$nowExpr}";
+                $updateSets[] = "resolved_at = {$nowExpr}";
             }
-            $params[] = $variantId;
-            $this->pdo->prepare('UPDATE school_sales_inventory_alerts SET ' . implode(', ', $sets) . ' WHERE sale_variant_id = ?')
-                ->execute($params);
+            $sql = "INSERT INTO school_sales_inventory_alerts (
+                        sale_variant_id, alert_state, alert_cycle_no, last_qty, last_threshold, triggered_at, resolved_at
+                    ) VALUES (?, ?, ?, ?, ?, {$trigInsert}, {$resInsert})
+                    ON CONFLICT(sale_variant_id) DO UPDATE SET " . implode(', ', $updateSets);
+            $this->pdo->prepare($sql)->execute([$variantId, $state, $cycle, $qty, $threshold]);
             return;
         }
 
-        $trigSql = $markTriggered ? $nowExpr : 'NULL';
-        $resSql = $markResolved ? $nowExpr : 'NULL';
-        $this->pdo->prepare(
-            "INSERT INTO school_sales_inventory_alerts (
-                sale_variant_id, alert_state, alert_cycle_no, last_qty, last_threshold, triggered_at, resolved_at
-            ) VALUES (?, ?, ?, ?, ?, {$trigSql}, {$resSql})"
-        )->execute([$variantId, $state, $cycle, $qty, $threshold]);
+        $updateSets = [
+            'alert_state = VALUES(alert_state)',
+            'alert_cycle_no = VALUES(alert_cycle_no)',
+            'last_qty = VALUES(last_qty)',
+            'last_threshold = VALUES(last_threshold)',
+        ];
+        if ($markTriggered) {
+            $updateSets[] = "triggered_at = {$nowExpr}";
+            $updateSets[] = 'resolved_at = NULL';
+        } elseif ($markResolved) {
+            $updateSets[] = "resolved_at = {$nowExpr}";
+        }
+        $sql = "INSERT INTO school_sales_inventory_alerts (
+                    sale_variant_id, alert_state, alert_cycle_no, last_qty, last_threshold, triggered_at, resolved_at
+                ) VALUES (?, ?, ?, ?, ?, {$trigInsert}, {$resInsert})
+                ON DUPLICATE KEY UPDATE " . implode(', ', $updateSets);
+        $this->pdo->prepare($sql)->execute([$variantId, $state, $cycle, $qty, $threshold]);
     }
 
     /** @return array{item_name:string,variant_name:string} */

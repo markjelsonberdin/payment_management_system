@@ -58,6 +58,7 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
      data-schedule-api="<?= $e(BASE_URL . '/modules/payment/api/accounting/fee-schedule.php') ?>"
      data-can-activate-fees="<?= $canActivateFees ? '1' : '0' ?>"
      data-initial-tab="<?= $e($initialTab) ?>"
+     data-tab-fallback="<?= $e((string) ($feeSetupNav['tab_fallback_reason'] ?? '')) ?>"
      data-initial-term-id="<?= $initialTermId !== null ? $e((string) $initialTermId) : '' ?>">
     <!-- FS-UI-R1 + Stitch page shell: MIS icon-tile header with context-aware tab actions. -->
     <header class="mgr-header fs-page-header">
@@ -471,8 +472,8 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 </div>
 
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=3') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=3') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=4') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=3') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=4') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=5') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-copy.js?v=2') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

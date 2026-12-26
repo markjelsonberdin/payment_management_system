@@ -17,8 +17,6 @@ final class SchoolSalesInventoryException extends RuntimeException
  * - Cashier reports damaged/discrepancy stock and records physical return inspections;
  *   ONLY RESELLABLE inspected returns restore available stock via RETURN_RESTOCK.
  */
-require_once __DIR__ . '/SchoolSalesInventoryAlertService.php';
-
 final class SchoolSalesInventoryService
 {
     public function __construct(
@@ -52,7 +50,7 @@ final class SchoolSalesInventoryService
             $movement = $this->appendMovement($idempotencyKey, $variantId, 'INITIAL_STOCK', $initialQty, 0, $initialQty, 'CATALOG_VARIANT', $variantId, $reason, $adminId, self::uuidV4());
             $stock = $this->variantStock($variantId);
             $this->pdo->commit();
-            $this->syncAlertSafely($variantId, $initialQty, $lowStockThreshold);
+            $this->syncAlertFromLiveStockSafely($variantId);
             return ['inventory' => $stock, 'movement' => $movement, 'replayed' => false];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -83,7 +81,7 @@ final class SchoolSalesInventoryService
      * Invoked atomically INSIDE CashSaleService::create()'s active DB transaction.
      * Never opens or commits its own transaction.
      */
-    public function deductForSaleInTx(int $variantId, int $quantity, int $cashSaleId, int $cashierId, string $correlationId): array
+    public function deductForSaleInTx(int $variantId, int $quantity, int $cashSaleId, int $cashierId, string $correlationId, bool $deferAlertSync = false): array
     {
         if (!$this->pdo->inTransaction()) {
             throw new LogicException('Sale stock deduction must execute inside the active sale transaction.');
@@ -102,8 +100,26 @@ final class SchoolSalesInventoryService
             ->execute([$after, $cashierId, $variantId]);
         $idem = "sale:{$cashSaleId}:variant:{$variantId}";
         $movement = $this->appendMovement($idem, $variantId, 'SALE_DEDUCTION', -$quantity, $before, $after, 'CASH_SALE', $cashSaleId, "Automatic stock deduction for Cash Sale #{$cashSaleId}", $cashierId, $correlationId);
-        $this->syncAlertSafely($variantId, $after, (int) $inv['low_stock_threshold']);
+        if (!$deferAlertSync) {
+            $this->syncAlertSafely($variantId, $after, (int) $inv['low_stock_threshold']);
+        }
         return $movement;
+    }
+
+    /**
+     * Post-commit alert sync helper for callers (such as CashSaleService::create) that pass
+     * $deferAlertSync = true to deductForSaleInTx() to avoid holding OR/sale locks across
+     * notification queries.
+     *
+     * @param list<int> $variantIds
+     */
+    public function syncAlertsAfterCommit(array $variantIds): void
+    {
+        foreach (array_unique(array_map('intval', $variantIds)) as $variantId) {
+            if ($variantId > 0) {
+                $this->syncAlertFromLiveStockSafely($variantId);
+            }
+        }
     }
 
     /**
@@ -184,10 +200,7 @@ final class SchoolSalesInventoryService
             $inspection = $q->fetch(PDO::FETCH_ASSOC);
             $this->pdo->commit();
             if ($inspectionResult === 'RESELLABLE') {
-                $afterStock = $this->variantStock($saleVariantId);
-                if ($afterStock !== null) {
-                    $this->syncAlertSafely($saleVariantId, (int) $afterStock['available_qty'], (int) $afterStock['low_stock_threshold']);
-                }
+                $this->syncAlertFromLiveStockSafely($saleVariantId);
             }
             return ['inspection' => $inspection, 'restocked' => $movementId !== null, 'replayed' => false];
         } catch (Throwable $e) {
@@ -281,7 +294,7 @@ final class SchoolSalesInventoryService
             $movement = $this->appendMovement($idempotencyKey, $variantId, $type, $delta, $before, $after, $refType, $refId, $reason, $actorId, self::uuidV4());
             $stock = $this->variantStock($variantId);
             $this->pdo->commit();
-            $this->syncAlertSafely($variantId, $after, $threshold);
+            $this->syncAlertFromLiveStockSafely($variantId);
             return ['inventory' => $stock, 'movement' => $movement, 'replayed' => false];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -327,12 +340,42 @@ final class SchoolSalesInventoryService
         return $q->fetch(PDO::FETCH_ASSOC);
     }
 
-    private function syncAlertSafely(int $variantId, int $availableQty, int $threshold): void
+    private function loadAlertService(): ?SchoolSalesInventoryAlertService
+    {
+        if (!class_exists('SchoolSalesInventoryAlertService', false)) {
+            $path = __DIR__ . '/SchoolSalesInventoryAlertService.php';
+            if (!is_file($path)) {
+                return null;
+            }
+            require_once $path;
+        }
+        return new SchoolSalesInventoryAlertService($this->pdo, $this->corePdo);
+    }
+
+    private function syncAlertFromLiveStockSafely(int $variantId): void
     {
         try {
-            (new SchoolSalesInventoryAlertService($this->pdo, $this->corePdo))
-                ->syncVariantAlert($variantId, $availableQty, $threshold);
+            $svc = $this->loadAlertService();
+            if ($svc !== null) {
+                $svc->syncVariantAlertFromLiveStock($variantId);
+            }
         } catch (Throwable $e) {
+            error_log('School sales inventory live alert sync failed (non-fatal): ' . $e->getMessage());
+        }
+    }
+
+    private function syncAlertSafely(int $variantId, int $availableQty, int $threshold): void
+    {
+        $wasInTx = $this->pdo->inTransaction();
+        try {
+            $svc = $this->loadAlertService();
+            if ($svc !== null) {
+                $svc->syncVariantAlert($variantId, $availableQty, $threshold);
+            }
+        } catch (Throwable $e) {
+            if ($wasInTx && !$this->pdo->inTransaction()) {
+                throw $e;
+            }
             error_log('School sales inventory alert sync failed (non-fatal): ' . $e->getMessage());
         }
     }

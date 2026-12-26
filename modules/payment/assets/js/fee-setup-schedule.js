@@ -46,6 +46,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var a = $('schedulePageActions');
         if (a) a.hidden = !(name === 'schedule' && canManage && state.loaded);
         if (name === 'schedule' && !state.loaded) loadAll();
+        else if (name === 'schedule' && state.loaded && state.termId) syncTermUrl(state.termId);
     }
     document.querySelectorAll('.fs-tabs [data-tab]').forEach(function (b) { b.addEventListener('click', function () { onTab(b.getAttribute('data-tab')); }); });
 

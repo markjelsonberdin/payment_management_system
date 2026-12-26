@@ -374,5 +374,5 @@ renderBreadcrumbs($breadcrumbs);
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script>window.SCHOOL_SALES_CATALOG_BOOTSTRAP = <?= json_encode($catalogBootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-catalog.js?v=2"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=4"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=5"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

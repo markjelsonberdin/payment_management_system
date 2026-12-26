@@ -52,7 +52,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var canManage = page.getAttribute('data-can-manage-terms') === '1';
     var state = { loaded: false, years: [], terms: [], currentAyId: null, csrf: '' };
     var initialTab = page.getAttribute('data-initial-tab') || 'schedule';
-    showTab(initialTab, false);
+    var hadTabFallback = (page.getAttribute('data-tab-fallback') || '') !== '';
+    showTab(initialTab, hadTabFallback);
     if (!canManage) return; // The tab shows a "no permission" empty state; nothing to load.
 
     var API = page.getAttribute('data-terms-api');

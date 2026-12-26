@@ -104,16 +104,18 @@ p14dAssert(
 );
 p14dAssert(
     str_contains($ssPhp, 'school-sales-catalog.css?v=2')
-    && str_contains($ssPhp, 'school-sales-inventory-admin.js?v=4')
+    && str_contains($ssPhp, 'school-sales-inventory-admin.js?v=5')
     && substr_count($ssPhp, 'modal-dialog-centered') >= 2,
-    'school-sales-catalog.php uses consistent modal-dialog-centered on both modals and cache-busted Phase 4 assets'
+    'school-sales-catalog.php uses consistent modal-dialog-centered on both modals and cache-busted Phase 4/5 assets'
 );
 p14dAssert(
-    str_contains($ssInvJs, 'mgr-status-pill is-neutral')
+    str_contains($ssInvJs, 'r.available_qty ?? r.stock_on_hand ?? 0')
+    && !str_contains($ssInvJs, 'Number(r.stock_on_hand ?? 0)')
+    && str_contains($ssInvJs, 'mgr-status-pill is-neutral')
     && str_contains($ssInvJs, 'Loading movement ledger for Variant #')
     && str_contains($ssInvJs, 'Inventory movements mobile list')
     && str_contains($ssInvJs, 'ti ti-alert-circle'),
-    'school-sales-inventory-admin.js renders theme-aware movement pills, loading/empty/error states, and mobile stacked cards'
+    'school-sales-inventory-admin.js reads live available_qty (never stock_on_hand-only) and renders theme-aware movement pills + mobile cards'
 );
 
 // 6. Legacy fee-setup-configuration.php + fee-setup.css dark mode & FS-T10 read-only freeze

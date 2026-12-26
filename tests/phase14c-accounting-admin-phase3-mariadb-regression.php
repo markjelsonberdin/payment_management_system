@@ -186,10 +186,11 @@ try {
         'Replenishing stock above threshold resolves active alert to OK with resolved_at timestamp'
     );
 
-    // Step F: Sale #4 deducts 7 -> qty=3 (<= 5) -> OK -> LOW_STOCK (cycle 2!): fires fresh notification (total 6 rows)
+    // Step F: Sale #4 deducts 7 with deferAlertSync=true (CashSaleService post-commit pattern) -> qty=3 (<= 5) -> OK -> LOW_STOCK (cycle 2!)
     $payPdo->beginTransaction();
-    $invSvc->deductForSaleInTx(10, 7, 1004, 900, '550e8400-e29b-41d4-a716-446655440004');
+    $invSvc->deductForSaleInTx(10, 7, 1004, 900, '550e8400-e29b-41d4-a716-446655440004', true);
     $payPdo->commit();
+    $invSvc->syncAlertsAfterCommit([10]);
     $cnt5 = (int) $payPdo->query('SELECT COUNT(*) FROM payment_notifications')->fetchColumn();
     $st5 = $alertSvc->getAlertState(10);
     p14cAssert(
@@ -197,7 +198,35 @@ try {
         && ($st5['alert_state'] ?? '') === 'LOW_STOCK'
         && (int) ($st5['alert_cycle_no'] ?? 0) === 2
         && $st5['resolved_at'] === null,
-        'Dropping below threshold after replenishment starts alert cycle #2 and emits fresh notification'
+        'Post-commit syncAlertsAfterCommit() starts alert cycle #2 and emits fresh notification outside the sale transaction'
+    );
+
+    // Step G: Pre-migration missing-table safety (SCHEMA_NOT_READY graceful no-op, never throws)
+    $payPdo->exec('DROP TABLE school_sales_inventory_alerts');
+    $freshAlertSvc = new SchoolSalesInventoryAlertService($payPdo, $corePdo);
+    $missingRes = $freshAlertSvc->syncVariantAlertFromLiveStock(10);
+    p14cAssert(
+        ($missingRes['action'] ?? '') === 'SCHEMA_NOT_READY' && (int) ($missingRes['notifications_sent'] ?? -1) === 0,
+        'Missing school_sales_inventory_alerts table degrades safely to SCHEMA_NOT_READY (non-fatal during pre-migration window)'
+    );
+
+    // Step H: Microservice isolation & D-4 least-privilege guardrails (Phase 5 review fixes C-1, I-1, I-2)
+    $invSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/SchoolSalesInventoryService.php');
+    $alertSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/SchoolSalesInventoryAlertService.php');
+    $ssDocker = (string) file_get_contents(ROOT_PATH . '/services/school-sales/Dockerfile');
+    $d4Sql = (string) file_get_contents(ROOT_PATH . '/database/migrations/d4-ten-service-db-users.sql');
+    p14cAssert(
+        !str_contains($invSrc, "\nrequire_once __DIR__ . '/SchoolSalesInventoryAlertService.php';")
+        && str_contains($invSrc, 'is_file($path)')
+        && str_contains($ssDocker, 'SchoolSalesInventoryAlertService.php')
+        && str_contains($ssDocker, 'PaymentNotificationService.php'),
+        'SchoolSalesInventoryService lazy-loads alert service safely for svc-reporting while svc-school-sales Dockerfile bundles alert files'
+    );
+    p14cAssert(
+        str_contains($alertSrc, 'ON DUPLICATE KEY UPDATE')
+        && str_contains($d4Sql, "GRANT INSERT ON `payment_db`.`payment_notifications` TO 'svc_cashier'@'%'")
+        && str_contains($d4Sql, "GRANT SELECT ON `payment_db`.`fee_policy_config` TO 'svc_gateway'@'%'"),
+        'Alert upsert uses atomic ON DUPLICATE KEY UPDATE and D-4 grants cover svc_cashier notifications + svc_gateway fee_policy_config'
     );
 
     echo "\nPhase 14C Accounting Admin Phase 3 Summary: {$pass} passed.\n";
