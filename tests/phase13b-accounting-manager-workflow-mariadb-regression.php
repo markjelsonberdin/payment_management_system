@@ -580,6 +580,14 @@ try {
         && in_array('accounting_manager/bulk-billing-approvals', $mgrGroupSlugs, true),
         'ACCOUNTING MANAGER PORTAL navigation includes dedicated read-only payment-concern-portal link'
     );
+    p13bAssert(
+        paymentRoleAllowsPermission('accounting_manager', 'payment.concern.view')
+        && paymentRoleAllowsPermission('accounting_manager', 'payment_concern.view')
+        && !paymentRoleAllowsPermission('accounting_manager', 'payment.concern.verify')
+        && !paymentRoleAllowsPermission('accounting_manager', 'payment.concern.decision')
+        && !paymentRoleAllowsPermission('accounting_manager', 'payment.concern.evidence.review'),
+        'Accounting Manager RBAC bundle allows read-only payment.concern.view while denying concern mutation capabilities'
+    );
 
     // =========================================================================
     // Accounting Manager 3-Item Polish (Task 2: Direct Approval Modal Deep-Link)
