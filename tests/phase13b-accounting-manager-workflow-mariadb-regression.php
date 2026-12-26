@@ -20,6 +20,7 @@ if (getenv('ACADEMIC_TERM_TEST_USER') === false) {
 }
 
 require_once __DIR__ . '/helpers/published-billing-test-db.php';
+require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentMoney.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentNotificationService.php';
 require_once ROOT_PATH . '/modules/payment/includes/BillingCorrectionRequestService.php';
