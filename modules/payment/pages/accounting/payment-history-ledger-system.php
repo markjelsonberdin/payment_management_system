@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../../../includes/authentication.php';
 require_once __DIR__ . '/../../../../includes/audit.php';
 if (!defined('PAYMENT_DB_SAFE_FAILURE')) define('PAYMENT_DB_SAFE_FAILURE', true);
 require_once __DIR__ . '/../../database/db_connect.php';
+require_once __DIR__ . '/../../includes/PaymentMoney.php';
 require_once __DIR__ . '/../../includes/PaymentHistoryService.php';
 require_once __DIR__ . '/../../includes/SimpleXlsxWriter.php';
 
@@ -26,20 +27,31 @@ function paymentHistoryIsOnline(array $pay): bool
     return in_array($channel, ['gcash', 'maya', 'card', 'qrph', 'paymongo', 'visa', 'mastercard'], true);
 }
 
+function paymentHistoryDecimal(mixed $value): ?string
+{
+    if ($value === null || $value === '') {
+        return null;
+    }
+    return PaymentMoney::signedCentavosToDecimalString(PaymentMoney::signedCentavosFromDecimal($value));
+}
+
 function paymentHistoryAmounts(array $pay): array
 {
-    $applied = $pay['applied_amount'] === null ? null : (float) $pay['applied_amount'];
+    $applied = paymentHistoryDecimal($pay['applied_amount'] ?? null);
     $isOnline = paymentHistoryIsOnline($pay);
-    $fee = $isOnline && $pay['processing_fee'] !== null ? (float) $pay['processing_fee'] : null;
-    $total = $isOnline && ($pay['payment_status'] ?? '') === 'Verified' && $pay['checkout_total'] !== null
-        ? (float) $pay['checkout_total']
+    $fee = $isOnline ? paymentHistoryDecimal($pay['processing_fee'] ?? null) : null;
+    $total = $isOnline && ($pay['payment_status'] ?? '') === 'Verified'
+        ? paymentHistoryDecimal($pay['checkout_total'] ?? null)
         : null;
     return [$applied, $fee, $total];
 }
 
-function paymentHistoryMoney(?float $amount): string
+function paymentHistoryMoney(mixed $amount): string
 {
-    return $amount === null ? '—' : '₱ ' . number_format($amount, 2);
+    if ($amount === null || $amount === '') {
+        return '—';
+    }
+    return PaymentMoney::formatPeso($amount, true);
 }
 
 function paymentHistoryStatusClass(string $status): string
@@ -103,7 +115,7 @@ $ledgerByBilling = [];
 $totalCollections = 0;
 $totalTransactions = 0;
 $pendingTransactions = 0;
-$todayCollections = 0;
+$todayCollections = '0.00';
 $totalRows = 0;
 $totalPages = 1;
 $offset = 0;
@@ -116,10 +128,10 @@ try {
     $filters = $historyService->normalizeFilters($filters);
 
     $summary = $historyService->getPaymentSummary($filters);
-    $totalCollections = (float) ($summary['total_collections'] ?? 0);
+    $totalCollections = paymentHistoryDecimal($summary['total_collections'] ?? '0.00') ?? '0.00';
     $totalTransactions = (int) ($summary['total_transactions'] ?? 0);
     $pendingTransactions = (int) ($summary['pending_transactions'] ?? 0);
-    $todayCollections = (float) ($summary['today_collections'] ?? 0);
+    $todayCollections = paymentHistoryDecimal($summary['today_collections'] ?? '0.00') ?? '0.00';
 
     $totalRows = $historyService->getTotalPaymentsCount($filters);
     $totalPages = max(1, (int) ceil($totalRows / $perPage));
@@ -133,7 +145,9 @@ try {
 } catch (Throwable $e) {
     error_log('Payment history page: ' . $e->getMessage());
     $dbError = 'Unable to load payment history. Please try again.';
-    $totalCollections = $totalTransactions = $pendingTransactions = $todayCollections = 0;
+    $totalCollections = '0.00';
+    $todayCollections = '0.00';
+    $totalTransactions = $pendingTransactions = 0;
     $totalRows = 0;
     $paymentList = [];
 }
@@ -236,7 +250,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
             <div class="card payment-stat-card is-success h-100">
                 <div class="card-body">
                     <p class="payment-stat-card-label">Verified Collections</p>
-                    <h3 class="fw-bolder mb-0 text-success"><?= $dataLoaded ? paymentHistoryMoney((float) $totalCollections) : 'Unavailable' ?></h3>
+                    <h3 class="fw-bolder mb-0 text-success"><?= $dataLoaded ? paymentHistoryMoney($totalCollections) : 'Unavailable' ?></h3>
                     <small class="text-muted">Applied allocations · active filters</small>
                 </div>
             </div>
@@ -263,7 +277,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
             <div class="card payment-stat-card is-info h-100">
                 <div class="card-body">
                     <p class="payment-stat-card-label">Today's Verified Collections (PHT)</p>
-                    <h3 class="fw-bolder mb-0 text-info"><?= $dataLoaded ? paymentHistoryMoney((float) $todayCollections) : 'Unavailable' ?></h3>
+                    <h3 class="fw-bolder mb-0 text-info"><?= $dataLoaded ? paymentHistoryMoney($todayCollections) : 'Unavailable' ?></h3>
                     <small class="text-muted">Today, within active filters</small>
                 </div>
             </div>
@@ -427,12 +441,12 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                     'payment_status' => $pay['payment_status'] ?? '',
                                     'status_class' => $statusClass,
                                     'amount' => $amtApplied,
-                                    'header_amount' => (float) $pay['amount'],
+                                    'header_amount' => paymentHistoryDecimal($pay['amount'] ?? '0.00'),
                                     'gateway_environment' => $pay['gateway_environment'] ?? 'Unknown',
                                     'processing_fee' => $procFee,
                                     'checkout_total' => $chkTotal,
-                                    'cash_received' => ($pay['payment_status'] ?? '') === 'Verified' && $pay['cash_received'] !== null ? (float) $pay['cash_received'] : null,
-                                    'change_amount' => ($pay['payment_status'] ?? '') === 'Verified' && $pay['change_amount'] !== null ? (float) $pay['change_amount'] : null,
+                                    'cash_received' => ($pay['payment_status'] ?? '') === 'Verified' ? paymentHistoryDecimal($pay['cash_received'] ?? null) : null,
+                                    'change_amount' => ($pay['payment_status'] ?? '') === 'Verified' ? paymentHistoryDecimal($pay['change_amount'] ?? null) : null,
                                     'payment_date' => $pay['payment_date'] ?? '',
                                     'created_at' => $pay['created_at'] ?? '',
                                     'recorded_at' => $pay['recorded_at'] ?? null,
@@ -463,7 +477,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                     <td>
                                         <span class="pms-pill"><?= htmlspecialchars((string) ($pay['payment_channel'] ?? $pay['payment_method']), ENT_QUOTES, 'UTF-8') ?></span>
                                     </td>
-                                    <td class="payment-table-money text-dark"><?= $amtApplied !== null ? paymentHistoryMoney($amtApplied) : ((float) $pay['allocated_amount'] > 0 ? '<span class="text-muted" title="Applied to the student balance, but outside official collections">Not counted</span>' : '<span class="text-muted" title="Not posted to the student balance">Not posted</span>') ?></td>
+                                    <td class="payment-table-money text-dark"><?= $amtApplied !== null ? paymentHistoryMoney($amtApplied) : (PaymentMoney::signedCentavosFromDecimal($pay['allocated_amount'] ?? '0.00') > 0 ? '<span class="text-muted" title="Applied to the student balance, but outside official collections">Not counted</span>' : '<span class="text-muted" title="Not posted to the student balance">Not posted</span>') ?></td>
                                     <td class="payment-table-money text-muted" title="<?= $procFee === null ? 'Not recorded or not applicable' : 'Processing fee recorded for this payment' ?>"><?= paymentHistoryMoney($procFee) ?></td>
                                     <td class="payment-table-money text-primary" title="<?= $chkTotal === null ? 'No checkout total is recorded for this payment' : 'Recorded payer checkout amount' ?>"><?= paymentHistoryMoney($chkTotal) ?></td>
                                     <td class="text-center">
@@ -599,5 +613,5 @@ $toRow = min($offset + count($paymentList), $totalRows);
 </div>
 
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=12"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=13"></script>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

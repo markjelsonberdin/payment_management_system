@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once ROOT_PATH . '/includes/ui-components.php';
 require_once __DIR__ . '/../../database/db_connect.php';
+require_once __DIR__ . '/../../includes/PaymentMoney.php';
 require_once __DIR__ . '/../../includes/PaymentHistoryService.php';
 requireAuth();
 requirePaymentPermission('report.view');
@@ -19,7 +20,8 @@ $breadcrumbs = [
 ];
 $reportUrl = BASE_URL . '/modules/payment/pages/accounting/collection-reporting-analytics.php';
 $esc = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
-$peso = static fn (mixed $value): string => '₱' . number_format((float) $value, 2);
+$peso = static fn (mixed $value): string => PaymentMoney::formatPeso($value ?? '0.00');
+$isPositiveMoney = static fn (mixed $value): bool => $value !== null && $value !== '' && PaymentMoney::signedCentavosFromDecimal($value) > 0;
 $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('Y-m-d');
 
 // This page reads the same service as Payment History & Ledger, so both show the same records and totals.
@@ -123,16 +125,16 @@ foreach ($options['categories'] as $category) {
 }
 $methodTabs = ['' => 'All Transactions', 'Walk-in' => 'Cashier Desk', 'Online' => 'PayMongo Online', 'Bank Transfer' => 'Bank Transfer'];
 $methodIcons = ['Walk-in' => 'ti-cash-register', 'Online' => 'ti-qrcode', 'Bank Transfer' => 'ti-building-bank'];
-$statusPill = static function (array $row): array {
+$statusPill = static function (array $row) use ($isPositiveMoney): array {
     $status = (string) ($row['payment_status'] ?? '');
     if ($status === 'Verified') {
-        if ($row['applied_amount'] !== null && (float) $row['applied_amount'] > 0) {
+        if ($isPositiveMoney($row['applied_amount'] ?? null)) {
             return ['Verified & Posted', 'success'];
         }
         if (($row['gateway_environment'] ?? '') === 'test') {
             return ['Verified · Test mode', 'neutral'];
         }
-        return (float) $row['allocated_amount'] > 0 ? ['Verified · Not official', 'danger'] : ['Verified · Not posted', 'danger'];
+        return $isPositiveMoney($row['allocated_amount'] ?? null) ? ['Verified · Not official', 'danger'] : ['Verified · Not posted', 'danger'];
     }
     return match ($status) {
         'Pending' => ['Pending', 'warning'],
@@ -299,8 +301,8 @@ require_once ROOT_PATH . '/includes/layout-start.php';
               $when = new DateTimeImmutable((string) ($row['recorded_at'] ?: $row['created_at']), new DateTimeZone('Asia/Manila'));
               $format = static fn (mixed $value): string => $value ? (new DateTimeImmutable((string) $value, new DateTimeZone('Asia/Manila')))->format('M j, Y g:i A') . ' PHT' : '';
               [$statusLabel, $statusTone] = $statusPill($row);
-              $posted = $row['applied_amount'] !== null && (float) $row['applied_amount'] > 0;
-              $allocated = (float) $row['allocated_amount'] > 0;
+              $posted = $isPositiveMoney($row['applied_amount'] ?? null);
+              $allocated = $isPositiveMoney($row['allocated_amount'] ?? null);
               $program = trim(implode(' ', array_filter([(string) ($row['course'] ?? ''), (string) ($row['year_level'] ?? ''), (string) ($row['section'] ?? '')])));
               $reference = (string) ($row['reference_number'] ?: ($row['receipt_number'] ?: 'Not recorded'));
               $processor = $row['verified_by'] !== null
@@ -314,12 +316,13 @@ require_once ROOT_PATH . '/includes/layout-start.php';
                   if ($filters['category_id'] !== '' && (int) $item['category_id'] !== (int) $filters['category_id']) {
                       continue;
                   }
-                  $items[(string) $item['fee_name']] = ($items[(string) $item['fee_name']] ?? 0) + (float) $item['allocated_amount'];
+                  $itemCentavos = PaymentMoney::signedCentavosFromDecimal($item['allocated_amount'] ?? '0.00');
+                  $items[(string) $item['fee_name']] = ($items[(string) $item['fee_name']] ?? 0) + $itemCentavos;
                   $categories[(string) ($item['category_name'] ?: 'Unmapped')] = true;
               }
               $feeLines = [];
-              foreach ($items as $name => $amount) {
-                  $feeLines[] = $name . ': ' . $peso($amount);
+              foreach ($items as $name => $amountCentavos) {
+                  $feeLines[] = $name . ': ' . PaymentMoney::formatPeso(PaymentMoney::signedCentavosToDecimalString($amountCentavos));
               }
               $isVerified = ($row['payment_status'] ?? '') === 'Verified';
               $details = [
@@ -337,7 +340,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
                       ['label' => 'Payment Amounts', 'lines' => [
                           !$posted && $row['amount'] !== null ? 'Payment amount: ' . $peso($row['amount']) : '',
                           !$posted && $allocated ? 'Applied to balance, not counted in collections: ' . $peso($row['allocated_amount']) : '',
-                          (float) ($row['processing_fee'] ?? 0) > 0 ? 'Processing fee: ' . $peso($row['processing_fee']) : '',
+                          $isPositiveMoney($row['processing_fee'] ?? null) ? 'Processing fee: ' . $peso($row['processing_fee']) : '',
                           $isVerified && $row['checkout_total'] !== null && ($row['transaction_type'] ?? '') !== 'Walk-in' ? 'Checkout total: ' . $peso($row['checkout_total']) : '',
                           $isVerified && $row['cash_received'] !== null ? 'Cash received: ' . $peso($row['cash_received']) : '',
                           $isVerified && $row['change_amount'] !== null ? 'Change returned: ' . $peso($row['change_amount']) : '',
@@ -356,11 +359,11 @@ require_once ROOT_PATH . '/includes/layout-start.php';
               <td><span class="pms-table__main"><?= $esc($row['full_name']) ?></span><span class="pms-table__sub pms-table__sub--id">ID: <?= $esc($row['student_number']) ?><?= $program !== '' ? ' • ' . $esc($program) : '' ?></span></td>
               <td><?php if ($allocated): ?><span class="pms-table__main"><?= $esc(implode(', ', array_keys($categories)) ?: 'Unmapped category') ?></span><span class="pms-table__sub"><?= $esc(implode(', ', array_keys($items))) ?></span><?php else: ?><span class="pms-table__sub">No allocation posted</span><?php endif; ?></td>
               <td><?= pmsUiPill($methodTabs[$row['payment_method']] ?? (string) $row['payment_method'], 'info', $methodIcons[$row['payment_method']] ?? null) ?><span class="pms-table__sub"><?= $esc($source) ?></span></td>
-              <td class="is-end"><?php if ($posted): ?><span class="pms-table__money">₱<?= number_format((float) $row['applied_amount'], 2) ?></span><?php elseif ($allocated): ?><span class="pms-table__muted">Not counted</span><span class="pms-table__sub"><?= $esc($peso($row['allocated_amount'])) ?> on balance</span><?php else: ?><span class="pms-table__muted">Not posted</span><?php endif; ?></td>
+              <td class="is-end"><?php if ($posted): ?><span class="pms-table__money"><?= $esc($peso($row['applied_amount'])) ?></span><?php elseif ($allocated): ?><span class="pms-table__muted">Not counted</span><span class="pms-table__sub"><?= $esc($peso($row['allocated_amount'])) ?> on balance</span><?php else: ?><span class="pms-table__muted">Not posted</span><?php endif; ?></td>
               <td class="is-center"><?= pmsUiPill($statusLabel, $statusTone, null, true) ?></td>
               <td class="is-center pms-no-print"><button class="pms-link-button" type="button" data-pms-details="<?= $esc(json_encode($details, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)) ?>">View Voucher<i class="ti ti-arrow-up-right" aria-hidden="true"></i></button></td>
             </tr>
-            <?php $mobileReportCards[] = ['when' => $when->format('M j, Y · g:i A') . ' PHT', 'ref' => $reference, 'name' => (string) $row['full_name'], 'snum' => (string) $row['student_number'], 'method' => $methodTabs[$row['payment_method']] ?? (string) $row['payment_method'], 'amount' => $posted ? '₱' . number_format((float) $row['applied_amount'], 2) : ($allocated ? 'Not counted' : 'Not posted'), 'statusLabel' => $statusLabel, 'statusTone' => $statusTone, 'detailsJson' => json_encode($details, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)]; ?>
+            <?php $mobileReportCards[] = ['when' => $when->format('M j, Y · g:i A') . ' PHT', 'ref' => $reference, 'name' => (string) $row['full_name'], 'snum' => (string) $row['student_number'], 'method' => $methodTabs[$row['payment_method']] ?? (string) $row['payment_method'], 'amount' => $posted ? $peso($row['applied_amount']) : ($allocated ? 'Not counted' : 'Not posted'), 'statusLabel' => $statusLabel, 'statusTone' => $statusTone, 'detailsJson' => json_encode($details, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)]; ?>
           <?php endforeach; ?>
           <?php if ($rows === []): ?><tr><td colspan="8" class="pms-table__empty">No transactions found for the selected filters.</td></tr><?php endif; ?>
           </tbody>

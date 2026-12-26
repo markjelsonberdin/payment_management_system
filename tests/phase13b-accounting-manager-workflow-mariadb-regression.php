@@ -603,6 +603,54 @@ try {
         'dashboard.php loads manager-modal-deeplink.js which allowlists OR-03/OR-04/SS-BR-11 modals on load and hashchange'
     );
 
+    // =========================================================================
+    // Accounting Manager 3-Item Polish (Task 3: Float-Free PaymentMoney Display)
+    // =========================================================================
+    require_once ROOT_PATH . '/modules/payment/includes/PaymentMoney.php';
+    p13bAssert(
+        PaymentMoney::formatPeso('40789.01') === '₱40,789.01'
+        && PaymentMoney::formatPeso('40789.01', true) === '₱ 40,789.01'
+        && PaymentMoney::formatPeso('-150.00') === '-₱150.00'
+        && PaymentMoney::formatPeso('-150.00', true) === '-₱ 150.00'
+        && PaymentMoney::formatPeso('0') === '₱0.00'
+        && PaymentMoney::formatPeso('9999999999999.99') === '₱9,999,999,999,999.99'
+        && PaymentMoney::signedCentavosFromDecimal('1250.5000') === 125050,
+        'PaymentMoney::formatPeso and signedCentavosFromDecimal preserve exact centavos including negatives and large sums'
+    );
+    $floatRejected = false;
+    try {
+        PaymentMoney::signedCentavosFromDecimal(12.34);
+    } catch (InvalidArgumentException $e) {
+        $floatRejected = true;
+    }
+    p13bAssert($floatRejected, 'PaymentMoney::signedCentavosFromDecimal rejects binary floats');
+
+    $reportPhp = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting/collection-reporting-integrated.php');
+    $historyPhp = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting/payment-history-ledger-system.php');
+    $historySvcPhp = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/PaymentHistoryService.php');
+    $historyJs = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/payment-history-ledger.js');
+    p13bAssert(
+        !preg_match('/\(\s*float\s*\)|\bfloatval\s*\(/i', $reportPhp)
+        && str_contains($reportPhp, 'PaymentMoney::formatPeso('),
+        'collection-reporting-integrated.php uses PaymentMoney exact formatting with zero (float) casts'
+    );
+    p13bAssert(
+        !preg_match('/\(\s*float\s*\)|\bfloatval\s*\(/i', $historyPhp)
+        && str_contains($historyPhp, 'PaymentMoney::formatPeso('),
+        'payment-history-ledger-system.php uses PaymentMoney exact formatting with zero (float) casts'
+    );
+    p13bAssert(
+        !preg_match('/\(\s*float\s*\)|\bfloatval\s*\(/i', $historySvcPhp)
+        && str_contains($historySvcPhp, 'PaymentMoney::signedCentavosFromDecimal('),
+        'PaymentHistoryService.php computes ledger snapshots via PaymentMoney integer centavos with zero (float) casts'
+    );
+    p13bAssert(
+        !str_contains($historyJs, 'toLocaleString(')
+        && str_contains($historyJs, 'SMS2MoneyFormat')
+        && str_contains($historyJs, 'moneyFmt.toCentavos'),
+        'payment-history-ledger.js formats monetary amounts with SMS2MoneyFormat centavos instead of float toLocaleString'
+    );
+
     echo "\nPhase 13B Summary: {$pass} passed.\n";
 } finally {
     $rootPdo->exec("DROP DATABASE IF EXISTS `{$payDb}`");

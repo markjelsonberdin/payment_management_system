@@ -5,6 +5,7 @@
  */
 require_once __DIR__ . '/PaymentReportingScope.php';
 require_once __DIR__ . '/AccountingReportingPeriod.php';
+require_once __DIR__ . '/PaymentMoney.php';
 
 class PaymentHistoryService {
     private $pdo;
@@ -55,12 +56,12 @@ class PaymentHistoryService {
         ");
         $stmt->execute($summaryParams);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: [
-            'total_collections' => 0,
+            'total_collections' => '0.00',
             'total_transactions' => 0,
             'pending_transactions' => 0,
             'successful_transactions' => 0,
             'review_transactions' => 0,
-            'today_collections' => 0,
+            'today_collections' => '0.00',
         ];
     }
 
@@ -290,13 +291,16 @@ class PaymentHistoryService {
         $stmt->execute($billingIds);
         $ledgers = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $opening = (float) $row['total_amount'] - (float) $row['discount_amount'];
+            $totalCentavos = PaymentMoney::signedCentavosFromDecimal((string) ($row['total_amount'] ?? '0.00'));
+            $discountCentavos = PaymentMoney::signedCentavosFromDecimal((string) ($row['discount_amount'] ?? '0.00'));
+            $openingCentavos = $totalCentavos - $discountCentavos;
+            $closingCentavos = PaymentMoney::signedCentavosFromDecimal((string) ($row['remaining_balance'] ?? '0.00'));
             $ledgers[(int) $row['billing_id']] = [
-                'assessed_amount' => (float) $row['total_amount'],
-                'discount_amount' => (float) $row['discount_amount'],
-                'opening_balance' => $opening,
-                'payments_total' => 0.0,
-                'closing_balance' => (float) $row['remaining_balance'],
+                'assessed_amount' => PaymentMoney::signedCentavosToDecimalString($totalCentavos),
+                'discount_amount' => PaymentMoney::signedCentavosToDecimalString($discountCentavos),
+                'opening_balance' => PaymentMoney::signedCentavosToDecimalString($openingCentavos),
+                'payments_total' => '0.00',
+                'closing_balance' => PaymentMoney::signedCentavosToDecimalString($closingCentavos),
                 'is_cashier_scoped' => $this->walkInCashierId !== null,
                 'available' => true,
             ];
@@ -322,7 +326,9 @@ class PaymentHistoryService {
         foreach ($payStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $bid = (int) $row['billing_id'];
             if (isset($ledgers[$bid])) {
-                $ledgers[$bid]['payments_total'] = (float) $row['payments_total'];
+                $ledgers[$bid]['payments_total'] = PaymentMoney::signedCentavosToDecimalString(
+                    PaymentMoney::signedCentavosFromDecimal((string) ($row['payments_total'] ?? '0.00'))
+                );
             }
         }
 
