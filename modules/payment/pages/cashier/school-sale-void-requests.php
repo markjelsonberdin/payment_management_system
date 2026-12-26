@@ -10,6 +10,7 @@ requirePaymentPermission('cashier.void.request');
 requirePaymentPermission('cashier.void.execute');
 
 $cashierVoidEnabled = CashierSaleVoidService::enabled();
+$startCreditRefunds = strtolower(trim((string) ($_GET['tab'] ?? ''))) === 'credit-refunds';
 $pageTitle = 'School Sale Void Requests';
 $activeModule = 'payment';
 $activePage = 'cashier/school-sale-void-requests';
@@ -43,6 +44,24 @@ renderBreadcrumbs($breadcrumbs);
         </div>
     </header>
 
+    <!-- Dual-Tab Switcher: OR-04 School Sale Voids & G-3 Student Credit Refunds -->
+    <section class="accounting-panel mb-4 py-0 px-3" aria-label="Cashier refund workspaces">
+        <ul class="nav mgr-tabs-underline border-bottom-0" id="cashierRefundTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link py-3 <?= $startCreditRefunds ? '' : 'active' ?>" id="btnTabSaleVoids" data-bs-toggle="tab" data-bs-target="#tabSaleVoids" type="button" role="tab" aria-controls="tabSaleVoids" aria-selected="<?= $startCreditRefunds ? 'false' : 'true' ?>">
+                    <i class="ti ti-receipt-refund me-1" aria-hidden="true"></i>School Sale Voids <span class="mgr-code-pill ms-1">OR-04</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link py-3 <?= $startCreditRefunds ? 'active' : '' ?>" id="btnTabCreditRefunds" data-bs-toggle="tab" data-bs-target="#tabCashierCreditRefunds" type="button" role="tab" aria-controls="tabCashierCreditRefunds" aria-selected="<?= $startCreditRefunds ? 'true' : 'false' ?>">
+                    <i class="ti ti-wallet me-1" aria-hidden="true"></i>Student Credit Refunds <span class="mgr-code-pill ms-1">G-3</span>
+                </button>
+            </li>
+        </ul>
+    </section>
+
+    <div class="tab-content">
+    <div class="tab-pane fade <?= $startCreditRefunds ? '' : 'show active' ?>" id="tabSaleVoids" role="tabpanel" aria-labelledby="btnTabSaleVoids">
     <?php if ($cashierVoidEnabled): ?>
         <!-- 3 Live Void Workflow KPI Cards -->
         <div class="row g-3 mb-4" aria-label="Void request summary">
@@ -103,7 +122,73 @@ renderBreadcrumbs($breadcrumbs);
             </div>
         </section>
     <?php endif; ?>
+    </div>
+
+    <!-- TAB 2: G-3 STUDENT CREDIT CASH REFUNDS -->
+    <div class="tab-pane fade <?= $startCreditRefunds ? 'show active' : '' ?>" id="tabCashierCreditRefunds" role="tabpanel" aria-labelledby="btnTabCreditRefunds">
+        <div id="cashierCreditRefundsApp"
+             data-credit-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/student-credit-requests.php', ENT_QUOTES, 'UTF-8') ?>"
+             data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+            <div class="row g-4">
+                <div class="col-12 col-xl-5">
+                    <section class="accounting-panel">
+                        <div class="accounting-panel__heading">
+                            <div>
+                                <h2>Request Student Credit Cash Refund</h2>
+                                <p>Initiate a full or partial cash refund from a student's overpayment credit pool. Payout requires Accounting Manager approval first.</p>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="cashCreditSearch" class="form-label small fw-semibold">Search Student with Credit</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control" id="cashCreditSearch" placeholder="Student ID or name…">
+                                <button type="button" class="btn btn-outline-primary" id="btnCashCreditSearch">Search</button>
+                            </div>
+                            <div id="cashCreditStudentResults" class="mt-2 small" aria-live="polite"></div>
+                        </div>
+                        <form id="cashCreditRefundForm" class="d-none">
+                            <input type="hidden" id="cashCreditStudentId">
+                            <div class="p-3 rounded border mb-3 small" id="cashCreditSelectedCard"></div>
+                            <div class="row g-2 mb-3">
+                                <div class="col-6">
+                                    <label for="cashCreditAmount" class="form-label small fw-semibold">Refund Amount (PHP)</label>
+                                    <input type="text" class="form-control form-control-sm mgr-tabular" id="cashCreditAmount" placeholder="0.00" required>
+                                </div>
+                                <div class="col-6">
+                                    <label for="cashCreditRef" class="form-label small fw-semibold">Supporting Ref / OR #</label>
+                                    <input type="text" class="form-control form-control-sm" id="cashCreditRef" maxlength="120" placeholder="e.g. OR-2026-0012" required>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label for="cashCreditReason" class="form-label small fw-semibold">Refund Reason</label>
+                                <textarea class="form-control form-control-sm" id="cashCreditReason" rows="2" maxlength="500" placeholder="Student requested cash refund instead of retaining credit…" required></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-sm w-100" id="btnCashCreditSubmit">
+                                <i class="ti ti-send me-1" aria-hidden="true"></i>Submit Refund Request to Manager
+                            </button>
+                        </form>
+                    </section>
+                </div>
+                <div class="col-12 col-xl-7">
+                    <section class="accounting-panel">
+                        <div class="accounting-panel__heading flex-wrap">
+                            <div>
+                                <h2>Student Credit Refund Requests &amp; Payouts</h2>
+                                <p>Execute counter cash disbursement only after Accounting Manager marks a request Approved.</p>
+                            </div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnCashCreditRefresh">
+                                <i class="ti ti-refresh me-1" aria-hidden="true"></i>Refresh
+                            </button>
+                        </div>
+                        <div id="cashCreditRefundList" aria-live="polite">Loading credit refund requests…</div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+    </div>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-sale-void-requests.js?v=2"></script><?php endif; ?>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-credit-refunds.js?v=1"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

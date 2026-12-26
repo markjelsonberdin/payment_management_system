@@ -5,6 +5,7 @@
         '#modalBillingCorrections',
         '#modalCashierVoids',
         '#modalCashDiscrepancies',
+        '#modalStudentCredits',
     ]);
 
     function openDeepLinkedApprovalModal() {

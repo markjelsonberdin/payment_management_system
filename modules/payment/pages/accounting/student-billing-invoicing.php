@@ -12,9 +12,11 @@ $canCreate = paymentEffectivePermission($roleKey, 'billing.bulk.create');
 $canProcess = paymentEffectivePermission($roleKey, 'billing.bulk.process') && $canCreate;
 $canRetry = $canProcess && paymentEffectivePermission($roleKey, 'billing.bulk.retry');
 $canApprove = paymentEffectivePermission($roleKey, 'billing.bulk.approve');
+$canCreditRequest = paymentEffectivePermission($roleKey, 'billing.correction.request');
 
 $requestedTab = strtolower(trim((string) ($_GET['tab'] ?? 'bulk')));
 $startIndividual = ($requestedTab === 'individual' && $canIndividual);
+$startCredits = ($requestedTab === 'credits' && $canCreditRequest);
 
 $activeModule = 'payment';
 $activePage = 'accounting/student-billing-invoicing';
@@ -97,7 +99,7 @@ renderBreadcrumbs($breadcrumbs);
     <section class="accounting-panel mb-4 py-0 px-3" aria-label="Billing modes">
         <ul class="nav mgr-tabs-underline border-bottom-0" id="billingModeTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link py-3 <?= $startIndividual ? '' : 'active' ?>" id="btnTabBulkBilling" data-bs-toggle="tab" data-bs-target="#tabBulkBilling" type="button" role="tab" aria-controls="tabBulkBilling" aria-selected="<?= $startIndividual ? 'false' : 'true' ?>">
+                <button class="nav-link py-3 <?= ($startIndividual || $startCredits) ? '' : 'active' ?>" id="btnTabBulkBilling" data-bs-toggle="tab" data-bs-target="#tabBulkBilling" type="button" role="tab" aria-controls="tabBulkBilling" aria-selected="<?= ($startIndividual || $startCredits) ? 'false' : 'true' ?>">
                     <i class="ti ti-stack-2 me-1" aria-hidden="true"></i>Bulk Billing (Ready to Bill) <span class="mgr-code-pill ms-1">OR-05</span>
                 </button>
             </li>
@@ -108,12 +110,19 @@ renderBreadcrumbs($breadcrumbs);
                 </button>
             </li>
             <?php endif; ?>
+            <?php if ($canCreditRequest): ?>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link py-3 <?= $startCredits ? 'active' : '' ?>" id="btnTabStudentCredits" data-bs-toggle="tab" data-bs-target="#tabStudentCredits" type="button" role="tab" aria-controls="tabStudentCredits" aria-selected="<?= $startCredits ? 'true' : 'false' ?>">
+                    <i class="ti ti-wallet me-1" aria-hidden="true"></i>Student Credit Applications <span class="mgr-code-pill ms-1">G-3</span>
+                </button>
+            </li>
+            <?php endif; ?>
         </ul>
     </section>
 
     <div class="tab-content">
         <!-- TAB 1: BULK BILLING (READY TO BILL · OR-05) -->
-        <div class="tab-pane fade <?= $startIndividual ? '' : 'show active' ?>" id="tabBulkBilling" role="tabpanel" aria-labelledby="btnTabBulkBilling">
+        <div class="tab-pane fade <?= ($startIndividual || $startCredits) ? '' : 'show active' ?>" id="tabBulkBilling" role="tabpanel" aria-labelledby="btnTabBulkBilling">
             <section class="accounting-panel rb-workspace" aria-labelledby="rbSectionTitle">
                 <div class="accounting-panel__heading flex-wrap">
                     <div>
@@ -281,6 +290,75 @@ renderBreadcrumbs($breadcrumbs);
             </div>
         </div>
         <?php endif; ?>
+
+        <?php if ($canCreditRequest): ?>
+        <!-- TAB 3: STUDENT CREDIT APPLICATIONS (G-3 · OFFICER -> MANAGER) -->
+        <div class="tab-pane fade <?= $startCredits ? 'show active' : '' ?>" id="tabStudentCredits" role="tabpanel" aria-labelledby="btnTabStudentCredits">
+            <div id="officerStudentCreditsApp"
+                 data-credit-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/student-credit-requests.php', ENT_QUOTES, 'UTF-8') ?>"
+                 data-csrf="<?= htmlspecialchars(csrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+                <div class="row g-4">
+                    <div class="col-12 col-xl-5">
+                        <section class="accounting-panel">
+                            <div class="accounting-panel__heading">
+                                <div>
+                                    <h2>Apply Student Credit to Unpaid Fee</h2>
+                                    <p>Student Credit is never auto-applied. Select a student with available credit and submit a target fee application for Accounting Manager approval.</p>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label for="offCreditSearch" class="form-label small fw-semibold">Search Student with Credit</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control" id="offCreditSearch" placeholder="Student ID or name…">
+                                    <button type="button" class="btn btn-outline-primary" id="btnOffCreditSearch">Search</button>
+                                </div>
+                                <div id="offCreditStudentResults" class="mt-2 small" aria-live="polite"></div>
+                            </div>
+                            <form id="offCreditApplyForm" class="d-none">
+                                <input type="hidden" id="offCreditStudentId">
+                                <div class="p-3 rounded border mb-3 small" id="offCreditSelectedCard"></div>
+                                <div class="mb-3">
+                                    <label for="offCreditTargetItem" class="form-label small fw-semibold">Target Unpaid Billing Item</label>
+                                    <select class="form-select form-select-sm" id="offCreditTargetItem" required></select>
+                                </div>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-6">
+                                        <label for="offCreditAmount" class="form-label small fw-semibold">Amount to Apply (PHP)</label>
+                                        <input type="text" class="form-control form-control-sm mgr-tabular" id="offCreditAmount" placeholder="0.00" required>
+                                    </div>
+                                    <div class="col-6">
+                                        <label for="offCreditRef" class="form-label small fw-semibold">Authorization / Form Ref #</label>
+                                        <input type="text" class="form-control form-control-sm" id="offCreditRef" maxlength="120" placeholder="e.g. CRF-2026-001" required>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label for="offCreditReason" class="form-label small fw-semibold">Reason / Student Instruction</label>
+                                    <textarea class="form-control form-control-sm" id="offCreditReason" rows="2" maxlength="500" placeholder="Document student request to apply credit to selected fee…" required></textarea>
+                                </div>
+                                <button type="submit" class="btn btn-primary btn-sm w-100" id="btnOffCreditSubmit">
+                                    <i class="ti ti-send me-1" aria-hidden="true"></i>Submit Credit Application to Manager
+                                </button>
+                            </form>
+                        </section>
+                    </div>
+                    <div class="col-12 col-xl-7">
+                        <section class="accounting-panel">
+                            <div class="accounting-panel__heading flex-wrap">
+                                <div>
+                                    <h2>Credit Application Requests</h2>
+                                    <p>Track Manager approval and immutable ledger posting status.</p>
+                                </div>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="btnOffCreditRefresh">
+                                    <i class="ti ti-refresh me-1" aria-hidden="true"></i>Refresh
+                                </button>
+                            </div>
+                            <div id="offCreditRequestsList" aria-live="polite">Loading credit applications…</div>
+                        </section>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
     </div>
 
     <dialog id="rbDialog" class="rb-dialog" aria-labelledby="rbDialogTitle">
@@ -298,4 +376,5 @@ renderBreadcrumbs($breadcrumbs);
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=4"></script>
+<?php if ($canCreditRequest): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/officer-student-credits.js?v=1"></script><?php endif; ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

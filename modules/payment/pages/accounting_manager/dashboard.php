@@ -85,6 +85,7 @@ $oversight = [
     'pending_corrections' => 0,
     'pending_voids' => 0,
     'escalated_closings' => 0,
+    'pending_credit_requests' => 0,
     'student_credit_pool' => '0.00',
     'open_concerns_count' => 0,
     'sla_at_risk_concerns' => 0,
@@ -102,6 +103,9 @@ try {
     }
     if ($mgrTblExists($pdo, 'school_sales_daily_closings')) {
         $oversight['escalated_closings'] = (int) $pdo->query("SELECT COUNT(*) FROM school_sales_daily_closings WHERE status = 'DISCREPANCY_ESCALATED'")->fetchColumn();
+    }
+    if ($mgrTblExists($pdo, 'student_credit_requests')) {
+        $oversight['pending_credit_requests'] = (int) $pdo->query("SELECT COUNT(*) FROM student_credit_requests WHERE status = 'PendingManagerReview'")->fetchColumn();
     }
     if ($mgrTblExists($pdo, 'student_credit_ledger')) {
         $val = trim((string) ($pdo->query(
@@ -122,7 +126,7 @@ try {
 } catch (Throwable $e) {
     error_log('Accounting Manager oversight counts fallback: ' . $e->getMessage());
 }
-$totalPendingApprovals = $oversight['pending_bulk_runs'] + $oversight['pending_corrections'] + $oversight['pending_voids'] + $oversight['escalated_closings'];
+$totalPendingApprovals = $oversight['pending_bulk_runs'] + $oversight['pending_corrections'] + $oversight['pending_voids'] + $oversight['escalated_closings'] + $oversight['pending_credit_requests'];
 
 $pageTitle = 'Financial Oversight — Accounting Manager';
 $activeModule = 'payment';
@@ -343,10 +347,10 @@ $managerCsrf = csrfToken();
                 <p>Actionable governance tasks awaiting Accounting Manager sign-off · <?= number_format($totalPendingApprovals) ?> total pending</p>
             </div>
             <div class="mgr-reminders-meta">
-                <span class="mgr-oversight-chip" title="Separate non-expiring student overpayment credit pool">
+                <button type="button" class="mgr-oversight-chip" data-bs-toggle="modal" data-bs-target="#modalStudentCredits" title="Review Student Credit Applications &amp; Cash Refund Requests (G-3)">
                     <i class="ti ti-wallet text-primary" aria-hidden="true"></i>
                     <span>Student Credit Pool (G-3): <strong><?= htmlspecialchars($fmtPeso($oversight['student_credit_pool']), ENT_QUOTES, 'UTF-8') ?></strong></span>
-                </span>
+                </button>
                 <a class="mgr-oversight-chip" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-concern-portal.php', ENT_QUOTES, 'UTF-8') ?>">
                     <i class="ti ti-message-report" aria-hidden="true"></i>
                     <span>Open Concerns (Read-Only): <strong><?= number_format($oversight['open_concerns_count']) ?></strong></span>
@@ -422,6 +426,21 @@ $managerCsrf = csrfToken();
                 </div>
                 <button type="button" class="btn <?= $oversight['escalated_closings'] > 0 ? 'btn-danger' : 'btn-outline-primary' ?> btn-sm w-100" data-bs-toggle="modal" data-bs-target="#modalCashDiscrepancies">
                     <i class="ti ti-scale me-1" aria-hidden="true"></i>Resolve Discrepancies
+                </button>
+            </article>
+
+            <!-- Reminder 5: G-3 Student Credit Applications & Refunds (opens Modal Workspace) -->
+            <article class="mgr-reminder-card <?= $oversight['pending_credit_requests'] > 0 ? 'has-pending' : '' ?>">
+                <div>
+                    <div class="mgr-reminder-card__top">
+                        <span class="mgr-reminder-card__code">G-3 · Student Credit</span>
+                        <span class="mgr-reminder-card__count" id="mgrBadgeCreditRequests"><?= $oversight['pending_credit_requests'] ?> Pending</span>
+                    </div>
+                    <h3>Student Credit Requests</h3>
+                    <p><?= $oversight['pending_credit_requests'] > 0 ? 'Officer credit applications and Cashier cash refund requests awaiting Manager approval.' : 'No student credit applications or refunds pending approval.' ?></p>
+                </div>
+                <button type="button" class="btn <?= $oversight['pending_credit_requests'] > 0 ? 'btn-primary' : 'btn-outline-primary' ?> btn-sm w-100" data-bs-toggle="modal" data-bs-target="#modalStudentCredits">
+                    <i class="ti ti-wallet me-1" aria-hidden="true"></i>Review Credit Requests
                 </button>
             </article>
         </div>
@@ -531,6 +550,37 @@ $managerCsrf = csrfToken();
             </div>
         </div>
     </div>
+
+    <!-- Modal 4: G-3 Student Credit Applications & Refunds -->
+    <div class="modal fade" id="modalStudentCredits" tabindex="-1" aria-labelledby="modalStudentCreditsLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content mgr-modal">
+                <div class="modal-header">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <h2 class="modal-title h5 mb-0" id="modalStudentCreditsLabel">Student Credit Applications &amp; Refund Requests</h2>
+                            <span class="mgr-code-pill">G-3</span>
+                        </div>
+                        <p class="small text-muted mb-0">Approve or reject Officer credit applications (posted immediately) and Cashier cash refunds (Cashier executes payout after approval).</p>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="managerStudentCreditApp"
+                     data-credit-api="<?= htmlspecialchars(BASE_URL . '/modules/payment/api/accounting/student-credit-requests.php', ENT_QUOTES, 'UTF-8') ?>"
+                     data-csrf="<?= htmlspecialchars($managerCsrf, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="mgr-modal-tabs" role="tablist" aria-label="Student credit request views">
+                        <button type="button" class="mgr-modal-tabs__btn is-active" role="tab" aria-selected="true" data-credit-tab="pending">Pending</button>
+                        <button type="button" class="mgr-modal-tabs__btn" role="tab" aria-selected="false" data-credit-tab="recent">Recent Decisions</button>
+                    </div>
+                    <div id="managerStudentCreditList" aria-live="polite">Loading student credit requests…</div>
+                </div>
+                <div class="mgr-modal-footer">
+                    <p class="mgr-modal-footer__note">Maker-Checker enforced: credit entries post immutably to student_credit_ledger.</p>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <?php if ($report !== null): ?>
@@ -540,5 +590,6 @@ $managerCsrf = csrfToken();
 <?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=4"></script><?php endif; ?>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=4"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=4"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-modal-deeplink.js?v=1" defer></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-student-credits.js?v=1"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-modal-deeplink.js?v=2" defer></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

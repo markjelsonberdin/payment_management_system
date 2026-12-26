@@ -482,9 +482,9 @@ try {
     );
     p13bAssert(
         !str_contains($dashPhp, 'class="modal fade mgr-modal"')
-        && substr_count($dashPhp, 'class="modal-content mgr-modal"') === 3
-        && substr_count($dashPhp, 'class="mgr-modal-tabs"') === 3,
-        'dashboard.php places mgr-modal on modal-content (not outer modal fade) and includes mgr-modal-tabs in all 3 modals'
+        && substr_count($dashPhp, 'class="modal-content mgr-modal"') === 4
+        && substr_count($dashPhp, 'class="mgr-modal-tabs"') === 4,
+        'dashboard.php places mgr-modal on modal-content (not outer modal fade) and includes mgr-modal-tabs in all 4 modals'
     );
 
     $mgrStart = strpos($concernPhp, '<?php if ($isManagerReadOnly): ?>');
