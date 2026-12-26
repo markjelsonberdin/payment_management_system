@@ -161,8 +161,8 @@ p11aAssert(
     && str_contains($repPhp, 'mgr-header')
     && str_contains($repPhp, 'mgr-mobile-cards')
     && str_contains($repPhp, 'SCHOOL SALES ONLY')
-    && str_contains($repPhp, '₱<?= number_format'),
-    'collection-reporting-integrated.php uses clean MIS/Stitch header, mobile cards, SCHOOL SALES ONLY badge, and canonical peso formatting'
+    && str_contains($repPhp, 'PaymentMoney::formatPeso('),
+    'collection-reporting-integrated.php uses clean MIS/Stitch header, mobile cards, SCHOOL SALES ONLY badge, and canonical PaymentMoney peso formatting'
 );
 p11aAssert(
     str_contains($closeJs, 'ss-kpi-grid') && !str_contains($closeJs, 'border rounded p-3 bg-white'),

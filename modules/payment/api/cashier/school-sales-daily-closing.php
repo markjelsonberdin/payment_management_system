@@ -99,7 +99,7 @@ try {
                     "mgr-closing-escalate:{$closingId}",
                     "Cash Closing #{$closingId} Escalated",
                     $body,
-                    '/modules/payment/pages/accounting_manager/dashboard.php#managerTaskReminders'
+                    '/modules/payment/pages/accounting_manager/dashboard.php#modalCashDiscrepancies'
                 );
             } elseif ($action === 'resolve_discrepancy' && $closingId > 0) {
                 $remarks = trim((string)($data['resolution_remarks'] ?? $input['resolution_remarks'] ?? ''));

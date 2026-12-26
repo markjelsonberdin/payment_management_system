@@ -182,7 +182,7 @@ $cashierHistory = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages
 $accountingReport = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting/collection-reporting-integrated.php');
 $studentBalance = (string) file_get_contents(ROOT_PATH . '/modules/student-portal/pages/account-balance.php');
 roleCheck(str_contains($cashierDashboard, "money=v=>'₱'") && str_contains($cashierHistory, 'class="payment-table-money">₱'), 'Cashier monetary displays must use the canonical peso symbol');
-roleCheck(str_contains($accountingReport, '₱<?= number_format') && str_contains($studentBalance, '₱<?= number_format'), 'Accounting and student Payment amounts must use the canonical peso symbol');
+roleCheck(str_contains($accountingReport, 'PaymentMoney::formatPeso(') && str_contains($studentBalance, '₱<?= number_format'), 'Accounting and student Payment amounts must use the canonical peso symbol');
 $adminDashboard = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_admin/dashboard.php');
 roleCheck(str_contains($adminDashboard, "requirePaymentPermission('report.admin_dashboard.view')") && !str_contains($adminDashboard, 'billing.bulk.approve'), 'Accounting Admin dashboard must remain outside Officer report access (RE-1: report.admin_dashboard.view) and never require Manager-only Bulk Billing approval');
 roleCheck(str_contains($paymentConfig, "['slug' => 'accounting_admin/dashboard', 'title' => 'Dashboard', 'permission' => 'report.admin_dashboard.view']"), 'Accounting Admin dashboard navigation entry must use report.admin_dashboard.view');

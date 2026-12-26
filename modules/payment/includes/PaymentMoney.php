@@ -171,6 +171,78 @@ final class PaymentMoney
         return $whole . '.' . str_pad((string) $fraction, 2, '0', STR_PAD_LEFT);
     }
 
+    /**
+     * Parse a signed decimal string, integer, or PaymentMoney into exact integer centavos.
+     * Binary floats are deliberately rejected to prevent IEEE-754 rounding drift.
+     */
+    public static function signedCentavosFromDecimal(mixed $value): int
+    {
+        self::require64BitRuntime();
+
+        if ($value instanceof self) {
+            return $value->centavos;
+        }
+        if (is_int($value)) {
+            $maxWhole = intdiv(PHP_INT_MAX, 100);
+            if ($value > $maxWhole || $value < -$maxWhole) {
+                throw new OverflowException('Money exceeds the PHP integer-centavo range.');
+            }
+            return $value * 100;
+        }
+        if (!is_string($value)) {
+            throw new InvalidArgumentException('Money must be supplied as a decimal string or integer.');
+        }
+
+        $normalized = trim($value);
+        if ($normalized === '') {
+            throw new InvalidArgumentException('Money decimal string cannot be empty.');
+        }
+
+        $negative = false;
+        if ($normalized[0] === '-' || $normalized[0] === '+') {
+            $negative = ($normalized[0] === '-');
+            $normalized = substr($normalized, 1);
+        }
+
+        if (!preg_match('/\A([0-9]+)(?:\.([0-9]{1,2})0*)?\z/', $normalized, $matches)) {
+            throw new InvalidArgumentException(
+                'Money must be a decimal string with at most two significant fractional digits.'
+            );
+        }
+
+        $canonical = $matches[1] . (isset($matches[2]) ? '.' . $matches[2] : '');
+        $centavos = self::fromDecimalString($canonical)->toCentavos();
+
+        return $negative ? -$centavos : $centavos;
+    }
+
+    /** Format integer centavos (including negative values) as an exact DECIMAL(p, 2) string. */
+    public static function signedCentavosToDecimalString(int $centavos): string
+    {
+        self::require64BitRuntime();
+
+        $negative = $centavos < 0;
+        $abs = $negative ? -$centavos : $centavos;
+        $whole = intdiv($abs, 100);
+        $fraction = $abs % 100;
+
+        return ($negative ? '-' : '') . $whole . '.' . str_pad((string) $fraction, 2, '0', STR_PAD_LEFT);
+    }
+
+    /** Format an exact decimal string, integer, or PaymentMoney as Philippine Peso text without floats. */
+    public static function formatPeso(mixed $value, bool $spaceAfterSymbol = false): string
+    {
+        $centavos = self::signedCentavosFromDecimal($value);
+        $negative = $centavos < 0;
+        $abs = $negative ? -$centavos : $centavos;
+        $wholeStr = (string) intdiv($abs, 100);
+        $fractionStr = str_pad((string) ($abs % 100), 2, '0', STR_PAD_LEFT);
+        $grouped = preg_replace('/\B(?=(\d{3})+(?!\d))/', ',', $wholeStr) ?? $wholeStr;
+        $prefix = $spaceAfterSymbol ? '₱ ' : '₱';
+
+        return ($negative ? '-' : '') . $prefix . $grouped . '.' . $fractionStr;
+    }
+
     private static function normalizeLimit(mixed $maxCentavos): int
     {
         self::require64BitRuntime();

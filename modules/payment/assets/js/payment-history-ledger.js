@@ -46,9 +46,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function money(value, fallback) {
         if (value === null || value === undefined || value === '') return fallback || 'Not recorded';
-        const amount = Number(value);
-        if (!Number.isFinite(amount)) return fallback || 'Not recorded';
-        return '₱ ' + amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const raw = String(value).trim();
+        const moneyFmt = window.SMS2MoneyFormat || null;
+        if (moneyFmt && typeof moneyFmt.toCentavos === 'function' && typeof moneyFmt.formatCentavos === 'function') {
+            const cents = moneyFmt.toCentavos(raw);
+            if (cents !== null) {
+                return cents < 0n
+                    ? '-₱ ' + moneyFmt.formatCentavos(-cents)
+                    : '₱ ' + moneyFmt.formatCentavos(cents);
+            }
+        }
+        return fallback || 'Not recorded';
     }
 
     function formatStamp(value) {
@@ -215,7 +223,10 @@ document.addEventListener('DOMContentLoaded', function () {
         } else {
             ledger.appendChild(make('p', 'ph-detail-note', 'This is the current whole-billing snapshot across fee categories; it is not the balance on the historical transaction date.'));
             ledger.appendChild(detailRow('Assessed billing', money(data.ledger.assessed_amount), false));
-            if (Number(data.ledger.discount_amount) > 0) ledger.appendChild(detailRow('Discounts', money(data.ledger.discount_amount), false));
+            const discountCents = window.SMS2MoneyFormat && typeof window.SMS2MoneyFormat.toCentavos === 'function'
+                ? window.SMS2MoneyFormat.toCentavos(data.ledger.discount_amount)
+                : null;
+            if (discountCents !== null && discountCents > 0n) ledger.appendChild(detailRow('Discounts', money(data.ledger.discount_amount), false));
             ledger.appendChild(detailRow('Opening balance', money(data.ledger.opening_balance), false));
             ledger.appendChild(detailRow(data.ledger.is_cashier_scoped
                 ? 'Walk-in payments verified by this cashier'
