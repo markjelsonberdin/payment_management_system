@@ -103,6 +103,7 @@ GRANT SELECT, INSERT ON `payment_db`.`payment_posting_keys` TO 'svc_financial_co
 GRANT SELECT, INSERT ON `payment_db`.`payment_allocation_selections` TO 'svc_financial_core'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`payment_selection_items` TO 'svc_financial_core'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`student_credit_ledger` TO 'svc_financial_core'@'%';
+GRANT SELECT, INSERT, UPDATE ON `payment_db`.`student_credit_requests` TO 'svc_financial_core'@'%';
 -- Outbox publish grant & Academic Finance read-only schedule/term lookups
 GRANT SELECT ON `payment_db`.`academic_years` TO 'svc_financial_core'@'%';
 GRANT SELECT ON `payment_db`.`academic_terms` TO 'svc_financial_core'@'%';
@@ -213,6 +214,7 @@ GRANT SELECT ON `payment_db`.`billing_items` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`payments` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`payment_allocations` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`student_credit_ledger` TO 'svc_reporting'@'%';
+GRANT SELECT ON `payment_db`.`student_credit_requests` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`cashier_transactions` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`cash_sales` TO 'svc_reporting'@'%';
 GRANT SELECT ON `payment_db`.`cash_sale_items` TO 'svc_reporting'@'%';

@@ -252,7 +252,7 @@ try {
             str_contains($jsSrc, 'SMS2MoneyFormat')
             && str_contains($jsSrc, 'smsPopup')
             && !preg_match('/\bparseFloat\s*\(|\.toFixed\s*\(/', $jsSrc)
-            && !preg_match('/\b(?:window\.)?(?:alert|confirm|prompt)\s*\(/', $jsSrc),
+            && !preg_match('/(?<!\.)\b(?:alert|confirm|prompt)\s*\(|\bwindow\.(?:alert|confirm|prompt)\s*\(/', $jsSrc),
             "{$jsName} uses SMS2MoneyFormat + smsPopup with zero float money ops and zero raw alert/confirm"
         );
     }

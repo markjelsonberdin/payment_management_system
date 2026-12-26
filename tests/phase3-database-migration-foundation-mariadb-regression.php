@@ -145,7 +145,7 @@ try {
     $totals = new FinancialControlTotals($corePdo, $payPdo);
     $snap1 = $totals->capture();
     p3Assert(count($snap1['core_table_counts']) === 13, 'Captured exact row counts for all 13 Core tables');
-    p3Assert(count($snap1['payment_table_counts']) === 97, 'Captured exact row counts for all 97 Payment tables');
+    p3Assert(count($snap1['payment_table_counts']) === 98, 'Captured exact row counts for all 98 Payment tables');
     p3Assert($snap1['financial_centavos']['billing_total_amount'] === 150000, 'billing.total_amount captured as exact 150000 centavos');
     p3Assert($snap1['financial_centavos']['billing_discount_amount'] === 10000, 'billing.discount_amount captured as exact 10000 centavos');
     p3Assert($snap1['financial_centavos']['payments_verified_amount'] === 90000, 'payments Verified amount captured as exact 90000 centavos');
