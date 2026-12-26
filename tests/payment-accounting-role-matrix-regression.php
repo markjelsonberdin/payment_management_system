@@ -40,8 +40,8 @@ roleCheck(paymentCapabilityImplemented('billing.bulk.approve'), 'billing.bulk.ap
 roleCheck(!paymentPermissionDecision('accounting_admin', 'billing.bulk.approve', true), 'billing.bulk.approve must deny Accounting Admin even with a grant row');
 roleCheck(paymentPermissionDecision('accounting_manager', 'billing.bulk.approve', true), 'billing.bulk.approve must allow Accounting Manager with explicit grant');
 roleCheck(!paymentPermissionDecision('accounting_manager', 'billing.bulk.approve', null), 'billing.bulk.approve must require an explicit grant for Accounting Manager');
-allowRole('accounting_manager', ['billing.bulk.view','billing.bulk.approve','billing.correction.view','billing.correction.approve','cashier.void.approve','report.view','report.export','ledger.view','ledger.export','ar.view']);
-denyRole('accounting_manager', ['billing.correction.request','fee.activate','billing.bulk.create','billing.bulk.revise','billing.bulk.process','payment.verify','payment.collection','payment_users.view','payment.mis_overview','cashier.void.request','cashier.void.execute','report.admin_dashboard.view']);
+allowRole('accounting_manager', ['billing.bulk.view','billing.bulk.approve','billing.correction.view','billing.correction.approve','payment.concern.view','payment_concern.view','cashier.void.approve','report.view','report.export','ledger.view','ledger.export','ar.view']);
+denyRole('accounting_manager', ['billing.correction.request','fee.activate','billing.bulk.create','billing.bulk.revise','billing.bulk.process','payment.verify','payment.collection','payment.concern.verify','payment.concern.decision','payment.concern.evidence.review','payment_users.view','payment.mis_overview','cashier.void.request','cashier.void.execute','report.admin_dashboard.view']);
 denyRole('cashier', ['report.admin_dashboard.view']);
 denyRole('mis_admin', ['report.admin_dashboard.view']);
 denyRole('accounting_admin', ['payment.reconciliation.view']);
