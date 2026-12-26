@@ -225,6 +225,38 @@ try {
         'student-credit-requests.php enforces RBAC, CSRF, #modalStudentCredits bell deep-links, and zero PHP float casts'
     );
 
+    // 13. Manager, Officer, and Cashier UI + JS zero-float & zero raw alert/confirm checks
+    $mgrDash = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting_manager/dashboard.php');
+    $offBill = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting/student-billing-invoicing.php');
+    $cashVoid = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/cashier/school-sale-void-requests.php');
+    $deeplinkJs = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/manager-modal-deeplink.js');
+    $mgrJs = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/manager-student-credits.js');
+    $offJs = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/officer-student-credits.js');
+    $cashJs = (string) file_get_contents(ROOT_PATH . '/modules/payment/assets/js/cashier-credit-refunds.js');
+
+    p13cAssert(
+        str_contains($mgrDash, 'id="modalStudentCredits"')
+        && str_contains($mgrDash, 'manager-student-credits.js?v=1')
+        && str_contains($deeplinkJs, '#modalStudentCredits'),
+        'Accounting Manager dashboard exposes #modalStudentCredits, loads manager-student-credits.js, and allowlists deep-link'
+    );
+    p13cAssert(
+        str_contains($offBill, 'id="officerStudentCreditsApp"')
+        && str_contains($offBill, 'officer-student-credits.js?v=1')
+        && str_contains($cashVoid, 'id="cashierCreditRefundsApp"')
+        && str_contains($cashVoid, 'cashier-credit-refunds.js?v=1'),
+        'Officer billing and Cashier refund workspaces expose G-3 Student Credit tabs and JS controllers'
+    );
+    foreach (['manager-student-credits.js' => $mgrJs, 'officer-student-credits.js' => $offJs, 'cashier-credit-refunds.js' => $cashJs] as $jsName => $jsSrc) {
+        p13cAssert(
+            str_contains($jsSrc, 'SMS2MoneyFormat')
+            && str_contains($jsSrc, 'smsPopup')
+            && !preg_match('/\bparseFloat\s*\(|\.toFixed\s*\(/', $jsSrc)
+            && !preg_match('/\b(?:window\.)?(?:alert|confirm|prompt)\s*\(/', $jsSrc),
+            "{$jsName} uses SMS2MoneyFormat + smsPopup with zero float money ops and zero raw alert/confirm"
+        );
+    }
+
     echo "\nPhase 13C Student Credit Workflow Summary: {$pass} passed.\n";
 } finally {
     $rootPdo->exec("DROP DATABASE IF EXISTS `{$payDb}`");
