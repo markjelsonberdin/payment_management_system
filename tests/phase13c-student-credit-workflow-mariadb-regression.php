@@ -209,6 +209,22 @@ try {
     $svcSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/StudentCreditRequestService.php');
     p13cAssert(!preg_match('/\(\s*float\s*\)|\bfloatval\s*\(/i', $svcSrc), 'StudentCreditRequestService.php uses zero PHP float casts');
 
+    // 12. API RBAC, CSRF, notifications, and zero-float static contract
+    $apiSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/student-credit-requests.php');
+    p13cAssert(
+        str_contains($apiSrc, 'requireAuth();')
+        && str_contains($apiSrc, 'requireCsrf();')
+        && str_contains($apiSrc, "'billing.correction.request'")
+        && str_contains($apiSrc, "'cashier.void.request'")
+        && str_contains($apiSrc, "'billing.correction.approve'")
+        && str_contains($apiSrc, "'cashier.void.approve'")
+        && str_contains($apiSrc, '/modules/payment/pages/accounting_manager/dashboard.php#modalStudentCredits')
+        && str_contains($apiSrc, 'notifyAccountingManagers(')
+        && str_contains($apiSrc, 'notifyStaffWorkflowDecision(')
+        && !preg_match('/\(\s*float\s*\)|\bfloatval\s*\(/i', $apiSrc),
+        'student-credit-requests.php enforces RBAC, CSRF, #modalStudentCredits bell deep-links, and zero PHP float casts'
+    );
+
     echo "\nPhase 13C Student Credit Workflow Summary: {$pass} passed.\n";
 } finally {
     $rootPdo->exec("DROP DATABASE IF EXISTS `{$payDb}`");
