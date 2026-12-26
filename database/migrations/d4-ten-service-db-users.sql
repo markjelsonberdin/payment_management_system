@@ -42,7 +42,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON `pms_core_db`.`payment_rate_limits` TO '
 GRANT SELECT ON `pms_core_db`.`system_settings` TO 'svc_identity'@'%';
 
 -- ----------------------------------------------------------------------------
--- 2. Fee Catalogue & Policy Service (`svc_fee_catalogue` — 24 Payment tables)
+-- 2. Fee Catalogue & Policy Service (`svc_fee_catalogue` — 26 Payment table grants (25 data tables + service_event_outbox))
 -- ----------------------------------------------------------------------------
 CREATE USER IF NOT EXISTS 'svc_fee_catalogue'@'%' IDENTIFIED BY 'CHANGE_ME_FEE_CATALOGUE_SECRET';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`academic_calendar_lock` TO 'svc_fee_catalogue'@'%';

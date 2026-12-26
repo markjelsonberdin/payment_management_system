@@ -1,14 +1,16 @@
 -- ============================================================================
 -- SMS2 Payment Management System — Phase 14 Stage E: Fee Setup Hardening
 -- Target DB: `payment_db` (HostForge Production: `hf_db_bfim0j6t`)
--- Engine: MariaDB 11.8.8 (strictly additive, zero destructive statements, 100% idempotent)
+-- Engine: MariaDB 11.8.8 (strictly additive, zero destructive statements; DDL/seed idempotent, Tuition backfill is one-time)
 --
 -- IMPORTANT:
 --   - Do NOT include a `USE` statement (works on any target database name).
 --   - When importing in HostForge phpMyAdmin, keep "Empty the database first" UNCHECKED.
---   - Safe to re-run multiple times with zero data loss.
+--   - Run ONCE before deploying PHP (REQUIRED: PHP explicitly selects `billing_basis`; SQL-before-PHP is 100% safe).
+--   - Do NOT re-run the Tuition `UPDATE` statement after manually switching any Tuition group from `PER_UNIT`
+--     to `FIXED` in Fee Catalogue, as re-running it would revert excluded `%tuition%` groups back to `PER_UNIT`.
 --   - Batch A seeds the singleton `academic_calendar_lock` row (`lock_id = 1`).
---   - Batch B adds `fee_catalog_groups.billing_basis` + deterministic Tuition backfill.
+--   - Batch B adds `fee_catalog_groups.billing_basis` + one-time deterministic Tuition backfill.
 --
 -- PRE-FLIGHT TUITION AUDIT (Run read-only BEFORE importing on Staging/Production):
 --   SELECT fee_catalog_group_id, group_code, category_code, group_name,
@@ -30,8 +32,11 @@ ALTER TABLE `fee_catalog_groups`
   ADD COLUMN IF NOT EXISTS `billing_basis` ENUM('FIXED','PER_UNIT') NOT NULL DEFAULT 'FIXED'
   AFTER `excluded_from_enrollment_priority`;
 
--- Deterministic backfill: preserve PER_UNIT deferral only for existing Tuition groups
--- that were previously flagged excluded_from_enrollment_priority = 1.
+-- ONE-TIME deterministic Tuition backfill: preserve PER_UNIT deferral only for existing
+-- Tuition groups that were previously flagged excluded_from_enrollment_priority = 1.
+-- WARNING: Run ONCE before deploying PHP. Do NOT re-run the Tuition `UPDATE` statement
+-- after manually switching any Tuition group from `PER_UNIT` to `FIXED` in Fee Catalogue,
+-- as re-running it would revert excluded `%tuition%` groups back to `PER_UNIT`.
 UPDATE `fee_catalog_groups`
 SET `billing_basis` = 'PER_UNIT'
 WHERE `billing_basis` = 'FIXED'

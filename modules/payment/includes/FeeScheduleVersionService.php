@@ -394,9 +394,9 @@ final class FeeScheduleVersionService implements TermDraftArchiver
 
     /**
      * FS-02 Copy Schedule: the Active versions of a Closed or Archived source term are copied as Drafts into an
-     * Upcoming or Open target term. Groups that already have any version in the target are skipped (so a re-run
-     * creates nothing); archived breakdowns and archived groups are skipped with a warning. Nothing is activated;
-     * the source is never changed.
+     * Upcoming or Open target term. Groups that already have an active or draft version in the target are skipped
+     * (so a re-run creates nothing); archived breakdowns and archived groups are skipped with a warning. Nothing is
+     * activated; the source is never changed.
      */
     public function copySchedule(string $correlationId, array $input, array $actor): array
     {

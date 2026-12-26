@@ -95,7 +95,7 @@ As a result, fixed non-tuition fees marked *"Not included in enrollment payments
 |---|---|---|
 | **Billing Basis** | `fee_catalog_groups.billing_basis` (`ENUM('FIXED','PER_UNIT') NOT NULL DEFAULT 'FIXED'`) | Controls whether billing requires external enrolled unit counts (`PER_UNIT` → skipped as `UNITS_UNAVAILABLE` until Registrar unit data is connected; `FIXED` → billed using the published schedule amount whenever applicable). |
 | **Fee Applicability** | `fee_group_versions` & `fee_breakdown_lines` (`programs`, `year_levels`, `behavior = One-Time`) | Controls *which students* qualify for each group/breakdown line (`NOT_APPLICABLE`, `ALREADY_BILLED`, `ALREADY_CHARGED`). |
-| **Enrollment Payment Priority** | `fee_catalog_groups.excluded_from_enrollment_priority` (`TINYINT(1)`) → snapshotted to `billing_items.excluded_from_enrollment_priority_snapshot` | Controls **strictly** whether an already-billed item is included in `ENROLLMENT_PRIORITY` downpayment allocation (`0` = included; `1` = excluded from enrollment downpayment, payable via general/specific payment). **NEVER skips billing.** |
+| **Enrollment Payment Priority** | `fee_catalog_groups.excluded_from_enrollment_priority` (`TINYINT(1)`) → snapshotted to `billing_items.excluded_from_enrollment_priority_snapshot` | Persists whether a billed fee is flagged as excluded from enrollment downpayment (`0` = included; `1` = excluded). **NEVER skips billing.** *(See Phased Allocation Boundary below for Batches A–D vs follow-up `PaymentAllocationService` behavior.)* |
 | **Payment Allocation Order** | `fee_catalog_groups.allocation_priority` → snapshotted to `billing_items.allocation_priority_snapshot` | Controls tie-breaking priority order among eligible billed groups during payment allocation. |
 
 **Illustrative Matrix Under Approved Model:**
@@ -129,9 +129,13 @@ As a result, fixed non-tuition fees marked *"Not included in enrollment payments
 4. **Backward Compatibility & API Contract:**
    - `FeeCatalogService::createGroup()` accepts `billing_basis` (`'FIXED'|'PER_UNIT'`, defaulting to `'FIXED'` if omitted by legacy callers/tests so existing API consumers do not break, and validating strictly against `['FIXED', 'PER_UNIT']` when provided).
    - `FeeCatalogService::updateGroup()` allows changing `billing_basis` with audit before/after state.
-   - `FeeSchedulePublishedReader` reads `g.billing_basis` (gracefully defaulting to `'FIXED'` only if a synthetic pre-migration read is encountered, or strictly from `fee_catalog_groups.billing_basis` in the migrated schema) and exposes `'billing_basis' => 'FIXED'|'PER_UNIT'` in the published schedule contract (`PublishedFeeScheduleReader.php`).
+   - `FeeSchedulePublishedReader` reads `g.billing_basis` strictly from `fee_catalog_groups.billing_basis` in the migrated schema and exposes `'billing_basis' => 'FIXED'|'PER_UNIT'` in the published schedule contract (`PublishedFeeScheduleReader.php`).
    - `PublishedScheduleBillingWriter::plan()` replaces `elseif ($group['excluded_from_enrollment_priority']) $reason = 'UNITS_UNAVAILABLE';` with `elseif (($group['billing_basis'] ?? 'FIXED') === 'PER_UNIT') $reason = 'UNITS_UNAVAILABLE';`.
    - `fee-setup-catalogue.js` adds a clear **Billing Basis** selector (`Fixed amount per term` vs `Per unit — requires Registrar unit load`) in **Add Group** and **Edit Group**, plus a subtle chip (`Per unit`) on `PER_UNIT` groups.
+5. **Phased Allocation Boundary (Batches A–D vs Follow-Up Allocation Policy):**
+   - **Completed in Batches A–D (Billing-Eligibility Separation):** `billing_basis = 'FIXED'|'PER_UNIT'` now governs `UNITS_UNAVAILABLE` skipping in `PublishedScheduleBillingWriter`. Groups configured as `FIXED` with `excluded_from_enrollment_priority = 1` (e.g., RFID, Graduation, OJT) are now billed in Term Assessment and persist `billing_items.excluded_from_enrollment_priority_snapshot = 1`.
+   - **Preserved Unchanged in Batches A–D (FS-T14 Safety):** Existing FS-T14 TU-1/TU-2/TU-3 allocation behavior in `modules/payment/includes/PaymentAllocationService.php` and `modules/payment/api/fetch_collection_billing.php:75` (`is_tuition_group`) is intentionally preserved unchanged in this release so immutable snapshot allocation parity remains intact.
+   - **Tracked Follow-Up (Requires Owner Sign-Off):** Updating `PaymentAllocationService.php` `ENROLLMENT_PRIORITY` filtering and `fetch_collection_billing.php:75` (`is_tuition_group`) together with `tests/payment-snapshot-allocation-mariadb-regression.php` is tracked as an explicit follow-up allocation-policy decision for owner sign-off.
 
 ---
 
@@ -189,10 +193,10 @@ As a result, fixed non-tuition fees marked *"Not included in enrollment payments
 ## 4. Migration Safety & Rollback Strategy
 
 ### 4.1 Additive Production Migration (`database/migrations/phase14/stage_e_fee_setup_hardening_additive.sql`)
-- Strictly additive, zero destructive statements (`DROP`, `TRUNCATE`, `DELETE`), 100% idempotent (safe to re-run):
+- Strictly additive, zero destructive statements (`DROP`, `TRUNCATE`, `DELETE`); the lock-row seed (`INSERT IGNORE`) and column DDL (`ADD COLUMN IF NOT EXISTS`) are idempotent, while the Tuition backfill `UPDATE` is a **one-time** pre-deploy step:
   1. `INSERT IGNORE INTO academic_calendar_lock (lock_id) VALUES (1);`
   2. `ALTER TABLE fee_catalog_groups ADD COLUMN IF NOT EXISTS billing_basis ENUM('FIXED','PER_UNIT') NOT NULL DEFAULT 'FIXED' AFTER excluded_from_enrollment_priority;`
-  3. Targeted Tuition backfill:
+  3. Targeted one-time Tuition backfill:
      ```sql
      UPDATE fee_catalog_groups
      SET billing_basis = 'PER_UNIT'
@@ -200,10 +204,12 @@ As a result, fixed non-tuition fees marked *"Not included in enrollment payments
        AND excluded_from_enrollment_priority = 1
        AND LOWER(TRIM(group_name)) LIKE '%tuition%';
      ```
-- **Deploy Order Safety:** Running the SQL BEFORE or AFTER deploying PHP code is safe:
-  - Old PHP code ignores the extra `billing_basis` column on `fee_catalog_groups` (`SELECT` lists explicit columns).
-  - New PHP code handles `billing_basis` cleanly once applied (and falls back to `'FIXED'` only if queried before column creation during a rolling deploy).
-  - **Recommended HostForge sequence:** (1) Run read-only Pre-Flight Tuition Audit query → (2) Import `stage_e_fee_setup_hardening_additive.sql` into `payment_db` (`hf_db_bfim0j6t`, **"Empty the database first" UNCHECKED**) → (3) Verify Post-Migration query → (4) Push merged release to `origin/main`.
+- **Mandatory Deploy Order — SQL MUST Precede PHP:**
+  - `database/migrations/phase14/stage_e_fee_setup_hardening_additive.sql` **MUST be imported into `payment_db` BEFORE pushing/deploying PHP to `origin/main`**.
+  - **Why SQL-after-PHP fails:** `FeeCatalogService`, `FeeScheduleVersionService`, and `FeeSchedulePublishedReader` explicitly `SELECT ... billing_basis` from `fee_catalog_groups`, which fails with MariaDB error `1054` (`Unknown column 'billing_basis' in 'field list'`) if the column is absent.
+  - **Why SQL-before-PHP is 100% safe:** Existing (pre-release) PHP uses explicit `SELECT` column lists that ignore the added `billing_basis` column, and `NOT NULL DEFAULT 'FIXED'` covers all existing `INSERT` statements cleanly.
+- **One-Time Tuition Backfill Warning:** Run `stage_e_fee_setup_hardening_additive.sql` **ONCE** before deploying PHP. Do **NOT** re-run the Tuition `UPDATE` statement after manually switching any Tuition group from `PER_UNIT` to `FIXED` in Fee Catalogue, as re-running it would revert excluded `%tuition%` groups back to `PER_UNIT`.
+- **Mandatory HostForge sequence:** (1) Run read-only Pre-Flight Tuition Audit query → (2) Import `stage_e_fee_setup_hardening_additive.sql` **ONCE** into `payment_db` (`hf_db_bfim0j6t`, **"Empty the database first" UNCHECKED**) → (3) Verify Post-Migration query → (4) Push merged PHP release to `origin/main`.
 
 ### 4.2 Rollback Strategy (Zero Data Loss)
 - **Code Rollback:** `git revert -m 1 <merge-sha>` on `main` immediately restores prior PHP/JS/CSS behavior without touching any database rows.
@@ -221,6 +227,6 @@ As a result, fixed non-tuition fees marked *"Not included in enrollment payments
 | Fresh Empty DB Install (`C-2`) | Create brand-new empty MariaDB 11.8.8 schema directly from `staging_payment_schema.sql`, assert `academic_calendar_lock (1)` exists, run full `AcademicTermService` lifecycle. |
 | Real D-4 Service Accounts (`H-2`) | Connect as live MariaDB `svc_fee_catalogue` and `svc_financial_core` accounts (not `root`); verify Fee Setup writes + `payment_audit_outbox` rows, verify `FeeSchedulePublishedReader` JOIN `fees`, and assert forbidden cross-table writes fail with MariaDB `1142` (`ER_TABLEACCESS_DENIED_ERROR`). |
 | Archived Group Firewall (`H-3`) | Live MariaDB test: create group → create draft → archive group → verify `updateDraft()` returns `GROUP_IS_ARCHIVED`, `activationChecks()` fails `GROUP_IS_ACTIVE`, `activate()` returns `ACTIVATION_BLOCKED`, `archiveDraft()` succeeds, and pre-existing `Active` versions + `billing_items` remain intact. |
-| Billing Basis vs Enrollment Priority (`H-4`) | Live MariaDB Bulk & Individual Billing tests: `FIXED` + `excluded=true` (RFID/Graduation/OJT) IS billed with `excluded_from_enrollment_priority_snapshot = 1` (excluded from `ENROLLMENT_PRIORITY` allocation); `PER_UNIT` + `excluded=true` (Tuition) is skipped as `UNITS_UNAVAILABLE`; `FIXED` + `excluded=false` (Lab) IS billed and included in enrollment priority. |
+| Billing Basis vs Enrollment Priority (`H-4`) | Live MariaDB Bulk & Individual Billing tests: `FIXED` + `excluded=true` (RFID/Graduation/OJT) IS billed with `excluded_from_enrollment_priority_snapshot = 1` (exact centavo `ALL_OUTSTANDING` allocation verified); `PER_UNIT` + `excluded=true` (Tuition) is skipped as `UNITS_UNAVAILABLE`; `FIXED` + `excluded=false` (Lab) IS billed with `excluded_from_enrollment_priority_snapshot = 0`. Existing FS-T14 TU-1/TU-2/TU-3 `PaymentAllocationService.php` allocation behavior and `fetch_collection_billing.php:75` remain unchanged in Batches A–D; updating `ENROLLMENT_PRIORITY` filtering and `is_tuition_group` alongside `tests/payment-snapshot-allocation-mariadb-regression.php` is tracked as a follow-up allocation-policy decision for owner sign-off. |
 | Read-Only `fee.view` UI (`H-1`) | Static & DOM/JS syntax guard verifying `fee-setup-catalogue.js` never dereferences `#fcCodeAdd` when `$canManageFees === false`, plus RBAC API checks (`FEE_VIEW_REQUIRED` vs `FEE_MANAGE_REQUIRED`). |
 | Full Regression Gate (`Batch D`) | All 40+ Unified CI Gate suites + all 7 dedicated Fee Setup & Academic Term MariaDB 11.8.8 suites + independent whole-branch adversarial code review. |
