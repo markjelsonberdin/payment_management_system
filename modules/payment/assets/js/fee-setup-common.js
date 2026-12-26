@@ -203,6 +203,7 @@
 
     /** Main button disabled until the required fields are valid (FS-UI-R1 "DIALOGS"). Returns refresh(). */
     function gate(root, button, valid) {
+        if (!root || !button) return function () {};
         function refresh() { if (button.getAttribute('aria-busy') !== 'true') button.disabled = !valid(); }
         root.addEventListener('input', refresh);
         root.addEventListener('change', refresh);

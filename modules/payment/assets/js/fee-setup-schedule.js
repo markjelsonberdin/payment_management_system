@@ -328,12 +328,13 @@ document.addEventListener('DOMContentLoaded', function () {
     // ------------------------------------------------------------------ Activate (FS-UI-R1 "Activate", 640px)
     var actModal = bootstrap.Modal.getOrCreateInstance($('activateModal'));
     var actCtx = { cid: null, version: null };
-    var CHECK = { TERM_IS_OPEN: 'The term is open', HAS_LINES: 'The draft has at least one fee', APPLICABILITY_CHOSEN: 'Applies-to is chosen for programs and year levels',
+    var CHECK = { TERM_IS_OPEN: 'The term is open', GROUP_IS_ACTIVE: 'Fee group is active (not archived)', HAS_LINES: 'The draft has at least one fee', APPLICABILITY_CHOSEN: 'Applies-to is chosen for programs and year levels',
         NO_ARCHIVED_BREAKDOWN: 'No archived fee in the draft', SCOPE_VALUES_VALID: 'Every program code is still in the list' };
     function checkDetail(c) {
         var d = c.details || {};
         if (c.passed && c.check !== 'HAS_LINES') return '';
         if (c.check === 'TERM_IS_OPEN') return 'The term is ' + (WORD[d.term_status] || d.term_status) + '. Drafts can be activated only while the term is Open.';
+        if (c.check === 'GROUP_IS_ACTIVE') return 'This fee group is archived. Restore it in the Fee Catalogue before activating.';
         if (c.check === 'HAS_LINES') return d.lines + (d.lines === 1 ? ' fee.' : ' fees.');
         if (c.check === 'NO_ARCHIVED_BREAKDOWN') return d.breakdowns && d.breakdowns.length ? 'Remove: ' + d.breakdowns.join(', ') + '.' : 'None.';
         if (c.check === 'SCOPE_VALUES_VALID') return d.invalid_programs && d.invalid_programs.length ? 'Not in the list: ' + d.invalid_programs.join(', ') + '.' : 'All valid.';

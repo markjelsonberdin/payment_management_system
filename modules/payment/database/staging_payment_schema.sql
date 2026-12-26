@@ -1233,6 +1233,7 @@ CREATE TABLE IF NOT EXISTS `fee_catalog_groups` (
   `description` varchar(500) DEFAULT NULL,
   `allocation_priority` smallint(5) unsigned DEFAULT NULL,
   `excluded_from_enrollment_priority` tinyint(1) NOT NULL DEFAULT 0,
+  `billing_basis` enum('FIXED','PER_UNIT') NOT NULL DEFAULT 'FIXED',
   `status` enum('Active','Archived') NOT NULL DEFAULT 'Active',
   `archived_at` datetime DEFAULT NULL,
   `archived_by` int(10) unsigned DEFAULT NULL,

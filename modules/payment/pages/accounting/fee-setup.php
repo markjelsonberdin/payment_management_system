@@ -471,9 +471,9 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
     <?php endif; ?>
 </div>
 
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=3') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-common.js?v=4') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-tabs.js?v=4') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=3') ?>"></script>
-<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=5') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=4') ?>"></script>
+<script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=6') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-copy.js?v=2') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

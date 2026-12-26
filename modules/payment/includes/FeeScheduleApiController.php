@@ -14,6 +14,15 @@ final class FeeScheduleApiController
 {
     public const PERMISSION_VIEW = 'fee.view';
 
+    public const CHECK_LABELS = [
+        'TERM_IS_OPEN' => 'The term is open',
+        'GROUP_IS_ACTIVE' => 'Fee group is active (not archived)',
+        'HAS_LINES' => 'The draft has at least one fee',
+        'APPLICABILITY_CHOSEN' => 'Applies-to is chosen for programs and year levels',
+        'NO_ARCHIVED_BREAKDOWN' => 'No archived fee in the draft',
+        'SCOPE_VALUES_VALID' => 'Every program code is still in the list',
+    ];
+
     private const MESSAGES = [
         'TERM_NOT_UPCOMING_OR_OPEN' => 'Schedules can be prepared only for an upcoming or open term. This term is view-only.',
         'GROUP_IS_ARCHIVED' => 'This group is archived. Restore it in the Fee Catalogue first.',

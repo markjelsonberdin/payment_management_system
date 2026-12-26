@@ -50,6 +50,7 @@ final class FeeCatalogService
 {
     public const PERMISSION_MANAGE = 'fee.manage';
     public const CATEGORIES = ['ACADEMIC' => 'Academic', 'NON_ACADEMIC' => 'Non-Academic'];
+    public const BILLING_BASES = ['FIXED', 'PER_UNIT'];
 
     public function __construct(
         private readonly PDO $pdo,
@@ -73,7 +74,7 @@ final class FeeCatalogService
     {
         $groups = $this->pdo->query(
             'SELECT fee_catalog_group_id, category_code, group_code, group_name, description, allocation_priority,
-                    excluded_from_enrollment_priority, status, archived_at, archived_by, archive_reason, created_at, updated_at
+                    excluded_from_enrollment_priority, billing_basis, status, archived_at, archived_by, archive_reason, created_at, updated_at
              FROM fee_catalog_groups
              ORDER BY category_code, allocation_priority IS NULL, allocation_priority, group_name'
         )->fetchAll(PDO::FETCH_ASSOC);
@@ -113,7 +114,7 @@ final class FeeCatalogService
     {
         return $this->write('FEE_GROUP_CREATE', 'fee_catalog_group', null, $correlationId, $input, $actor,
             function () use ($input, $actor): CatalogMutationOutcome {
-                $this->rejectUnknownFields($input, ['category_code', 'group_name', 'description', 'excluded_from_enrollment_priority', 'reason']);
+                $this->rejectUnknownFields($input, ['category_code', 'group_name', 'description', 'excluded_from_enrollment_priority', 'billing_basis', 'reason']);
                 $reason = $this->reason($input['reason'] ?? null);
                 $category = $input['category_code'] ?? null;
                 if (!is_string($category) || !array_key_exists($category, self::CATEGORIES)) throw new FeeCatalogValidationException('INVALID_CATEGORY');
@@ -123,12 +124,19 @@ final class FeeCatalogService
                 if (!array_key_exists('excluded_from_enrollment_priority', $input) || !is_bool($input['excluded_from_enrollment_priority'])) {
                     throw new FeeCatalogValidationException('ENROLLMENT_PRIORITY_CHOICE_REQUIRED');
                 }
+                $billingBasis = 'FIXED';
+                if (array_key_exists('billing_basis', $input)) {
+                    if (!is_string($input['billing_basis']) || !in_array($input['billing_basis'], self::BILLING_BASES, true)) {
+                        throw new FeeCatalogValidationException('INVALID_BILLING_BASIS');
+                    }
+                    $billingBasis = $input['billing_basis'];
+                }
                 $code = 'GRP-' . strtoupper(bin2hex(random_bytes(5)));   // system-generated, never changes
                 $stmt = $this->pdo->prepare(
-                    'INSERT INTO fee_catalog_groups (category_code, group_code, group_name, description, excluded_from_enrollment_priority, created_by)
-                     VALUES (?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO fee_catalog_groups (category_code, group_code, group_name, description, excluded_from_enrollment_priority, billing_basis, created_by)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)'
                 );
-                $stmt->execute([$category, $code, $name, $description, $input['excluded_from_enrollment_priority'] ? 1 : 0, $this->actorId($actor)]);
+                $stmt->execute([$category, $code, $name, $description, $input['excluded_from_enrollment_priority'] ? 1 : 0, $billingBasis, $this->actorId($actor)]);
                 $group = $this->group((int) $this->pdo->lastInsertId());
                 return new CatalogMutationOutcome($group, [
                     'entity_id' => $group['fee_catalog_group_id'],
@@ -143,7 +151,7 @@ final class FeeCatalogService
     {
         return $this->write('FEE_GROUP_UPDATE', 'fee_catalog_group', $groupId, $correlationId, $input, $actor,
             function () use ($groupId, $input): CatalogMutationOutcome {
-                $this->rejectUnknownFields($input, ['group_name', 'description', 'excluded_from_enrollment_priority', 'reason']);
+                $this->rejectUnknownFields($input, ['group_name', 'description', 'excluded_from_enrollment_priority', 'billing_basis', 'reason']);
                 $reason = $this->reason($input['reason'] ?? null);
                 $before = $this->fetchGroup($groupId, true);
                 if ($before['status'] !== 'Active') throw new FeeCatalogValidationException('GROUP_IS_ARCHIVED');
@@ -151,15 +159,22 @@ final class FeeCatalogService
                     'group_name' => array_key_exists('group_name', $input) ? $this->name($input['group_name'], 'INVALID_GROUP_NAME') : $before['group_name'],
                     'description' => array_key_exists('description', $input) ? $this->optionalText($input['description'], 500) : $before['description'],
                     'excluded_from_enrollment_priority' => (int) $before['excluded_from_enrollment_priority'],
+                    'billing_basis' => (string) ($before['billing_basis'] ?? 'FIXED'),
                 ];
                 if (array_key_exists('excluded_from_enrollment_priority', $input)) {
                     if (!is_bool($input['excluded_from_enrollment_priority'])) throw new FeeCatalogValidationException('INVALID_ENROLLMENT_PRIORITY_FLAG');
                     $new['excluded_from_enrollment_priority'] = $input['excluded_from_enrollment_priority'] ? 1 : 0;
                 }
+                if (array_key_exists('billing_basis', $input)) {
+                    if (!is_string($input['billing_basis']) || !in_array($input['billing_basis'], self::BILLING_BASES, true)) {
+                        throw new FeeCatalogValidationException('INVALID_BILLING_BASIS');
+                    }
+                    $new['billing_basis'] = $input['billing_basis'];
+                }
                 $changes = $this->changes($before, $new);
                 if ($changes === []) throw new FeeCatalogValidationException('NO_CHANGES');
-                $stmt = $this->pdo->prepare('UPDATE fee_catalog_groups SET group_name = ?, description = ?, excluded_from_enrollment_priority = ? WHERE fee_catalog_group_id = ?');
-                $stmt->execute([$new['group_name'], $new['description'], $new['excluded_from_enrollment_priority'], $groupId]);
+                $stmt = $this->pdo->prepare('UPDATE fee_catalog_groups SET group_name = ?, description = ?, excluded_from_enrollment_priority = ?, billing_basis = ? WHERE fee_catalog_group_id = ?');
+                $stmt->execute([$new['group_name'], $new['description'], $new['excluded_from_enrollment_priority'], $new['billing_basis'], $groupId]);
                 $after = $this->group($groupId);
                 return new CatalogMutationOutcome($after, [
                     'detail' => 'Fee group ' . $after['group_name'] . ' changed. Reason: ' . $this->clip($reason),
@@ -525,6 +540,7 @@ final class FeeCatalogService
             'group_code' => $g['group_code'], 'group_name' => $g['group_name'], 'description' => $g['description'],
             'allocation_priority' => $g['allocation_priority'] === null ? null : (int) $g['allocation_priority'],
             'excluded_from_enrollment_priority' => (int) $g['excluded_from_enrollment_priority'] === 1,
+            'billing_basis' => (string) ($g['billing_basis'] ?? 'FIXED'),
             'status' => $g['status'], 'archived_at' => $g['archived_at'], 'archive_reason' => $g['archive_reason'],
             'updated_at' => $g['updated_at'],
         ];

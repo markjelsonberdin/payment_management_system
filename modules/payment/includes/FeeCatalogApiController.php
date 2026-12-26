@@ -25,6 +25,7 @@ final class FeeCatalogApiController
         'INVALID_DESCRIPTION' => 'The description is too long.',
         'ENROLLMENT_PRIORITY_CHOICE_REQUIRED' => 'Choose whether this group is left out of enrollment-priority payments.',
         'INVALID_ENROLLMENT_PRIORITY_FLAG' => 'Choose whether this group is left out of enrollment-priority payments.',
+        'INVALID_BILLING_BASIS' => 'Choose Fixed amount per term or Per unit for the billing basis.',
         'REASON_REQUIRED' => 'Enter a reason of up to 500 characters.',
         'CONFIRMATION_REQUIRED' => 'Please confirm this action.',
         'NO_CHANGES' => 'Nothing was changed. Edit at least one field, then save again.',
