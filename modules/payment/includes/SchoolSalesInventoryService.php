@@ -17,9 +17,14 @@ final class SchoolSalesInventoryException extends RuntimeException
  * - Cashier reports damaged/discrepancy stock and records physical return inspections;
  *   ONLY RESELLABLE inspected returns restore available stock via RETURN_RESTOCK.
  */
+require_once __DIR__ . '/SchoolSalesInventoryAlertService.php';
+
 final class SchoolSalesInventoryService
 {
-    public function __construct(private readonly PDO $pdo) {}
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly ?PDO $corePdo = null
+    ) {}
 
     public function configureInitialStock(int $variantId, int $initialQty, int $lowStockThreshold, int $adminId, string $reason, string $idempotencyKey): array
     {
@@ -47,6 +52,7 @@ final class SchoolSalesInventoryService
             $movement = $this->appendMovement($idempotencyKey, $variantId, 'INITIAL_STOCK', $initialQty, 0, $initialQty, 'CATALOG_VARIANT', $variantId, $reason, $adminId, self::uuidV4());
             $stock = $this->variantStock($variantId);
             $this->pdo->commit();
+            $this->syncAlertSafely($variantId, $initialQty, $lowStockThreshold);
             return ['inventory' => $stock, 'movement' => $movement, 'replayed' => false];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -95,7 +101,9 @@ final class SchoolSalesInventoryService
         $this->pdo->prepare('UPDATE school_sales_inventory SET available_qty = ?, updated_by = ? WHERE sale_variant_id = ?')
             ->execute([$after, $cashierId, $variantId]);
         $idem = "sale:{$cashSaleId}:variant:{$variantId}";
-        return $this->appendMovement($idem, $variantId, 'SALE_DEDUCTION', -$quantity, $before, $after, 'CASH_SALE', $cashSaleId, "Automatic stock deduction for Cash Sale #{$cashSaleId}", $cashierId, $correlationId);
+        $movement = $this->appendMovement($idem, $variantId, 'SALE_DEDUCTION', -$quantity, $before, $after, 'CASH_SALE', $cashSaleId, "Automatic stock deduction for Cash Sale #{$cashSaleId}", $cashierId, $correlationId);
+        $this->syncAlertSafely($variantId, $after, (int) $inv['low_stock_threshold']);
+        return $movement;
     }
 
     /**
@@ -175,6 +183,12 @@ final class SchoolSalesInventoryService
             $q->execute([$inspId]);
             $inspection = $q->fetch(PDO::FETCH_ASSOC);
             $this->pdo->commit();
+            if ($inspectionResult === 'RESELLABLE') {
+                $afterStock = $this->variantStock($saleVariantId);
+                if ($afterStock !== null) {
+                    $this->syncAlertSafely($saleVariantId, (int) $afterStock['available_qty'], (int) $afterStock['low_stock_threshold']);
+                }
+            }
             return ['inspection' => $inspection, 'restocked' => $movementId !== null, 'replayed' => false];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -267,6 +281,7 @@ final class SchoolSalesInventoryService
             $movement = $this->appendMovement($idempotencyKey, $variantId, $type, $delta, $before, $after, $refType, $refId, $reason, $actorId, self::uuidV4());
             $stock = $this->variantStock($variantId);
             $this->pdo->commit();
+            $this->syncAlertSafely($variantId, $after, $threshold);
             return ['inventory' => $stock, 'movement' => $movement, 'replayed' => false];
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) $this->pdo->rollBack();
@@ -310,6 +325,16 @@ final class SchoolSalesInventoryService
         $q = $this->pdo->prepare('SELECT * FROM school_sales_inventory_movements WHERE movement_id = ?');
         $q->execute([$id]);
         return $q->fetch(PDO::FETCH_ASSOC);
+    }
+
+    private function syncAlertSafely(int $variantId, int $availableQty, int $threshold): void
+    {
+        try {
+            (new SchoolSalesInventoryAlertService($this->pdo, $this->corePdo))
+                ->syncVariantAlert($variantId, $availableQty, $threshold);
+        } catch (Throwable $e) {
+            error_log('School sales inventory alert sync failed (non-fatal): ' . $e->getMessage());
+        }
     }
 
     private static function uuidV4(): string

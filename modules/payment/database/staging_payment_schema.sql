@@ -3253,6 +3253,22 @@ CREATE TABLE IF NOT EXISTS `student_credit_requests` (
   CONSTRAINT `ck_student_credit_req_maker_checker` CHECK (`reviewed_by` is null or `reviewed_by` <> `requested_by`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE IF NOT EXISTS `school_sales_inventory_alerts` (
+  `sale_variant_id` int(10) unsigned NOT NULL,
+  `alert_state` enum('OK','LOW_STOCK','OUT_OF_STOCK') NOT NULL DEFAULT 'OK',
+  `alert_cycle_no` int(10) unsigned NOT NULL DEFAULT 0,
+  `last_qty` int(11) NOT NULL DEFAULT 0,
+  `last_threshold` int(10) unsigned NOT NULL DEFAULT 5,
+  `triggered_at` datetime DEFAULT NULL,
+  `resolved_at` datetime DEFAULT NULL,
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`sale_variant_id`),
+  KEY `ix_ss_inv_alerts_state` (`alert_state`,`updated_at`),
+  CONSTRAINT `fk_ss_inv_alerts_variant` FOREIGN KEY (`sale_variant_id`) REFERENCES `school_sale_item_variants` (`sale_variant_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
