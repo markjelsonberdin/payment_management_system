@@ -91,10 +91,34 @@ if (!function_exists('sms2_env')) {
     }
 }
 
+if (!function_exists('paymentEnsureModuleEnvLoaded')) {
+    /**
+     * Load the Payment module's single local `.env` file once (if present) without overwriting
+     * OS / HostForge / Docker environment variables, which always remain authoritative.
+     */
+    function paymentEnsureModuleEnvLoaded(): void
+    {
+        static $loaded = false;
+        if ($loaded) {
+            return;
+        }
+        $loaded = true;
+        $loader = ROOT_PATH . '/modules/payment/config/env_loader.php';
+        $envFile = ROOT_PATH . '/modules/payment/.env';
+        if (is_file($loader)) {
+            require_once $loader;
+            if (function_exists('payment_load_env') && is_file($envFile)) {
+                payment_load_env($envFile, false);
+            }
+        }
+    }
+}
+
 if (!function_exists('paymentSchoolSalesSellingEnabled')) {
     /** Cashier School Sales is fail-closed; only normalized exact "true" enables it. */
     function paymentSchoolSalesSellingEnabled(): bool
     {
+        paymentEnsureModuleEnvLoaded();
         return strtolower(trim((string) sms2_env('PAYMENT_SCHOOL_SALES_SELLING_ENABLED', ''))) === 'true';
     }
 }
@@ -107,6 +131,7 @@ if (!function_exists('paymentFeeSetupTabsEnabled')) {
      */
     function paymentFeeSetupTabsEnabled(): bool
     {
+        paymentEnsureModuleEnvLoaded();
         return strtolower(trim((string) sms2_env('PAYMENT_FEE_SETUP_TABS_ENABLED', ''))) === 'true';
     }
 }
