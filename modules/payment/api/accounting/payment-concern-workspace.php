@@ -165,7 +165,7 @@ try {
             pcwRespond(['success' => true, 'data' => $res]);
 
         case 'confirm_bank_checked_no_match':
-            pcwRequireCapability('payment_concern.bank_link', 'payment.concern.review');
+            pcwRequireCapability('payment_concern.bank_link', 'payment.concern.verify');
             $res = $workflowService->confirmBankStatementCheckedNoMatch(
                 $concernId,
                 (int) ($input['statement_id'] ?? 0),
