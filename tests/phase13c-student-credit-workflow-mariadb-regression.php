@@ -213,7 +213,7 @@ try {
     $apiSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/student-credit-requests.php');
     p13cAssert(
         str_contains($apiSrc, 'requireAuth();')
-        && str_contains($apiSrc, 'requireCsrf();')
+        && str_contains($apiSrc, 'requireCsrf(')
         && str_contains($apiSrc, "'billing.correction.request'")
         && str_contains($apiSrc, "'cashier.void.request'")
         && str_contains($apiSrc, "'billing.correction.approve'")
@@ -242,7 +242,7 @@ try {
     );
     p13cAssert(
         str_contains($offBill, 'id="officerStudentCreditsApp"')
-        && str_contains($offBill, 'officer-student-credits.js?v=1')
+        && str_contains($offBill, 'officer-student-credits.js?v=2')
         && str_contains($cashVoid, 'id="cashierCreditRefundsApp"')
         && str_contains($cashVoid, 'cashier-credit-refunds.js?v=1'),
         'Officer billing and Cashier refund workspaces expose G-3 Student Credit tabs and JS controllers'
