@@ -190,5 +190,5 @@ renderBreadcrumbs($breadcrumbs);
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-sale-void-requests.js?v=2"></script><?php endif; ?>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-credit-refunds.js?v=1"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-credit-refunds.js?v=2"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

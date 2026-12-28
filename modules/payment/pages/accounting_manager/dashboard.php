@@ -590,6 +590,6 @@ $managerCsrf = csrfToken();
 <?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=4"></script><?php endif; ?>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=4"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=5"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-student-credits.js?v=1"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-student-credits.js?v=2"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-modal-deeplink.js?v=2" defer></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

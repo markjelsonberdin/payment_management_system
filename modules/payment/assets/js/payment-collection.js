@@ -721,6 +721,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const money = cents => '₱ ' + moneyFormat.formatCentavos(cents);
         paymentForm.addEventListener('submit', function (event) {
             if (paymentForm.dataset.confirmed === '1') return;
+            if (btnProcess && btnProcess.disabled) { event.preventDefault(); return; }
             event.preventDefault();
             const applied = moneyFormat.toCentavos(inputAmountPaid.value) ?? 0n;
             const cash = inputCashReceived && inputCashReceived.value !== ''

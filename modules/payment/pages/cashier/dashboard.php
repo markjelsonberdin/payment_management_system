@@ -12,7 +12,7 @@ $cashierRole = getCurrentUserRoleKey();
 $canCollectAcademic = paymentEffectivePermission($cashierRole, 'payment.collection');
 $canSchoolSales = paymentEffectivePermission($cashierRole, 'payment.school_sales') && paymentSchoolSalesSellingEnabled();
 $canVoidOrRefund = paymentEffectivePermission($cashierRole, 'cashier.void.request')
-  || paymentEffectivePermission($cashierRole, 'cashier.void.execute');
+  && paymentEffectivePermission($cashierRole, 'cashier.void.execute');
 $canWalkInHistory = paymentEffectivePermission($cashierRole, 'payment.walkin_history');
 $pageTitle='Dashboard'; $activeModule='payment'; $activePage='cashier/dashboard';
 $loadChartJs = true;

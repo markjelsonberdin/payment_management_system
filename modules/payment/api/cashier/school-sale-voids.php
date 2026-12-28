@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../../../config/config.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 requireAuth();
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
 require_once __DIR__ . '/../../database/db_connect.php';
 require_once ROOT_PATH . '/modules/payment/includes/SchoolSalesCatalogMutationInfrastructure.php';
 require_once __DIR__ . '/../../includes/CashierSaleVoidService.php';
