@@ -253,10 +253,13 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                     </div>
                 </div>
 
-                <div class="input-group mb-2">
-                    <span class="input-group-text"><i class="ti ti-school" aria-hidden="true"></i></span>
-                    <input type="text" class="form-control" id="searchStudentNumber" placeholder="Enter Student Number (e.g. S230106713)" autocomplete="off">
-                    <button class="btn btn-primary px-4 fw-semibold" type="button" id="btnSearchStudent">Find</button>
+                <div class="position-relative mb-2">
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="ti ti-school" aria-hidden="true"></i></span>
+                        <input type="text" class="form-control" id="searchStudentNumber" placeholder="Search by Student Number or Full Name..." aria-label="Search by Student Number or Full Name" autocomplete="off">
+                        <button class="btn btn-primary px-4 fw-semibold" type="button" id="btnSearchStudent">Find</button>
+                    </div>
+                    <div id="studentSearchDropdown" class="list-group position-absolute w-100 shadow-sm d-none mt-1" style="z-index: 1050; max-height: 260px; overflow-y: auto;" role="listbox" aria-label="Student search suggestions"></div>
                 </div>
                 <p id="studentLookupError" class="small text-danger mb-2 d-none" role="status" aria-live="polite"></p>
 
@@ -268,6 +271,14 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                         <div class="text-muted small mb-0">Course / Year: <span class="fw-semibold" id="lblCourseYear">---</span></div>
                     </div>
 
+                    <!-- Multi-Term Billing Selector (shown when student has >1 unpaid term billing) -->
+                    <div id="billingTermSelectorWrap" class="mb-3 d-none">
+                        <label class="form-label fw-bold small text-muted mb-1" for="billingTermSelect">
+                            <i class="ti ti-calendar-event me-1" aria-hidden="true"></i>Select Unpaid Term Billing
+                        </label>
+                        <select class="form-select form-select-sm" id="billingTermSelect" aria-label="Select Unpaid Term Billing"></select>
+                    </div>
+
                     <div class="d-flex justify-content-between small mb-2">
                         <span class="text-muted">Billing Reference:</span>
                         <span class="fw-bold text-primary mgr-tabular" id="lblBillingId">---</span>
@@ -276,9 +287,12 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                         <span class="text-muted">Billing Type:</span>
                         <span class="fw-semibold" id="lblBillingTerm">---</span>
                     </div>
-                    <div class="d-flex justify-content-between small mb-2">
+                    <div class="d-flex justify-content-between align-items-center small mb-2">
                         <span class="text-muted">Academic Year / Semester:</span>
-                        <span class="fw-semibold text-end" id="lblAcademicTerm">---</span>
+                        <span class="d-flex align-items-center gap-1 text-end">
+                            <span class="fw-semibold" id="lblAcademicTerm">---</span>
+                            <span class="mgr-status-pill is-neutral d-none" id="studentTermStatusBadge"></span>
+                        </span>
                     </div>
                     <div class="d-flex justify-content-between small mb-2">
                         <span class="text-muted">Total Assessment:</span>
@@ -287,6 +301,17 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                     <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-3">
                         <span class="text-muted small fw-semibold">Current Balance Due:</span>
                         <span class="fw-bold text-danger fs-5 mgr-tabular" id="lblRemainingBalance">₱ 0.00</span>
+                    </div>
+
+                    <!-- Authoritative OR-03 Adjustments & G-3 Student Credits Strip -->
+                    <div id="billingAdjustmentStrip" class="mgr-drawer-section py-2 px-3 mb-3 small d-none">
+                        <div class="fw-semibold mb-1"><i class="ti ti-adjustments-alt me-1 text-primary" aria-hidden="true"></i>Authoritative Adjustments &amp; Credits</div>
+                        <div class="d-flex flex-wrap gap-2 justify-content-between text-muted">
+                            <span>Original: <strong class="mgr-tabular" id="lblAdjOriginal">₱ 0.00</strong></span>
+                            <span id="lblAdjDebitWrap" class="d-none">OR-03 Debit: <strong class="text-warning mgr-tabular" id="lblAdjDebit">+₱ 0.00</strong></span>
+                            <span id="lblAdjCreditWrap" class="d-none">OR-03 Credit: <strong class="text-success mgr-tabular" id="lblAdjCredit">-₱ 0.00</strong></span>
+                            <span id="lblAdjStudentCreditWrap" class="d-none">Credit Applied: <strong class="text-info mgr-tabular" id="lblAdjStudentCredit">-₱ 0.00</strong></span>
+                        </div>
                     </div>
 
                     <!-- Unpaid Fees Breakdown Container -->
@@ -347,6 +372,38 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                 <span class="input-group-text fw-bold">₱</span>
                                 <input type="number" step="0.01" class="form-control fw-bold fs-5 mgr-tabular" name="cash_received" id="inputCashReceived" placeholder="Amount tendered">
                             </div>
+                            <div class="d-flex flex-wrap gap-1 mt-1" id="quickCashTenderBar" aria-label="Quick cash received buttons">
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-quick-cash="exact">Exact Cash</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-quick-cash-add="10000">+₱100</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-quick-cash-add="50000">+₱500</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-quick-cash-add="100000">+₱1,000</button>
+                            </div>
+                        </div>
+
+                        <!-- Quick-Denomination Amount Bar (A2) -->
+                        <div class="col-12">
+                            <div class="d-flex flex-wrap align-items-center gap-1" id="quickTenderBar" role="group" aria-label="Quick payment amount buttons">
+                                <span class="small text-muted fw-semibold me-1"><i class="ti ti-bolt me-1" aria-hidden="true"></i>Quick Amount:</span>
+                                <button type="button" class="btn btn-outline-success btn-sm" data-quick-tender="exact" title="Pay Full Scope Balance">Exact</button>
+                                <button type="button" class="btn btn-outline-primary btn-sm d-none" id="btnQuickEnrollmentMin" data-quick-tender="enrollment_min" title="Apply Enrollment Minimum">Enrollment Min</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender-add="10000">+₱100</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender-add="20000">+₱200</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender-add="50000">+₱500</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender-add="100000">+₱1,000</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender="clear">Clear</button>
+                            </div>
+                        </div>
+
+                        <!-- Live Allocation Waterfall Preview (A3) -->
+                        <div class="col-12">
+                            <div id="allocationWaterfallPreview" class="mgr-drawer-section py-2 px-3 mb-0 d-none" aria-live="polite">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="fw-semibold small"><i class="ti ti-list-check me-1 text-primary" aria-hidden="true"></i>Live Allocation Waterfall Preview</span>
+                                    <span class="small text-muted mgr-tabular" id="allocationWaterfallScopeMeta"></span>
+                                </div>
+                                <div id="allocationWaterfallWarning" class="small text-danger fw-semibold mb-2 d-none" role="status"></div>
+                                <div id="allocationWaterfallList" class="small"></div>
+                            </div>
                         </div>
 
                         <div class="col-md-6">
@@ -369,6 +426,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                             <label class="form-label fw-bold small text-muted">Change / Excess Calculation</label>
                             <div class="mgr-drawer-section py-2 px-3 mb-0 text-end">
                                 <span class="fw-bolder fs-5 mgr-tabular" id="lblChangeAmount">₱ 0.00</span>
+                                <div class="small text-muted" id="cashChangePreview">Enter cash received to auto-compute change.</div>
                             </div>
                         </div>
 
@@ -424,9 +482,9 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
   </div>
 </div>
 <!-- Cache-busted scripts for Cashier walk-in exact-centavo collection -->
-<script src="../../assets/js/money-format.js?v=<?= time() ?>"></script>
-<script src="../../assets/js/payment-collection.js?v=<?= time() ?>"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-search.js"></script>
+<script src="../../assets/js/money-format.js?v=20261228-b2"></script>
+<script src="../../assets/js/payment-collection.js?v=20261228-b2"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-search.js?v=20261228-b2"></script>
     <?php endif; ?>
 </main>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>
