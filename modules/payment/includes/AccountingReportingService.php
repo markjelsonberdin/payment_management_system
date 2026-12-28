@@ -4,7 +4,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/PaymentMoney.php';
 require_once __DIR__ . '/PaymentReportingScope.php';
 require_once __DIR__ . '/AccountingReportingPeriod.php';
-require_once __DIR__ . '/StudentBalanceReadModelService.php';
 
 final class AccountingReportingService
 {
@@ -183,7 +182,7 @@ final class AccountingReportingService
         $p[] = AccountingReportingPeriod::sql($end);
         $validC = $this->centavos('SELECT COALESCE(SUM(pa.allocated_amount),0)' . $j . $w . ' AND p.verified_at>=? AND p.verified_at<?', $p);
         $reversalsOut = $this->periodReversalsCentavos($f, $start, $end);
-        return max(0, $validC - $reversalsOut);
+        return $validC - $reversalsOut;
     }
 
     private function termCutoffCentavos(array $f, DateTimeImmutable $end): int
@@ -235,56 +234,124 @@ final class AccountingReportingService
         $netC = PaymentMoney::signedCentavosFromDecimal((string) ($snapshot['net_assessed_amount'] ?? '0.00'));
         $outC = PaymentMoney::signedCentavosFromDecimal((string) ($snapshot['outstanding_balance'] ?? '0.00'));
 
-        // Align net_assessed_amount & outstanding_balance with authoritative StudentBalanceReadModelService
+        // Set-based O(1)-query authoritative aggregation matching StudentBalanceReadModelService
         // whenever posted OR-03 adjustments, allocation reversals, or G-3 credit applications exist for the term.
-        $hasOr03OrG3Activity = false;
         if ((int) ($snapshot['row_count'] ?? 0) > 0) {
+            $termParams = [$f['academic_year'], $f['semester']];
+            $adjByItem = [];
             if ($this->hasTable('billing_adjustments')) {
-                $adjCount = $this->intCount(
-                    'SELECT COUNT(*) FROM billing_adjustments ba JOIN billing b ON b.billing_id=ba.billing_id WHERE b.academic_year=? AND b.semester=?',
-                    [$f['academic_year'], $f['semester']]
+                $adjRows = $this->rows(
+                    "SELECT ba.billing_item_id,
+                            COALESCE(SUM(CASE WHEN ba.adjustment_type='DEBIT' THEN ba.amount ELSE 0 END),0) AS debit_amt,
+                            COALESCE(SUM(CASE WHEN ba.adjustment_type='CREDIT' THEN ba.amount ELSE 0 END),0) AS credit_amt
+                     FROM billing_adjustments ba
+                     JOIN billing b ON b.billing_id=ba.billing_id
+                     WHERE b.academic_year=? AND b.semester=?
+                     GROUP BY ba.billing_item_id",
+                    $termParams
                 );
-                if ($adjCount > 0) {
-                    $hasOr03OrG3Activity = true;
+                foreach ($adjRows as $ar) {
+                    $adjByItem[(int) $ar['billing_item_id']] = [
+                        'debit' => PaymentMoney::signedCentavosFromDecimal((string) ($ar['debit_amt'] ?? '0.00')),
+                        'credit' => PaymentMoney::signedCentavosFromDecimal((string) ($ar['credit_amt'] ?? '0.00')),
+                    ];
                 }
             }
-            if (!$hasOr03OrG3Activity && $this->hasTable('billing_allocation_reversals')) {
-                $revCount = $this->intCount(
-                    'SELECT COUNT(*) FROM billing_allocation_reversals bar JOIN billing b ON b.billing_id=bar.billing_id WHERE b.academic_year=? AND b.semester=?',
-                    [$f['academic_year'], $f['semester']]
-                );
-                if ($revCount > 0) {
-                    $hasOr03OrG3Activity = true;
-                }
-            }
-            if (!$hasOr03OrG3Activity && $this->hasTable('student_credit_ledger')) {
-                $credCount = $this->intCount(
-                    "SELECT COUNT(*) FROM student_credit_ledger scl JOIN billing b ON b.billing_id=scl.applied_billing_id WHERE scl.entry_type='CREDIT_APPLICATION' AND b.academic_year=? AND b.semester=?",
-                    [$f['academic_year'], $f['semester']]
-                );
-                if ($credCount > 0) {
-                    $hasOr03OrG3Activity = true;
-                }
-            }
-        }
 
-        if ($hasOr03OrG3Activity) {
-            $readModel = new StudentBalanceReadModelService($this->pdo);
-            $billingRows = $this->rows(
-                'SELECT billing_id FROM billing WHERE academic_year=? AND semester=?',
-                [$f['academic_year'], $f['semester']]
-            );
-            $authNetC = 0;
-            $authOutC = 0;
-            foreach ($billingRows as $br) {
-                $summary = $readModel->billingSummary((int) $br['billing_id']);
-                if ($summary !== null) {
-                    $authNetC += (int) $summary['effective_total_centavos'];
-                    $authOutC += (int) $summary['outstanding_balance_centavos'];
+            $revByItem = [];
+            if ($this->hasTable('billing_allocation_reversals')) {
+                $revRows = $this->rows(
+                    'SELECT bar.billing_item_id, COALESCE(SUM(bar.reversed_amount),0) AS rev_amt
+                     FROM billing_allocation_reversals bar
+                     JOIN billing b ON b.billing_id=bar.billing_id
+                     WHERE b.academic_year=? AND b.semester=?
+                     GROUP BY bar.billing_item_id',
+                    $termParams
+                );
+                foreach ($revRows as $rr) {
+                    $revByItem[(int) $rr['billing_item_id']] = PaymentMoney::signedCentavosFromDecimal((string) ($rr['rev_amt'] ?? '0.00'));
                 }
             }
-            $netC = $authNetC;
-            $outC = $authOutC;
+
+            $credByItem = [];
+            if ($this->hasTable('student_credit_ledger')) {
+                $credRows = $this->rows(
+                    "SELECT scl.applied_billing_item_id AS billing_item_id, COALESCE(SUM(scl.amount),0) AS cred_amt
+                     FROM student_credit_ledger scl
+                     JOIN billing b ON b.billing_id=scl.applied_billing_id
+                     WHERE scl.entry_type='CREDIT_APPLICATION' AND scl.applied_billing_item_id IS NOT NULL
+                       AND b.academic_year=? AND b.semester=?
+                     GROUP BY scl.applied_billing_item_id",
+                    $termParams
+                );
+                foreach ($credRows as $cr) {
+                    $credByItem[(int) $cr['billing_item_id']] = PaymentMoney::signedCentavosFromDecimal((string) ($cr['cred_amt'] ?? '0.00'));
+                }
+            }
+
+            if ($adjByItem !== [] || $revByItem !== [] || $credByItem !== []) {
+                $billingDiscounts = [];
+                foreach ($this->rows('SELECT billing_id, COALESCE(discount_amount,0) AS discount_amount FROM billing WHERE academic_year=? AND semester=?', $termParams) as $br) {
+                    $billingDiscounts[(int) $br['billing_id']] = PaymentMoney::signedCentavosFromDecimal((string) ($br['discount_amount'] ?? '0.00'));
+                }
+
+                $allocByItem = [];
+                $allocRows = $this->rows(
+                    'SELECT pa.billing_item_id, COALESCE(SUM(pa.allocated_amount),0) AS alloc_amt
+                     FROM payment_allocations pa
+                     JOIN payments p ON p.payment_id=pa.payment_id
+                     JOIN billing_items bi ON bi.billing_item_id=pa.billing_item_id
+                     JOIN billing b ON b.billing_id=bi.billing_id
+                     WHERE ' . PaymentReportingScope::officialCondition('p') . ' AND b.academic_year=? AND b.semester=?
+                     GROUP BY pa.billing_item_id',
+                    $termParams
+                );
+                foreach ($allocRows as $alr) {
+                    $allocByItem[(int) $alr['billing_item_id']] = PaymentMoney::signedCentavosFromDecimal((string) ($alr['alloc_amt'] ?? '0.00'));
+                }
+
+                $perBilling = [];
+                foreach ($billingDiscounts as $bid => $discC) {
+                    $perBilling[$bid] = ['effective_items' => 0, 'net_alloc' => 0, 'credit_app' => 0, 'discount' => $discC];
+                }
+                $itemRows = $this->rows(
+                    'SELECT bi.billing_item_id, bi.billing_id, bi.amount
+                     FROM billing_items bi
+                     JOIN billing b ON b.billing_id=bi.billing_id
+                     WHERE b.academic_year=? AND b.semester=?',
+                    $termParams
+                );
+                foreach ($itemRows as $ir) {
+                    $iid = (int) $ir['billing_item_id'];
+                    $bid = (int) $ir['billing_id'];
+                    if (!isset($perBilling[$bid])) {
+                        continue;
+                    }
+                    $origC = PaymentMoney::signedCentavosFromDecimal((string) ($ir['amount'] ?? '0.00'));
+                    $debitC = $adjByItem[$iid]['debit'] ?? 0;
+                    $creditC = $adjByItem[$iid]['credit'] ?? 0;
+                    $itemEffC = max(0, $origC + $debitC - $creditC);
+                    $validAllocC = $allocByItem[$iid] ?? 0;
+                    $revC = $revByItem[$iid] ?? 0;
+                    $itemNetAllocC = max(0, $validAllocC - $revC);
+                    $itemCredAppC = $credByItem[$iid] ?? 0;
+
+                    $perBilling[$bid]['effective_items'] += $itemEffC;
+                    $perBilling[$bid]['net_alloc'] += $itemNetAllocC;
+                    $perBilling[$bid]['credit_app'] += $itemCredAppC;
+                }
+
+                $authNetC = 0;
+                $authOutC = 0;
+                foreach ($perBilling as $bt) {
+                    $billingEffC = max(0, $bt['effective_items'] - $bt['discount']);
+                    $billingOutC = max(0, $billingEffC - $bt['net_alloc'] - $bt['credit_app']);
+                    $authNetC += $billingEffC;
+                    $authOutC += $billingOutC;
+                }
+                $netC = $authNetC;
+                $outC = $authOutC;
+            }
         }
 
         $periodReversalsC = 0;
@@ -299,9 +366,13 @@ final class AccountingReportingService
         $countParams[] = AccountingReportingPeriod::sql($r['start_at']);
         $countParams[] = AccountingReportingPeriod::sql($r['end_exclusive']);
         $paymentCount = $this->intCount('SELECT COUNT(DISTINCT p.payment_id)' . $countJoin . $countWhere . ' AND p.verified_at>=? AND p.verified_at<?', $countParams);
-        $average = $paymentCount > 0
-            ? PaymentMoney::signedCentavosToDecimalString(intdiv(($currentC * 2) + $paymentCount, $paymentCount * 2))
-            : null;
+        $average = null;
+        if ($paymentCount > 0) {
+            $avgC = $currentC >= 0
+                ? intdiv(($currentC * 2) + $paymentCount, $paymentCount * 2)
+                : -intdiv(((-$currentC) * 2) + $paymentCount, $paymentCount * 2);
+            $average = PaymentMoney::signedCentavosToDecimalString($avgC);
+        }
 
         $p = [];
         [$j, $w] = $this->base($f, $p);
@@ -311,6 +382,10 @@ final class AccountingReportingService
             "SELECT COALESCE(NULLIF(fc.category_name,''),'Unmapped') label,SUM(pa.allocated_amount) total" . $j . $w . " AND p.verified_at>=? AND p.verified_at<? GROUP BY COALESCE(NULLIF(fc.category_name,''),'Unmapped') ORDER BY total DESC",
             $p
         );
+        $grossCatByLabel = [];
+        foreach ($rawCategories as $catRow) {
+            $grossCatByLabel[(string) $catRow['label']] = PaymentMoney::signedCentavosFromDecimal((string) ($catRow['total'] ?? '0.00'));
+        }
         $catRevByLabel = [];
         if ($periodReversalsC > 0 && $this->reversalsApplicableToFilter($f)) {
             $rp = [$f['academic_year'], $f['semester'], AccountingReportingPeriod::sql($r['start_at']), AccountingReportingPeriod::sql($r['end_exclusive'])];
@@ -330,10 +405,10 @@ final class AccountingReportingService
                 $catRevByLabel[(string) $rcRow['label']] = PaymentMoney::signedCentavosFromDecimal((string) ($rcRow['total'] ?? '0.00'));
             }
         }
+        $allCatLabels = array_values(array_unique(array_merge(array_keys($grossCatByLabel), array_keys($catRevByLabel))));
         $categories = [];
-        foreach ($rawCategories as $catRow) {
-            $lbl = (string) $catRow['label'];
-            $cVal = max(0, PaymentMoney::signedCentavosFromDecimal((string) ($catRow['total'] ?? '0.00')) - ($catRevByLabel[$lbl] ?? 0));
+        foreach ($allCatLabels as $lbl) {
+            $cVal = ($grossCatByLabel[$lbl] ?? 0) - ($catRevByLabel[$lbl] ?? 0);
             $categories[] = ['label' => $lbl, 'total' => PaymentMoney::signedCentavosToDecimalString($cVal)];
         }
         usort($categories, static fn(array $a, array $b): int => PaymentMoney::signedCentavosFromDecimal($b['total']) <=> PaymentMoney::signedCentavosFromDecimal($a['total']));

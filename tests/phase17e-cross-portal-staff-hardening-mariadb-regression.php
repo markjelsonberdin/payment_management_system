@@ -599,6 +599,100 @@ try {
         'Critical #2c: Live HTTP cashier-dashboard-data.php Collection Efficiency reflects OR-03/G-3 math (2500.00 / 4500.00 = 55.56%, got ' . var_export($effPct, true) . ')'
     );
 
+    // 2d. Regression for PaymentHistoryService::getPaginatedPayments() (intact payment rows, never overwritten)
+    $pagedPayments = $histSvc->getPaginatedPayments(['academic_year' => '2026-2027', 'semester' => '1st']);
+    p17eAssert(
+        count($pagedPayments) === 1
+            && (int) ($pagedPayments[0]['payment_id'] ?? 0) === $pay2000Id
+            && (int) ($pagedPayments[0]['billing_id'] ?? 0) === 17501
+            && ($pagedPayments[0]['student_number'] ?? '') === 'S2026017501'
+            && PaymentMoney::signedCentavosFromDecimal((string) ($pagedPayments[0]['applied_amount'] ?? '0.00')) === 200000,
+        'Fix Round 1 Critical #1: PaymentHistoryService::getPaginatedPayments() returns intact payment rows with payment_id, billing_id, student_number, and applied_amount'
+    );
+
+    // 2e. Real OR-03 excess-payment billing_allocation_reversals (same-period + separate-period reversal-only category)
+    // Reduce Tuition item 17501 from 2000.00 -> 1500.00 (-500.00) while 2000.00 Cash was already paid:
+    // BillingCorrectionRequestService atomically posts:
+    //   - billing_adjustments CREDIT 500.00 -> effective_assessed drops 4500.00 -> 4000.00
+    //   - billing_allocation_reversals 500.00 -> net_paid drops 2000.00 -> 1500.00
+    //   - student_credit_ledger CREDIT_DEPOSIT 500.00; credit_applied remains 500.00; outstanding remains 2000.00
+    //   - Efficiency = (1500.00 + 500.00) / 4000.00 = 50.00%
+    $revReq = $corrSvc->submitAmountChange(17501, $officerId, 'Officer Gamma', '1500.00', 'Tuition excess reversal to student credit', 'MEMO-P17E-REV', 'evidence/p17e-rev.pdf');
+    $corrSvc->decide((int) $revReq['correction_request_id'], $managerId, 'Manager Epsilon', 'approve', 'Approved excess reversal');
+    $corrSvc->postApprovedAdjustment((int) $revReq['correction_request_id'], $managerId, 'Manager Epsilon');
+    sleep(1);
+
+    $revRowCount = (int) $payPdo->query('SELECT COUNT(*) FROM billing_allocation_reversals WHERE billing_id = 17501')->fetchColumn();
+    p17eAssert($revRowCount === 1, 'Fix Round 1 Setup: OR-03 excess CREDIT atomically inserted 1 billing_allocation_reversals row (500.00)');
+
+    // Same-period assertions (both payment and reversal occurred today)
+    $histSummarySame = $histSvc->getPaymentSummary(['academic_year' => '2026-2027', 'semester' => '1st']);
+    $histCatsSame = array_column($histSvc->getCategoryTotals(['academic_year' => '2026-2027', 'semester' => '1st']), 'total', 'label');
+    p17eAssert(
+        ($histSummarySame['total_collections'] ?? null) === '1500.00'
+            && ($histSummarySame['today_collections'] ?? null) === '1500.00'
+            && ($histCatsSame['Tuition'] ?? null) === '1500.00',
+        'Fix Round 1 Same-Period (PaymentHistoryService): getPaymentSummary & getCategoryTotals deduct 500.00 reversal (2000.00 -> 1500.00)'
+    );
+
+    $repSame = $pageSvc->loadForDashboard(['academic_year' => '2026-2027', 'semester' => '1st', 'period' => 'today']);
+    $sameCats = array_column($repSame['fee_categories'] ?? [], 'total', 'label');
+    $sameMethods = array_column($repSame['payment_methods'] ?? [], 'total', 'label');
+    p17eAssert(
+        ($repSame['kpis']['net_assessed_amount'] ?? null) === '4000.00'
+            && ($repSame['kpis']['outstanding_balance'] ?? null) === '2000.00'
+            && ($repSame['kpis']['official_academic_collections'] ?? null) === '1500.00'
+            && ($repSame['kpis']['term_to_date_collections'] ?? null) === '1500.00'
+            && ($repSame['kpis']['credit_applied'] ?? null) === '500.00'
+            && ($sameCats['Tuition'] ?? null) === '1500.00'
+            && ($sameMethods['Cash'] ?? null) === '1500.00'
+            && ($repSame['reconciliation']['categories_match'] ?? false) === true
+            && ($repSame['reconciliation']['payment_methods_match'] ?? false) === true
+            && ($repSame['reconciliation']['payment_method_total'] ?? null) === '1500.00'
+            && ($repSame['reconciliation']['status'] ?? '') === 'matched'
+            && ($repSame['dashboard_metrics']['progress']['available'] ?? false) === true
+            && str_contains((string) ($repSame['data_basis']['gross_net'] ?? ''), 'billing_allocation_reversals'),
+        'Fix Round 1 Same-Period (Reporting): exact net totals (4000/1500/500/2000), Cash & Tuition=1500.00, direct reconciliation matched, updated data_basis'
+    );
+
+    $dashRevHttp = $cgiRequest('GET', 'cashierA', '/modules/payment/api/cashier-dashboard-data.php', 'period=today');
+    $effRevPct = $dashRevHttp['body']['collection_efficiency']['percentage'] ?? null;
+    p17eAssert(
+        $dashRevHttp['status'] === 200 && $effRevPct === '50.00',
+        'Fix Round 1 Cashier Efficiency: cashier-dashboard-data.php reflects posted reversal (2000.00 / 4000.00 = 50.00%, got ' . var_export($effRevPct, true) . ')'
+    );
+
+    // Separate-period (reversal-only period & reversal-only category): move payment to yesterday, keep reversal today!
+    $yesterdayTs = $nowPht->modify('-1 day')->format('Y-m-d H:i:s');
+    $payPdo->prepare('UPDATE payments SET verified_at = ?, payment_date = ? WHERE payment_id = ?')
+        ->execute([$yesterdayTs, substr($yesterdayTs, 0, 10), $pay2000Id]);
+
+    $histSummarySep = $histSvc->getPaymentSummary(['academic_year' => '2026-2027', 'semester' => '1st', 'date_range' => 'today']);
+    $histCatsSep = array_column($histSvc->getCategoryTotals(['academic_year' => '2026-2027', 'semester' => '1st', 'date_range' => 'today']), 'total', 'label');
+    p17eAssert(
+        ($histSummarySep['total_collections'] ?? null) === '-500.00'
+            && ($histSummarySep['today_collections'] ?? null) === '-500.00'
+            && ($histCatsSep['Tuition'] ?? null) === '-500.00',
+        'Fix Round 1 Separate-Period (PaymentHistoryService): reversal-only category/period retained as Tuition=-500.00 (never silently dropped)'
+    );
+
+    $repSep = $pageSvc->loadForDashboard(['academic_year' => '2026-2027', 'semester' => '1st', 'period' => 'today']);
+    $sepCats = array_column($repSep['fee_categories'] ?? [], 'total', 'label');
+    $sepMethods = array_column($repSep['payment_methods'] ?? [], 'total', 'label');
+    p17eAssert(
+        ($repSep['kpis']['official_academic_collections'] ?? null) === '-500.00'
+            && ($repSep['kpis']['term_to_date_collections'] ?? null) === '1500.00'
+            && ($sepCats['Tuition'] ?? null) === '-500.00'
+            && ($sepMethods['Cash'] ?? null) === '-500.00'
+            && ($repSep['reconciliation']['categories_match'] ?? false) === true
+            && ($repSep['reconciliation']['payment_methods_match'] ?? false) === true
+            && ($repSep['reconciliation']['category_total'] ?? null) === '-500.00'
+            && ($repSep['reconciliation']['payment_method_total'] ?? null) === '-500.00'
+            && ($repSep['reconciliation']['status'] ?? '') === 'matched'
+            && ($repSep['dashboard_metrics']['progress']['available'] ?? false) === true,
+        'Fix Round 1 Separate-Period (Reporting): reversal-only period retains Tuition=-500.00 & Cash=-500.00, direct reconciliation matched, term-to-date=1500.00'
+    );
+
     // ========================================================================
     // IMPORTANT #3: Bulk Billing KPI Summary > 100 Runs (No Silent Truncation)
     // ========================================================================

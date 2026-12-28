@@ -84,8 +84,8 @@ class PaymentHistoryService {
             $revRow = $revStmt->fetch(PDO::FETCH_ASSOC) ?: [];
             $totalRevC = PaymentMoney::signedCentavosFromDecimal((string) ($revRow['total_reversed'] ?? '0.00'));
             $todayRevC = PaymentMoney::signedCentavosFromDecimal((string) ($revRow['today_reversed'] ?? '0.00'));
-            $totalC = max(0, $totalC - $totalRevC);
-            $todayC = max(0, $todayC - $todayRevC);
+            $totalC = $totalC - $totalRevC;
+            $todayC = $todayC - $todayRevC;
         }
         $summary['total_collections'] = PaymentMoney::signedCentavosToDecimalString($totalC);
         $summary['today_collections'] = PaymentMoney::signedCentavosToDecimalString($todayC);
@@ -163,6 +163,10 @@ class PaymentHistoryService {
         ");
         $stmt->execute($params);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $grossByLabel = [];
+        foreach ($rows as $row) {
+            $grossByLabel[(string) $row['label']] = PaymentMoney::signedCentavosFromDecimal((string) ($row['total'] ?? '0.00'));
+        }
         $revByLabel = [];
         if ($this->reversalsApplicable($filters)) {
             [$revWhere, $revParams] = $this->buildReversalFilterClause($filters);
@@ -182,10 +186,10 @@ class PaymentHistoryService {
                 $revByLabel[(string) $rRow['label']] = PaymentMoney::signedCentavosFromDecimal((string) ($rRow['total'] ?? '0.00'));
             }
         }
+        $allLabels = array_values(array_unique(array_merge(array_keys($grossByLabel), array_keys($revByLabel))));
         $out = [];
-        foreach ($rows as $row) {
-            $label = (string) $row['label'];
-            $netC = max(0, PaymentMoney::signedCentavosFromDecimal((string) ($row['total'] ?? '0.00')) - ($revByLabel[$label] ?? 0));
+        foreach ($allLabels as $label) {
+            $netC = ($grossByLabel[$label] ?? 0) - ($revByLabel[$label] ?? 0);
             $out[] = ['label' => $label, 'total' => PaymentMoney::signedCentavosToDecimalString($netC)];
         }
         usort($out, static fn(array $a, array $b): int => PaymentMoney::signedCentavosFromDecimal($b['total']) <=> PaymentMoney::signedCentavosFromDecimal($a['total']));
@@ -244,34 +248,7 @@ class PaymentHistoryService {
 
         $stmt = $this->pdo->prepare($query);
         $stmt->execute($params);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $revByLabel = [];
-        if ($this->reversalsApplicable($filters)) {
-            [$revWhere, $revParams] = $this->buildReversalFilterClause($filters);
-            $revStmt = $this->pdo->prepare("
-                SELECT COALESCE(NULLIF(fc.category_name, ''), 'Unmapped') AS label, SUM(bar.reversed_amount) AS total
-                FROM billing_allocation_reversals bar
-                JOIN students s ON s.student_id = bar.student_id
-                LEFT JOIN billing b ON b.billing_id = bar.billing_id
-                JOIN billing_items bi ON bi.billing_item_id = bar.billing_item_id
-                JOIN fees f ON f.fee_id = bi.fee_id
-                LEFT JOIN fee_categories fc ON fc.category_id = f.category_id
-                WHERE {$revWhere}" . ($category > 0 ? " AND f.category_id = {$category}" : '') . "
-                GROUP BY label
-            ");
-            $revStmt->execute($revParams);
-            foreach ($revStmt->fetchAll(PDO::FETCH_ASSOC) as $rRow) {
-                $revByLabel[(string) $rRow['label']] = PaymentMoney::signedCentavosFromDecimal((string) ($rRow['total'] ?? '0.00'));
-            }
-        }
-        $out = [];
-        foreach ($rows as $row) {
-            $label = (string) $row['label'];
-            $netC = max(0, PaymentMoney::signedCentavosFromDecimal((string) ($row['total'] ?? '0.00')) - ($revByLabel[$label] ?? 0));
-            $out[] = ['label' => $label, 'total' => PaymentMoney::signedCentavosToDecimalString($netC)];
-        }
-        usort($out, static fn(array $a, array $b): int => PaymentMoney::signedCentavosFromDecimal($b['total']) <=> PaymentMoney::signedCentavosFromDecimal($a['total']));
-        return $out;
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     /** Prepare a complete, deterministically ordered export cursor. */

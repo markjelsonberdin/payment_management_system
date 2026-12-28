@@ -23,9 +23,9 @@ final class AccountingReportingPageService {
  {
   $f=$this->service->filters($input);[$page,$pageSize]=$this->pagination($input);$d=$this->finishForWeb($this->service->reportPageNormalized($f,$page,$pageSize),$f);$this->schoolSales($d,$f);$d['data_basis']=[
    'collections'=>'Verified allocations counted once per allocation using payment verified_at; online amounts qualify only with live QR Ph and PayMongo intent evidence.',
-   'gross_net'=>'Gross applied academic fee allocations; this data source has no supported academic allocation refund/reversal records. processing_fee and checkout_total are not merchant settlement fee or net payout evidence.',
-   'outstanding'=>'Current billing.remaining_balance for the selected academic year and semester; this is a current snapshot, not a historical balance.',
-   'efficiency'=>'Term-to-date verified allocations divided by current net assessed billing for the selected academic year and semester.',
+   'gross_net'=>'Net applied academic fee allocations after deducting posted billing allocation reversals (billing_allocation_reversals). processing_fee and checkout_total are not merchant settlement fee or net payout evidence.',
+   'outstanding'=>'Authoritative current student receivables for the selected academic year and semester, incorporating posted OR-03 billing adjustments, allocation reversals, and G-3 credit applications.',
+   'efficiency'=>'Term-to-date net verified allocations plus posted credit applications divided by current effective net assessed billing for the selected academic year and semester.',
    'sales'=>'Completed School Sales line items by sold_at, net of recorded line reversals; sales are separate from academic fee collections and may not have semester attribution.',
    ];$this->dashboardMetrics($d);return$d;
  }
@@ -79,13 +79,65 @@ final class AccountingReportingPageService {
   try{
    $params=[];[$join,$where]=$this->allocationScope($f,$r['start_at'],$r['end_exclusive'],$params);
    $bankEvidence="EXISTS (SELECT 1 FROM bank_statement_rows bsr JOIN bank_statements bs ON bs.id=bsr.statement_id WHERE bsr.status='Matched' AND bsr.matched_payment_id=p.payment_id AND bs.source_bank='AUB' AND bs.status IN ('Processed','In Progress','Completed','Reopened'))";
-   $sql="SELECT CASE
+   $methodCase="CASE
      WHEN p.transaction_type='Walk-in' AND p.payment_method='Walk-in' AND p.payment_channel='Cash' AND p.verified_by IS NOT NULL THEN 'Cash'
      WHEN p.transaction_type='Online' AND p.payment_method='Online' AND p.payment_channel='QRPh' AND p.gateway_environment='live' THEN 'QR Ph'
      WHEN p.transaction_type='Payment Concern' AND p.payment_method='Bank Transfer' AND p.payment_channel='Bank' AND {$bankEvidence} THEN 'Bank Transfer'
-     ELSE 'Unclassified' END label,COALESCE(SUM(pa.allocated_amount),0) total
+     ELSE 'Unclassified' END";
+   $sql="SELECT {$methodCase} label,COALESCE(SUM(pa.allocated_amount),0) total
      {$join} {$where} GROUP BY label";
    $q=$this->pdo->prepare($sql);$q->execute($params);$map=[];foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row)$map[$row['label']]=$this->centavos($row['total']??'0.00');
+   if($this->hasTable('billing_allocation_reversals')&&$f['payment_channel']===null&&$f['payment_method']===null&&$f['search']===''){
+    $rp=[$f['academic_year'],$f['semester'],AccountingReportingPeriod::sql($r['start_at']),AccountingReportingPeriod::sql($r['end_exclusive'])];
+    $revSql='SELECT bar.reversal_id,bar.billing_item_id,bar.payment_allocation_id,bar.reversed_amount
+      FROM billing_allocation_reversals bar
+      JOIN billing b ON b.billing_id=bar.billing_id
+      JOIN billing_items bi ON bi.billing_item_id=bar.billing_item_id
+      JOIN fees f ON f.fee_id=bi.fee_id
+      WHERE b.academic_year=? AND b.semester=? AND bar.effective_posted_at>=? AND bar.effective_posted_at<?';
+    if($f['fee_category']){$revSql.=' AND f.category_id=?';$rp[]=$f['fee_category'];}
+    $revSql.=' ORDER BY bar.effective_posted_at ASC,bar.reversal_id ASC';
+    $rq=$this->pdo->prepare($revSql);$rq->execute($rp);$revRows=$rq->fetchAll(PDO::FETCH_ASSOC);
+    if($revRows!==[]){
+     $itemIds=array_values(array_unique(array_map(static fn(array $rr):int=>(int)$rr['billing_item_id'],$revRows)));
+     $ph=implode(',',array_fill(0,count($itemIds),'?'));
+     $aq=$this->pdo->prepare("SELECT pa.allocation_id,pa.billing_item_id,pa.allocated_amount,{$methodCase} label
+       FROM payment_allocations pa
+       JOIN payments p ON p.payment_id=pa.payment_id
+       WHERE pa.billing_item_id IN ({$ph}) AND ".PaymentReportingScope::officialCondition('p').'
+       ORDER BY p.verified_at DESC,pa.allocation_id DESC');
+     $aq->execute($itemIds);
+     $allocById=[];$poolByItem=[];
+     foreach($aq->fetchAll(PDO::FETCH_ASSOC) as $ar){
+      $lbl=(string)$ar['label'];
+      $allocById[(int)$ar['allocation_id']]=$lbl;
+      $poolByItem[(int)$ar['billing_item_id']][]=['label'=>$lbl,'remaining'=>$this->centavos($ar['allocated_amount']??'0.00')];
+     }
+     foreach($revRows as $rr){
+      $revC=$this->centavos($rr['reversed_amount']??'0.00');
+      if($revC<=0){continue;}
+      $paidAllocId=$rr['payment_allocation_id']!==null?(int)$rr['payment_allocation_id']:null;
+      if($paidAllocId!==null&&isset($allocById[$paidAllocId])){
+       $lbl=$allocById[$paidAllocId];
+       $map[$lbl]=($map[$lbl]??0)-$revC;
+       continue;
+      }
+      $iid=(int)$rr['billing_item_id'];
+      $left=$revC;
+      if(isset($poolByItem[$iid])){
+       foreach($poolByItem[$iid] as &$slot){
+        if($left<=0){break;}
+        if($slot['remaining']<=0){continue;}
+        $take=min($left,$slot['remaining']);
+        $slot['remaining']-=$take;
+        $left-=$take;
+        $map[$slot['label']]=($map[$slot['label']]??0)-$take;
+       }unset($slot);
+      }
+      if($left>0){$map['Unclassified']=($map['Unclassified']??0)-$left;}
+     }
+    }
+   }
    $d['payment_methods']=[];foreach(['Cash','QR Ph','Bank Transfer','Unclassified'] as $label)$d['payment_methods'][]=['label'=>$label,'total'=>PaymentMoney::signedCentavosToDecimalString($map[$label]??0)];
    $d['section_status']['payment_methods']='ok';
    if(($map['Unclassified']??0)>0)$d['integrity_warnings'][]='Some eligible allocation amounts have missing or conflicting payment-method evidence and are shown as Unclassified.';
@@ -147,7 +199,7 @@ final class AccountingReportingPageService {
   $methodTotalC=0;
   foreach($d['payment_methods']??[] as $row){$methodTotalC+=$this->centavos($row['total']??'0.00');}
   $categoryOk=($d['section_status']['fee_categories']??'')!=='error'&&$totalC===$categoryTotalC;
-  $methodOk=($d['section_status']['payment_methods']??'')!=='error'&&max(0,$methodTotalC-$reversalsC)===$totalC;
+  $methodOk=($d['section_status']['payment_methods']??'')!=='error'&&$totalC===$methodTotalC;
   $d['reconciliation']=[
    'collections_total'=>PaymentMoney::signedCentavosToDecimalString($totalC),
    'allocation_reversals'=>PaymentMoney::signedCentavosToDecimalString($reversalsC),
