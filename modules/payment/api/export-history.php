@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../../config/config.php';
 require_once __DIR__ . '/../../../includes/authentication.php';
 if (!defined('PAYMENT_DB_SAFE_FAILURE')) define('PAYMENT_DB_SAFE_FAILURE', true);
 require_once __DIR__ . '/../database/db_connect.php';
+require_once __DIR__ . '/../includes/PaymentMoney.php';
 require_once __DIR__ . '/../includes/PaymentHistoryService.php';
 require_once __DIR__ . '/../includes/PaymentExportSnapshot.php';
 require_once __DIR__ . '/../includes/SimpleXlsxWriter.php';
@@ -61,20 +62,29 @@ try {
                 'Checkout / Cash Received', 'Status', 'Legacy Payment Date', 'Created At (Attempt)',
                 'Verified At (Official)', 'Remarks', 'Payment Header Amount', 'Environment', 'Reporting Date',
             ];
+            $fmtDecimal = static function (mixed $value): string {
+                if ($value === null || $value === '') {
+                    return '0.00';
+                }
+                return PaymentMoney::signedCentavosToDecimalString(PaymentMoney::signedCentavosFromDecimal($value));
+            };
             while ($pay = $cursor->fetch(PDO::FETCH_ASSOC)) {
                 $exportedCount++;
                 $isOnline = in_array(strtolower((string) ($pay['payment_channel'] ?? $pay['payment_method'] ?? '')), ['gcash', 'maya', 'card', 'qrph', 'paymongo', 'visa', 'mastercard'], true);
-                $applied = $pay['applied_amount'] !== null
-                    ? number_format((float) $pay['applied_amount'], 2, '.', '')
-                    : ((float) $pay['allocated_amount'] > 0 ? 'Not counted: ' . number_format((float) $pay['allocated_amount'], 2, '.', '') . ' on balance' : 'Not posted');
-                $fee = $pay['processing_fee'] === null
+                $allocatedCentavos = ($pay['allocated_amount'] !== null && $pay['allocated_amount'] !== '')
+                    ? PaymentMoney::signedCentavosFromDecimal($pay['allocated_amount'])
+                    : 0;
+                $applied = ($pay['applied_amount'] !== null && $pay['applied_amount'] !== '')
+                    ? $fmtDecimal($pay['applied_amount'])
+                    : ($allocatedCentavos > 0 ? 'Not counted: ' . PaymentMoney::signedCentavosToDecimalString($allocatedCentavos) . ' on balance' : 'Not posted');
+                $fee = ($pay['processing_fee'] === null || $pay['processing_fee'] === '')
                     ? ($isOnline ? 'Not recorded' : 'Not applicable / not recorded')
-                    : number_format((float) $pay['processing_fee'], 2, '.', '');
+                    : $fmtDecimal($pay['processing_fee']);
                 $checkout = 'Not recorded';
-                if ($isOnline && ($pay['payment_status'] ?? '') === 'Verified' && $pay['checkout_total'] !== null) {
-                    $checkout = number_format((float) $pay['checkout_total'], 2, '.', '');
-                } elseif (($pay['transaction_type'] ?? '') === 'Walk-in' && ($pay['payment_status'] ?? '') === 'Verified' && $pay['cash_received'] !== null) {
-                    $checkout = 'Cash received: ' . number_format((float) $pay['cash_received'], 2, '.', '');
+                if ($isOnline && ($pay['payment_status'] ?? '') === 'Verified' && $pay['checkout_total'] !== null && $pay['checkout_total'] !== '') {
+                    $checkout = $fmtDecimal($pay['checkout_total']);
+                } elseif (($pay['transaction_type'] ?? '') === 'Walk-in' && ($pay['payment_status'] ?? '') === 'Verified' && $pay['cash_received'] !== null && $pay['cash_received'] !== '') {
+                    $checkout = 'Cash received: ' . $fmtDecimal($pay['cash_received']);
                 }
                 yield [
                     $pay['reference_number'] ?? '', $pay['receipt_number'] ?? '',
@@ -82,7 +92,7 @@ try {
                     $pay['transaction_type'] ?? '', $pay['payment_channel'] ?? $pay['payment_method'] ?? '',
                     $applied, $fee, $checkout, $pay['payment_status'] ?? '',
                     $pay['payment_date'] ?? '', $pay['created_at'] ?? '', $pay['verified_at'] ?? '',
-                    $pay['remarks'] ?? '', number_format((float) $pay['amount'], 2, '.', ''),
+                    $pay['remarks'] ?? '', $fmtDecimal($pay['amount'] ?? '0.00'),
                     $pay['gateway_environment'] ?? 'Unknown', $pay['recorded_at'] ?? '',
                 ];
             }

@@ -35,6 +35,14 @@ try{
         smsLogAccessDenied('Published schedule billing CSRF');
         publishedBillingRespond(['ok'=>false,'error'=>'CSRF_INVALID','message'=>'Your security token is invalid or expired.'],403,$correlationId);
     }
+    if($scope!=='student'){
+        smsLogAccessDenied('Published schedule billing bulk bypass blocked: '.$scope);
+        publishedBillingRespond([
+            'ok'=>false,
+            'error'=>'USE_OR05_READY_TO_BILL_FOR_BULK',
+            'message'=>'Bulk billing must be submitted through OR-05 Ready-to-Bill for Accounting Manager approval.',
+        ],409,$correlationId);
+    }
     require_once __DIR__.'/../../database/db_connect.php';
     $controller=new PublishedScheduleBillingApiController(new PublishedScheduleBillingWriter($pdo,PublishedBillingTermResolver::fromPdo($pdo)),
         static function(string $action,int $term,string $scope,array $counts,string $correlation):void{

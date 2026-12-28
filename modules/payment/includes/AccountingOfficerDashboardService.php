@@ -19,16 +19,43 @@ final class AccountingOfficerDashboardService
         $requestedYear = trim((string) ($input['academic_year'] ?? ''));
         $requestedSem = trim((string) ($input['semester'] ?? ''));
 
-        if ($requestedYear === '' && !empty($terms)) {
+        if ($requestedYear === '' && $requestedSem === '' && !empty($terms)) {
             $year = (string) $terms[0]['academic_year'];
-        } elseif ($requestedYear !== '') {
-            $year = $requestedYear;
+            $semester = (string) $terms[0]['semester'];
         } else {
-            $curY = (int) date('Y');
-            $year = $curY . '-' . ($curY + 1);
-        }
+            if ($requestedYear !== '') {
+                $year = $requestedYear;
+            } else {
+                $matchedYear = '';
+                foreach ($terms as $t) {
+                    if ($requestedSem !== '' && $t['semester'] === $requestedSem) {
+                        $matchedYear = (string) $t['academic_year'];
+                        break;
+                    }
+                }
+                if ($matchedYear !== '') {
+                    $year = $matchedYear;
+                } elseif (!empty($terms)) {
+                    $year = (string) $terms[0]['academic_year'];
+                } else {
+                    $curY = (int) date('Y');
+                    $year = $curY . '-' . ($curY + 1);
+                }
+            }
 
-        $semester = $requestedSem !== '' ? $requestedSem : (string) ($terms[0]['semester'] ?? '1st');
+            if ($requestedSem !== '') {
+                $semester = $requestedSem;
+            } else {
+                $matchedSem = '';
+                foreach ($terms as $t) {
+                    if ($t['academic_year'] === $year) {
+                        $matchedSem = (string) $t['semester'];
+                        break;
+                    }
+                }
+                $semester = $matchedSem !== '' ? $matchedSem : (string) ($terms[0]['semester'] ?? '1st');
+            }
+        }
 
         if (!preg_match('/^\d{4}-\d{4}$/', $year) || !in_array($semester, ['1st', '2nd', 'Summer'], true)) {
             throw new InvalidArgumentException('Select a valid academic year and semester.');
@@ -50,7 +77,7 @@ final class AccountingOfficerDashboardService
             'scope' => ['academic_year' => $year, 'semester' => $semester, 'academic_term_id' => $termId],
             'filter_options' => ['terms' => $terms],
             'kpis' => $this->kpis($scope, $termId),
-            'assessment_trend' => $this->assessmentTrend(),
+            'assessment_trend' => $this->assessmentTrend($scope, $termId),
             'work_queue' => $workQueue,
             'outcomes' => $outcomes['raw'],
             'outcomes_summary' => $outcomes['summary'],
@@ -98,17 +125,28 @@ final class AccountingOfficerDashboardService
         $found = [];
         if ($this->hasTable('academic_terms') && $this->hasTable('academic_years')) {
             $rows = $this->pdo->query(
-                "SELECT y.ay_code AS academic_year, t.semester_type AS semester
+                "SELECT y.ay_code AS academic_year,
+                        t.semester_type AS semester,
+                        MIN(FIELD(t.status, 'OPEN', 'UPCOMING', 'CLOSED')) AS status_rank
                  FROM academic_terms t
                  INNER JOIN academic_years y ON y.academic_year_id = t.academic_year_id
                  WHERE t.status <> 'ARCHIVED'
                  GROUP BY y.ay_code, t.semester_type"
             )->fetchAll(PDO::FETCH_ASSOC);
             foreach ($rows as $row) {
-                $found[$row['academic_year'] . '|' . $row['semester']] = [
-                    'academic_year' => (string) $row['academic_year'],
-                    'semester' => (string) $row['semester'],
-                ];
+                $ay = trim((string) ($row['academic_year'] ?? ''));
+                $sem = trim((string) ($row['semester'] ?? ''));
+                $rank = (int) ($row['status_rank'] ?? 3);
+                if ($rank <= 0) {
+                    $rank = 3;
+                }
+                if ($ay !== '' && in_array($sem, ['1st', '2nd', 'Summer'], true)) {
+                    $found[$ay . '|' . $sem] = [
+                        'academic_year' => $ay,
+                        'semester' => $sem,
+                        '_rank' => $rank,
+                    ];
+                }
             }
         }
         foreach (['billing_runs', 'fee_versions', 'billing'] as $table) {
@@ -118,16 +156,75 @@ final class AccountingOfficerDashboardService
             foreach ($this->pdo->query("SELECT academic_year, semester FROM {$table} GROUP BY academic_year, semester")->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $ay = trim((string) ($row['academic_year'] ?? ''));
                 $sem = trim((string) ($row['semester'] ?? ''));
-                if ($ay !== '' && in_array($sem, ['1st', '2nd', 'Summer'], true)) {
-                    $found[$ay . '|' . $sem] = ['academic_year' => $ay, 'semester' => $sem];
+                $key = $ay . '|' . $sem;
+                if ($ay !== '' && in_array($sem, ['1st', '2nd', 'Summer'], true) && !isset($found[$key])) {
+                    $found[$key] = ['academic_year' => $ay, 'semester' => $sem, '_rank' => 4];
                 }
             }
         }
         $terms = array_values($found);
-        usort($terms, static fn ($a, $b) => $a['academic_year'] === $b['academic_year']
-            ? (array_search($a['semester'], ['1st', '2nd', 'Summer'], true) <=> array_search($b['semester'], ['1st', '2nd', 'Summer'], true))
-            : strcmp($b['academic_year'], $a['academic_year']));
-        return $terms;
+        $semOrder = ['1st' => 1, '2nd' => 2, 'Summer' => 3];
+        usort($terms, static function (array $a, array $b) use ($semOrder): int {
+            if ($a['_rank'] !== $b['_rank']) {
+                return $a['_rank'] <=> $b['_rank'];
+            }
+            if ($a['academic_year'] !== $b['academic_year']) {
+                return strcmp($b['academic_year'], $a['academic_year']);
+            }
+            return ($semOrder[$b['semester']] ?? 0) <=> ($semOrder[$a['semester']] ?? 0);
+        });
+        return array_map(
+            static fn (array $t): array => ['academic_year' => $t['academic_year'], 'semester' => $t['semester']],
+            $terms
+        );
+    }
+
+    /** Unified open concern counts shared by kpis() and attention() so both panels always reconcile.
+     *  @return array{open:int,waiting_bank:int}
+     */
+    private function countOpenConcerns(): array
+    {
+        $hasConcerns = $this->hasTable('payment_concerns');
+        $hasWorkflows = $this->hasTable('payment_concern_workflows');
+        $open = 0;
+        $waitingBank = 0;
+
+        if ($hasConcerns && $hasWorkflows) {
+            $open = (int) $this->pdo->query(
+                "SELECT COUNT(*)
+                 FROM payment_concerns pc
+                 LEFT JOIN payment_concern_workflows w ON w.concern_id = pc.concern_id
+                 WHERE (w.concern_id IS NOT NULL AND w.workflow_status NOT IN ('Resolved','Rejected'))
+                    OR (w.concern_id IS NULL AND pc.verification_status IN ('Pending','On Hold'))"
+            )->fetchColumn();
+            $waitingBank = (int) $this->pdo->query(
+                "SELECT COUNT(*) FROM payment_concern_workflows WHERE workflow_status IN ('Waiting for Bank Verification','Needs Manual Verification')"
+            )->fetchColumn();
+        } elseif ($hasWorkflows) {
+            $open = (int) $this->pdo->query(
+                "SELECT COUNT(*) FROM payment_concern_workflows WHERE workflow_status NOT IN ('Resolved','Rejected')"
+            )->fetchColumn();
+            $waitingBank = (int) $this->pdo->query(
+                "SELECT COUNT(*) FROM payment_concern_workflows WHERE workflow_status IN ('Waiting for Bank Verification','Needs Manual Verification')"
+            )->fetchColumn();
+        } elseif ($hasConcerns) {
+            $open = (int) $this->pdo->query(
+                "SELECT COUNT(*) FROM payment_concerns WHERE verification_status IN ('Pending','On Hold')"
+            )->fetchColumn();
+        }
+
+        return ['open' => $open, 'waiting_bank' => $waitingBank];
+    }
+
+    private function canonicalBulkStatus(string $status): string
+    {
+        return match ($status) {
+            'Approved' => 'APPROVED_PENDING_POSTING',
+            'Failed', 'CompletedWithExceptions' => 'POSTING_FAILED',
+            'Draft', 'Running' => 'DRAFT',
+            'Completed' => 'POSTED',
+            default => $status,
+        };
     }
 
     /** @param list<string> $scope @return array<string,int> */
@@ -186,18 +283,9 @@ final class AccountingOfficerDashboardService
             $runsDraftReview += (int) ($row['draft_cnt'] ?? 0);
         }
 
-        $pendingConcerns = 0;
-        $concernsWaitingBank = 0;
-        if ($this->hasTable('payment_concerns')) {
-            $pendingConcerns = (int) $this->pdo->query("SELECT COUNT(*) FROM payment_concerns WHERE verification_status IN ('Pending','On Hold')")->fetchColumn();
-        }
-        if ($this->hasTable('payment_concern_workflows')) {
-            $wfOpen = (int) $this->pdo->query("SELECT COUNT(*) FROM payment_concern_workflows WHERE workflow_status NOT IN ('Resolved','Rejected')")->fetchColumn();
-            if ($wfOpen > $pendingConcerns) {
-                $pendingConcerns = $wfOpen;
-            }
-            $concernsWaitingBank = (int) $this->pdo->query("SELECT COUNT(*) FROM payment_concern_workflows WHERE workflow_status IN ('Waiting for Bank Verification','Needs Manual Verification')")->fetchColumn();
-        }
+        $concernCounts = $this->countOpenConcerns();
+        $pendingConcerns = $concernCounts['open'];
+        $concernsWaitingBank = $concernCounts['waiting_bank'];
 
         return [
             'active_fees' => $activeFees,
@@ -211,44 +299,71 @@ final class AccountingOfficerDashboardService
         ];
     }
 
-    /** @return array{labels:list<string>,values:list<int>,bulk:list<int>,individual:list<int>} */
-    private function assessmentTrend(): array
+    /** @param list<string> $scope @return array{labels:list<string>,values:list<int>,bulk:list<int>,individual:list<int>} */
+    private function assessmentTrend(array $scope, ?int $termId): array
     {
-        $totalMap = [];
+        $indivMap = [];
         $bulkMap = [];
 
-        if ($this->hasTable('managed_assessment_headers')) {
-            $q = $this->pdo->query(
-                "SELECT DATE(created_at) AS day, COUNT(*) AS total
-                 FROM managed_assessment_headers
-                 WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-                 GROUP BY DATE(created_at)"
+        if ($this->hasTable('billing')) {
+            $notBulkParts = [];
+            if ($this->hasTable('ready_billing_assignments')) {
+                $notBulkParts[] = "NOT EXISTS (SELECT 1 FROM ready_billing_assignments rba WHERE rba.billing_id = b.billing_id AND rba.status = 'Billed')";
+            }
+            if ($this->hasTable('billing_run_assignments')) {
+                $notBulkParts[] = "NOT EXISTS (SELECT 1 FROM billing_run_assignments bra WHERE bra.billing_id = b.billing_id AND bra.status IN ('Added','PartiallyAdded'))";
+            }
+            $notBulkSql = $notBulkParts !== [] ? (' AND ' . implode(' AND ', $notBulkParts)) : '';
+            if ($termId !== null) {
+                $termSql = '(b.academic_term_id = ? OR (b.academic_term_id IS NULL AND b.academic_year = ? AND b.semester = ?))';
+                $termParams = [$termId, $scope[0], $scope[1]];
+            } else {
+                $termSql = '(b.academic_year = ? AND b.semester = ?)';
+                $termParams = [$scope[0], $scope[1]];
+            }
+            $q = $this->pdo->prepare(
+                "SELECT DATE(b.created_at) AS day, COUNT(*) AS total
+                 FROM billing b
+                 WHERE b.billing_type IN ('Assessment','Enrollment')
+                   AND {$termSql}
+                   AND b.created_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+                   {$notBulkSql}
+                 GROUP BY DATE(b.created_at)"
             );
+            $q->execute($termParams);
             foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                $totalMap[(string) $row['day']] = (int) $row['total'];
+                $indivMap[(string) $row['day']] = (int) $row['total'];
             }
         }
 
-        if ($this->hasTable('ready_billing_assignments')) {
-            $q = $this->pdo->query(
-                "SELECT DATE(updated_at) AS day, COUNT(*) AS total
-                 FROM ready_billing_assignments
-                 WHERE status = 'Billed' AND updated_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-                 GROUP BY DATE(updated_at)"
+        if ($termId !== null && $this->hasTable('ready_billing_assignments') && $this->hasTable('ready_billing_runs')) {
+            $q = $this->pdo->prepare(
+                "SELECT DATE(a.updated_at) AS day, COUNT(*) AS total
+                 FROM ready_billing_assignments a
+                 INNER JOIN ready_billing_runs r ON r.run_id = a.run_id
+                 WHERE r.academic_term_id = ?
+                   AND a.status = 'Billed'
+                   AND a.updated_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+                 GROUP BY DATE(a.updated_at)"
             );
+            $q->execute([$termId]);
             foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $day = (string) $row['day'];
                 $bulkMap[$day] = ($bulkMap[$day] ?? 0) + (int) $row['total'];
             }
         }
 
-        if ($this->hasTable('billing_run_assignments')) {
-            $q = $this->pdo->query(
-                "SELECT DATE(updated_at) AS day, COUNT(*) AS total
-                 FROM billing_run_assignments
-                 WHERE status IN ('Added','PartiallyAdded') AND updated_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
-                 GROUP BY DATE(updated_at)"
+        if ($this->hasTable('billing_run_assignments') && $this->hasTable('billing_runs')) {
+            $q = $this->pdo->prepare(
+                "SELECT DATE(a.updated_at) AS day, COUNT(*) AS total
+                 FROM billing_run_assignments a
+                 INNER JOIN billing_runs r ON r.run_id = a.run_id
+                 WHERE r.academic_year = ? AND r.semester = ?
+                   AND a.status IN ('Added','PartiallyAdded')
+                   AND a.updated_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+                 GROUP BY DATE(a.updated_at)"
             );
+            $q->execute($scope);
             foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $day = (string) $row['day'];
                 $bulkMap[$day] = ($bulkMap[$day] ?? 0) + (int) $row['total'];
@@ -264,8 +379,7 @@ final class AccountingOfficerDashboardService
             $day = date('Y-m-d', $ts);
             $labels[] = date('D', $ts) . ' · ' . date('M j', $ts);
             $bCnt = $bulkMap[$day] ?? 0;
-            $mCnt = $totalMap[$day] ?? 0;
-            $iCnt = $mCnt >= $bCnt ? ($mCnt - $bCnt) : $mCnt;
+            $iCnt = $indivMap[$day] ?? 0;
             $bulk[] = $bCnt;
             $individual[] = $iCnt;
             $values[] = $bCnt + $iCnt;
@@ -305,6 +419,7 @@ final class AccountingOfficerDashboardService
                     'student_count' => (int) $r['student_count'],
                     'failed_count' => (int) $r['failed_count'],
                     'status' => (string) $r['status'],
+                    'canonical_status' => $this->canonicalBulkStatus((string) $r['status']),
                 ];
             }
         }
@@ -343,6 +458,7 @@ final class AccountingOfficerDashboardService
                     'student_count' => (int) ($row['assignment_count'] ?: $row['projected_student_count']),
                     'failed_count' => (int) ($row['failed_count'] ?? 0),
                     'status' => (string) $row['status'],
+                    'canonical_status' => $this->canonicalBulkStatus((string) $row['status']),
                 ];
             }
         }
@@ -454,9 +570,8 @@ final class AccountingOfficerDashboardService
             $review += (int) $q->fetchColumn();
         }
 
-        $pendingConcerns = $this->hasTable('payment_concerns')
-            ? (int) $this->pdo->query("SELECT COUNT(*) FROM payment_concerns WHERE verification_status IN ('Pending','On Hold')")->fetchColumn()
-            : 0;
+        $concernCounts = $this->countOpenConcerns();
+        $pendingConcerns = $concernCounts['open'];
 
         $unmatchedAub = $this->hasTable('bank_statement_rows')
             ? (int) $this->pdo->query("SELECT COUNT(*) FROM bank_statement_rows WHERE status NOT IN ('Matched','Not Applicable','Ignored')")->fetchColumn()
@@ -464,13 +579,15 @@ final class AccountingOfficerDashboardService
 
         $items = [];
         foreach ($workQueue as $run) {
+            $canonStatus = $this->canonicalBulkStatus((string) $run['status']);
             if (in_array($run['status'], ['Failed', 'POSTING_FAILED', 'CompletedWithExceptions', 'RETURNED_FOR_CORRECTION'], true)) {
                 $items[] = [
                     'tone' => 'error',
-                    'title' => $run['run_code'] . ': ' . ($run['failed_count'] > 0 ? $run['failed_count'] . ' Student Exception(s)' : str_replace('_', ' ', $run['status'])),
+                    'title' => $run['run_code'] . ': ' . ($run['failed_count'] > 0 ? $run['failed_count'] . ' Student Exception(s)' : str_replace('_', ' ', $canonStatus)),
                     'subtitle' => $run['cohort_label'] . ' · ' . number_format((int) $run['student_count']) . ' student(s)',
                     'target' => 'bulk',
                     'run_id' => $run['run_id'],
+                    'bulk_status' => $canonStatus,
                 ];
             } elseif (in_array($run['status'], ['Draft', 'DRAFT', 'SUBMITTED', 'RESUBMITTED'], true)) {
                 $items[] = [
@@ -479,6 +596,7 @@ final class AccountingOfficerDashboardService
                     'subtitle' => $run['cohort_label'] . ' · ' . number_format((int) $run['student_count']) . ' student(s) staged',
                     'target' => 'bulk',
                     'run_id' => $run['run_id'],
+                    'bulk_status' => $canonStatus,
                 ];
             }
         }

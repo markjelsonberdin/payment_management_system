@@ -142,12 +142,13 @@ try {
         creditApiJson(405, ['ok' => false, 'code' => 'METHOD_NOT_ALLOWED', 'error' => 'Method not allowed.']);
     }
 
-    requireCsrf();
     $rawBody = (string) file_get_contents('php://input');
     $input = json_decode($rawBody, true);
     if (!is_array($input)) {
         $input = $_POST;
     }
+    $csrf = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($input['csrf_token'] ?? ''));
+    requireCsrf($csrf);
     $action = trim((string) ($input['action'] ?? ''));
     $notifier = new PaymentNotificationService($pdo);
 
@@ -266,8 +267,8 @@ try {
                     ? 'Approved & Posted'
                     : ($data['status'] === 'Approved' ? 'Approved (Ready for Payout)' : 'Rejected');
                 $notifier->notifyStaffWorkflowDecision(
-                    "staff-credit-decision:{$reqId}:{$data['status']}",
                     $requesterId,
+                    "staff-credit-decision:{$reqId}:{$data['status']}",
                     "{$label} #{$reqId} {$statusWord}",
                     sprintf(
                         'Accounting Manager marked %s #%d for %s (PHP %s) as %s. Remarks: %s',
@@ -304,8 +305,8 @@ try {
             $approverId = (int) ($data['reviewed_by'] ?? 0);
             if ($approverId > 0) {
                 $notifier->notifyStaffWorkflowDecision(
-                    "mgr-credit-refund-exec:{$reqId}",
                     $approverId,
+                    "mgr-credit-refund-exec:{$reqId}",
                     "Credit Refund #{$reqId} Executed",
                     sprintf(
                         '%s executed approved PHP %s cash refund for %s (%s). Disbursement ref: %s.',

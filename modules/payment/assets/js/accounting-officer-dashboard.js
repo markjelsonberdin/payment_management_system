@@ -9,11 +9,22 @@ document.addEventListener('DOMContentLoaded', () => {
   const updatedEl = document.getElementById('officerDashboardUpdated');
 
   const charts = {};
+  let hasInitializedScope = false;
+  let lastDashboardData = null;
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
   const numFmt = (n) => Number(n || 0).toLocaleString('en-PH');
   const billingUrl = (params) => `${app.dataset.billingUrl}?${new URLSearchParams(params)}`;
+  const formatSemesterLabel = (sem) => (sem === 'Summer' ? 'Summer Term' : `${sem || '1st'} Semester`);
+  const canonicalBulkStatus = (status) => {
+    const s = String(status || '').trim();
+    if (s === 'Approved') return 'APPROVED_PENDING_POSTING';
+    if (s === 'Failed' || s === 'CompletedWithExceptions') return 'POSTING_FAILED';
+    if (s === 'Draft' || s === 'Running') return 'DRAFT';
+    if (s === 'Completed') return 'POSTED';
+    return s;
+  };
   const dateTime = (v) => {
     if (!v) return '—';
     const d = new Date(String(v).replace(' ', 'T'));
@@ -131,8 +142,8 @@ document.addEventListener('DOMContentLoaded', () => {
         event.preventDefault();
         const key = link.dataset.kpi;
         if (key === 'individual') location.href = billingUrl({ tab: 'individual' });
-        if (key === 'approved') location.href = billingUrl({ tab: 'bulk', bulk_status: 'Approved' });
-        if (key === 'action') location.href = billingUrl({ tab: 'bulk', bulk_status: 'Running,CompletedWithExceptions' });
+        if (key === 'approved') location.href = billingUrl({ tab: 'bulk', bulk_status: 'APPROVED_PENDING_POSTING' });
+        if (key === 'action') location.href = billingUrl({ tab: 'bulk', bulk_status: 'POSTING_FAILED,RETURNED_FOR_CORRECTION' });
         if (key === 'concerns') location.href = app.dataset.concernsUrl;
       });
     });
@@ -156,6 +167,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     empty.classList.add('d-none');
     wrap.classList.remove('d-none');
+
+    const rootStyles = window.getComputedStyle(app);
+    const tickColor = rootStyles.getPropertyValue('--ap-ink-muted').trim() || '#667085';
+    const gridColor = rootStyles.getPropertyValue('--ap-border').trim() || 'rgba(197, 197, 211, 0.35)';
 
     makeChart('assessmentTrendChart', {
       type: 'bar',
@@ -192,14 +207,14 @@ document.addEventListener('DOMContentLoaded', () => {
           x: {
             stacked: true,
             grid: { display: false },
-            ticks: { color: '#444651', font: { size: 11, weight: '600' } },
+            ticks: { color: tickColor, font: { size: 11, weight: '600' } },
           },
           y: {
             stacked: true,
             beginAtZero: true,
             border: { display: false },
-            grid: { color: 'rgba(197, 197, 211, 0.35)' },
-            ticks: { precision: 0, color: '#757682', font: { size: 11 } },
+            grid: { color: gridColor },
+            ticks: { precision: 0, color: tickColor, font: { size: 11 } },
           },
         },
       },
@@ -276,7 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     tbody.innerHTML = rows.map((run) => {
       const m = statusPillMeta(run);
-      const href = billingUrl({ tab: 'bulk', run_id: run.run_id, bulk_status: run.status });
+      const href = billingUrl({ tab: 'bulk', run_id: run.run_id });
       const semShort = run.semester === 'Summer' ? 'Summer' : `${run.semester} Sem`;
       return `
         <tr>
@@ -292,7 +307,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     mobileHost.innerHTML = rows.map((run) => {
       const m = statusPillMeta(run);
-      const href = billingUrl({ tab: 'bulk', run_id: run.run_id, bulk_status: run.status });
+      const href = billingUrl({ tab: 'bulk', run_id: run.run_id });
       const semShort = run.semester === 'Summer' ? 'Summer' : `${run.semester} Sem`;
       return `
         <div class="ap-mobile-row">
@@ -328,6 +343,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (item.target === 'concerns') href = app.dataset.concernsUrl;
       else if (item.target === 'aub') href = app.dataset.aubUrl;
       else if (item.run_id) href = billingUrl({ tab: 'bulk', run_id: item.run_id });
+      else if (item.bulk_status) href = billingUrl({ tab: 'bulk', bulk_status: canonicalBulkStatus(item.bulk_status) });
 
       return `
         <a class="ap-notice ${isErr ? 'ap-notice--error' : 'ap-notice--info'}" href="${esc(href)}">
@@ -401,10 +417,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     try {
       const params = new URLSearchParams();
-      if (yearSelect.value) params.set('academic_year', yearSelect.value);
-      if (semSelect.value) params.set('semester', semSelect.value);
+      if (hasInitializedScope) {
+        if (yearSelect.value) params.set('academic_year', yearSelect.value);
+        if (semSelect.value) params.set('semester', semSelect.value);
+      }
 
-      const response = await fetch(`${app.dataset.api}?${params.toString()}`, { credentials: 'same-origin' });
+      const query = params.toString();
+      const response = await fetch(query ? `${app.dataset.api}?${query}` : app.dataset.api, { credentials: 'same-origin' });
       const data = await response.json();
       if (!response.ok || !data.ok) {
         throw new Error('Operational dashboard could not be loaded.');
@@ -422,9 +441,11 @@ document.addEventListener('DOMContentLoaded', () => {
         yearSelect.innerHTML = uniqueYears
           .map((ay) => `<option value="${esc(ay)}">AY ${esc(ay.replace('-', '–'))}</option>`)
           .join('');
-        yearSelect.value = data.scope.academic_year;
-        semSelect.value = data.scope.semester;
       }
+      yearSelect.value = data.scope.academic_year;
+      semSelect.value = data.scope.semester;
+      hasInitializedScope = true;
+      lastDashboardData = data;
 
       renderKpis(data);
       renderTrend(data);
@@ -435,7 +456,7 @@ document.addEventListener('DOMContentLoaded', () => {
       renderMySummary(data);
 
       updatedEl.textContent = `Updated ${new Date().toLocaleTimeString('en-PH', { timeStyle: 'short' })}`;
-      stateEl.textContent = `AY ${data.scope.academic_year.replace('-', '–')} · ${data.scope.semester} Semester · Live operational metrics`;
+      stateEl.textContent = `AY ${data.scope.academic_year.replace('-', '–')} · ${formatSemesterLabel(data.scope.semester)} · Live operational metrics`;
       bindQuickActions();
     } catch {
       stateEl.textContent = 'Operational dashboard data could not be loaded.';
@@ -446,6 +467,11 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
   }
+
+  const themeObserver = new MutationObserver(() => {
+    if (lastDashboardData) renderTrend(lastDashboardData);
+  });
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   yearSelect.addEventListener('change', load);
   semSelect.addEventListener('change', load);

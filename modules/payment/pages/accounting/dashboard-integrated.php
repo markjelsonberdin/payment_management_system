@@ -50,6 +50,7 @@ renderBreadcrumbs($breadcrumbs);
             <div>
                 <label class="ap-label-xs" for="officerSemester">Semester</label>
                 <select id="officerSemester" class="form-select ap-select ap-select--compact" name="semester">
+                    <option value="">Active Term (Auto)</option>
                     <option value="1st">1st Semester</option>
                     <option value="2nd">2nd Semester</option>
                     <option value="Summer">Summer Term</option>
@@ -223,5 +224,5 @@ renderBreadcrumbs($breadcrumbs);
     </section>
 </main>
 <script src="<?= htmlspecialchars(BASE_URL . '/assets/vendor/chartjs/chart.umd.min.js', ENT_QUOTES, 'UTF-8') ?>"></script>
-<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-officer-dashboard.js?v=4', ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-officer-dashboard.js?v=5', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

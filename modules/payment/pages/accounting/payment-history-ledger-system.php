@@ -58,7 +58,7 @@ function paymentHistoryStatusClass(string $status): string
 {
     return match ($status) {
         'Verified' => 'bg-success',
-        'Pending' => 'bg-warning text-dark',
+        'Pending' => 'bg-warning',
         'Rejected' => 'bg-danger',
         'Failed', 'Cancelled', 'Expired' => 'bg-secondary',
         default => 'bg-secondary',
@@ -259,7 +259,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
             <div class="card payment-stat-card h-100">
                 <div class="card-body">
                     <p class="payment-stat-card-label">Total Transactions</p>
-                    <h3 class="fw-bolder mb-0 text-dark"><?= $dataLoaded ? number_format($totalTransactions) : 'Unavailable' ?></h3>
+                    <h3 class="fw-bolder mb-0"><?= $dataLoaded ? number_format($totalTransactions) : 'Unavailable' ?></h3>
                     <small class="text-muted">Matching payment records</small>
                 </div>
             </div>
@@ -290,7 +290,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
                 <div class="col-lg-3">
                     <label for="historySearch" class="form-label small fw-bold text-muted mb-1">Search student, OR, or reference</label>
                     <div class="input-group">
-                        <span class="input-group-text bg-white"><i class="ti ti-search text-muted"></i></span>
+                        <span class="input-group-text"><i class="ti ti-search text-muted" aria-hidden="true"></i></span>
                         <input type="text" id="historySearch" name="search" value="<?= htmlspecialchars($filters['search'] ?? '', ENT_QUOTES, 'UTF-8') ?>" class="form-control" placeholder="Name, student no., OR or reference" autocomplete="off">
                     </div>
                 </div>
@@ -332,7 +332,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
         </div>
     </form>
 
-    <?php if ($activeFilterLabels): ?><div class="ph-active-filters mb-3" aria-label="Active filters"><span class="small fw-semibold text-muted">Active filters:</span><?php foreach ($activeFilterLabels as $activeFilter): ?><span class="badge text-bg-light border"><?= htmlspecialchars($activeFilter, ENT_QUOTES, 'UTF-8') ?></span><?php endforeach; ?><a class="small" href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE, ENT_QUOTES, 'UTF-8') ?>">Clear all</a></div><?php endif; ?>
+    <?php if ($activeFilterLabels): ?><div class="ph-active-filters mb-3" aria-label="Active filters"><span class="small fw-semibold text-muted">Active filters:</span><?php foreach ($activeFilterLabels as $activeFilter): ?><span class="mgr-status-pill is-neutral"><?= htmlspecialchars($activeFilter, ENT_QUOTES, 'UTF-8') ?></span><?php endforeach; ?><a class="small" href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE, ENT_QUOTES, 'UTF-8') ?>">Clear all</a></div><?php endif; ?>
     <div id="historyLoadingState" class="small text-muted mb-2 d-none" role="status" aria-live="polite"></div>
 
     <div class="row g-3 align-items-start ph-history-layout">
@@ -348,7 +348,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
             <div class="table-responsive mgr-desktop-table">
                 <table class="table table-hover table-sm align-middle mb-0 text-nowrap" id="historyTable">
                     <caption class="visually-hidden">Payment transactions matching the active filters</caption>
-                    <thead class="bg-light text-uppercase text-secondary">
+                    <thead class="text-uppercase text-secondary">
                         <tr>
                             <?php
                             $headersBeforeFee = [
@@ -366,15 +366,15 @@ $toRow = min($offset + count($paymentList), $totalRows);
                             <?php foreach ($headersBeforeFee as $key => [$label, $extraClass]): ?>
                                 <?php
                                 $nextDir = ($sort === $key && $dir === 'ASC') ? 'DESC' : 'ASC';
-                                $icon = 'fa-sort';
+                                $icon = 'ti-arrows-sort';
                                 if ($sort === $key) {
-                                    $icon = $dir === 'ASC' ? 'fa-sort-up' : 'fa-sort-down';
+                                    $icon = $dir === 'ASC' ? 'ti-sort-ascending' : 'ti-sort-descending';
                                 }
                                 $thClass = trim($extraClass . ($key === 'reference' ? ' ps-4 py-2' : ' py-2'));
                                 ?>
                                 <th class="<?= htmlspecialchars($thClass, ENT_QUOTES, 'UTF-8') ?>" aria-sort="<?= $sort === $key ? ($dir === 'ASC' ? 'ascending' : 'descending') : 'none' ?>">
                                     <a class="text-secondary text-decoration-none" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['sort' => $key, 'dir' => $nextDir, 'page' => 1]), ENT_QUOTES, 'UTF-8') ?>">
-                                        <?= htmlspecialchars($label) ?> <i class="fas <?= $icon ?> ms-1"></i>
+                                        <?= htmlspecialchars($label) ?> <i class="ti <?= $icon ?> ms-1" aria-hidden="true"></i>
                                     </a>
                                 </th>
                             <?php endforeach; ?>
@@ -386,15 +386,15 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                 <?php endif; ?>
                                 <?php
                                 $nextDir = ($sort === $key && $dir === 'ASC') ? 'DESC' : 'ASC';
-                                $icon = 'fa-sort';
+                                $icon = 'ti-arrows-sort';
                                 if ($sort === $key) {
-                                    $icon = $dir === 'ASC' ? 'fa-sort-up' : 'fa-sort-down';
+                                    $icon = $dir === 'ASC' ? 'ti-sort-ascending' : 'ti-sort-descending';
                                 }
                                 $thClass = trim($extraClass . ' py-2');
                                 ?>
                                 <th class="<?= htmlspecialchars($thClass, ENT_QUOTES, 'UTF-8') ?>" aria-sort="<?= $sort === $key ? ($dir === 'ASC' ? 'ascending' : 'descending') : 'none' ?>">
                                     <a class="text-secondary text-decoration-none" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['sort' => $key, 'dir' => $nextDir, 'page' => 1]), ENT_QUOTES, 'UTF-8') ?>">
-                                        <?= htmlspecialchars($label) ?> <i class="fas <?= $icon ?> ms-1"></i>
+                                        <?= htmlspecialchars($label) ?> <i class="ti <?= $icon ?> ms-1" aria-hidden="true"></i>
                                     </a>
                                 </th>
                             <?php endforeach; ?>
@@ -477,22 +477,22 @@ $toRow = min($offset + count($paymentList), $totalRows);
                                     <td>
                                         <span class="pms-pill"><?= htmlspecialchars((string) ($pay['payment_channel'] ?? $pay['payment_method']), ENT_QUOTES, 'UTF-8') ?></span>
                                     </td>
-                                    <td class="payment-table-money text-dark"><?= $amtApplied !== null ? paymentHistoryMoney($amtApplied) : (PaymentMoney::signedCentavosFromDecimal($pay['allocated_amount'] ?? '0.00') > 0 ? '<span class="text-muted" title="Applied to the student balance, but outside official collections">Not counted</span>' : '<span class="text-muted" title="Not posted to the student balance">Not posted</span>') ?></td>
+                                    <td class="payment-table-money"><?= $amtApplied !== null ? paymentHistoryMoney($amtApplied) : (PaymentMoney::signedCentavosFromDecimal($pay['allocated_amount'] ?? '0.00') > 0 ? '<span class="text-muted" title="Applied to the student balance, but outside official collections">Not counted</span>' : '<span class="text-muted" title="Not posted to the student balance">Not posted</span>') ?></td>
                                     <td class="payment-table-money text-muted" title="<?= $procFee === null ? 'Not recorded or not applicable' : 'Processing fee recorded for this payment' ?>"><?= paymentHistoryMoney($procFee) ?></td>
                                     <td class="payment-table-money text-primary" title="<?= $chkTotal === null ? 'No checkout total is recorded for this payment' : 'Recorded payer checkout amount' ?>"><?= paymentHistoryMoney($chkTotal) ?></td>
                                     <td class="text-center">
                                         <?= $statusBadge ?>
                                     </td>
                                     <td>
-                                        <div class="text-dark"><?= !empty($pay['recorded_at']) ? htmlspecialchars(date('M d, Y', strtotime($pay['recorded_at'])), ENT_QUOTES, 'UTF-8') : '—' ?></div>
+                                        <div class="fw-medium"><?= !empty($pay['recorded_at']) ? htmlspecialchars(date('M d, Y', strtotime($pay['recorded_at'])), ENT_QUOTES, 'UTF-8') : '—' ?></div>
                                         <small class="text-muted"><?= !empty($pay['recorded_at']) ? date('h:i A', strtotime($pay['recorded_at'])) : '' ?></small>
                                     </td>
                                     <td class="text-end pe-4"><div class="payment-table-actions">
                                         <?php if ($cashierHistoryMode && ($pay['transaction_type'] ?? '') === 'Walk-in' && strtolower((string) ($pay['payment_channel'] ?? '')) === 'cash' && ($pay['payment_status'] ?? '') === 'Verified'): ?>
-                                            <a class="btn btn-sm btn-light text-success border shadow-sm text-nowrap" target="_blank" rel="noopener noreferrer" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/cashier/print-receipt.php?payment_id=' . (int) $pay['payment_id']) ?>"><i class="ti ti-printer me-1"></i>Receipt</a>
+                                            <a class="btn btn-sm btn-outline-success text-nowrap" target="_blank" rel="noopener noreferrer" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/cashier/print-receipt.php?payment_id=' . (int) $pay['payment_id']) ?>"><i class="ti ti-printer me-1" aria-hidden="true"></i>Receipt</a>
                                         <?php endif; ?>
                                         <button type="button"
-                                            class="btn btn-sm btn-light text-primary border shadow-sm js-view-ledger text-nowrap"
+                                            class="btn btn-sm btn-outline-primary js-view-ledger text-nowrap"
                                             aria-label="View payment details for <?= htmlspecialchars((string) ($pay['full_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?>, reference <?= htmlspecialchars((string) ($pay['reference_number'] ?? 'unavailable'), ENT_QUOTES, 'UTF-8') ?>"
                                             aria-controls="ledgerDetailPanel" aria-expanded="false"
                                             data-ledger="<?= htmlspecialchars(json_encode($modalPayload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8') ?>">
@@ -516,8 +516,8 @@ $toRow = min($offset + count($paymentList), $totalRows);
                             <tr>
                                 <td colspan="9" class="text-center py-5 text-muted">
                                     <div class="py-4">
-                                        <i class="ti ti-receipt fa-3x mb-3 text-secondary opacity-50"></i>
-                                        <h5 class="fw-bold text-dark">No payment history found</h5>
+                                        <i class="ti ti-receipt fs-1 mb-3 text-secondary opacity-50" aria-hidden="true"></i>
+                                        <h5 class="fw-bold">No payment history found</h5>
                                         <p class="text-muted mb-3">Try adjusting your search term, payment channel, status, or date range.</p>
                                         <?php if (!empty($filters['search']) || !empty($filters['status']) || !empty($filters['channel']) || !empty($filters['date_range'])): ?>
                                             <a href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-sm btn-outline-primary fw-semibold">
@@ -557,9 +557,9 @@ $toRow = min($offset + count($paymentList), $totalRows);
                 <?php endif; ?>
             </div>
         </div>
-            <div class="card-footer bg-white border-top py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="card-footer border-top py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div class="text-muted small">
-                    Showing <span class="fw-bold text-dark"><?= number_format($fromRow) ?></span>–<span class="fw-bold text-dark"><?= number_format($toRow) ?></span> of <span class="fw-bold text-dark"><?= number_format($totalRows) ?></span> entries
+                    Showing <span class="fw-bold"><?= number_format($fromRow) ?></span>–<span class="fw-bold"><?= number_format($toRow) ?></span> of <span class="fw-bold"><?= number_format($totalRows) ?></span> entries
                 </div>
                 <?php if ($totalPages > 1): ?>
                 <nav class="payment-pagination" aria-label="Payment history pages">
@@ -599,7 +599,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
     </div>
     <aside class="col-12 col-xl-4 ph-detail-panel d-none" id="ledgerDetailPanel" aria-labelledby="ledgerDetailTitle" aria-hidden="true" tabindex="-1">
         <div class="card border-0 shadow-sm ph-detail-card">
-            <div class="card-header bg-white d-flex align-items-start justify-content-between gap-2">
+            <div class="card-header d-flex align-items-start justify-content-between gap-2">
                 <div><h2 class="h5 mb-1" id="ledgerDetailTitle">Transaction &amp; Ledger Details</h2><p class="small text-muted mb-0" id="ledgerDetailReference">Select a payment to view its details.</p></div>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="ledgerDetailClose" aria-label="Close payment details"><i class="ti ti-x" aria-hidden="true"></i></button>
             </div>

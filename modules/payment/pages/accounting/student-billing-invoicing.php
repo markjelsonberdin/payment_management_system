@@ -375,6 +375,6 @@ renderBreadcrumbs($breadcrumbs);
 </section>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=4"></script>
-<?php if ($canCreditRequest): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/officer-student-credits.js?v=1"></script><?php endif; ?>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=5"></script>
+<?php if ($canCreditRequest): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/officer-student-credits.js?v=2"></script><?php endif; ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

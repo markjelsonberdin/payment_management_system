@@ -27,6 +27,29 @@
     const tabBtn = document.getElementById('btnTabStudentCredits');
 
     let loadedOnce = false;
+    let pendingIdempotencyKey = null;
+    let pendingIdempotencySignature = '';
+
+    function generateIdempotencyKey(studentId, billingItemId) {
+        const rand = (window.crypto && typeof window.crypto.randomUUID === 'function')
+            ? window.crypto.randomUUID()
+            : (String(Math.floor(Math.random() * 1e9)) + '-' + String(Math.floor(Math.random() * 1e9)));
+        return 'off-credit-' + studentId + '-' + billingItemId + '-' + rand;
+    }
+
+    function resolveIdempotencyKey(studentId, billingId, billingItemId, amount, referenceNumber, reason) {
+        const signature = [studentId, billingId, billingItemId, amount, referenceNumber, reason].join('|');
+        if (!pendingIdempotencyKey || pendingIdempotencySignature !== signature) {
+            pendingIdempotencySignature = signature;
+            pendingIdempotencyKey = generateIdempotencyKey(studentId, billingItemId);
+        }
+        return pendingIdempotencyKey;
+    }
+
+    function resetIdempotencyKey() {
+        pendingIdempotencyKey = null;
+        pendingIdempotencySignature = '';
+    }
 
     function esc(value) {
         return String(value ?? '').replace(/[&<>"']/g, function (c) {
@@ -111,6 +134,7 @@
                 submitBtn.disabled = false;
             }
             form.classList.remove('d-none');
+            resetIdempotencyKey();
         } catch (err) {
             notify('error', 'Lookup Failed', err.message || 'Unable to load student credit summary.');
         }
@@ -168,6 +192,14 @@
         searchStudents();
     });
 
+    [itemSelect, amountInput, refInput, reasonInput].forEach(function (el) {
+        if (!el) {
+            return;
+        }
+        el.addEventListener('input', resetIdempotencyKey);
+        el.addEventListener('change', resetIdempotencyKey);
+    });
+
     form?.addEventListener('submit', async function (e) {
         e.preventDefault();
         const studentId = Number(studentIdInput.value || 0);
@@ -193,7 +225,7 @@
             ? await popup.confirm({
                 title: 'Submit Credit Application',
                 message: 'Submit request to apply ' + fmtPeso(amount) + ' Student Credit toward the selected unpaid fee? Accounting Manager approval is required before posting.',
-                confirmText: 'Submit to Manager',
+                actionLabel: 'Submit to Manager',
                 tone: 'primary',
             })
             : true;
@@ -201,6 +233,7 @@
             return;
         }
 
+        const idempotencyKey = resolveIdempotencyKey(studentId, billingId, billingItemId, amount, referenceNumber, reason);
         submitBtn.disabled = true;
         try {
             const res = await fetch(apiUrl, {
@@ -215,13 +248,14 @@
                     amount: amount,
                     reference_number: referenceNumber,
                     reason: reason,
-                    idempotency_key: 'off-credit-' + studentId + '-' + billingItemId + '-' + Date.now(),
+                    idempotency_key: idempotencyKey,
                 }),
             });
             const json = await res.json();
             if (!res.ok || !json.ok) {
                 throw new Error(json.error || 'Submission failed.');
             }
+            resetIdempotencyKey();
             notify('success', 'Request Submitted', 'Credit Application #' + json.request.request_id + ' sent to Accounting Manager for approval.');
             amountInput.value = '';
             refInput.value = '';

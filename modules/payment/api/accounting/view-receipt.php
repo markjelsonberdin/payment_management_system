@@ -46,10 +46,19 @@ try {
     
     logActivity('receipt_viewed', 'Opened receipt evidence for concern #' . $concernId, 'payment');
 
+    $isDownload = (($_GET['download'] ?? '') === '1');
+    $safeExt = preg_replace('/[^A-Za-z0-9._-]/', '', (string) ($resolved['extension'] ?? 'bin')) ?? 'bin';
+    $safeExt = ltrim($safeExt, '.');
+    if ($safeExt === '') {
+        $safeExt = 'bin';
+    }
+    $safeFilename = preg_replace('/[^A-Za-z0-9._-]/', '', 'receipt_' . $concernId . '.' . $safeExt) ?? ('receipt_' . $concernId . '.bin');
+    $disposition = $isDownload ? 'attachment' : 'inline';
+
     header('Content-Type: ' . $mimeType);
     header('Content-Length: ' . strlen($resolved['bytes']));
-    // Provide a random or generic filename to hide actual DB path just in case
-    header('Content-Disposition: inline; filename="receipt_' . $concernId . '.' . $resolved['extension'] . '"');
+    // Provide a generic sanitized filename to hide actual DB/storage path
+    header('Content-Disposition: ' . $disposition . '; filename="' . $safeFilename . '"');
     header('X-Content-Type-Options: nosniff');
     header('Cache-Control: private, no-store, max-age=0');
     header('Pragma: no-cache');

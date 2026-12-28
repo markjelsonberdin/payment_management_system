@@ -426,7 +426,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 
     <?php
     $ssRole = getCurrentUserRoleKey();
-    $ssCanVerifyClosing = paymentEffectivePermission($ssRole, 'payment.reconciliation.view');
+    $ssCanVerifyClosing = paymentEffectivePermission($ssRole, 'payment.reconciliation.process');
     $ssTodayPht = (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('Y-m-d');
     ?>
     <section class="pms-panel pms-no-print mt-4" id="schoolSalesReportAndVerificationApp"

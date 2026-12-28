@@ -100,7 +100,7 @@ try{
                             $eventKey,
                             "Bulk Billing Run #{$runId} {$label}",
                             $remarksText,
-                            '/modules/payment/pages/accounting/student-billing-invoicing.php'
+                            "/modules/payment/pages/accounting/student-billing-invoicing.php?tab=bulk&run_id={$runId}"
                         );
                     }
                 }

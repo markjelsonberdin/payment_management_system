@@ -118,10 +118,17 @@ try {
                 );
             } elseif (in_array($action, ['decide', 'post_adjustment'], true) && $reqId > 0) {
                 $officerId = (int)($data['requested_by'] ?? 0);
-                if ($officerId <= 0) {
-                    $qOfficer = $pdo->prepare('SELECT requested_by FROM billing_correction_requests WHERE correction_request_id = ? LIMIT 1');
+                $billingId = (int)($data['billing_id'] ?? 0);
+                if ($officerId <= 0 || $billingId <= 0) {
+                    $qOfficer = $pdo->prepare('SELECT requested_by, billing_id FROM billing_correction_requests WHERE correction_request_id = ? LIMIT 1');
                     $qOfficer->execute([$reqId]);
-                    $officerId = (int)$qOfficer->fetchColumn();
+                    $reqMeta = $qOfficer->fetch(PDO::FETCH_ASSOC) ?: [];
+                    if ($officerId <= 0) {
+                        $officerId = (int)($reqMeta['requested_by'] ?? 0);
+                    }
+                    if ($billingId <= 0) {
+                        $billingId = (int)($reqMeta['billing_id'] ?? 0);
+                    }
                 }
                 if ($officerId > 0) {
                     $status = (string)($data['status'] ?? '');
@@ -144,12 +151,15 @@ try {
                             $decisionReason = "Billing Correction #{$reqId} status updated to {$decision}.";
                         }
                     }
+                    $targetUrl = $billingId > 0
+                        ? "/modules/payment/pages/accounting/view-soa.php?id={$billingId}"
+                        : '/modules/payment/pages/accounting/student-billing-invoicing.php';
                     $notifier->notifyStaffWorkflowDecision(
                         $officerId,
                         "off-corr-decision:{$reqId}:{$decision}",
                         "Billing Correction #{$reqId} {$decision}",
                         $decisionReason,
-                        '/modules/payment/pages/accounting/student-billing-invoicing.php'
+                        $targetUrl
                     );
                 }
             }

@@ -3,7 +3,7 @@ declare(strict_types=1);
 /**
  * SS-BR-11: School Sales Daily Cash Closing & Independent Reconciliation API.
  * - Cashier (payment.school_sales): open_shift, submit_closing
- * - Accounting Officer (payment.reconciliation.view): verify_closing (verify or escalate discrepancy)
+ * - Accounting Officer (payment.reconciliation.process): verify_closing (verify or escalate discrepancy)
  * - Accounting Manager (cashier.void.approve): resolve_discrepancy
  */
 require_once __DIR__ . '/../../../../config/config.php';
@@ -63,7 +63,7 @@ try {
         smsLogAccessDenied('School Sales Cashier closing action denied: ' . $action);
         ssCloseRespond(['ok' => false, 'error' => 'FORBIDDEN', 'message' => 'Cashier School Sales permission required.'], 403);
     }
-    if ($action === 'verify_closing' && !paymentEffectivePermission($role, 'payment.reconciliation.view')) {
+    if ($action === 'verify_closing' && !paymentEffectivePermission($role, 'payment.reconciliation.process')) {
         smsLogAccessDenied('School Sales Officer verification denied');
         ssCloseRespond(['ok' => false, 'error' => 'FORBIDDEN', 'message' => 'Accounting Officer reconciliation verification permission required.'], 403);
     }

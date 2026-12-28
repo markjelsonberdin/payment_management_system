@@ -1,9 +1,23 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/PaymentMoney.php';
 require_once __DIR__.'/AccountingReportingService.php';
 final class AccountingReportingPageService {
  private AccountingReportingService $service;
  public function __construct(private PDO $pdo){$this->service=new AccountingReportingService($pdo);}
+ private function nullableCentavos(mixed $value):?int
+ {
+  if($value===null||$value===''){return null;}
+  if($value instanceof PaymentMoney||is_int($value)||is_string($value)){
+   try{return PaymentMoney::signedCentavosFromDecimal($value);}catch(Throwable){return null;}
+  }
+  if(is_float($value)){
+   if(!is_finite($value)){return null;}
+   return PaymentMoney::signedCentavosFromDecimal(sprintf('%.2F',$value));
+  }
+  return null;
+ }
+ private function centavos(mixed $value):int{return $this->nullableCentavos($value)??0;}
  public function load(array $input):array{return $this->loadForDashboard($input);}
  public function loadForDashboard(array $input):array
  {
@@ -64,15 +78,15 @@ final class AccountingReportingPageService {
   $r=$f['range'];
   try{
    $params=[];[$join,$where]=$this->allocationScope($f,$r['start_at'],$r['end_exclusive'],$params);
-   $bankEvidence="EXISTS (SELECT 1 FROM bank_statement_rows bsr JOIN bank_statements bs ON bs.id=bsr.statement_id WHERE bsr.status='Matched' AND bsr.matched_payment_id=p.payment_id AND bs.source_bank='AUB' AND bs.status='Processed')";
+   $bankEvidence="EXISTS (SELECT 1 FROM bank_statement_rows bsr JOIN bank_statements bs ON bs.id=bsr.statement_id WHERE bsr.status='Matched' AND bsr.matched_payment_id=p.payment_id AND bs.source_bank='AUB' AND bs.status IN ('Processed','In Progress','Completed','Reopened'))";
    $sql="SELECT CASE
      WHEN p.transaction_type='Walk-in' AND p.payment_method='Walk-in' AND p.payment_channel='Cash' AND p.verified_by IS NOT NULL THEN 'Cash'
      WHEN p.transaction_type='Online' AND p.payment_method='Online' AND p.payment_channel='QRPh' AND p.gateway_environment='live' THEN 'QR Ph'
      WHEN p.transaction_type='Payment Concern' AND p.payment_method='Bank Transfer' AND p.payment_channel='Bank' AND {$bankEvidence} THEN 'Bank Transfer'
      ELSE 'Unclassified' END label,COALESCE(SUM(pa.allocated_amount),0) total
      {$join} {$where} GROUP BY label";
-   $q=$this->pdo->prepare($sql);$q->execute($params);$map=[];foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row)$map[$row['label']]=(float)$row['total'];
-   $d['payment_methods']=[];foreach(['Cash','QR Ph','Bank Transfer','Unclassified'] as $label)$d['payment_methods'][]=['label'=>$label,'total'=>$map[$label]??0.0];
+   $q=$this->pdo->prepare($sql);$q->execute($params);$map=[];foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row)$map[$row['label']]=$this->centavos($row['total']??'0.00');
+   $d['payment_methods']=[];foreach(['Cash','QR Ph','Bank Transfer','Unclassified'] as $label)$d['payment_methods'][]=['label'=>$label,'total'=>PaymentMoney::signedCentavosToDecimalString($map[$label]??0)];
    $d['section_status']['payment_methods']='ok';
    if(($map['Unclassified']??0)>0)$d['integrity_warnings'][]='Some eligible allocation amounts have missing or conflicting payment-method evidence and are shown as Unclassified.';
   }catch(Throwable $e){$d['payment_methods']=[];$d['section_status']['payment_methods']='error';}
@@ -100,31 +114,52 @@ final class AccountingReportingPageService {
    $sql="SELECT COALESCE(NULLIF(csi.category_name_snapshot,''),'Unmapped') label,SUM(GREATEST(csi.line_total-COALESCE(r.refunded_line_total,0),0)) total,SUM(GREATEST(csi.quantity-CASE WHEN r.cash_sale_line_reversal_id IS NULL THEN 0 ELSE r.quantity_snapshot END,0)) units
      FROM cash_sales cs JOIN cash_sale_items csi ON csi.cash_sale_id=cs.cash_sale_id LEFT JOIN cash_sale_line_reversals r ON r.original_cash_sale_line_id=csi.cash_sale_line_id
      WHERE cs.sale_status='Completed' AND cs.sold_at>=? AND cs.sold_at<? GROUP BY COALESCE(NULLIF(csi.category_name_snapshot,''),'Unmapped') ORDER BY total DESC";
-   $q=$this->pdo->prepare($sql);$q->execute([$start,$end]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);$d['school_sales']['categories']=array_map(static fn(array $row):array=>['label'=>(string)$row['label'],'total'=>(float)$row['total'],'units'=>(int)$row['units']],$rows);$d['school_sales']['total']=array_sum(array_column($d['school_sales']['categories'],'total'));$d['school_sales']['units']=array_sum(array_column($d['school_sales']['categories'],'units'));$d['section_status']['school_sales']=$rows?'ok':'no_data';
+   $q=$this->pdo->prepare($sql);$q->execute([$start,$end]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+   $totalSalesCentavos=0;
+   $d['school_sales']['categories']=array_map(function(array $row) use (&$totalSalesCentavos):array{
+    $lineC=$this->centavos($row['total']??'0.00');
+    $totalSalesCentavos+=$lineC;
+    return['label'=>(string)$row['label'],'total'=>PaymentMoney::signedCentavosToDecimalString($lineC),'units'=>(int)$row['units']];
+   },$rows);
+   $d['school_sales']['total']=PaymentMoney::signedCentavosToDecimalString($totalSalesCentavos);
+   $d['school_sales']['units']=array_sum(array_column($d['school_sales']['categories'],'units'));
+   $d['section_status']['school_sales']=$rows?'ok':'no_data';
   }catch(Throwable $e){$d['school_sales']['categories']=[];$d['school_sales']['total']=null;$d['school_sales']['units']=null;$d['section_status']['school_sales']='unavailable';$d['school_sales']['disclosure']='School sales are unavailable because the required sale or reversal records are not available in this database.';}
  }
  private function addReconciliation(array &$d):void
  {
-  $total=(float)($d['kpis']['official_academic_collections']??0);$categoryTotal=array_sum(array_map(static fn(array $row):float=>(float)($row['total']??0),$d['fee_categories']??[]));$methodTotal=array_sum(array_map(static fn(array $row):float=>(float)($row['total']??0),$d['payment_methods']??[]));
-  $categoryOk=($d['section_status']['fee_categories']??'')!=='error'&&abs($total-$categoryTotal)<0.01;$methodOk=($d['section_status']['payment_methods']??'')!=='error'&&abs($total-$methodTotal)<0.01;$d['reconciliation']=['collections_total'=>$total,'category_total'=>$categoryTotal,'payment_method_total'=>$methodTotal,'categories_match'=>$categoryOk,'payment_methods_match'=>$methodOk,'status'=>$categoryOk&&$methodOk?'matched':'discrepancy'];
+  $totalC=$this->centavos($d['kpis']['official_academic_collections']??'0.00');
+  $categoryTotalC=0;
+  foreach($d['fee_categories']??[] as $row){$categoryTotalC+=$this->centavos($row['total']??'0.00');}
+  $methodTotalC=0;
+  foreach($d['payment_methods']??[] as $row){$methodTotalC+=$this->centavos($row['total']??'0.00');}
+  $categoryOk=($d['section_status']['fee_categories']??'')!=='error'&&$totalC===$categoryTotalC;
+  $methodOk=($d['section_status']['payment_methods']??'')!=='error'&&$totalC===$methodTotalC;
+  $d['reconciliation']=[
+   'collections_total'=>PaymentMoney::signedCentavosToDecimalString($totalC),
+   'category_total'=>PaymentMoney::signedCentavosToDecimalString($categoryTotalC),
+   'payment_method_total'=>PaymentMoney::signedCentavosToDecimalString($methodTotalC),
+   'categories_match'=>$categoryOk,
+   'payment_methods_match'=>$methodOk,
+   'status'=>$categoryOk&&$methodOk?'matched':'discrepancy',
+  ];
   if(!$categoryOk)$d['integrity_warnings'][]='Fee-category allocation totals do not reconcile to Total Collections.';
   if(!$methodOk)$d['integrity_warnings'][]='Payment-method totals, including Unclassified, do not reconcile to Total Collections.';
  }
  private function dashboardMetrics(array &$d):void
  {
-  $total=$d['kpis']['official_academic_collections']??null;
-  $total=is_numeric($total)?(float)$total:null;
+  $totalC=$this->nullableCentavos($d['kpis']['official_academic_collections']??null);
   $d['dashboard_metrics']=['progress'=>['available'=>false,'collected_percentage'=>null,'outstanding_percentage'=>null,'message'=>'Progress is unavailable because the current assessment, term-to-date collections, and current balance are incomplete or do not reconcile.']];
-  $categoryAvailable=($d['section_status']['fee_categories']??'')!=='error'&&$total!==null;
-  if(isset($d['fee_categories'])&&is_array($d['fee_categories'])){foreach($d['fee_categories'] as &$row){$amount=is_numeric($row['total']??null)?(float)$row['total']:null;$row['percentage_of_collections']=$categoryAvailable&&$total>0&&$amount!==null?round($amount/$total*100,1):null;}unset($row);}
-  $methodsAvailable=($d['section_status']['payment_methods']??'')!=='error'&&$total!==null;
-  if(isset($d['payment_methods'])&&is_array($d['payment_methods'])){foreach($d['payment_methods'] as &$row){$amount=is_numeric($row['total']??null)?(float)$row['total']:null;$row['percentage_of_collections']=$methodsAvailable&&$total>0&&$amount!==null?round($amount/$total*100,1):null;}unset($row);}
-  $k=$d['kpis']??[];$assessed=is_numeric($k['net_assessed_amount']??null)?(float)$k['net_assessed_amount']:null;$collected=is_numeric($k['term_to_date_collections']??null)?(float)$k['term_to_date_collections']:null;$outstanding=is_numeric($k['outstanding_balance']??null)?(float)$k['outstanding_balance']:null;
-  $progressAvailable=($d['section_status']['outstanding_balance']??'')==='ok'&&$assessed!==null&&$assessed>0&&$collected!==null&&$outstanding!==null&&abs($assessed-$collected-$outstanding)<0.01;
-  if($progressAvailable){$collectedPercentage=round($collected/$assessed*100,1);$d['dashboard_metrics']['progress']=['available'=>true,'collected_percentage'=>$collectedPercentage,'outstanding_percentage'=>round(100-$collectedPercentage,1),'message'=>null];}
+  $categoryAvailable=($d['section_status']['fee_categories']??'')!=='error'&&$totalC!==null;
+  if(isset($d['fee_categories'])&&is_array($d['fee_categories'])){foreach($d['fee_categories'] as &$row){$amountC=$this->nullableCentavos($row['total']??null);$row['percentage_of_collections']=$categoryAvailable&&$totalC>0&&$amountC!==null?round(($amountC*100)/$totalC,1):null;}unset($row);}
+  $methodsAvailable=($d['section_status']['payment_methods']??'')!=='error'&&$totalC!==null;
+  if(isset($d['payment_methods'])&&is_array($d['payment_methods'])){foreach($d['payment_methods'] as &$row){$amountC=$this->nullableCentavos($row['total']??null);$row['percentage_of_collections']=$methodsAvailable&&$totalC>0&&$amountC!==null?round(($amountC*100)/$totalC,1):null;}unset($row);}
+  $k=$d['kpis']??[];$assessedC=$this->nullableCentavos($k['net_assessed_amount']??null);$collectedC=$this->nullableCentavos($k['term_to_date_collections']??null);$outstandingC=$this->nullableCentavos($k['outstanding_balance']??null);
+  $progressAvailable=($d['section_status']['outstanding_balance']??'')==='ok'&&$assessedC!==null&&$assessedC>0&&$collectedC!==null&&$outstandingC!==null&&($assessedC-$collectedC-$outstandingC)===0;
+  if($progressAvailable){$collectedPercentage=round(($collectedC*100)/$assessedC,1);$d['dashboard_metrics']['progress']=['available'=>true,'collected_percentage'=>$collectedPercentage,'outstanding_percentage'=>round(100-$collectedPercentage,1),'message'=>null];}
  }
  private function trend(array $f):array{$r=$f['range'];$unit=$r['period']==='today'?'hour':($r['period']==='year'?'month':'day');$current=$this->series($f,$r['start_at'],$r['end_exclusive'],$unit);$prior=$r['prior_start']?$this->series($f,$r['prior_start'],$r['prior_end_exclusive'],$unit):['values'=>[],'digital'=>[],'cash'=>[]];return['labels'=>$current['labels'],'current'=>$current['values'],'digital'=>$current['digital'],'cash'=>$current['cash'],'prior'=>$prior['values'],'comparison_label'=>$r['comparison_label']];}
- private function series(array $f,DateTimeImmutable $start,DateTimeImmutable $end,string $unit):array{$p=[$f['academic_year'],$f['semester']];$sql=' FROM payment_allocations pa JOIN payments p ON p.payment_id=pa.payment_id JOIN billing_items bi ON bi.billing_item_id=pa.billing_item_id JOIN billing b ON b.billing_id=bi.billing_id JOIN fees f ON f.fee_id=bi.fee_id WHERE '.PaymentReportingScope::officialCondition('p').' AND b.academic_year=? AND b.semester=?';if($f['payment_channel']){$sql.=' AND p.payment_channel=?';$p[]=$f['payment_channel'];}if($f['payment_method']){$sql.=' AND p.payment_method=?';$p[]=$f['payment_method'];}if($f['search']!==''){$sql.=' AND (p.reference_number LIKE ? OR p.receipt_number LIKE ? OR EXISTS (SELECT 1 FROM students sr WHERE sr.student_id=p.student_id AND (sr.student_number LIKE ? OR sr.full_name LIKE ?)))';$like='%'.$f['search'].'%';array_push($p,$like,$like,$like,$like);}if($f['fee_category']){$sql.=' AND f.category_id=?';$p[]=$f['fee_category'];}$fmt=$unit==='hour'?'%Y-%m-%d %H:00:00':($unit==='month'?'%Y-%m-01 00:00:00':'%Y-%m-%d 00:00:00');$p[]=AccountingReportingPeriod::sql($start);$p[]=AccountingReportingPeriod::sql($end);$q=$this->pdo->prepare("SELECT DATE_FORMAT(p.verified_at,'$fmt') bucket,SUM(pa.allocated_amount) total,SUM(CASE WHEN p.payment_method='Walk-in' OR p.payment_channel='Cash' THEN pa.allocated_amount ELSE 0 END) cash_total,SUM(CASE WHEN p.payment_method='Walk-in' OR p.payment_channel='Cash' THEN 0 ELSE pa.allocated_amount END) digital_total".$sql.' AND p.verified_at>=? AND p.verified_at<? GROUP BY bucket');$q->execute($p);$map=[];foreach($q->fetchAll(PDO::FETCH_ASSOC)as$row)$map[$row['bucket']]=[(float)$row['total'],(float)$row['digital_total'],(float)$row['cash_total']];$cursor=$unit==='hour'?$start->setTime((int)$start->format('H'),0):($unit==='month'?$start->modify('first day of this month')->setTime(0,0):$start->setTime(0,0));$last=$end->modify('-1 microsecond');$last=$unit==='hour'?$last->setTime((int)$last->format('H'),0):($unit==='month'?$last->modify('first day of this month')->setTime(0,0):$last->setTime(0,0));$labels=[];$values=[];$digital=[];$cash=[];while($cursor<=$last){$k=$cursor->format('Y-m-d H:i:s');$labels[]=$cursor->format($unit==='hour'?'g A':($unit==='month'?'M':'M j'));$entry=$map[$k]??[0.0,0.0,0.0];$values[]=$entry[0];$digital[]=$entry[1];$cash[]=$entry[2];$cursor=$cursor->modify('+1 '.$unit);}return['labels'=>$labels,'values'=>$values,'digital'=>$digital,'cash'=>$cash];}
+ private function series(array $f,DateTimeImmutable $start,DateTimeImmutable $end,string $unit):array{$p=[$f['academic_year'],$f['semester']];$sql=' FROM payment_allocations pa JOIN payments p ON p.payment_id=pa.payment_id JOIN billing_items bi ON bi.billing_item_id=pa.billing_item_id JOIN billing b ON b.billing_id=bi.billing_id JOIN fees f ON f.fee_id=bi.fee_id WHERE '.PaymentReportingScope::officialCondition('p').' AND b.academic_year=? AND b.semester=?';if($f['payment_channel']){$sql.=' AND p.payment_channel=?';$p[]=$f['payment_channel'];}if($f['payment_method']){$sql.=' AND p.payment_method=?';$p[]=$f['payment_method'];}if($f['search']!==''){$sql.=' AND (p.reference_number LIKE ? OR p.receipt_number LIKE ? OR EXISTS (SELECT 1 FROM students sr WHERE sr.student_id=p.student_id AND (sr.student_number LIKE ? OR sr.full_name LIKE ?)))';$like='%'.$f['search'].'%';array_push($p,$like,$like,$like,$like);}if($f['fee_category']){$sql.=' AND f.category_id=?';$p[]=$f['fee_category'];}$fmt=$unit==='hour'?'%Y-%m-%d %H:00:00':($unit==='month'?'%Y-%m-01 00:00:00':'%Y-%m-%d 00:00:00');$p[]=AccountingReportingPeriod::sql($start);$p[]=AccountingReportingPeriod::sql($end);$q=$this->pdo->prepare("SELECT DATE_FORMAT(p.verified_at,'$fmt') bucket,SUM(pa.allocated_amount) total,SUM(CASE WHEN p.payment_method='Walk-in' OR p.payment_channel='Cash' THEN pa.allocated_amount ELSE 0 END) cash_total,SUM(CASE WHEN p.payment_method='Walk-in' OR p.payment_channel='Cash' THEN 0 ELSE pa.allocated_amount END) digital_total".$sql.' AND p.verified_at>=? AND p.verified_at<? GROUP BY bucket');$q->execute($p);$map=[];foreach($q->fetchAll(PDO::FETCH_ASSOC)as$row)$map[$row['bucket']]=[PaymentMoney::signedCentavosToDecimalString($this->centavos($row['total']??'0.00')),PaymentMoney::signedCentavosToDecimalString($this->centavos($row['digital_total']??'0.00')),PaymentMoney::signedCentavosToDecimalString($this->centavos($row['cash_total']??'0.00'))];$cursor=$unit==='hour'?$start->setTime((int)$start->format('H'),0):($unit==='month'?$start->modify('first day of this month')->setTime(0,0):$start->setTime(0,0));$last=$end->modify('-1 microsecond');$last=$unit==='hour'?$last->setTime((int)$last->format('H'),0):($unit==='month'?$last->modify('first day of this month')->setTime(0,0):$last->setTime(0,0));$labels=[];$values=[];$digital=[];$cash=[];while($cursor<=$last){$k=$cursor->format('Y-m-d H:i:s');$labels[]=$cursor->format($unit==='hour'?'g A':($unit==='month'?'M':'M j'));$entry=$map[$k]??['0.00','0.00','0.00'];$values[]=$entry[0];$digital[]=$entry[1];$cash[]=$entry[2];$cursor=$cursor->modify('+1 '.$unit);}return['labels'=>$labels,'values'=>$values,'digital'=>$digital,'cash'=>$cash];}
  private function picklists(array &$d):void{try{$years=$this->pdo->query('SELECT DISTINCT YEAR(p.verified_at) report_year FROM payments p JOIN payment_allocations pa ON pa.payment_id=p.payment_id WHERE p.payment_status=\'Verified\' AND p.verified_at IS NOT NULL AND '.PaymentReportingScope::officialCondition('p').' ORDER BY report_year DESC')->fetchAll(PDO::FETCH_COLUMN);$years=array_map('intval',$years);$currentYear=(int)(new DateTimeImmutable('now',new DateTimeZone(AccountingReportingPeriod::TIMEZONE)))->format('Y');if(!in_array($currentYear,$years,true))$years[]=$currentYear;rsort($years,SORT_NUMERIC);$d['filter_options']=['terms'=>$this->pdo->query("SELECT academic_year,semester FROM billing GROUP BY academic_year,semester ORDER BY academic_year DESC,FIELD(semester,'1st','2nd','Summer')")->fetchAll(PDO::FETCH_ASSOC),'channels'=>$this->pdo->query('SELECT DISTINCT payment_channel FROM payments ORDER BY payment_channel')->fetchAll(PDO::FETCH_COLUMN),'methods'=>$this->pdo->query('SELECT DISTINCT payment_method FROM payments WHERE payment_method IS NOT NULL AND payment_method<>\'\' ORDER BY payment_method')->fetchAll(PDO::FETCH_COLUMN),'categories'=>$this->categoryRows(),'report_years'=>$years];foreach($d['filter_options']['categories']as$c)if((int)$c['category_id']===(int)($d['scope']['fee_category']??0))$d['scope']['fee_category_name']=$c['category_name'];$d['section_status']['filter_options']='ok';}catch(Throwable $e){$d['filter_options']=['terms'=>[],'channels'=>[],'methods'=>[],'categories'=>[],'report_years'=>[]];$d['section_status']['filter_options']='error';}}
- private function efficiency(array &$d,array $f):void{$p=[$f['academic_year'],$f['semester'],AccountingReportingPeriod::sql($f['range']['end_exclusive'])];$q=$this->pdo->prepare('SELECT COALESCE(SUM(pa.allocated_amount),0) FROM payment_allocations pa JOIN payments p ON p.payment_id=pa.payment_id JOIN billing_items bi ON bi.billing_item_id=pa.billing_item_id JOIN billing b ON b.billing_id=bi.billing_id WHERE '.PaymentReportingScope::officialCondition('p').' AND b.academic_year=? AND b.semester=? AND p.verified_at<?');$q->execute($p);$n=(float)$q->fetchColumn();$net=$d['kpis']['net_assessed_amount']===null?null:(float)$d['kpis']['net_assessed_amount'];$d['kpis']['term_to_date_collections']=$n;$d['kpis']['collection_efficiency']=$net!==null&&$net>0?$n/$net*100:null;$d['kpis']['efficiency_formula']='Term-to-date eligible allocations ÷ current net assessed amount × 100';$d['kpis']['efficiency_basis']='Current-assessment-based term-to-date indicator; not a historical collection rate.';$d['kpis']['snapshot_note']='Outstanding Balance is the current AY/Semester balance snapshot. Collections use verified_at in the selected date range; efficiency uses term-to-date allocations and current net assessment.';if($net!==null&&$net>0&&$n/$net*100>100)$d['integrity_warnings'][]='Collection Efficiency exceeds 100%.';}
+ private function efficiency(array &$d,array $f):void{$p=[$f['academic_year'],$f['semester'],AccountingReportingPeriod::sql($f['range']['end_exclusive'])];$q=$this->pdo->prepare('SELECT COALESCE(SUM(pa.allocated_amount),0) FROM payment_allocations pa JOIN payments p ON p.payment_id=pa.payment_id JOIN billing_items bi ON bi.billing_item_id=pa.billing_item_id JOIN billing b ON b.billing_id=bi.billing_id WHERE '.PaymentReportingScope::officialCondition('p').' AND b.academic_year=? AND b.semester=? AND p.verified_at<?');$q->execute($p);$nC=$this->centavos($q->fetchColumn()??'0.00');$netC=$this->nullableCentavos($d['kpis']['net_assessed_amount']??null);$d['kpis']['term_to_date_collections']=PaymentMoney::signedCentavosToDecimalString($nC);$d['kpis']['collection_efficiency']=$netC!==null&&$netC>0?($nC*100)/$netC:null;$d['kpis']['efficiency_formula']='Term-to-date eligible allocations ÷ current net assessed amount × 100';$d['kpis']['efficiency_basis']='Current-assessment-based term-to-date indicator; not a historical collection rate.';$d['kpis']['snapshot_note']='Outstanding Balance is the current AY/Semester balance snapshot. Collections use verified_at in the selected date range; efficiency uses term-to-date allocations and current net assessment.';if($netC!==null&&$netC>0&&$nC>$netC)$d['integrity_warnings'][]='Collection Efficiency exceeds 100%.';}
 }
