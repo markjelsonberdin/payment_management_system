@@ -29,11 +29,14 @@ try {
         $existingBillingId = null;
         if ($studentId > 0) {
             try {
-                $bStmt = $pdo->prepare("SELECT billing_id FROM billing WHERE student_id = ? ORDER BY billing_id DESC LIMIT 1");
-                $bStmt->execute([$studentId]);
-                $bId = $bStmt->fetchColumn();
-                if ($bId !== false && (int) $bId > 0) {
-                    $existingBillingId = (int) $bId;
+                $openTermId = $pdo->query("SELECT academic_term_id FROM academic_terms WHERE status = 'OPEN' LIMIT 1")->fetchColumn();
+                if ($openTermId !== false && (int) $openTermId > 0) {
+                    $bStmt = $pdo->prepare("SELECT billing_id FROM billing WHERE student_id = ? AND academic_term_id = ? ORDER BY billing_id DESC LIMIT 1");
+                    $bStmt->execute([$studentId, (int) $openTermId]);
+                    $bId = $bStmt->fetchColumn();
+                    if ($bId !== false && (int) $bId > 0) {
+                        $existingBillingId = (int) $bId;
+                    }
                 }
             } catch (Throwable) {
                 $existingBillingId = null;

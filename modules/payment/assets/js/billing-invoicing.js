@@ -12,7 +12,8 @@
     const state = {
         term: null, tab: 'All', page: 1, operation: 'Generate',
         groups: new Map(), selected: new Map(), ready: false, request: 0,
-        preview: null, opener: null, processing: false, resubmitRunId: null, parentRunId: null
+        preview: null, opener: null, processing: false, resubmitRunId: null, parentRunId: null,
+        pendingDeepLinkRunId: null
     };
     const dialog = $('rbDialog');
     const notify = (type, message) => {
@@ -22,8 +23,70 @@
     };
     const label = op => op === 'AddMissing' ? 'Supplemental / Add new fees' : op === 'Reprocess' ? 'Reprocess students' : 'Bulk Billing run';
     const amount = value => value === null || value === undefined ? 'Source correction needed' : '₱' + money.formatDecimal(value);
-    const termLabel = t => E(t.ay_code) + ' · ' + (t.semester_type === '1st' ? '1st semester' : '2nd semester');
+    const formatSemester = (sem) => {
+        if (sem === '1st') return '1st semester';
+        if (sem === '2nd') return '2nd semester';
+        if (sem === 'Summer') return 'Summer term';
+        return String(sem || '');
+    };
+    const termLabel = t => E(t.ay_code) + ' · ' + E(formatSemester(t.semester_type));
     const scope = () => ({tab: state.tab, operation: state.operation, joined_since: $('rbSince').value, search: $('rbSearch').value.trim()});
+
+    function normalizeDeepLinkStatus(rawStatus) {
+        const cleaned = String(rawStatus || '').trim();
+        if (!cleaned) return '';
+        const aliasMap = {
+            APPROVED: 'APPROVED_PENDING_POSTING',
+            PENDING_APPROVAL: 'SUBMITTED,RESUBMITTED',
+            FAILED: 'POSTING_FAILED',
+            COMPLETEDWITHEXCEPTIONS: 'POSTING_FAILED',
+            RETURNED: 'RETURNED_FOR_CORRECTION',
+        };
+        const tokens = cleaned.split(',').map(part => {
+            const up = part.trim().toUpperCase();
+            return aliasMap[up] || up;
+        }).filter(Boolean);
+        return [...new Set(tokens.join(',').split(',').filter(Boolean))].join(',');
+    }
+
+    function applyInitialDeepLinkParams() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const tabParam = (urlParams.get('tab') || '').trim().toLowerCase();
+        const tabBtnId = tabParam === 'individual'
+            ? 'btnTabIndividualBilling'
+            : (tabParam === 'credits' ? 'btnTabStudentCredits' : (tabParam === 'bulk' ? 'btnTabBulkBilling' : ''));
+        if (tabBtnId) {
+            const tabBtn = $(tabBtnId);
+            if (tabBtn) {
+                if (window.bootstrap && window.bootstrap.Tab) {
+                    window.bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+                } else {
+                    tabBtn.click();
+                }
+            }
+        }
+
+        const rawBulkStatus = urlParams.get('bulk_status');
+        const statusFilterEl = $('rbRunStatusFilter');
+        if (rawBulkStatus && statusFilterEl) {
+            const normalized = normalizeDeepLinkStatus(rawBulkStatus);
+            if (normalized) {
+                const existing = [...statusFilterEl.options].find(opt => opt.value === normalized);
+                if (!existing) {
+                    const opt = document.createElement('option');
+                    opt.value = normalized;
+                    opt.textContent = normalized.split(',').map(s => s.replace(/_/g, ' ')).join(' / ');
+                    statusFilterEl.append(opt);
+                }
+                statusFilterEl.value = normalized;
+            }
+        }
+
+        const runIdRaw = (urlParams.get('run_id') || '').trim();
+        if (/^[1-9]\d{0,8}$/.test(runIdRaw)) {
+            state.pendingDeepLinkRunId = parseInt(runIdRaw, 10);
+        }
+    }
 
     function formatExpiryCountdown(expiresAt) {
         if (!expiresAt) return null;
@@ -245,6 +308,20 @@
                 window.scrollTo({top: 0, behavior: 'smooth'});
             }));
             target.querySelectorAll('[data-run-cancel]').forEach(btn => btn.addEventListener('click', () => promptCancelRun(Number(btn.dataset.runCancel))));
+
+            if (state.pendingDeepLinkRunId) {
+                const deepRunId = state.pendingDeepLinkRunId;
+                state.pendingDeepLinkRunId = null;
+                const rowBtn = target.querySelector(`[data-run-view="${deepRunId}"]`);
+                if (rowBtn) {
+                    const tr = rowBtn.closest('tr');
+                    if (tr) tr.classList.add('table-active');
+                    rowBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    $('rbRunsHeading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+                inspectRun(deepRunId);
+            }
         } catch (error) {
             target.innerHTML = '<p class="rb-error mb-0">' + E(error.message) + '</p>';
         }
@@ -444,6 +521,7 @@
     $('rbReload').addEventListener('click', () => load());
     $('rbRefreshRuns')?.addEventListener('click', () => loadRuns());
     $('rbRunStatusFilter')?.addEventListener('change', () => loadRuns());
+    applyInitialDeepLinkParams();
     load();
 
     // -------------------------------------------------------------------------
@@ -566,7 +644,7 @@
                     : '';
 
                 const plainTermText = state.term
-                    ? `${state.term.ay_code || ''} · ${state.term.semester_type === '1st' ? '1st semester' : '2nd semester'}`
+                    ? `${state.term.ay_code || ''} · ${formatSemester(state.term.semester_type)}`
                     : 'active term';
 
                 $('indPreviewPanel').innerHTML = `
