@@ -64,7 +64,7 @@ final class AccountingReportingPageService {
   $r=$f['range'];
   try{
    $params=[];[$join,$where]=$this->allocationScope($f,$r['start_at'],$r['end_exclusive'],$params);
-   $bankEvidence="EXISTS (SELECT 1 FROM bank_statement_rows bsr JOIN bank_statements bs ON bs.id=bsr.statement_id WHERE bsr.status='Matched' AND bsr.matched_payment_id=p.payment_id AND bs.source_bank='AUB' AND bs.status='Processed')";
+   $bankEvidence="EXISTS (SELECT 1 FROM bank_statement_rows bsr JOIN bank_statements bs ON bs.id=bsr.statement_id WHERE bsr.status='Matched' AND bsr.matched_payment_id=p.payment_id AND bs.source_bank='AUB' AND bs.status IN ('Processed','In Progress','Completed','Reopened'))";
    $sql="SELECT CASE
      WHEN p.transaction_type='Walk-in' AND p.payment_method='Walk-in' AND p.payment_channel='Cash' AND p.verified_by IS NOT NULL THEN 'Cash'
      WHEN p.transaction_type='Online' AND p.payment_method='Online' AND p.payment_channel='QRPh' AND p.gateway_environment='live' THEN 'QR Ph'

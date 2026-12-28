@@ -116,6 +116,7 @@ GRANT SELECT ON `payment_db`.`fee_breakdown_line_scopes` TO 'svc_financial_core'
 GRANT SELECT ON `payment_db`.`fee_program_codes` TO 'svc_financial_core'@'%';
 GRANT SELECT ON `payment_db`.`fees` TO 'svc_financial_core'@'%';
 GRANT SELECT, INSERT ON `payment_db`.`service_event_outbox` TO 'svc_financial_core'@'%';
+GRANT INSERT ON `payment_db`.`payment_notifications` TO 'svc_financial_core'@'%';
 
 -- ----------------------------------------------------------------------------
 -- 4. Collections & Cashier + Receipt Merged per D-2 (`svc_cashier` — 15 Payment tables)
@@ -189,6 +190,7 @@ GRANT SELECT, INSERT, UPDATE ON `payment_db`.`service_event_outbox` TO 'svc_evid
 GRANT INSERT ON `payment_db`.`service_event_delivery_log` TO 'svc_evidence'@'%';
 GRANT SELECT, INSERT, UPDATE ON `payment_db`.`service_worker_heartbeats` TO 'svc_evidence'@'%';
 -- Scoped read-only lookups & alert delivery (zero direct writes to payments per V-01!)
+-- Note: PaymentConcernWorkflowService::applyToBilling() executes through the Financial Core write boundary (preserving V-01).
 GRANT SELECT ON `payment_db`.`students` TO 'svc_evidence'@'%';
 GRANT SELECT ON `payment_db`.`payments` TO 'svc_evidence'@'%';
 GRANT SELECT ON `payment_db`.`billing` TO 'svc_evidence'@'%';

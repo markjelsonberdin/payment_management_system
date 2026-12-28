@@ -18,6 +18,8 @@ if (session_status() === PHP_SESSION_NONE) {
 $roleKey = getCurrentUserRoleKey();
 $canImportStatements = paymentEffectivePermission($roleKey, 'payment.reconciliation.import');
 $canProcessRecon = paymentEffectivePermission($roleKey, 'payment.reconciliation.process');
+$canUnlinkMatch = paymentEffectivePermission($roleKey, 'payment.reconciliation.unlink');
+$canMarkNotApplicable = paymentEffectivePermission($roleKey, 'payment.reconciliation.not_applicable');
 $canCompleteStmt = paymentEffectivePermission($roleKey, 'payment.reconciliation.complete');
 $canReopenStmt = paymentEffectivePermission($roleKey, 'payment.reconciliation.reopen');
 
@@ -341,6 +343,9 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                 <button type="button" class="btn btn-sm btn-outline-primary" onclick="brLoadTransactions(1)">
                     <i class="ti ti-filter me-1" aria-hidden="true"></i>Filter
                 </button>
+                <button type="button" id="brExportExceptionsBtn" class="btn btn-sm btn-outline-secondary" title="Download currently filtered Unmatched and Exception rows as CSV (read-only)">
+                    <i class="ti ti-download me-1" aria-hidden="true"></i>Export Exceptions CSV
+                </button>
             </div>
         </div>
 
@@ -433,6 +438,18 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                 </div>
             <?php endforeach; endif; ?>
         </div>
+
+        <div id="brPaginationBar" class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 mt-3 border-top">
+            <div id="brPageInfo" class="small text-muted mgr-tabular" aria-live="polite">Loading pagination…</div>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" id="brPagePrev" class="btn btn-sm btn-outline-secondary" disabled>
+                    <i class="ti ti-chevron-left me-1" aria-hidden="true"></i>Previous
+                </button>
+                <button type="button" id="brPageNext" class="btn btn-sm btn-outline-secondary" disabled>
+                    Next<i class="ti ti-chevron-right ms-1" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
     </section>
 </main>
 
@@ -494,8 +511,16 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
 window.SMS2_BANK_RECON = {
     apiUrl: '<?= BASE_URL ?>/modules/payment/api/accounting/bank-reconciliation.php',
     importUrl: '<?= BASE_URL ?>/modules/payment/api/accounting/import-bank-statement.php',
-    csrfToken: '<?= htmlspecialchars(generateCsrfToken(), ENT_QUOTES, 'UTF-8') ?>'
+    csrfToken: '<?= htmlspecialchars(generateCsrfToken(), ENT_QUOTES, 'UTF-8') ?>',
+    capabilities: {
+        canImport: <?= $canImportStatements ? 'true' : 'false' ?>,
+        canProcess: <?= $canProcessRecon ? 'true' : 'false' ?>,
+        canUnlink: <?= $canUnlinkMatch ? 'true' : 'false' ?>,
+        canMarkNotApplicable: <?= $canMarkNotApplicable ? 'true' : 'false' ?>,
+        canComplete: <?= $canCompleteStmt ? 'true' : 'false' ?>,
+        canReopen: <?= $canReopenStmt ? 'true' : 'false' ?>
+    }
 };
 </script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/bank-reconciliation-workspace.js?v=2"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/bank-reconciliation-workspace.js?v=5"></script>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>
