@@ -20,6 +20,30 @@
         return '₱' + String(val);
     }
 
+    function toCentavosSafe(val) {
+        const s = String(val ?? '').trim();
+        if (s === '') return null;
+        if (window.SMS2MoneyFormat && typeof window.SMS2MoneyFormat.toCentavos === 'function') {
+            return window.SMS2MoneyFormat.toCentavos(s);
+        }
+        return null;
+    }
+
+    function centsToPlainDecimal(cents) {
+        const negative = cents < 0n;
+        const abs = negative ? -cents : cents;
+        return (negative ? '-' : '') + (abs / 100n).toString() + '.' + (abs % 100n).toString().padStart(2, '0');
+    }
+
+    function pesoFromCentavos(cents) {
+        if (window.SMS2MoneyFormat && typeof window.SMS2MoneyFormat.formatCentavos === 'function') {
+            const negative = cents < 0n;
+            const abs = negative ? -cents : cents;
+            return (negative ? '-₱' : '₱') + window.SMS2MoneyFormat.formatCentavos(abs);
+        }
+        return '₱' + centsToPlainDecimal(cents);
+    }
+
     function notify(type, title, message) {
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
             const mapped = type === 'danger' ? 'error' : type;
@@ -65,13 +89,186 @@
     if (cashierApp) {
         const closingApi = cashierApp.dataset.closingApi || '';
         const invApi = cashierApp.dataset.inventoryApi || '';
+        const voidsApi = cashierApp.dataset.voidsApi || '';
         const csrfRef = { token: cashierApp.dataset.csrf || '' };
+        const cashierClosingsById = new Map();
+        let firstOpenClosing = null;
+
+        const updateLiveClosingPreview = () => {
+            const previewEl = document.getElementById('ssLiveClosingPreview');
+            if (!previewEl) return;
+            const cid = parseInt(document.getElementById('ssCloseShiftId')?.value || '0', 10);
+            const row = (cid > 0 ? cashierClosingsById.get(cid) : null) || firstOpenClosing;
+            const prevOpening = document.getElementById('ssPrevOpening');
+            const prevSales = document.getElementById('ssPrevSales');
+            const prevRefunds = document.getElementById('ssPrevRefunds');
+            const prevExpected = document.getElementById('ssPrevExpected');
+            const prevActual = document.getElementById('ssPrevActual');
+            const prevVariance = document.getElementById('ssPrevVariance');
+            const remarksInput = document.getElementById('ssCloseRemarks');
+            const remarksHint = document.getElementById('ssCloseRemarksHint');
+
+            const setVarianceWarning = (hasVariance) => {
+                if (remarksInput) remarksInput.classList.toggle('border-warning', hasVariance);
+                if (remarksHint) remarksHint.classList.toggle('d-none', !hasVariance);
+            };
+
+            if (!row) {
+                if (prevOpening) prevOpening.textContent = '₱0.00';
+                if (prevSales) prevSales.textContent = '₱0.00';
+                if (prevRefunds) prevRefunds.textContent = '₱0.00';
+                if (prevExpected) prevExpected.textContent = '₱0.00';
+                if (prevActual) prevActual.textContent = '—';
+                if (prevVariance) prevVariance.innerHTML = '<span class="mgr-status-pill is-neutral">No open shift</span>';
+                setVarianceWarning(false);
+                return;
+            }
+
+            const openingStr = String(row.opening_cash ?? '0.00');
+            const salesStr = String(row.live_cash_sales_total ?? row.cash_sales_total ?? '0.00');
+            const refundsStr = String(row.live_approved_refunds_total ?? row.approved_refunds_total ?? '0.00');
+            const expectedStr = String(row.live_expected_cash ?? row.expected_cash ?? '0.00');
+
+            if (prevOpening) prevOpening.textContent = peso(openingStr);
+            if (prevSales) prevSales.textContent = peso(salesStr);
+            if (prevRefunds) prevRefunds.textContent = peso(refundsStr);
+            if (prevExpected) prevExpected.textContent = peso(expectedStr);
+
+            const actualRaw = (document.getElementById('ssCloseActualCash')?.value || '').trim();
+            const actualCents = toCentavosSafe(actualRaw);
+            const expectedCents = toCentavosSafe(expectedStr) ?? 0n;
+
+            if (actualCents === null) {
+                if (prevActual) prevActual.textContent = '—';
+                if (prevVariance) prevVariance.innerHTML = '<span class="mgr-status-pill is-neutral">Enter count</span>';
+                setVarianceWarning(false);
+                return;
+            }
+
+            if (prevActual) prevActual.textContent = pesoFromCentavos(actualCents);
+            const varianceCents = actualCents - expectedCents;
+            if (varianceCents === 0n) {
+                if (prevVariance) prevVariance.innerHTML = '<span class="mgr-status-pill is-success">Balanced (₱0.00)</span>';
+                setVarianceWarning(false);
+            } else if (varianceCents < 0n) {
+                if (prevVariance) prevVariance.innerHTML = '<span class="mgr-status-pill is-danger">Short (' + esc(pesoFromCentavos(varianceCents)) + ')</span>';
+                setVarianceWarning(true);
+            } else {
+                if (prevVariance) prevVariance.innerHTML = '<span class="mgr-status-pill is-warning">Over (+' + esc(pesoFromCentavos(varianceCents)) + ')</span>';
+                setVarianceWarning(true);
+            }
+        };
+
+        const recalcDenominations = () => {
+            const wrap = document.getElementById('ssDenomCounterWrap');
+            if (!wrap) return;
+            let totalCents = 0n;
+            let anyEntered = false;
+            wrap.querySelectorAll('.ss-denom-input').forEach((input) => {
+                const denomStr = String(input.dataset.denomCents || '0');
+                const rawQty = (input.value || '').trim();
+                if (rawQty !== '') anyEntered = true;
+                const qty = Math.max(0, parseInt(rawQty || '0', 10) || 0);
+                if (qty > 0 && /^\d+$/.test(denomStr)) {
+                    totalCents += BigInt(qty) * BigInt(denomStr);
+                }
+            });
+            const totalEl = document.getElementById('ssDenomTotal');
+            if (totalEl) totalEl.textContent = pesoFromCentavos(totalCents);
+            const actualInput = document.getElementById('ssCloseActualCash');
+            if (actualInput && anyEntered) {
+                actualInput.value = centsToPlainDecimal(totalCents);
+            }
+            updateLiveClosingPreview();
+        };
+
+        document.querySelectorAll('#ssDenomCounterWrap .ss-denom-input').forEach((input) => {
+            input.addEventListener('input', recalcDenominations);
+        });
+
+        document.getElementById('ssBtnResetDenoms')?.addEventListener('click', () => {
+            document.querySelectorAll('#ssDenomCounterWrap .ss-denom-input').forEach((input) => {
+                input.value = '';
+            });
+            const totalEl = document.getElementById('ssDenomTotal');
+            if (totalEl) totalEl.textContent = '₱0.00';
+            const actualInput = document.getElementById('ssCloseActualCash');
+            if (actualInput) actualInput.value = '';
+            updateLiveClosingPreview();
+        });
+
+        document.getElementById('ssCloseActualCash')?.addEventListener('input', updateLiveClosingPreview);
+        document.getElementById('ssCloseShiftId')?.addEventListener('input', updateLiveClosingPreview);
+        document.getElementById('ssCloseShiftId')?.addEventListener('change', updateLiveClosingPreview);
+
+        const loadUninspectedReturns = async () => {
+            const picker = document.getElementById('ssRetVoidPicker');
+            if (!picker || !voidsApi) return;
+            try {
+                const res = await fetch(voidsApi + '?action=uninspected_returns', {
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json' }
+                });
+                const json = await res.json();
+                if (!res.ok || !json.ok) throw new Error(json.message || json.error || 'Could not load uninspected returns.');
+                const items = Array.isArray(json.items) ? json.items : (Array.isArray(json.data?.items) ? json.data.items : []);
+                if (!items.length) {
+                    picker.innerHTML = '<option value="">No uninspected executed voids pending</option>';
+                    return;
+                }
+                picker.innerHTML = '<option value="">Select executed void to auto-fill…</option>'
+                    + items.map((it) => {
+                        const vid = parseInt(it.void_id, 10) || 0;
+                        const varId = parseInt(it.sale_variant_id, 10) || 0;
+                        const qty = parseInt(it.quantity_refunded, 10) || 1;
+                        const label = 'Void #' + vid + ' · ' + esc(it.receipt_number || ('Sale #' + it.sale_id))
+                            + ' · ' + esc(it.item_name || 'Item')
+                            + (it.variant_name ? ' (' + esc(it.variant_name) + ')' : '')
+                            + ' ×' + qty;
+                        return '<option value="' + vid + '" data-void-id="' + vid + '" data-variant-id="' + varId + '" data-qty="' + qty + '">' + label + '</option>';
+                    }).join('');
+            } catch (err) {
+                picker.innerHTML = '<option value="">Unable to load uninspected voids</option>';
+            }
+        };
+
+        document.getElementById('ssRetVoidPicker')?.addEventListener('change', (ev) => {
+            const sel = ev.currentTarget;
+            const opt = sel.options[sel.selectedIndex];
+            if (!opt || !opt.value) return;
+            const vEl = document.getElementById('ssRetVoidId');
+            const varEl = document.getElementById('ssRetVariantId');
+            const qEl = document.getElementById('ssRetQty');
+            if (vEl) vEl.value = opt.dataset.voidId || '';
+            if (varEl) varEl.value = opt.dataset.variantId || '';
+            if (qEl) qEl.value = opt.dataset.qty || '';
+        });
 
         const loadCashierClosings = async () => {
             const tbody = document.getElementById('ssCashierClosingsBody');
             if (!tbody) return;
             try {
                 const rows = await apiGet(closingApi + '?action=list&limit=15');
+                cashierClosingsById.clear();
+                firstOpenClosing = null;
+                if (Array.isArray(rows)) {
+                    rows.forEach((r) => {
+                        const id = parseInt(r.closing_id, 10) || 0;
+                        if (id > 0) cashierClosingsById.set(id, r);
+                        if (!firstOpenClosing && String(r.status) === 'OPEN') {
+                            firstOpenClosing = r;
+                        }
+                    });
+                }
+                const cidInput = document.getElementById('ssCloseShiftId');
+                if (cidInput && firstOpenClosing) {
+                    const currentId = parseInt(cidInput.value || '0', 10);
+                    const currentRow = cashierClosingsById.get(currentId);
+                    if (!currentRow || String(currentRow.status) !== 'OPEN') {
+                        cidInput.value = String(firstOpenClosing.closing_id);
+                    }
+                }
+                updateLiveClosingPreview();
                 if (!rows || !rows.length) {
                     tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center py-3">No daily cash closings opened yet.</td></tr>';
                     return;
@@ -81,7 +278,7 @@
                     return '<tr>'
                         + '<td class="fw-semibold">#' + Number(r.closing_id) + ' · ' + esc(r.business_date) + '</td>'
                         + '<td class="text-end">' + peso(r.opening_cash) + '</td>'
-                        + '<td class="text-end">' + peso(r.expected_cash) + '</td>'
+                        + '<td class="text-end">' + peso(r.live_expected_cash ?? r.expected_cash) + '</td>'
                         + '<td class="text-end">' + (r.actual_cash !== null && r.actual_cash !== '' ? peso(r.actual_cash) : '—') + '</td>'
                         + '<td class="text-end">' + (r.variance_amount !== null && r.variance_amount !== '' ? peso(r.variance_amount) : '—') + '</td>'
                         + '<td>' + statusBadge(r.status) + '</td>'
@@ -96,6 +293,7 @@
                     btn.addEventListener('click', () => {
                         const cid = document.getElementById('ssCloseShiftId');
                         if (cid) cid.value = btn.dataset.pickClosing;
+                        updateLiveClosingPreview();
                         document.getElementById('ssCloseActualCash')?.focus();
                     });
                 });
@@ -149,6 +347,11 @@
                 });
                 notify('success', 'Daily Closing Submitted', 'Expected: ' + peso(res.expected_cash) + ' | Actual: ' + peso(res.actual_cash) + ' | Variance: ' + peso(res.variance_amount) + '. Awaiting Officer verification.');
                 document.getElementById('ssCloseRemarks').value = '';
+                const actualInput = document.getElementById('ssCloseActualCash');
+                if (actualInput) actualInput.value = '';
+                document.querySelectorAll('#ssDenomCounterWrap .ss-denom-input').forEach((input) => { input.value = ''; });
+                const denomTotalEl = document.getElementById('ssDenomTotal');
+                if (denomTotalEl) denomTotalEl.textContent = '₱0.00';
                 await loadCashierClosings();
             } catch (err) {
                 notify('error', 'Submit Closing Failed', err.message);
@@ -189,7 +392,7 @@
             const voidId = parseInt(document.getElementById('ssRetVoidId')?.value || '0', 10);
             const variantId = parseInt(document.getElementById('ssRetVariantId')?.value || '0', 10);
             const qty = parseInt(document.getElementById('ssRetQty')?.value || '0', 10);
-            const result = document.getElementById('ssRetResult')?.value || 'NON_RESELLABLE';
+            const result = document.getElementById('ssRetResult')?.value || 'DAMAGED_NON_RESELLABLE';
             const notes = (document.getElementById('ssRetNotes')?.value || '').trim();
             if (!voidId || !variantId || qty <= 0 || !notes) {
                 notify('warning', 'Inspection Details Required', 'Provide Approved Void ID, Variant ID, quantity, result, and inspection notes.');
@@ -205,8 +408,18 @@
                     inspection_result: result,
                     inspection_notes: notes
                 });
-                notify('success', 'Return Inspected', result === 'RESELLABLE' ? 'Resellable stock restored to inventory ledger.' : 'Non-resellable return documented without restock.');
-                document.getElementById('ssRetNotes').value = '';
+                notify('success', 'Return Inspected', result === 'RESELLABLE' ? 'Resellable stock restored to inventory ledger.' : 'Damaged / non-resellable return documented without restock.');
+                const vEl = document.getElementById('ssRetVoidId');
+                const varEl = document.getElementById('ssRetVariantId');
+                const qEl = document.getElementById('ssRetQty');
+                const nEl = document.getElementById('ssRetNotes');
+                const pEl = document.getElementById('ssRetVoidPicker');
+                if (vEl) vEl.value = '';
+                if (varEl) varEl.value = '';
+                if (qEl) qEl.value = '';
+                if (nEl) nEl.value = '';
+                if (pEl) pEl.value = '';
+                await loadUninspectedReturns();
             } catch (err) {
                 notify('error', 'Return Inspection Failed', err.message);
             } finally {
@@ -215,6 +428,7 @@
         });
 
         loadCashierClosings();
+        loadUninspectedReturns();
     }
 
     // ------------------------------------------------------------------ 2. OFFICER VERIFICATION + SEPARATED REPORT
@@ -235,12 +449,27 @@
                 if (start) qs.set('start_date', start);
                 if (end) qs.set('end_date', end);
                 const d = await apiGet(reportApi + (qs.toString() ? '?' + qs.toString() : ''));
-                const s = d.sales_summary || {};
+                const s = d.summary || d.sales_summary || {};
                 const r = d.reconciliation_summary || {};
+                const closings = Array.isArray(d.daily_closings) ? d.daily_closings : [];
+                const discrepancies = Array.isArray(d.cash_discrepancies) ? d.cash_discrepancies : [];
+                const saleCount = s.completed_sales_count ?? s.sale_count ?? 0;
+                const netSchoolSales = s.net_school_sales_cash ?? s.net_school_sales ?? '0.00';
+                const totalClosings = r.total_closings ?? closings.length;
+                const escalatedCount = r.escalated_count ?? closings.filter((c) => String(c.status || '') === 'DISCREPANCY_ESCALATED').length;
+                let totalVarianceStr = r.total_variance;
+                if (totalVarianceStr === undefined || totalVarianceStr === null) {
+                    let varianceSumCents = 0n;
+                    discrepancies.forEach((c) => {
+                        const vc = toCentavosSafe(c.variance_amount);
+                        if (vc !== null) varianceSumCents += vc;
+                    });
+                    totalVarianceStr = centsToPlainDecimal(varianceSumCents);
+                }
                 box.innerHTML = '<div class="ss-kpi-grid">'
-                    + '<div class="ss-kpi-card"><div class="ss-kpi-card__label">Gross Cash Sales</div><div class="ss-kpi-card__val">' + peso(s.gross_cash_sales || '0.00') + '</div><div class="ss-kpi-card__sub">' + Number(s.sale_count || 0) + ' verified cash sale(s)</div></div>'
+                    + '<div class="ss-kpi-card"><div class="ss-kpi-card__label">Gross Cash Sales</div><div class="ss-kpi-card__val">' + peso(s.gross_cash_sales || '0.00') + '</div><div class="ss-kpi-card__sub">' + Number(saleCount) + ' verified cash sale(s)</div></div>'
                     + '<div class="ss-kpi-card is-refund"><div class="ss-kpi-card__label">Approved Cash Refunds</div><div class="ss-kpi-card__val">' + peso(s.approved_cash_refunds || '0.00') + '</div><div class="ss-kpi-card__sub">Manager-approved returns</div></div>'
-                    + '<div class="ss-kpi-card is-net"><div class="ss-kpi-card__label">Net School Sales Cash</div><div class="ss-kpi-card__val">' + peso(s.net_school_sales || '0.00') + '</div><div class="ss-kpi-card__sub">' + Number(r.total_closings || 0) + ' closing(s) · ' + Number(r.escalated_count || 0) + ' escalated · Variance ' + peso(r.total_variance || '0.00') + '</div></div>'
+                    + '<div class="ss-kpi-card is-net"><div class="ss-kpi-card__label">Net School Sales Cash</div><div class="ss-kpi-card__val">' + peso(netSchoolSales) + '</div><div class="ss-kpi-card__sub">' + Number(totalClosings) + ' closing(s) · ' + Number(escalatedCount) + ' escalated · Variance ' + peso(totalVarianceStr) + '</div></div>'
                     + '</div>';
             } catch (err) {
                 box.textContent = err.message;

@@ -27,7 +27,69 @@ function cashierVoidInput(): array
 }
 
 try {
-    if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? '')) !== 'POST') {
+    $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? ''));
+    if ($method === 'GET') {
+        $getAction = trim((string) ($_GET['action'] ?? ''));
+        if ($getAction !== 'uninspected_returns') {
+            cashierVoidRespond(['ok' => false, 'error' => 'METHOD_NOT_ALLOWED', 'message' => 'Use POST (or GET ?action=uninspected_returns).'], 405);
+        }
+        $roleKey = getCurrentUserRoleKey();
+        $actor = (int) (getCurrentUserId() ?? 0);
+        if ($actor <= 0 || (!paymentEffectivePermission($roleKey, 'payment.school_sales') && !paymentEffectivePermission($roleKey, 'cashier.void.execute'))) {
+            cashierVoidRespond(['ok' => false, 'error' => 'VOID_PERMISSION_DENIED', 'message' => 'Your Payment role does not have authority to view uninspected return voids.'], 403);
+        }
+
+        $hasInspectionsTable = false;
+        try {
+            $hasInspectionsTable = (bool) $pdo->query(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'school_sales_return_inspections'"
+            )->fetchColumn();
+        } catch (Throwable) {
+            $hasInspectionsTable = false;
+        }
+
+        $excludeSql = $hasInspectionsTable
+            ? ' AND NOT EXISTS (SELECT 1 FROM school_sales_return_inspections sri WHERE sri.cashier_sale_void_id = v.cashier_sale_void_id AND sri.sale_variant_id = csi.sale_variant_id)'
+            : '';
+
+        $stmt = $pdo->prepare(
+            "SELECT v.cashier_sale_void_id AS void_id,
+                    v.original_cash_sale_id AS sale_id,
+                    cs.receipt_number,
+                    v.refund_slip_number,
+                    csi.sale_variant_id,
+                    COALESCE(r.item_name_snapshot, csi.item_name_snapshot) AS item_name,
+                    COALESCE(r.variant_name_snapshot, csi.variant_name_snapshot, '') AS variant_name,
+                    r.quantity_snapshot AS quantity_refunded,
+                    v.completed_at
+             FROM cashier_sale_voids v
+             JOIN cash_sale_line_reversals r ON r.cashier_sale_void_id = v.cashier_sale_void_id
+             JOIN cash_sale_items csi ON csi.cash_sale_line_id = r.original_cash_sale_line_id
+             JOIN cash_sales cs ON cs.cash_sale_id = v.original_cash_sale_id
+             WHERE v.cashier_user_id = :cashier_id
+               AND v.status = 'Completed'
+               AND csi.sale_variant_id IS NOT NULL{$excludeSql}
+             ORDER BY v.completed_at DESC, v.cashier_sale_void_id DESC
+             LIMIT 100"
+        );
+        $stmt->execute([':cashier_id' => $actor]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $items = array_map(static fn(array $row): array => [
+            'void_id' => (int) $row['void_id'],
+            'sale_id' => (int) $row['sale_id'],
+            'receipt_number' => (string) $row['receipt_number'],
+            'refund_slip_number' => (string) ($row['refund_slip_number'] ?? ''),
+            'sale_variant_id' => (int) $row['sale_variant_id'],
+            'item_name' => (string) $row['item_name'],
+            'variant_name' => (string) ($row['variant_name'] ?? ''),
+            'quantity_refunded' => (int) $row['quantity_refunded'],
+            'completed_at' => (string) $row['completed_at'],
+        ], $rows);
+
+        cashierVoidRespond(['ok' => true, 'items' => $items, 'data' => ['items' => $items]]);
+    }
+
+    if ($method !== 'POST') {
         cashierVoidRespond(['ok' => false, 'error' => 'METHOD_NOT_ALLOWED', 'message' => 'Use POST.'], 405);
     }
     $input = cashierVoidInput();

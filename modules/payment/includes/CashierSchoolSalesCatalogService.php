@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/PaymentMoney.php';
+
 /**
  * Cashier-only read model for the authoritative School Sales catalog.
  *
@@ -20,6 +22,8 @@ final class CashierSchoolSalesCatalogException extends RuntimeException
 
 final class CashierSchoolSalesCatalogService
 {
+    private ?bool $hasInventoryTable = null;
+
     public function __construct(private readonly PDO $pdo, private readonly ?DateTimeImmutable $clock = null)
     {
     }
@@ -107,7 +111,13 @@ final class CashierSchoolSalesCatalogService
         $bindings = [':now' => $this->now()];
         $bindings[':student_program'] = $student['program_code'];
         $bindings[':student_year'] = $student['year_level'];
-        if ($search !== null && trim($search) !== '') $bindings[':search'] = '%' . trim($search) . '%';
+        if ($search !== null && trim($search) !== '') {
+            $pattern = '%' . trim($search) . '%';
+            $bindings[':search_name'] = $pattern;
+            $bindings[':search_code'] = $pattern;
+            $bindings[':search_sku'] = $pattern;
+            $bindings[':search_vcode'] = $pattern;
+        }
         if ($categoryId !== null) $bindings[':category_id'] = $categoryId;
         if ($itemTypeId !== null) $bindings[':item_type_id'] = $itemTypeId;
         return $bindings;
@@ -161,7 +171,13 @@ final class CashierSchoolSalesCatalogService
                     JOIN school_sale_item_variants ov ON ov.sale_variant_id = p1.sale_variant_id
                     WHERE ov.sale_item_id = i.sale_item_id AND p1.status = 'Active'
                   )";
-        if ($search !== null && trim($search) !== '') $where .= ' AND (i.item_name LIKE :search OR i.item_code LIKE :search)';
+        if ($search !== null && trim($search) !== '') {
+            $where .= " AND (i.item_name LIKE :search_name OR i.item_code LIKE :search_code OR EXISTS (
+                SELECT 1 FROM school_sale_item_variants sv
+                WHERE sv.sale_item_id = i.sale_item_id AND sv.status = 'Active'
+                  AND (sv.sku LIKE :search_sku OR sv.variant_code LIKE :search_vcode)
+            ))";
+        }
         if ($categoryId !== null) $where .= ' AND i.sale_category_id = :category_id';
         if ($itemTypeId !== null) $where .= ' AND i.sale_item_type_id = :item_type_id';
         return $where;
@@ -193,20 +209,66 @@ final class CashierSchoolSalesCatalogService
                 'variants' => []];
             if ($row['type_code'] === 'BOOK') $items[$id]['book'] = array_filter(['title' => $row['book_title'], 'author' => $row['author'], 'publisher' => $row['publisher'], 'edition' => $row['edition'], 'isbn' => $row['isbn']], static fn($value): bool => $value !== null);
         }
+        $hasInventory = $this->inventoryTableExists();
+        $invSelect = $hasInventory
+            ? ', inv.sale_variant_id AS inv_sale_variant_id, inv.available_qty, inv.low_stock_threshold'
+            : '';
+        $invJoin = $hasInventory
+            ? ' LEFT JOIN school_sales_inventory inv ON inv.sale_variant_id = v.sale_variant_id'
+            : '';
         $variants = $this->pdo->prepare("SELECT v.sale_variant_id, v.sale_item_id, v.variant_code, v.variant_name, v.sku, v.size_label,
-                    p.sale_variant_price_id, p.amount, p.currency, p.effective_from, p.effective_to
-             FROM school_sale_item_variants v JOIN school_sale_variant_prices p ON p.sale_variant_id = v.sale_variant_id
+                    p.sale_variant_price_id, p.amount, p.currency, p.effective_from, p.effective_to{$invSelect}
+             FROM school_sale_item_variants v JOIN school_sale_variant_prices p ON p.sale_variant_id = v.sale_variant_id{$invJoin}
              WHERE v.sale_item_id IN ({$marks}) AND v.status = 'Active' AND p.status = 'Active'
                AND p.effective_from <= ? AND (p.effective_to IS NULL OR p.effective_to > ?)
              ORDER BY v.sort_order, v.variant_name, v.sale_variant_id");
         $params = array_merge($itemIds, [$this->now(), $this->now()]); $variants->execute($params);
         foreach ($variants->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($hasInventory && $row['inv_sale_variant_id'] !== null) {
+                $avail = (int) $row['available_qty'];
+                $threshold = (int) $row['low_stock_threshold'];
+                $inventory = [
+                    'tracked' => true,
+                    'available_qty' => $avail,
+                    'low_stock_threshold' => $threshold,
+                    'stock_status' => $avail <= 0 ? 'OUT_OF_STOCK' : ($avail <= $threshold ? 'LOW_STOCK' : 'IN_STOCK'),
+                ];
+            } else {
+                $inventory = [
+                    'tracked' => false,
+                    'available_qty' => null,
+                    'low_stock_threshold' => null,
+                    'stock_status' => 'UNTRACKED',
+                ];
+            }
             $items[(int) $row['sale_item_id']]['variants'][] = ['variant_id' => (int) $row['sale_variant_id'], 'variant_code' => $row['variant_code'],
                 'variant_name' => $row['variant_name'], 'sku' => $row['sku'], 'size_label' => $row['size_label'],
-                'current_price' => ['price_id' => (int) $row['sale_variant_price_id'], 'amount' => number_format((float) $row['amount'], 2, '.', ''),
-                    'currency' => $row['currency'], 'effective_from' => $row['effective_from'], 'effective_to' => $row['effective_to']]];
+                'current_price' => ['price_id' => (int) $row['sale_variant_price_id'], 'amount' => PaymentMoney::fromDecimalString((string) $row['amount'])->toDecimalString(),
+                    'currency' => $row['currency'], 'effective_from' => $row['effective_from'], 'effective_to' => $row['effective_to']],
+                'inventory' => $inventory];
         }
         return array_values($items);
+    }
+
+    private function inventoryTableExists(): bool
+    {
+        if ($this->hasInventoryTable !== null) {
+            return $this->hasInventoryTable;
+        }
+        try {
+            if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $this->hasInventoryTable = (bool) $this->pdo->query(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='school_sales_inventory'"
+                )->fetchColumn();
+            } else {
+                $this->hasInventoryTable = (bool) $this->pdo->query(
+                    "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'school_sales_inventory'"
+                )->fetchColumn();
+            }
+        } catch (Throwable) {
+            $this->hasInventoryTable = false;
+        }
+        return $this->hasInventoryTable;
     }
 
     /** @param array<string,mixed> $bindings */
