@@ -12,6 +12,7 @@ require_once ROOT_PATH . '/includes/security.php';
 require_once ROOT_PATH . '/includes/audit.php';
 require_once ROOT_PATH . '/modules/payment/database/db_connect.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentConcernWorkflowService.php';
+require_once ROOT_PATH . '/modules/payment/includes/PaymentNotificationService.php';
 require_once ROOT_PATH . '/modules/payment/includes/PaymentSafeError.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -93,7 +94,17 @@ try {
                 pcwRespond(['success' => true, 'data' => $results]);
 
             case 'billing_preview':
-                pcwRequireCapability('payment_concern.verify', 'payment.concern.verify');
+                if (!paymentEffectivePermission($actorRole, 'payment_concern.verify')
+                    && !paymentEffectivePermission($actorRole, 'payment.concern.verify')
+                    && !paymentEffectivePermission($actorRole, 'payment_concern.financial_correction')
+                    && !paymentEffectivePermission($actorRole, 'billing.correction.request')) {
+                    smsLogAccessDenied('Permission payment_concern.verify');
+                    pcwRespond([
+                        'success' => false,
+                        'error' => 'FORBIDDEN',
+                        'message' => 'You do not have the required permission (payment_concern.verify) for this action.',
+                    ], 403);
+                }
                 $concernId = (int) ($_GET['concern_id'] ?? 0);
                 if ($concernId <= 0) {
                     pcwRespond(['success' => false, 'error' => 'INVALID_CONCERN_ID', 'message' => 'Valid concern ID is required.'], 400);
@@ -232,6 +243,35 @@ try {
                 (string) ($input['evidence_file_ref'] ?? '')
             );
             logActivity('payment_concern_or03_correction', 'Submitted OR-03 correction #' . $res['correction_request_id'] . ' from Concern #' . $concernId, 'payment', $actorId);
+            try {
+                $reqId = (int) ($res['correction_request_id'] ?? 0);
+                if ($reqId > 0) {
+                    $or03 = is_array($res['or03_request'] ?? null) ? $res['or03_request'] : [];
+                    $actorLabel = trim((string) ($or03['requested_by_name'] ?? $actorName));
+                    $feeName = trim((string) ($or03['fee_name_snapshot'] ?? 'Billing Item'));
+                    $origAmt = (string) ($or03['original_amount'] ?? '0.00');
+                    $reqAmt = (string) ($or03['requested_amount'] ?? ($input['requested_amount'] ?? '0.00'));
+                    $evRef = trim((string) ($or03['evidence_reference'] ?? ($input['evidence_reference'] ?? 'N/A')));
+                    $body = sprintf(
+                        '%s requested Billing Correction #%d from Concern #%d (%s: PHP %s -> PHP %s). Ref: %s.',
+                        $actorLabel !== '' ? $actorLabel : 'Accounting Officer',
+                        $reqId,
+                        $concernId,
+                        $feeName !== '' ? $feeName : 'Billing Item',
+                        $origAmt,
+                        $reqAmt,
+                        $evRef !== '' ? $evRef : 'N/A'
+                    );
+                    (new PaymentNotificationService($pdo))->notifyAccountingManagers(
+                        "mgr-or03-concern:{$reqId}",
+                        "Billing Correction #{$reqId} Pending (Concern #{$concernId})",
+                        $body,
+                        '/modules/payment/pages/accounting_manager/dashboard.php#modalBillingCorrections'
+                    );
+                }
+            } catch (Throwable $notifyErr) {
+                error_log('Concern OR-03 manager notification failed: ' . $notifyErr->getMessage());
+            }
             pcwRespond(['success' => true, 'data' => $res]);
 
         case 'resolve':
