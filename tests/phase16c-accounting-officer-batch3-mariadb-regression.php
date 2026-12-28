@@ -149,8 +149,8 @@ p16cAssert(
         && str_contains($offHtml, 'canEscalate')
         && str_contains($offHtml, 'canResolve')
         && str_contains($offHtml, 'canReject')
-        && str_contains($offHtml, 'payment-concern-workspace.js?v=4'),
-    'P1-1 Static: Officer portal exposes granular Phase 3B capability flags and bumps payment-concern-workspace.js?v=4'
+        && str_contains($offHtml, 'payment-concern-workspace.js?v=5'),
+    'P1-1 Static: Officer portal exposes granular Phase 3B capability flags and bumps payment-concern-workspace.js?v=5'
 );
 
 p16cAssert(

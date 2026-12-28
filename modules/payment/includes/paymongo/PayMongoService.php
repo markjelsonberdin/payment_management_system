@@ -251,14 +251,21 @@ class PayMongoService {
         }
     }
 
-    /** Convert exact DECIMAL strings (or legacy numeric inputs) to integer centavos without float drift. */
+    /** Convert exact DECIMAL strings (or integer/PaymentMoney inputs) to integer centavos without float drift. */
     private static function toCentavos($amount): int {
+        $max = PaymentMoney::maxCentavosForDecimal(10, 2);
+        if ($amount instanceof PaymentMoney) {
+            return PaymentMoney::fromCentavos($amount->toCentavos(), $max)->toCentavos();
+        }
         if (is_string($amount)) {
-            return PaymentMoney::fromDecimalString(trim($amount), PaymentMoney::maxCentavosForDecimal(10, 2))->toCentavos();
+            return PaymentMoney::fromDecimalString(trim($amount), $max)->toCentavos();
         }
         if (is_int($amount)) {
-            return PaymentMoney::fromDecimalString($amount . '.00', PaymentMoney::maxCentavosForDecimal(10, 2))->toCentavos();
+            return PaymentMoney::fromDecimalString($amount . '.00', $max)->toCentavos();
         }
-        return PaymentMoney::fromDecimalString(sprintf('%.2f', (float) $amount), PaymentMoney::maxCentavosForDecimal(10, 2))->toCentavos();
+        if (is_float($amount) && is_finite($amount)) {
+            return PaymentMoney::fromDecimalString(sprintf('%.2F', $amount), $max)->toCentavos();
+        }
+        throw new InvalidArgumentException('PayMongo amount must be a valid decimal string or integer.');
     }
 }

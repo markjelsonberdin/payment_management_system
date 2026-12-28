@@ -212,15 +212,15 @@ renderBreadcrumbs($breadcrumbs);
     };
 
     // Exact BigInt centavo parser/formatter to avoid float drift in KPI totals.
-    function toCentavos(val) {
+    function toCentavosBigInt(val) {
         if (money && typeof money.toCentavos === 'function') {
-            return Number(money.toCentavos(String(val ?? '0.00')) ?? 0n);
+            return money.toCentavos(String(val ?? '0.00')) ?? 0n;
         }
-        return 0;
+        return 0n;
     }
-    function fromCentavos(centavos) {
+    function fromCentavosBigInt(centavos) {
         if (money && typeof money.formatCentavos === 'function') {
-            return '₱' + money.formatCentavos(BigInt(Math.trunc(centavos)));
+            return '₱' + money.formatCentavos(typeof centavos === 'bigint' ? centavos : 0n);
         }
         return fmt('0.00');
     }
@@ -322,32 +322,36 @@ renderBreadcrumbs($breadcrumbs);
         return true;
     }
 
-    async function loadKpiSummary() {
-        try {
-            const data = await apiGet('runs', { page: 1, page_size: 200 });
-            const allRuns = Array.isArray(data.runs) ? data.runs : [];
-            let pending = 0;
-            let pendingCentavos = 0;
-            let approvedQueue = 0;
-            let returned = 0;
+    function renderKpiSummary(kpiSummary, fallbackRuns) {
+        let pending = 0;
+        let pendingTotalText = fmt('0.00');
+        let approvedQueue = 0;
+        let returned = 0;
+        if (kpiSummary && typeof kpiSummary === 'object') {
+            pending = Number(kpiSummary.pending_review_count ?? 0);
+            pendingTotalText = fmt(kpiSummary.pending_assessment_total ?? '0.00');
+            approvedQueue = Number(kpiSummary.approved_queue_count ?? 0);
+            returned = Number(kpiSummary.returned_count ?? 0);
+        } else {
+            const allRuns = Array.isArray(fallbackRuns) ? fallbackRuns : [];
+            let pendingCentavos = 0n;
             for (const run of allRuns) {
                 const st = String(run.status || '').toUpperCase();
                 if (st === 'SUBMITTED' || st === 'RESUBMITTED') {
                     pending++;
-                    pendingCentavos += toCentavos(run.summary?.total_amount ?? '0');
+                    pendingCentavos += toCentavosBigInt(run.summary?.total_amount ?? '0.00');
                 } else if (st === 'APPROVED_PENDING_POSTING' || st === 'POSTING_FAILED') {
                     approvedQueue++;
                 } else if (st === 'RETURNED_FOR_CORRECTION') {
                     returned++;
                 }
             }
-            if (kpiPendingCount) kpiPendingCount.textContent = `${pending} ${pending === 1 ? 'Run' : 'Runs'}`;
-            if (kpiPendingTotal) kpiPendingTotal.textContent = fromCentavos(pendingCentavos);
-            if (kpiApprovedCount) kpiApprovedCount.textContent = `${approvedQueue} ${approvedQueue === 1 ? 'Run' : 'Runs'}`;
-            if (kpiReturnedCount) kpiReturnedCount.textContent = `${returned} ${returned === 1 ? 'Run' : 'Runs'}`;
-        } catch (_) {
-            if (kpiPendingCount) kpiPendingCount.textContent = '—';
+            pendingTotalText = fromCentavosBigInt(pendingCentavos);
         }
+        if (kpiPendingCount) kpiPendingCount.textContent = `${pending} ${pending === 1 ? 'Run' : 'Runs'}`;
+        if (kpiPendingTotal) kpiPendingTotal.textContent = pendingTotalText;
+        if (kpiApprovedCount) kpiApprovedCount.textContent = `${approvedQueue} ${approvedQueue === 1 ? 'Run' : 'Runs'}`;
+        if (kpiReturnedCount) kpiReturnedCount.textContent = `${returned} ${returned === 1 ? 'Run' : 'Runs'}`;
     }
 
     function renderRunRows() {
@@ -432,8 +436,9 @@ renderBreadcrumbs($breadcrumbs);
         try {
             const params = { page: 1, page_size: 50 };
             if (statusFilter.value) params.status = statusFilter.value;
-            const [data] = await Promise.all([apiGet('runs', params), loadKpiSummary()]);
+            const data = await apiGet('runs', params);
             loadedRuns = Array.isArray(data.runs) ? data.runs : [];
+            renderKpiSummary(data.kpi_summary, loadedRuns);
             renderRunRows();
         } catch (err) {
             loadedRuns = [];

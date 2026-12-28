@@ -23,7 +23,12 @@ $exportedCount = 0;
 try {
     if (!$pdo instanceof PDO) throw new RuntimeException('Payment database is unavailable.');
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    PaymentExportSnapshot::begin($pdo, ['payments', 'students', 'billing', 'payment_allocations', 'billing_items', 'fees', 'fee_categories', 'cash_sales', 'cash_sale_items']);
+    $snapshotTables = ['payments', 'students', 'billing', 'payment_allocations', 'billing_items', 'fees', 'fee_categories', 'cash_sales', 'cash_sale_items'];
+    $voidTblStmt = $pdo->query("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('cashier_sale_voids', 'cash_sale_line_reversals')");
+    foreach ($voidTblStmt->fetchAll(PDO::FETCH_COLUMN) as $voidTbl) {
+        $snapshotTables[] = (string) $voidTbl;
+    }
+    PaymentExportSnapshot::begin($pdo, $snapshotTables);
     $snapshotStartedAt = (new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('Y-m-d H:i:s P');
     $service = new CashierHistoryExportService($pdo, $cashierId);
     $matchingCount = $service->count($filters);
