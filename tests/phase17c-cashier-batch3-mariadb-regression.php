@@ -154,6 +154,12 @@ p17cAssert(
         && !preg_match('/\bparseFloat\s*\(|\.toFixed\s*\(/', $panelPhp),
     'Zero-Float JS Static: school-sales-closing-workspace.js and school-items-panel.php have zero parseFloat() or .toFixed()'
 );
+p17cAssert(
+    str_contains($workspaceJs, "actualInput.value = anyEntered ? centsToPlainDecimal(totalCents) : ''")
+        && str_contains($workspaceJs, "String(picked.status) === 'OPEN'")
+        && str_contains($workspaceJs, "firstOpenClosing ? String(firstOpenClosing.closing_id) : ''"),
+    'Review Fix Static: denomination backspace clears #ssCloseActualCash and live closing preview restricts to OPEN shifts'
+);
 
 // ============================================================================
 // PART 2: Live MariaDB 11.8.8 + PHP-CGI Integration Tests

@@ -98,7 +98,8 @@
             const previewEl = document.getElementById('ssLiveClosingPreview');
             if (!previewEl) return;
             const cid = parseInt(document.getElementById('ssCloseShiftId')?.value || '0', 10);
-            const row = (cid > 0 ? cashierClosingsById.get(cid) : null) || firstOpenClosing;
+            const picked = cid > 0 ? cashierClosingsById.get(cid) : null;
+            const row = (picked && String(picked.status) === 'OPEN') ? picked : firstOpenClosing;
             const prevOpening = document.getElementById('ssPrevOpening');
             const prevSales = document.getElementById('ssPrevSales');
             const prevRefunds = document.getElementById('ssPrevRefunds');
@@ -176,8 +177,8 @@
             const totalEl = document.getElementById('ssDenomTotal');
             if (totalEl) totalEl.textContent = pesoFromCentavos(totalCents);
             const actualInput = document.getElementById('ssCloseActualCash');
-            if (actualInput && anyEntered) {
-                actualInput.value = centsToPlainDecimal(totalCents);
+            if (actualInput) {
+                actualInput.value = anyEntered ? centsToPlainDecimal(totalCents) : '';
             }
             updateLiveClosingPreview();
         };
@@ -261,11 +262,11 @@
                     });
                 }
                 const cidInput = document.getElementById('ssCloseShiftId');
-                if (cidInput && firstOpenClosing) {
+                if (cidInput) {
                     const currentId = parseInt(cidInput.value || '0', 10);
                     const currentRow = cashierClosingsById.get(currentId);
                     if (!currentRow || String(currentRow.status) !== 'OPEN') {
-                        cidInput.value = String(firstOpenClosing.closing_id);
+                        cidInput.value = firstOpenClosing ? String(firstOpenClosing.closing_id) : '';
                     }
                 }
                 updateLiveClosingPreview();
@@ -346,6 +347,8 @@
                     cashier_remarks: remarks
                 });
                 notify('success', 'Daily Closing Submitted', 'Expected: ' + peso(res.expected_cash) + ' | Actual: ' + peso(res.actual_cash) + ' | Variance: ' + peso(res.variance_amount) + '. Awaiting Officer verification.');
+                const cidInput = document.getElementById('ssCloseShiftId');
+                if (cidInput) cidInput.value = '';
                 document.getElementById('ssCloseRemarks').value = '';
                 const actualInput = document.getElementById('ssCloseActualCash');
                 if (actualInput) actualInput.value = '';
