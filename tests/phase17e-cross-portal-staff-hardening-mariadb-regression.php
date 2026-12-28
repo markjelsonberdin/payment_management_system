@@ -693,6 +693,87 @@ try {
         'Fix Round 1 Separate-Period (Reporting): reversal-only period retains Tuition=-500.00 & Cash=-500.00, direct reconciliation matched, term-to-date=1500.00'
     );
 
+    // 2f. Fix Round 2: Multi-method, multi-period chronological LIFO pool depletion & future-payment isolation
+    // Separate term (2025-2026 2nd) so Day 1..Day 4 custom date windows stay deterministic:
+    //   Day 1 (2026-11-10): Cash 1000.00 (10:00) + live QR Ph 1000.00 (11:00) on Item 17503 (2000.00 total)
+    //   Day 2 (2026-11-11 10:00): Reversal 1 (1000.00, payment_allocation_id=NULL) -> attributes -1000.00 to QR Ph, 0.00 to Cash
+    //   Day 3 (2026-11-12 10:00): Reversal 2 (1000.00, payment_allocation_id=NULL) -> QR Ph depleted by Day 2, cascades LIFO to Cash (-1000.00 Cash, 0.00 QR Ph)
+    //   Day 4 (2026-11-13 10:00): Future QR Ph payment (1000.00) -> MUST NOT leak back into Day 2 or Day 3!
+    $payPdo->exec("INSERT INTO billing (billing_id, student_id, billing_type, academic_year, semester, total_amount, discount_amount, remaining_balance, billing_status) VALUES (17502, 17501, 'Enrollment', '2025-2026', '2nd', '3000.00', '0.00', '3000.00', 'Unpaid')");
+    $payPdo->exec("INSERT INTO billing_items (billing_item_id, billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status) VALUES (17503, 17502, 17501, 'Tuition Fee', 'Enrollment', '3000.00', '0.00', '3000.00', 'Unpaid')");
+
+    // Day 1: Cash 1000.00 (10:00) + QR Ph 1000.00 (11:00)
+    $payPdo->exec("INSERT INTO payments (student_id, billing_id, transaction_type, payment_method, amount, payment_channel, gateway_environment, reference_number, receipt_number, payment_status, payment_date, verified_at, verified_by) VALUES (17501, 17502, 'Walk-in', 'Walk-in', '1000.00', 'Cash', 'live', 'REF-P17E-D1-CASH', 'OR-P17E-D1-CASH', 'Verified', '2026-11-10', '2026-11-10 10:00:00', {$cashierAId})");
+    $pD1Cash = (int) $payPdo->lastInsertId();
+    $payPdo->exec("INSERT INTO payment_allocations (payment_id, billing_item_id, allocated_amount) VALUES ({$pD1Cash}, 17503, '1000.00')");
+
+    $payPdo->exec("INSERT INTO payments (student_id, billing_id, transaction_type, payment_method, amount, payment_channel, gateway_environment, payment_intent_id, reference_number, receipt_number, payment_status, payment_date, verified_at, verified_by) VALUES (17501, 17502, 'Online', 'Online', '1000.00', 'QRPh', 'live', 'pi_p17e_d1_qrph', 'REF-P17E-D1-QRPH', 'OR-P17E-D1-QRPH', 'Verified', '2026-11-10', '2026-11-10 11:00:00', {$cashierAId})");
+    $pD1Qr = (int) $payPdo->lastInsertId();
+    $payPdo->exec("INSERT INTO payment_allocations (payment_id, billing_item_id, allocated_amount) VALUES ({$pD1Qr}, 17503, '1000.00')");
+
+    // Day 4: Future live QR Ph payment (1000.00) on 2026-11-13
+    $payPdo->exec("INSERT INTO payments (student_id, billing_id, transaction_type, payment_method, amount, payment_channel, gateway_environment, payment_intent_id, reference_number, receipt_number, payment_status, payment_date, verified_at, verified_by) VALUES (17501, 17502, 'Online', 'Online', '1000.00', 'QRPh', 'live', 'pi_p17e_d4_qrph', 'REF-P17E-D4-QRPH', 'OR-P17E-D4-QRPH', 'Verified', '2026-11-13', '2026-11-13 10:00:00', {$cashierAId})");
+    $pD4Qr = (int) $payPdo->lastInsertId();
+    $payPdo->exec("INSERT INTO payment_allocations (payment_id, billing_item_id, allocated_amount) VALUES ({$pD4Qr}, 17503, '1000.00')");
+
+    // Seed 2 parent correction requests & adjustments, plus Day 2 & Day 3 billing_allocation_reversals (payment_allocation_id = NULL)
+    $insBcr = $payPdo->prepare("INSERT INTO billing_correction_requests (billing_id, billing_item_id, student_id, correction_type, source_module, fee_name_snapshot, original_amount, original_paid_amount, original_remaining_amount, original_item_status, requested_amount, requested_delta, reason, evidence_reference, evidence_file_ref, before_snapshot, requested_after_snapshot, status, requested_by, requested_by_name, approved_by, approved_by_name, correlation_id) VALUES (17502, 17503, 17501, 'AMOUNT_CHANGE', 'BILLING', 'Tuition Fee', '3000.00', '2000.00', '1000.00', 'Partial', ?, '-1000.00', ?, ?, 'evidence/lifo.pdf', '{}', '{}', 'Posted', ?, 'Officer Gamma', ?, 'Manager Epsilon', ?)");
+    $insAdj = $payPdo->prepare("INSERT INTO billing_adjustments (posting_group_key, correction_request_id, billing_item_id, billing_id, student_id, adjustment_type, amount, business_reference, evidence_reference, reason, requested_by, approved_by, posted_by, effective_posted_at, correlation_id) VALUES (?, ?, 17503, 17502, 17501, 'CREDIT', '1000.00', ?, ?, ?, ?, ?, ?, ?, ?)");
+    $insBar = $payPdo->prepare("INSERT INTO billing_allocation_reversals (posting_group_key, adjustment_id, billing_item_id, billing_id, student_id, payment_allocation_id, reversed_amount, reason, effective_posted_at, correlation_id) VALUES (?, ?, 17503, 17502, 17501, NULL, '1000.00', ?, ?, ?)");
+
+    $pgkD2 = hash('sha256', 'p17e-lifo-d2');
+    $cidD2 = '17e20000-0000-4000-8000-000000000002';
+    $insBcr->execute(['2000.00', 'LIFO Day 2 reversal', 'MEMO-LIFO-D2', $officerId, $managerId, $cidD2]);
+    $bcrD2 = (int) $payPdo->lastInsertId();
+    $insAdj->execute([$pgkD2, $bcrD2, 'ADJ-LIFO-D2', 'MEMO-LIFO-D2', 'LIFO Day 2 credit', $officerId, $managerId, $managerId, '2026-11-11 10:00:00.000000', $cidD2]);
+    $adjD2 = (int) $payPdo->lastInsertId();
+    $insBar->execute([$pgkD2, $adjD2, 'LIFO Day 2 excess reversal', '2026-11-11 10:00:00.000000', $cidD2]);
+
+    $pgkD3 = hash('sha256', 'p17e-lifo-d3');
+    $cidD3 = '17e30000-0000-4000-8000-000000000003';
+    $insBcr->execute(['1000.00', 'LIFO Day 3 reversal', 'MEMO-LIFO-D3', $officerId, $managerId, $cidD3]);
+    $bcrD3 = (int) $payPdo->lastInsertId();
+    $insAdj->execute([$pgkD3, $bcrD3, 'ADJ-LIFO-D3', 'MEMO-LIFO-D3', 'LIFO Day 3 credit', $officerId, $managerId, $managerId, '2026-11-12 10:00:00.000000', $cidD3]);
+    $adjD3 = (int) $payPdo->lastInsertId();
+    $insBar->execute([$pgkD3, $adjD3, 'LIFO Day 3 excess reversal', '2026-11-12 10:00:00.000000', $cidD3]);
+
+    // Query Day 2 (2026-11-11): QR Ph = -1000.00, Cash = 0.00 (Day 4 payment excluded!)
+    $repD2 = $pageSvc->loadForDashboard(['academic_year' => '2025-2026', 'semester' => '2nd', 'period' => 'custom', 'start_date' => '2026-11-11', 'end_date' => '2026-11-11']);
+    $d2Methods = array_column($repD2['payment_methods'] ?? [], 'total', 'label');
+    p17eAssert(
+        ($repD2['kpis']['official_academic_collections'] ?? null) === '-1000.00'
+            && ($d2Methods['QR Ph'] ?? null) === '-1000.00'
+            && ($d2Methods['Cash'] ?? null) === '0.00'
+            && ($repD2['reconciliation']['payment_methods_match'] ?? false) === true
+            && ($repD2['reconciliation']['status'] ?? '') === 'matched',
+        'Fix Round 2 LIFO Day 2: Reversal 1 attributes -1000.00 to newest Day 1 QR Ph (Cash=0.00), future Day 4 excluded, reconciliation matched'
+    );
+
+    // Query Day 3 (2026-11-12): QR Ph pool already depleted by Day 2 -> cascades LIFO to Cash = -1000.00, QR Ph = 0.00!
+    $repD3 = $pageSvc->loadForDashboard(['academic_year' => '2025-2026', 'semester' => '2nd', 'period' => 'custom', 'start_date' => '2026-11-12', 'end_date' => '2026-11-12']);
+    $d3Methods = array_column($repD3['payment_methods'] ?? [], 'total', 'label');
+    p17eAssert(
+        ($repD3['kpis']['official_academic_collections'] ?? null) === '-1000.00'
+            && ($d3Methods['Cash'] ?? null) === '-1000.00'
+            && ($d3Methods['QR Ph'] ?? null) === '0.00'
+            && ($repD3['reconciliation']['payment_methods_match'] ?? false) === true
+            && ($repD3['reconciliation']['status'] ?? '') === 'matched',
+        'Fix Round 2 LIFO Day 3: Prior Day 2 depletion cascades Reversal 2 to Cash=-1000.00 (QR Ph=0.00), future Day 4 isolated, reconciliation matched'
+    );
+
+    // Query Day 2..Day 4 combined window (2026-11-11..2026-11-13): Day 4 QR Ph (+1000) must NOT absorb Day 2 or Day 3 reversals!
+    // Expected: Day 4 QR Ph (+1000) + Day 2 QR Ph (-1000) = 0.00; Day 3 Cash (-1000) = -1000.00; net total = -1000.00!
+    $repD24 = $pageSvc->loadForDashboard(['academic_year' => '2025-2026', 'semester' => '2nd', 'period' => 'custom', 'start_date' => '2026-11-11', 'end_date' => '2026-11-13']);
+    $d24Methods = array_column($repD24['payment_methods'] ?? [], 'total', 'label');
+    p17eAssert(
+        ($repD24['kpis']['official_academic_collections'] ?? null) === '-1000.00'
+            && ($d24Methods['Cash'] ?? null) === '-1000.00'
+            && ($d24Methods['QR Ph'] ?? null) === '0.00'
+            && ($repD24['reconciliation']['payment_methods_match'] ?? false) === true
+            && ($repD24['reconciliation']['status'] ?? '') === 'matched',
+        'Fix Round 2 LIFO Day 2..4 Intra-Window: Day 4 payment cannot absorb earlier Day 2/3 reversals (Cash=-1000.00, QR Ph=0.00, matched)'
+    );
+
     // ========================================================================
     // IMPORTANT #3: Bulk Billing KPI Summary > 100 Runs (No Silent Truncation)
     // ========================================================================

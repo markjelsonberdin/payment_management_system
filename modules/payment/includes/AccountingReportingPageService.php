@@ -88,38 +88,57 @@ final class AccountingReportingPageService {
      {$join} {$where} GROUP BY label";
    $q=$this->pdo->prepare($sql);$q->execute($params);$map=[];foreach($q->fetchAll(PDO::FETCH_ASSOC) as $row)$map[$row['label']]=$this->centavos($row['total']??'0.00');
    if($this->hasTable('billing_allocation_reversals')&&$f['payment_channel']===null&&$f['payment_method']===null&&$f['search']===''){
-    $rp=[$f['academic_year'],$f['semester'],AccountingReportingPeriod::sql($r['start_at']),AccountingReportingPeriod::sql($r['end_exclusive'])];
-    $revSql='SELECT bar.reversal_id,bar.billing_item_id,bar.payment_allocation_id,bar.reversed_amount
+    $startSql=AccountingReportingPeriod::sql($r['start_at']);
+    $endSql=AccountingReportingPeriod::sql($r['end_exclusive']);
+    $rp=[$f['academic_year'],$f['semester'],$startSql,$endSql];
+    $itemSql='SELECT DISTINCT bar.billing_item_id
       FROM billing_allocation_reversals bar
       JOIN billing b ON b.billing_id=bar.billing_id
       JOIN billing_items bi ON bi.billing_item_id=bar.billing_item_id
       JOIN fees f ON f.fee_id=bi.fee_id
       WHERE b.academic_year=? AND b.semester=? AND bar.effective_posted_at>=? AND bar.effective_posted_at<?';
-    if($f['fee_category']){$revSql.=' AND f.category_id=?';$rp[]=$f['fee_category'];}
-    $revSql.=' ORDER BY bar.effective_posted_at ASC,bar.reversal_id ASC';
-    $rq=$this->pdo->prepare($revSql);$rq->execute($rp);$revRows=$rq->fetchAll(PDO::FETCH_ASSOC);
-    if($revRows!==[]){
-     $itemIds=array_values(array_unique(array_map(static fn(array $rr):int=>(int)$rr['billing_item_id'],$revRows)));
+    if($f['fee_category']){$itemSql.=' AND f.category_id=?';$rp[]=$f['fee_category'];}
+    $iq=$this->pdo->prepare($itemSql);$iq->execute($rp);
+    $itemIds=array_values(array_unique(array_map('intval',$iq->fetchAll(PDO::FETCH_COLUMN))));
+    if($itemIds!==[]){
      $ph=implode(',',array_fill(0,count($itemIds),'?'));
-     $aq=$this->pdo->prepare("SELECT pa.allocation_id,pa.billing_item_id,pa.allocated_amount,{$methodCase} label
+     $rq=$this->pdo->prepare("SELECT bar.reversal_id,bar.billing_item_id,bar.payment_allocation_id,bar.reversed_amount,bar.effective_posted_at
+       FROM billing_allocation_reversals bar
+       WHERE bar.billing_item_id IN ({$ph}) AND bar.effective_posted_at<?
+       ORDER BY bar.effective_posted_at ASC,bar.reversal_id ASC");
+     $rq->execute(array_merge($itemIds,[$endSql]));
+     $allRevs=$rq->fetchAll(PDO::FETCH_ASSOC);
+
+     $aq=$this->pdo->prepare("SELECT pa.allocation_id,pa.billing_item_id,pa.allocated_amount,p.verified_at,{$methodCase} label
        FROM payment_allocations pa
        JOIN payments p ON p.payment_id=pa.payment_id
-       WHERE pa.billing_item_id IN ({$ph}) AND ".PaymentReportingScope::officialCondition('p').'
+       WHERE pa.billing_item_id IN ({$ph}) AND ".PaymentReportingScope::officialCondition('p').' AND p.verified_at IS NOT NULL AND p.verified_at<?
        ORDER BY p.verified_at DESC,pa.allocation_id DESC');
-     $aq->execute($itemIds);
-     $allocById=[];$poolByItem=[];
+     $aq->execute(array_merge($itemIds,[$endSql]));
+     $poolByItem=[];$slotByAllocId=[];
      foreach($aq->fetchAll(PDO::FETCH_ASSOC) as $ar){
-      $lbl=(string)$ar['label'];
-      $allocById[(int)$ar['allocation_id']]=$lbl;
-      $poolByItem[(int)$ar['billing_item_id']][]=['label'=>$lbl,'remaining'=>$this->centavos($ar['allocated_amount']??'0.00')];
+      $iid=(int)$ar['billing_item_id'];
+      $idx=count($poolByItem[$iid]??[]);
+      $poolByItem[$iid][]=[
+       'allocation_id'=>(int)$ar['allocation_id'],
+       'label'=>(string)$ar['label'],
+       'verified_at'=>(string)$ar['verified_at'],
+       'remaining'=>$this->centavos($ar['allocated_amount']??'0.00'),
+      ];
+      $slotByAllocId[(int)$ar['allocation_id']]=['item_id'=>$iid,'idx'=>$idx];
      }
-     foreach($revRows as $rr){
+     foreach($allRevs as $rr){
       $revC=$this->centavos($rr['reversed_amount']??'0.00');
       if($revC<=0){continue;}
+      $revPostedAt=(string)$rr['effective_posted_at'];
+      $inPeriod=$revPostedAt>=$startSql;
       $paidAllocId=$rr['payment_allocation_id']!==null?(int)$rr['payment_allocation_id']:null;
-      if($paidAllocId!==null&&isset($allocById[$paidAllocId])){
-       $lbl=$allocById[$paidAllocId];
-       $map[$lbl]=($map[$lbl]??0)-$revC;
+      if($paidAllocId!==null&&isset($slotByAllocId[$paidAllocId])){
+       $meta=$slotByAllocId[$paidAllocId];
+       $slot=&$poolByItem[$meta['item_id']][$meta['idx']];
+       $slot['remaining']=max(0,$slot['remaining']-$revC);
+       if($inPeriod){$map[$slot['label']]=($map[$slot['label']]??0)-$revC;}
+       unset($slot);
        continue;
       }
       $iid=(int)$rr['billing_item_id'];
@@ -127,14 +146,14 @@ final class AccountingReportingPageService {
       if(isset($poolByItem[$iid])){
        foreach($poolByItem[$iid] as &$slot){
         if($left<=0){break;}
-        if($slot['remaining']<=0){continue;}
+        if($slot['remaining']<=0||$slot['verified_at']>$revPostedAt){continue;}
         $take=min($left,$slot['remaining']);
         $slot['remaining']-=$take;
         $left-=$take;
-        $map[$slot['label']]=($map[$slot['label']]??0)-$take;
+        if($inPeriod){$map[$slot['label']]=($map[$slot['label']]??0)-$take;}
        }unset($slot);
       }
-      if($left>0){$map['Unclassified']=($map['Unclassified']??0)-$left;}
+      if($left>0&&$inPeriod){$map['Unclassified']=($map['Unclassified']??0)-$left;}
      }
     }
    }
