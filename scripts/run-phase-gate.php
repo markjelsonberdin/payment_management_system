@@ -128,6 +128,7 @@ $mariaSuites = [
     'tests/phase16c-accounting-officer-batch3-mariadb-regression.php',
     'tests/phase16d-accounting-officer-batch4-mariadb-regression.php',
     'tests/phase16e-accounting-officer-batch5-mariadb-regression.php',
+    'tests/phase17a-cashier-batch1-mariadb-regression.php',
 ];
 
 $runSuite = static function (string $relPath, bool $failOnSkip) use ($root, $phpBin, &$passed, &$skipped, &$failed, &$results): void {

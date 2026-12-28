@@ -114,16 +114,32 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if ($recentSales): foreach ($recentSales as $sale): ?>
+                    <?php if ($recentSales): foreach ($recentSales as $sale):
+                        $saleNet = (string) ($sale['net_total'] ?? $sale['total_amount'] ?? '0.00');
+                        $saleRefunded = (string) ($sale['refunded_total'] ?? '0.00');
+                        $saleRefundedCents = PaymentMoney::signedCentavosFromDecimal($saleRefunded);
+                        $saleStatus = (string) ($sale['net_status'] ?? 'Completed');
+                        $saleStatusTone = match ($saleStatus) {
+                            'Voided / Refunded' => 'is-danger',
+                            'Partially Refunded' => 'is-warning',
+                            default => 'is-success',
+                        };
+                    ?>
                         <tr>
-                            <td class="fw-bold text-primary mgr-tabular"><?= htmlspecialchars($sale['receipt_number']) ?></td>
+                            <td class="fw-bold text-primary mgr-tabular">
+                                <?= htmlspecialchars($sale['receipt_number']) ?>
+                                <?php if ($saleRefundedCents > 0): ?><span class="mgr-status-pill <?= $saleStatusTone ?> d-block mt-1"><?= htmlspecialchars($saleStatus) ?></span><?php endif; ?>
+                            </td>
                             <td>
                                 <div class="fw-semibold"><?= htmlspecialchars($sale['full_name']) ?></div>
                                 <small class="text-muted mgr-tabular"><?= htmlspecialchars($sale['student_number']) ?></small>
                             </td>
                             <td class="small"><?= htmlspecialchars($sale['items']) ?></td>
                             <td class="small mgr-tabular"><?= htmlspecialchars($sale['sold_at']) ?></td>
-                            <td class="text-end fw-semibold mgr-tabular">₱ <?= number_format((float) $sale['total_amount'], 2) ?></td>
+                            <td class="text-end fw-semibold mgr-tabular">
+                                <?= htmlspecialchars(PaymentMoney::formatPeso($saleNet, true), ENT_QUOTES, 'UTF-8') ?>
+                                <?php if ($saleRefundedCents > 0): ?><small class="d-block text-muted fw-normal">Gross <?= htmlspecialchars(PaymentMoney::formatPeso((string) $sale['total_amount']), ENT_QUOTES, 'UTF-8') ?> · −<?= htmlspecialchars(PaymentMoney::formatPeso($saleRefunded), ENT_QUOTES, 'UTF-8') ?></small><?php endif; ?>
+                            </td>
                             <td class="text-end">
                                 <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="print-receipt.php?cash_sale_id=<?= (int) $sale['cash_sale_id'] ?>" title="Print receipt" aria-label="Print receipt">
                                     <i class="ti ti-printer" aria-hidden="true"></i>
@@ -146,16 +162,26 @@
         </div>
 
         <div id="recentSalesMobile" class="mgr-mobile-cards" aria-label="My recent school sales mobile list">
-            <?php if ($recentSales): foreach ($recentSales as $sale): ?>
+            <?php if ($recentSales): foreach ($recentSales as $sale):
+                $saleNet = (string) ($sale['net_total'] ?? $sale['total_amount'] ?? '0.00');
+                $saleRefunded = (string) ($sale['refunded_total'] ?? '0.00');
+                $saleRefundedCents = PaymentMoney::signedCentavosFromDecimal($saleRefunded);
+                $saleStatus = (string) ($sale['net_status'] ?? 'Completed');
+                $saleStatusTone = match ($saleStatus) {
+                    'Voided / Refunded' => 'is-danger',
+                    'Partially Refunded' => 'is-warning',
+                    default => 'is-success',
+                };
+            ?>
                 <div class="mgr-mobile-card">
                     <div class="mgr-mobile-card__row">
                         <strong class="text-primary mgr-tabular"><?= htmlspecialchars($sale['receipt_number']) ?></strong>
-                        <strong class="mgr-tabular">₱ <?= number_format((float) $sale['total_amount'], 2) ?></strong>
+                        <strong class="mgr-tabular"><?= htmlspecialchars(PaymentMoney::formatPeso($saleNet, true), ENT_QUOTES, 'UTF-8') ?></strong>
                     </div>
                     <div class="fw-semibold mt-1"><?= htmlspecialchars($sale['full_name']) ?> <small class="text-muted mgr-tabular">(<?= htmlspecialchars($sale['student_number']) ?>)</small></div>
-                    <div class="mgr-mobile-card__meta"><?= htmlspecialchars($sale['items']) ?> · <?= htmlspecialchars($sale['sold_at']) ?></div>
+                    <div class="mgr-mobile-card__meta"><?= htmlspecialchars($sale['items']) ?> · <?= htmlspecialchars($sale['sold_at']) ?><?php if ($saleRefundedCents > 0): ?> · Refunded −<?= htmlspecialchars(PaymentMoney::formatPeso($saleRefunded), ENT_QUOTES, 'UTF-8') ?><?php endif; ?></div>
                     <div class="mgr-mobile-card__row mt-2">
-                        <span class="mgr-status-pill is-success">Completed</span>
+                        <span class="mgr-status-pill <?= $saleStatusTone ?>"><?= htmlspecialchars($saleStatus) ?></span>
                         <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="print-receipt.php?cash_sale_id=<?= (int) $sale['cash_sale_id'] ?>">
                             <i class="ti ti-printer me-1" aria-hidden="true"></i>Receipt
                         </a>

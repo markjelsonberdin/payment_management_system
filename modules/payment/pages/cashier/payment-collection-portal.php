@@ -13,6 +13,7 @@ require_once __DIR__ . '/../../includes/PaymentNotificationService.php';
 require_once __DIR__ . '/../../includes/OfficialReceiptService.php';
 require_once __DIR__ . '/../../includes/CashierWalkInPaymentService.php';
 require_once __DIR__ . '/../../includes/PaymentSafeError.php';
+require_once __DIR__ . '/../../includes/PaymentMoney.php';
 
 requireAuth();
 requirePaymentPermission('payment.collection');
@@ -55,10 +56,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['complete_sale'])) {
         if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) throw new RuntimeException('Invalid CSRF token.');
         $items = json_decode((string) ($_POST['items_json'] ?? ''), true, 512, JSON_THROW_ON_ERROR);
         require_once __DIR__ . '/../../includes/CashSaleService.php';
-        $sale = (new CashSaleService($pdo))->create((int) ($_POST['student_id'] ?? 0), $cashier_id, $items, (float) ($_POST['cash_received'] ?? 0), trim((string) ($_POST['remarks'] ?? '')), trim((string) ($_POST['idempotency_key'] ?? '')));
+        $sale = (new CashSaleService($pdo))->create((int) ($_POST['student_id'] ?? 0), $cashier_id, $items, trim((string) ($_POST['cash_received'] ?? '0.00')), trim((string) ($_POST['remarks'] ?? '')), trim((string) ($_POST['idempotency_key'] ?? '')));
         if (!($sale['duplicate'] ?? false)) {
-            (new PaymentNotificationService($pdo))->notifySchoolSale((int) $_POST['student_id'], $sale['cash_sale_id'], $sale['total'], $sale['receipt_number']);
-            logActivity('process_cash_school_sale', 'Processed school sale of PHP ' . number_format($sale['total'], 2) . ' with OR ' . $sale['receipt_number'], 'payment', $cashier_id);
+            (new PaymentNotificationService($pdo))->notifySchoolSale((int) $_POST['student_id'], $sale['cash_sale_id'], (string) $sale['total'], $sale['receipt_number']);
+            logActivity('process_cash_school_sale', 'Processed school sale of PHP ' . LedgerMoney::formatCentavos(LedgerMoney::storedToCentavos((string) $sale['total'])) . ' with OR ' . $sale['receipt_number'], 'payment', $cashier_id);
         }
         header('Location: print-receipt.php?cash_sale_id=' . (int) $sale['cash_sale_id'] . '&autoprint=1'); exit();
     } catch (Throwable $e) {
@@ -72,13 +73,41 @@ $recentSales = [];
 $salesHistoryUnavailable = false;
 if ($cashierView === 'school-items') {
     try {
-        $recentSalesStmt = $pdo->prepare("SELECT cs.cash_sale_id, cs.receipt_number, cs.sold_at, cs.total_amount, s.full_name, s.student_number, COALESCE(items.item_names, '') AS items
+        $hasVoidTables = false;
+        try {
+            $vtStmt = $pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('cashier_sale_voids','cash_sale_line_reversals')");
+            $hasVoidTables = (int) ($vtStmt ? $vtStmt->fetchColumn() : 0) === 2;
+        } catch (Throwable) {
+            $hasVoidTables = false;
+        }
+        $voidJoin = $hasVoidTables
+            ? "LEFT JOIN (
+                    SELECT r.original_cash_sale_id, SUM(r.refunded_line_total) AS refunded_total
+                    FROM cash_sale_line_reversals r
+                    JOIN cashier_sale_voids v ON v.cashier_sale_void_id = r.cashier_sale_void_id
+                    WHERE v.status = 'Completed'
+                    GROUP BY r.original_cash_sale_id
+               ) sale_voids ON sale_voids.original_cash_sale_id = cs.cash_sale_id"
+            : '';
+        $refundedExpr = $hasVoidTables ? 'COALESCE(sale_voids.refunded_total, 0.00)' : '0.00';
+        $netExpr = $hasVoidTables ? 'GREATEST(cs.total_amount - COALESCE(sale_voids.refunded_total, 0.00), 0.00)' : 'cs.total_amount';
+        $statusExpr = $hasVoidTables
+            ? "CASE
+                    WHEN COALESCE(sale_voids.refunded_total, 0.00) <= 0 THEN 'Completed'
+                    WHEN GREATEST(cs.total_amount - COALESCE(sale_voids.refunded_total, 0.00), 0.00) <= 0 THEN 'Voided / Refunded'
+                    ELSE 'Partially Refunded'
+               END"
+            : "'Completed'";
+        $recentSalesStmt = $pdo->prepare("SELECT cs.cash_sale_id, cs.receipt_number, cs.sold_at, cs.total_amount,
+                {$refundedExpr} AS refunded_total, {$netExpr} AS net_total, {$statusExpr} AS net_status,
+                s.full_name, s.student_number, COALESCE(items.item_names, '') AS items
             FROM cash_sales cs
             JOIN students s ON s.student_id = cs.student_id
             LEFT JOIN (
                 SELECT cash_sale_id, GROUP_CONCAT(item_name_snapshot ORDER BY cash_sale_line_id SEPARATOR ', ') AS item_names
                 FROM cash_sale_items GROUP BY cash_sale_id
             ) items ON items.cash_sale_id = cs.cash_sale_id
+            {$voidJoin}
             WHERE cs.cashier_id = ? AND cs.sale_status = 'Completed'
             ORDER BY cs.sold_at DESC, cs.cash_sale_id DESC LIMIT 10");
         $recentSalesStmt->execute([$cashier_id]);
