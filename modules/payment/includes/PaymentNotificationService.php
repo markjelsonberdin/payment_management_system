@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/ledger/PaymentLedgerPosting.php';   // S0-2b: LedgerMoney (display text without float)
+require_once __DIR__ . '/PaymentMoney.php';
 
 /** Writes idempotent student-facing payment success notices without affecting payment posting. */
 final class PaymentNotificationService
@@ -37,19 +38,21 @@ final class PaymentNotificationService
         }
     }
 
-    public function notifySchoolSale(int $studentId, int $saleId, float $amount, string $reference): void
+    public function notifySchoolSale(int $studentId, int $saleId, string|float $amount, string $reference): void
     {
         try {
             $student = $this->pdo->prepare('SELECT user_id FROM students WHERE student_id = ? LIMIT 1');
             $student->execute([$studentId]);
             $userId = (int) $student->fetchColumn();
             if ($userId <= 0 || $saleId <= 0) return;
+            $decimal = is_string($amount) ? $amount : sprintf('%.2F', $amount);
+            $amountText = LedgerMoney::formatCentavos(PaymentMoney::fromDecimalString($decimal)->toCentavos());
             $notice = $this->pdo->prepare('INSERT IGNORE INTO payment_notifications (recipient_user_id, event_key, title, body, target_url) VALUES (?, ?, ?, ?, ?)');
             $notice->execute([
                 $userId,
                 'school-sale:' . $saleId,
                 'School Purchase Posted',
-                sprintf('Your cash school purchase of PHP %s was successfully posted. Official Receipt: %s.', number_format($amount, 2), $reference),
+                sprintf('Your cash school purchase of PHP %s was successfully posted. Official Receipt: %s.', $amountText, $reference),
                 '/modules/student-portal/pages/statement-of-account.php',
             ]);
         } catch (Throwable $e) {

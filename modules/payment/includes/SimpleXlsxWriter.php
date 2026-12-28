@@ -4,6 +4,25 @@
 final class SimpleXlsxWriter
 {
     public const MAX_WORKSHEET_ROWS = 1048576;
+
+    /**
+     * Neutralize spreadsheet formula-injection prefixes (=, +, -, @, TAB, CR)
+     * on non-numeric string cells by prepending a single quote.
+     */
+    public static function sanitizeCellText(string $value): string
+    {
+        if ($value === '') {
+            return $value;
+        }
+        if (preg_match('/\A-\d+(?:\.\d+)?\z/', $value) === 1) {
+            return $value;
+        }
+        if (preg_match('/\A[=+\-@\t\r]/', $value) === 1) {
+            return "'" . $value;
+        }
+        return $value;
+    }
+
     private static function xml(string $value): string
     {
         $value = preg_replace('/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]/', '', $value) ?? '';
@@ -63,7 +82,8 @@ final class SimpleXlsxWriter
                     $rowNumber++;
                     $cells = '';
                     foreach (array_values($row) as $column => $value) {
-                        $cells .= '<c r="' . self::columnName($column) . $rowNumber . '" t="inlineStr"><is><t xml:space="preserve">' . self::xml((string) $value) . '</t></is></c>';
+                        $text = is_string($value) ? self::sanitizeCellText($value) : (string) $value;
+                        $cells .= '<c r="' . self::columnName($column) . $rowNumber . '" t="inlineStr"><is><t xml:space="preserve">' . self::xml($text) . '</t></is></c>';
                     }
                     self::writeAll($sheet, '<row r="' . $rowNumber . '">' . $cells . '</row>');
                 }

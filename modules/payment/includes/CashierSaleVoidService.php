@@ -26,6 +26,9 @@ final class CashierSaleVoidService
 
     public static function enabled(): bool
     {
+        if (function_exists('paymentEnsureModuleEnvLoaded')) {
+            paymentEnsureModuleEnvLoaded();
+        }
         return strtolower(trim((string) (getenv('PAYMENT_SCHOOL_SALES_VOID_ENABLED') ?: 'false'))) === 'true';
     }
 

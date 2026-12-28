@@ -184,7 +184,7 @@
             ? await popup.confirm({
                 title: 'Submit Cash Refund Request',
                 message: 'Submit request to refund ' + fmtPeso(amount) + ' in cash? Accounting Manager approval is required before disbursing funds.',
-                confirmText: 'Submit to Manager',
+                actionLabel: 'Submit to Manager',
                 tone: 'primary',
             })
             : true;
@@ -245,7 +245,7 @@
             ? await popup.confirm({
                 title: 'Confirm Cash Refund Payout',
                 message: 'Record physical disbursement of ' + fmtPeso(amount) + ' to ' + student + ' (Slip: ' + execRef + ')? This posts an immutable CREDIT_REFUND entry.',
-                confirmText: 'Confirm Payout',
+                actionLabel: 'Confirm Payout',
                 tone: 'primary',
             })
             : true;

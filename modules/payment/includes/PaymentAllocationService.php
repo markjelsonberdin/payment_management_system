@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/StudentBalanceReadModelService.php';
+
 /**
  * Canonical allocation boundary shared by Cashier, live PayMongo QR Ph, and
  * Accounting Officer-approved Payment Concerns.
@@ -10,6 +12,8 @@ final class PaymentAllocationService
     public const TUITION_CATEGORY_ID = 1;
     // FTR14-A / T14-1: preserve legacy eligibility; a schedule item needs no legacy category.
     private const ITEM_ELIGIBILITY_SQL = '(bi.fee_group_version_id IS NOT NULL OR fc.category_id IS NOT NULL)';
+
+    private ?bool $authoritativeTablesReady = null;
 
     public function __construct(private readonly PDO $pdo)
     {
@@ -39,6 +43,10 @@ final class PaymentAllocationService
         $items = $this->pdo->prepare("SELECT billing_item_id FROM billing_items WHERE billing_id = ? ORDER BY billing_item_id{$lock}");
         $items->execute([$billingId]);
         $items->fetchAll(PDO::FETCH_COLUMN);
+        $summary = $this->authoritativeSummary($billingId);
+        if ($summary !== null) {
+            $row['remaining_balance'] = (string) $summary['outstanding_balance'];
+        }
         return $row;
     }
 
@@ -55,10 +63,18 @@ final class PaymentAllocationService
         if (!$this->pdo->inTransaction()) {
             throw new LogicException('The enrollment scope can only be read inside a transaction.');
         }
-        [$sql, $params] = $this->eligibleItemQuery('ENROLLMENT_PRIORITY', $billingId, null, 'Walk-in', $this->lockClause());
+        $summary = $this->authoritativeSummary($billingId);
+        [$sql, $params] = $this->eligibleItemQuery('ENROLLMENT_PRIORITY', $billingId, null, 'Walk-in', $this->lockClause(), [], $summary !== null);
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
         $total = 0;
+        if ($summary !== null) {
+            $authByItem = $this->summaryItemCentavosMap($summary);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
+                $total += $authByItem[(int) $item['billing_item_id']] ?? 0;
+            }
+            return min($total, (int) $summary['outstanding_balance_centavos']);
+        }
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
             $total += $this->toCentavos($item['remaining_amount'], 'Billing item remaining amount');
         }
@@ -159,17 +175,36 @@ final class PaymentAllocationService
                 throw new RuntimeException('Partially allocated payment requires financial reconciliation.');
             }
 
+            $summary = $this->authoritativeSummary($billingId);
+            if ($summary !== null && $paymentCents > (int) $summary['outstanding_balance_centavos']) {
+                throw new RuntimeException('Verified payment exceeds the authoritative payable balance for this billing.');
+            }
+
             [$sql, $params] = $this->eligibleItemQuery(
                 $allocationContext,
                 $billingId,
                 $billingItemId,
                 (string) $payment['transaction_type'],
                 $lock,
-                $billingItemIds
+                $billingItemIds,
+                $summary !== null
             );
             $itemStmt = $this->pdo->prepare($sql);
             $itemStmt->execute($params);
             $items = $itemStmt->fetchAll(PDO::FETCH_ASSOC);
+            if ($summary !== null) {
+                $authByItem = $this->summaryItemCentavosMap($summary);
+                $hydratedItems = [];
+                foreach ($items as $item) {
+                    $itemCents = $authByItem[(int) $item['billing_item_id']] ?? 0;
+                    if ($itemCents <= 0) {
+                        continue;
+                    }
+                    $item['remaining_amount'] = $this->fromCentavos($itemCents);
+                    $hydratedItems[] = $item;
+                }
+                $items = $hydratedItems;
+            }
             if ($allocationContext === 'SPECIFIC_ITEMS' && count($items) !== count($billingItemIds)) {
                 // A listed item is of another billing, already paid, or has nothing left: refuse everything.
                 throw new RuntimeException('One or more selected billing items are not payable for this billing.');
@@ -267,8 +302,10 @@ final class PaymentAllocationService
         ?int $targetId,
         string $transactionType,
         string $lock,
-        array $itemIds = []
+        array $itemIds = [],
+        bool $includePaidItems = false
     ): array {
+        $unpaidFilter = $includePaidItems ? '' : " AND bi.status != 'Paid' AND bi.remaining_amount > 0";
         if ($context !== 'SPECIFIC_ITEMS' && $itemIds !== []) {
             throw new RuntimeException('Only a specific-items allocation takes a list of billing items.');
         }
@@ -292,7 +329,7 @@ final class PaymentAllocationService
                 "SELECT bi.billing_item_id, bi.remaining_amount
                  {$parts['joins']}
                  WHERE bi.billing_id = :billing_id AND bi.billing_item_id IN (" . implode(', ', $marks) . ")
-                   AND bi.status != 'Paid' AND bi.remaining_amount > 0 AND {$parts['eligible']}
+                   {$unpaidFilter} AND {$parts['eligible']}
                  {$parts['order']}{$lock}",
                 $params,
             ];
@@ -302,7 +339,7 @@ final class PaymentAllocationService
             return [
                 "SELECT bi.billing_item_id, bi.remaining_amount
                  {$parts['joins']}
-                 WHERE bi.billing_id = :billing_id AND bi.status != 'Paid' AND bi.remaining_amount > 0 AND {$parts['eligible']}
+                 WHERE bi.billing_id = :billing_id{$unpaidFilter} AND {$parts['eligible']}
                  {$parts['order']}{$lock}",
                 [':billing_id' => $billingId],
             ];
@@ -314,7 +351,7 @@ final class PaymentAllocationService
                  {$parts['joins']}
                  WHERE bi.billing_id = :billing_id
                    AND bi.source_context IN ('Enrollment Assessment', 'Enrollment')
-                   AND bi.status != 'Paid' AND bi.remaining_amount > 0 AND {$parts['eligible']}
+                   {$unpaidFilter} AND {$parts['eligible']}
                    AND (bi.fee_group_version_id IS NOT NULL OR
                        (f.category_id IS NOT NULL AND f.category_id != :tuition_category_id))
                  {$parts['order']}{$lock}",
@@ -334,7 +371,7 @@ final class PaymentAllocationService
                 "SELECT bi.billing_item_id, bi.remaining_amount
                  {$joins}
                  WHERE bi.billing_id = :billing_id AND bi.billing_item_id = :target_id
-                   AND bi.status != 'Paid' AND bi.remaining_amount > 0{$onlineFilter}{$lock}",
+                   {$unpaidFilter}{$onlineFilter}{$lock}",
                 $params,
             ];
         }
@@ -344,7 +381,7 @@ final class PaymentAllocationService
                 "SELECT bi.billing_item_id, bi.remaining_amount
                  FROM billing_items bi JOIN fees f ON bi.fee_id = f.fee_id
                  WHERE bi.billing_id = :billing_id AND f.category_id = :target_id AND bi.fee_group_version_id IS NULL
-                   AND bi.status != 'Paid' AND bi.remaining_amount > 0
+                   {$unpaidFilter}
                  ORDER BY bi.billing_item_id{$lock}",
                 [':billing_id' => $billingId, ':target_id' => $targetId],
             ];
@@ -385,6 +422,20 @@ final class PaymentAllocationService
 
     private function updateBillingSummary(int $billingId): void
     {
+        $summary = $this->authoritativeSummary($billingId);
+        if ($summary !== null) {
+            $update = $this->pdo->prepare(
+                'UPDATE billing SET remaining_balance = :balance, billing_status = :status,
+                 updated_at = CURRENT_TIMESTAMP WHERE billing_id = :billing_id'
+            );
+            $update->execute([
+                ':balance' => (string) $summary['outstanding_balance'],
+                ':status' => (string) $summary['billing_status'],
+                ':billing_id' => $billingId,
+            ]);
+            return;
+        }
+
         $remaining = $this->pdo->prepare(
             'SELECT COALESCE(SUM(remaining_amount), 0) FROM billing_items WHERE billing_id = :billing_id'
         );
@@ -413,6 +464,85 @@ final class PaymentAllocationService
             ':status' => $status,
             ':billing_id' => $billingId,
         ]);
+    }
+
+    /**
+     * Authoritative per-item outstanding map (billing_item_id => centavos) when OR-03 adjustments,
+     * allocation reversals, or G-3 credit applications exist on the billing; null otherwise.
+     *
+     * @return array<int,int>|null
+     */
+    public function authoritativeItemCentavosMap(int $billingId): ?array
+    {
+        $summary = $this->authoritativeSummary($billingId);
+        return $summary === null ? null : $this->summaryItemCentavosMap($summary);
+    }
+
+    /** @return array<string,mixed>|null */
+    private function authoritativeSummary(int $billingId): ?array
+    {
+        if (!$this->hasAuthoritativeTables() || !$this->hasBillingLedgerAdjustmentsOrCredits($billingId)) {
+            return null;
+        }
+        return (new StudentBalanceReadModelService($this->pdo))->billingSummary($billingId);
+    }
+
+    /**
+     * @param array<string,mixed> $summary
+     * @return array<int,int>
+     */
+    private function summaryItemCentavosMap(array $summary): array
+    {
+        $map = [];
+        foreach ((array) ($summary['items'] ?? []) as $row) {
+            $map[(int) $row['billing_item_id']] = (int) $row['outstanding_centavos'];
+        }
+        return $map;
+    }
+
+    private function hasAuthoritativeTables(): bool
+    {
+        if ($this->authoritativeTablesReady !== null) {
+            return $this->authoritativeTablesReady;
+        }
+        try {
+            if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $rows = $this->pdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);
+            } else {
+                $rows = $this->pdo->query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchAll(PDO::FETCH_COLUMN);
+            }
+            $present = [];
+            foreach ($rows as $name) {
+                $present[strtolower((string) $name)] = true;
+            }
+            $this->authoritativeTablesReady = isset($present['students'])
+                && (isset($present['billing_adjustments'])
+                    || isset($present['billing_allocation_reversals'])
+                    || isset($present['student_credit_ledger']));
+        } catch (Throwable) {
+            $this->authoritativeTablesReady = false;
+        }
+        return $this->authoritativeTablesReady;
+    }
+
+    private function hasBillingLedgerAdjustmentsOrCredits(int $billingId): bool
+    {
+        foreach ([
+            'SELECT 1 FROM billing_adjustments WHERE billing_id = ? LIMIT 1',
+            'SELECT 1 FROM billing_allocation_reversals WHERE billing_id = ? LIMIT 1',
+            "SELECT 1 FROM student_credit_ledger WHERE entry_type = 'CREDIT_APPLICATION' AND applied_billing_id = ? LIMIT 1",
+        ] as $sql) {
+            try {
+                $stmt = $this->pdo->prepare($sql);
+                $stmt->execute([$billingId]);
+                if ($stmt->fetchColumn() !== false) {
+                    return true;
+                }
+            } catch (Throwable) {
+                continue;
+            }
+        }
+        return false;
     }
 
     private function toCentavos(mixed $value, string $label, bool $allowZero = false): int

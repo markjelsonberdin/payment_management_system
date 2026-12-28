@@ -1,18 +1,47 @@
 <?php
+declare(strict_types=1);
+
 require_once __DIR__ . '/PaymentReportingScope.php';
 require_once __DIR__ . '/CashierReportingPeriod.php';
 
 /** Cashier-owned Transactions export query and its applied filters. */
 final class CashierHistoryExportService
 {
+    private ?bool $voidTablesInstalled = null;
+
     public function __construct(private PDO $pdo, private int $cashierId)
     {
-        if ($cashierId <= 0) throw new InvalidArgumentException('A valid cashier identity is required.');
+        if ($cashierId <= 0) {
+            throw new InvalidArgumentException('A valid cashier identity is required.');
+        }
+    }
+
+    private function hasVoidTables(): bool
+    {
+        if ($this->voidTablesInstalled !== null) {
+            return $this->voidTablesInstalled;
+        }
+        try {
+            if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $stmt = $this->pdo->query("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('cashier_sale_voids','cash_sale_line_reversals')");
+            } else {
+                $stmt = $this->pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('cashier_sale_voids','cash_sale_line_reversals')");
+            }
+            $count = 0;
+            if ($stmt instanceof PDOStatement) {
+                $count = (int) $stmt->fetchColumn();
+                $stmt->closeCursor();
+            }
+            return $this->voidTablesInstalled = ($count === 2);
+        } catch (Throwable) {
+            return $this->voidTablesInstalled = false;
+        }
     }
 
     private function query(array $filters): array
     {
         $official = PaymentReportingScope::officialCondition('p');
+        $hasVoids = $this->hasVoidTables();
         $where = ['1=1'];
         $params = [$this->cashierId, $this->cashierId];
         $dateRange = (string) ($filters['date_range'] ?? '');
@@ -31,12 +60,34 @@ final class CashierHistoryExportService
             array_push($params, $needle, $needle, $needle, $needle, $needle);
         }
         $status = (string) ($filters['status'] ?? '');
-        if (in_array($status, ['Verified', 'Completed'], true)) {
+        if (in_array($status, ['Verified', 'Completed', 'Partially Refunded', 'Voided / Refunded'], true)) {
             $where[] = 'h.status = ?';
             $params[] = $status;
         }
         $channel = (string) ($filters['channel'] ?? '');
-        if ($channel !== '' && $channel !== 'Cash') $where[] = '1=0';
+        if ($channel !== '' && $channel !== 'Cash') {
+            $where[] = '1=0';
+        }
+
+        $saleVoidJoin = $hasVoids
+            ? "LEFT JOIN (
+                    SELECT r.original_cash_sale_id, SUM(r.refunded_line_total) AS refunded_total
+                    FROM cash_sale_line_reversals r
+                    JOIN cashier_sale_voids v ON v.cashier_sale_void_id = r.cashier_sale_void_id
+                    WHERE v.status = 'Completed'
+                    GROUP BY r.original_cash_sale_id
+               ) sale_voids ON sale_voids.original_cash_sale_id = cs.cash_sale_id"
+            : '';
+        $saleNetExpr = $hasVoids
+            ? 'GREATEST(cs.total_amount - COALESCE(MAX(sale_voids.refunded_total), 0.00), 0.00)'
+            : 'cs.total_amount';
+        $saleStatusExpr = $hasVoids
+            ? "CASE
+                    WHEN COALESCE(MAX(sale_voids.refunded_total), 0.00) <= 0 THEN 'Completed'
+                    WHEN GREATEST(cs.total_amount - COALESCE(MAX(sale_voids.refunded_total), 0.00), 0.00) <= 0 THEN 'Voided / Refunded'
+                    ELSE 'Partially Refunded'
+               END"
+            : 'cs.sale_status';
 
         $sql = "SELECT * FROM (
             SELECT 'Academic Payment' AS transaction_type, p.payment_id AS record_id,
@@ -61,13 +112,14 @@ final class CashierHistoryExportService
                 AND p.verified_by=? AND p.verified_at IS NOT NULL AND {$official}
             UNION ALL
             SELECT 'School Sale', cs.cash_sale_id, cs.receipt_number, NULL AS reference,
-                s.student_number, s.full_name, cs.total_amount, cs.sold_at,
-                cs.remarks, 'Cash', cs.sale_status,
+                s.student_number, s.full_name, {$saleNetExpr}, cs.sold_at,
+                cs.remarks, 'Cash', {$saleStatusExpr},
                 CONVERT(GROUP_CONCAT(csi.item_name_snapshot ORDER BY csi.cash_sale_line_id SEPARATOR ', ') USING utf8mb4) COLLATE utf8mb4_general_ci,
                 cs.total_amount, 0, 0
             FROM cash_sales cs
             JOIN students s ON s.student_id=cs.student_id
             JOIN cash_sale_items csi ON csi.cash_sale_id=cs.cash_sale_id
+            {$saleVoidJoin}
             WHERE cs.cashier_id=? AND cs.sale_status='Completed'
             GROUP BY cs.cash_sale_id
         ) h WHERE " . implode(' AND ', $where);
@@ -79,7 +131,9 @@ final class CashierHistoryExportService
         [$sql, $params] = $this->query($filters);
         $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM (' . $sql . ') cashier_export_scope');
         $stmt->execute($params);
-        return (int) $stmt->fetchColumn();
+        $count = (int) $stmt->fetchColumn();
+        $stmt->closeCursor();
+        return $count;
     }
 
     public function cursor(array $filters = []): PDOStatement

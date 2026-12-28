@@ -350,30 +350,64 @@ final class SchoolSalesDailyClosingService
         ];
     }
 
-    public function detail(int $closingId): array
+    public function detail(int $closingId, ?int $restrictToCashierId = null): array
     {
         $q = $this->pdo->prepare('SELECT * FROM school_sales_daily_closings WHERE closing_id = ?');
         $q->execute([$closingId]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
         if (!$row) throw new SchoolSalesClosingException('CLOSING_NOT_FOUND', 'Daily cash closing not found.', 404);
+        if ($restrictToCashierId !== null && (int)$row['cashier_user_id'] !== $restrictToCashierId) {
+            throw new SchoolSalesClosingException('CLOSING_OWNER_MISMATCH', 'Cashiers may only view their own daily cash closings.', 403);
+        }
+        $row = $this->enrichOpenRow($row);
         $ev = $this->pdo->prepare('SELECT * FROM school_sales_closing_events WHERE closing_id = ? ORDER BY closing_event_id ASC');
         $ev->execute([$closingId]);
         $row['events'] = $ev->fetchAll(PDO::FETCH_ASSOC);
         return $row;
     }
 
-    public function listClosings(?string $status = null, int $limit = 50): array
+    public function listClosings(?string $status = null, int $limit = 50, ?int $cashierUserId = null): array
     {
         $limit = max(1, min(200, $limit));
         $params = [];
-        $where = '';
+        $clauses = [];
         if ($status !== null && trim($status) !== '') {
-            $where = ' WHERE status = ?';
+            $clauses[] = 'status = ?';
             $params[] = trim($status);
         }
+        if ($cashierUserId !== null) {
+            $clauses[] = 'cashier_user_id = ?';
+            $params[] = $cashierUserId;
+        }
+        $where = $clauses !== [] ? (' WHERE ' . implode(' AND ', $clauses)) : '';
         $q = $this->pdo->prepare("SELECT * FROM school_sales_daily_closings{$where} ORDER BY business_date DESC, closing_id DESC LIMIT {$limit}");
         $q->execute($params);
-        return $q->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+        return array_map(fn(array $row): array => $this->enrichOpenRow($row), $rows);
+    }
+
+    private function enrichOpenRow(array $row): array
+    {
+        if (($row['status'] ?? '') !== 'OPEN') {
+            return $row;
+        }
+        $totals = $this->computeDayTotalsCentavos((string)$row['business_date'], (int)$row['cashier_user_id']);
+        $openingC = PaymentMoney::fromDecimalString((string)$row['opening_cash'], self::MAX_CENTAVOS)->toCentavos();
+        $salesC = $totals['cash_sales_centavos'];
+        $refundsC = $totals['approved_refunds_centavos'];
+        $expectedC = $openingC + $salesC - $refundsC;
+
+        $salesDec = PaymentMoney::fromCentavos($salesC, self::MAX_CENTAVOS)->toDecimalString();
+        $refundsDec = PaymentMoney::fromCentavos($refundsC, self::MAX_CENTAVOS)->toDecimalString();
+        $expectedDec = PaymentMoney::signedCentavosToDecimalString($expectedC);
+
+        $row['live_cash_sales_total'] = $salesDec;
+        $row['live_approved_refunds_total'] = $refundsDec;
+        $row['live_expected_cash'] = $expectedDec;
+        $row['cash_sales_total'] = $salesDec;
+        $row['approved_refunds_total'] = $refundsDec;
+        $row['expected_cash'] = $expectedDec;
+        return $row;
     }
 
     public function listRecentDecisions(int $limit = 20): array

@@ -12,6 +12,7 @@ declare(strict_types=1);
 require_once ROOT_PATH . '/includes/security.php';
 require_once ROOT_PATH . '/includes/authentication.php';
 require_once __DIR__ . '/ledger/PaymentLedgerPosting.php';   // S0-2b: LedgerMoney (centavos, no float)
+require_once __DIR__ . '/PaymentAllocationService.php';
 
 class PaymentSecurityService {
     private $pdo;
@@ -128,7 +129,7 @@ class PaymentSecurityService {
                     throw new Exception("Invalid Context: Specific item must be provided for SPECIFIC_ITEM context.");
                 }
                 $billingId = !empty($billingData['billing_id']) ? (int)$billingData['billing_id'] : 0;
-                $sql = "SELECT remaining_amount FROM billing_items WHERE billing_item_id = ?";
+                $sql = "SELECT billing_item_id, remaining_amount FROM billing_items WHERE billing_item_id = ?";
                 $params = [$itemId];
                 if ($billingId > 0) {
                     $sql .= " AND billing_id = ?";
@@ -137,7 +138,14 @@ class PaymentSecurityService {
                 $stmtItem = $this->pdo->prepare($sql);
                 $stmtItem->execute($params);
                 $item = $stmtItem->fetch(PDO::FETCH_ASSOC);
-                $itemRemainingCentavos = $item ? LedgerMoney::storedToCentavos($item['remaining_amount']) : 0;
+                $authItemMap = $billingId > 0 ? (new PaymentAllocationService($this->pdo))->authoritativeItemCentavosMap($billingId) : null;
+                if (!$item) {
+                    $itemRemainingCentavos = 0;
+                } elseif ($authItemMap !== null) {
+                    $itemRemainingCentavos = $authItemMap[(int) $item['billing_item_id']] ?? 0;
+                } else {
+                    $itemRemainingCentavos = LedgerMoney::storedToCentavos($item['remaining_amount']);
+                }
                 if (!$item || $itemRemainingCentavos <= 0) {
                     throw new Exception("Invalid Context: The selected item is either not payable or does not exist.");
                 }
@@ -150,19 +158,35 @@ class PaymentSecurityService {
                     throw new Exception("Invalid Context: Category must be provided for CATEGORY_PRIORITY context.");
                 }
                 $billingId = !empty($billingData['billing_id']) ? (int)$billingData['billing_id'] : 0;
-                $sql = "SELECT SUM(bi.remaining_amount) as cat_bal 
-                        FROM billing_items bi 
-                        JOIN fees f ON bi.fee_id = f.fee_id 
-                        WHERE f.category_id = ? AND bi.status != 'Paid' AND bi.remaining_amount > 0";
-                $params = [$categoryId];
-                if ($billingId > 0) {
-                    $sql .= " AND bi.billing_id = ?";
-                    $params[] = $billingId;
+                $authItemMap = $billingId > 0 ? (new PaymentAllocationService($this->pdo))->authoritativeItemCentavosMap($billingId) : null;
+                if ($authItemMap !== null) {
+                    $stmtCatIds = $this->pdo->prepare(
+                        "SELECT bi.billing_item_id
+                         FROM billing_items bi
+                         JOIN fees f ON bi.fee_id = f.fee_id
+                         WHERE f.category_id = ? AND bi.billing_id = ? AND bi.fee_group_version_id IS NULL"
+                    );
+                    $stmtCatIds->execute([$categoryId, $billingId]);
+                    $catBalCentavos = 0;
+                    foreach ($stmtCatIds->fetchAll(PDO::FETCH_COLUMN) as $catItemId) {
+                        $catBalCentavos += $authItemMap[(int) $catItemId] ?? 0;
+                    }
+                    $catBalCentavos = min($catBalCentavos, $outstandingBalanceCentavos);
+                } else {
+                    $sql = "SELECT SUM(bi.remaining_amount) as cat_bal 
+                            FROM billing_items bi 
+                            JOIN fees f ON bi.fee_id = f.fee_id 
+                            WHERE f.category_id = ? AND bi.status != 'Paid' AND bi.remaining_amount > 0";
+                    $params = [$categoryId];
+                    if ($billingId > 0) {
+                        $sql .= " AND bi.billing_id = ?";
+                        $params[] = $billingId;
+                    }
+                    $stmtCat = $this->pdo->prepare($sql);
+                    $stmtCat->execute($params);
+                    $catBal = $stmtCat->fetchColumn();   // NULL when no item matches, else a DECIMAL string
+                    $catBalCentavos = ($catBal === null || $catBal === false) ? 0 : LedgerMoney::storedToCentavos($catBal);
                 }
-                $stmtCat = $this->pdo->prepare($sql);
-                $stmtCat->execute($params);
-                $catBal = $stmtCat->fetchColumn();   // NULL when no item matches, else a DECIMAL string
-                $catBalCentavos = ($catBal === null || $catBal === false) ? 0 : LedgerMoney::storedToCentavos($catBal);
                 if ($catBalCentavos <= 0) {
                     throw new Exception("Invalid Context: The selected category has no outstanding balance.");
                 }

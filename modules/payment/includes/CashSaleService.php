@@ -14,7 +14,7 @@ class CashSaleService
 {
     private const MAX_CENTAVOS = 9999999999; // DECIMAL(10,2)
 
-    public function __construct(private PDO $pdo) {}
+    public function __construct(private PDO $pdo, private ?PDO $corePdo = null) {}
 
     /**
      * @param array<int,array{sale_variant_id:mixed,quantity:mixed}> $items
@@ -57,7 +57,7 @@ class CashSaleService
         }
         ksort($requested, SORT_NUMERIC);
 
-        $inventoryService = new SchoolSalesInventoryService($this->pdo);
+        $inventoryService = new SchoolSalesInventoryService($this->pdo, $this->corePdo);
         $hasInventoryTable = $inventoryService->inventoryTableInstalled();
 
         (new OfficialReceiptService($this->pdo))->ensureSequence();

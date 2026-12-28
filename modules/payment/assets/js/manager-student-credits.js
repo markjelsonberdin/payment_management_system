@@ -38,7 +38,7 @@
             return await popup.confirm({
                 title: title,
                 message: message,
-                confirmText: confirmLabel || 'Confirm',
+                actionLabel: confirmLabel || 'Confirm',
                 tone: tone || 'primary',
             });
         }

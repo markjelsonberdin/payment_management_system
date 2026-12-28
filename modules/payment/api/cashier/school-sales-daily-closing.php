@@ -32,20 +32,28 @@ try {
 
     if ($method === 'GET') {
         $action = (string)($_GET['action'] ?? 'list');
+        $canVerify = paymentEffectivePermission($role, 'payment.reconciliation.process');
+        $canResolve = paymentEffectivePermission($role, 'cashier.void.approve');
+        $canViewAllClosings = $canVerify
+            || $canResolve
+            || paymentEffectivePermission($role, 'payment.school_sales.manage')
+            || paymentEffectivePermission($role, 'payment.reconciliation.view');
+
         if ($action === 'recent_decisions') {
-            if (!paymentEffectivePermission($role, 'cashier.void.approve')) {
+            if (!$canResolve) {
                 smsLogAccessDenied('School Sales closing recent decisions denied');
                 ssCloseRespond(['ok' => false, 'error' => 'FORBIDDEN', 'message' => 'Accounting Manager authority is required.'], 403);
             }
             ssCloseRespond(['ok' => true, 'data' => ['decisions' => $svc->listRecentDecisions((int)($_GET['limit'] ?? 20))]]);
         }
-        if (!paymentEffectivePermission($role, 'payment.school_sales') && !paymentEffectivePermission($role, 'payment.reconciliation.view') && !paymentEffectivePermission($role, 'cashier.void.approve') && !paymentEffectivePermission($role, 'report.view')) {
+        if (!paymentEffectivePermission($role, 'payment.school_sales') && !paymentEffectivePermission($role, 'payment.reconciliation.view') && !$canResolve && !paymentEffectivePermission($role, 'report.view')) {
             smsLogAccessDenied('School Sales closing list denied');
             ssCloseRespond(['ok' => false, 'error' => 'FORBIDDEN'], 403);
         }
+        $scopedCashierId = $canViewAllClosings ? null : $actor;
         $data = match ($action) {
-            'list' => $svc->listClosings(isset($_GET['status']) ? (string)$_GET['status'] : null, (int)($_GET['limit'] ?? 50)),
-            'detail' => $svc->detail((int)($_GET['closing_id'] ?? 0)),
+            'list' => $svc->listClosings(isset($_GET['status']) ? (string)$_GET['status'] : null, (int)($_GET['limit'] ?? 50), $scopedCashierId),
+            'detail' => $svc->detail((int)($_GET['closing_id'] ?? 0), $scopedCashierId),
             default => throw new SchoolSalesClosingException('UNKNOWN_ACTION', 'Unknown closing read action.', 404),
         };
         ssCloseRespond(['ok' => true, 'data' => $data]);

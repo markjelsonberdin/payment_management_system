@@ -83,7 +83,7 @@ document.addEventListener("DOMContentLoaded", function () {
         input.addEventListener("keydown", function (event) {
             if (event.key === "Enter") {
                 event.preventDefault();
-                if (isCompleteStudentNumber(input.value)) {
+                if (input.value.trim() !== "") {
                     button.click();
                 }
             }
