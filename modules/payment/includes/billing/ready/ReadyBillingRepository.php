@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/ReadyBillingManifest.php';
+require_once __DIR__.'/../../PaymentMoney.php';
 
 /** Only the Ready workflow metadata tables are writable here. Never owns financial SQL. */
 final class ReadyBillingRepository
@@ -166,6 +167,54 @@ final class ReadyBillingRepository
         $runs=[];
         foreach($rows as $r)$runs[]=$this->hydrateRunRow($r);
         return ['runs'=>$runs,'total'=>$total,'page'=>$page,'page_size'=>$pageSize];
+    }
+
+    /** Exact server-side KPI counts & integer-centavo total across ALL runs (uncapped by list pagination). */
+    public function runKpiSummary(?int $termId=null):array
+    {
+        $where='';$params=[];
+        if($termId!==null&&$termId>0){$where=' WHERE academic_term_id=?';$params[]=$termId;}
+        $countStmt=$this->pdo->prepare(
+            "SELECT
+                COUNT(*) AS total_runs,
+                COALESCE(SUM(CASE WHEN status IN ('SUBMITTED','RESUBMITTED') THEN 1 ELSE 0 END), 0) AS pending_review_count,
+                COALESCE(SUM(CASE WHEN status IN ('APPROVED_PENDING_POSTING','POSTING_FAILED') THEN 1 ELSE 0 END), 0) AS approved_queue_count,
+                COALESCE(SUM(CASE WHEN status = 'RETURNED_FOR_CORRECTION' THEN 1 ELSE 0 END), 0) AS returned_count
+             FROM ready_billing_runs".$where
+        );
+        $countStmt->execute($params);
+        $counts=$countStmt->fetch(PDO::FETCH_ASSOC)?:[];
+
+        $pendingWhere=" WHERE status IN ('SUBMITTED','RESUBMITTED')";
+        $pendingParams=[];
+        if($termId!==null&&$termId>0){$pendingWhere.=' AND academic_term_id=?';$pendingParams[]=$termId;}
+        $sumStmt=$this->pdo->prepare(
+            "SELECT JSON_UNQUOTE(JSON_EXTRACT(summary_json, '$.total_amount_centavos')) AS total_cents,
+                    JSON_UNQUOTE(JSON_EXTRACT(summary_json, '$.total_amount')) AS total_amt
+             FROM ready_billing_runs".$pendingWhere
+        );
+        $sumStmt->execute($pendingParams);
+        $pendingCentavos=0;
+        while($row=$sumStmt->fetch(PDO::FETCH_ASSOC)){
+            $rawCents=$row['total_cents']??null;
+            if($rawCents!==null&&$rawCents!==''&&$rawCents!=='null'&&preg_match('/^-?[0-9]+$/',(string)$rawCents)){
+                $pendingCentavos+=(int)$rawCents;
+                continue;
+            }
+            $rawAmt=$row['total_amt']??null;
+            if($rawAmt!==null&&$rawAmt!==''&&$rawAmt!=='null'){
+                try{$pendingCentavos+=PaymentMoney::signedCentavosFromDecimal((string)$rawAmt);}catch(Throwable){}
+            }
+        }
+
+        return [
+            'pending_review_count'=>(int)($counts['pending_review_count']??0),
+            'pending_assessment_total_centavos'=>$pendingCentavos,
+            'pending_assessment_total'=>PaymentMoney::signedCentavosToDecimalString($pendingCentavos),
+            'approved_queue_count'=>(int)($counts['approved_queue_count']??0),
+            'returned_count'=>(int)($counts['returned_count']??0),
+            'total_runs'=>(int)($counts['total_runs']??0),
+        ];
     }
 
     public function revisions(int $runId):array

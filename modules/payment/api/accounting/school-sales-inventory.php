@@ -63,12 +63,16 @@ try {
         }
     }
 
+    $canManage = paymentEffectivePermission($role, 'payment.school_sales.manage')
+        || paymentEffectivePermission($role, 'school_sales.catalog.manage')
+        || paymentEffectivePermission($role, 'payment.reconciliation.process');
+
     $data = match ($action) {
         'configure_initial' => $svc->configureInitialStock((int)($input['sale_variant_id'] ?? 0), (int)($input['initial_qty'] ?? 0), (int)($input['low_stock_threshold'] ?? 5), $actor, (string)($input['reason'] ?? ''), (string)($input['idempotency_key'] ?? '')),
         'stock_in' => $svc->recordStockIn((int)($input['sale_variant_id'] ?? 0), (int)($input['quantity'] ?? 0), $actor, (string)($input['reason'] ?? ''), (string)($input['idempotency_key'] ?? ''), isset($input['low_stock_threshold']) ? (int)$input['low_stock_threshold'] : null),
         'manual_adjustment' => $svc->recordManualAdjustment((int)($input['sale_variant_id'] ?? 0), (int)($input['quantity_delta'] ?? 0), $actor, (string)($input['reason'] ?? ''), (string)($input['idempotency_key'] ?? ''), isset($input['low_stock_threshold']) ? (int)$input['low_stock_threshold'] : null),
         'report_damage' => $svc->reportDamageOrDiscrepancy((int)($input['sale_variant_id'] ?? 0), (int)($input['quantity'] ?? 0), $actor, (string)($input['reason'] ?? ''), (string)($input['idempotency_key'] ?? '')),
-        'inspect_return' => $svc->inspectReturnAndMaybeRestock((int)($input['cashier_sale_void_id'] ?? 0), (int)($input['sale_variant_id'] ?? 0), (int)($input['returned_quantity'] ?? 0), (string)($input['inspection_result'] ?? ''), (string)($input['inspection_notes'] ?? ''), $actor),
+        'inspect_return' => $svc->inspectReturnAndMaybeRestock((int)($input['cashier_sale_void_id'] ?? 0), (int)($input['sale_variant_id'] ?? 0), (int)($input['returned_quantity'] ?? 0), (string)($input['inspection_result'] ?? ''), (string)($input['inspection_notes'] ?? ''), $actor, null, $canManage),
         default => throw new SchoolSalesInventoryException('UNKNOWN_ACTION', 'Unknown inventory action.', 404),
     };
     logActivity('school_sales_inventory_' . $action, 'School Sales inventory ' . $action, 'payment');

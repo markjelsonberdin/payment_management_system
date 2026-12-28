@@ -1318,6 +1318,6 @@ window.SMS2_CONCERN_WORKSPACE = {
     }
 };
 </script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-concern-workspace.js?v=4"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-concern-workspace.js?v=5"></script>
 <?php endif; ?>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

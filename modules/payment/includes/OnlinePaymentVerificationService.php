@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/PaymentMoney.php';
 /**
  * Online Payment Verification Service
  * 
@@ -33,8 +34,8 @@ class OnlinePaymentVerificationService {
             throw new Exception("Payment record is no longer Pending. Current status: " . $internalPayment['payment_status']);
         }
 
-        // PayMongo amount is in cents, ours is decimal
-        $internalAmountInCents = (int) round((float) $internalPayment['amount'] * 100);
+        // PayMongo amount is in cents, ours is exact DECIMAL string
+        $internalAmountInCents = PaymentMoney::fromDecimalString((string) $internalPayment['amount'])->toCentavos();
 
         if ($paymongoAmountInCents !== $internalAmountInCents) {
             throw new Exception("Amount mismatch. PayMongo received $paymongoAmountInCents cents, but internal record expects $internalAmountInCents cents.");

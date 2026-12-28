@@ -6,10 +6,12 @@
 require_once __DIR__ . '/PaymentReportingScope.php';
 require_once __DIR__ . '/AccountingReportingPeriod.php';
 require_once __DIR__ . '/PaymentMoney.php';
+require_once __DIR__ . '/StudentBalanceReadModelService.php';
 
 class PaymentHistoryService {
     private $pdo;
     private ?int $walkInCashierId;
+    private ?array $tablePresence = null;
 
     public const STATUSES = ['Pending', 'Verified', 'Rejected', 'Failed', 'Cancelled', 'Expired'];
     public const CHANNELS = ['Cash', 'GCash', 'Maya', 'Visa', 'Mastercard', 'Bank', 'PayMongo', 'QRPh'];
@@ -55,7 +57,7 @@ class PaymentHistoryService {
             WHERE {$where}
         ");
         $stmt->execute($summaryParams);
-        return $stmt->fetch(PDO::FETCH_ASSOC) ?: [
+        $summary = $stmt->fetch(PDO::FETCH_ASSOC) ?: [
             'total_collections' => '0.00',
             'total_transactions' => 0,
             'pending_transactions' => 0,
@@ -63,6 +65,31 @@ class PaymentHistoryService {
             'review_transactions' => 0,
             'today_collections' => '0.00',
         ];
+        $totalC = PaymentMoney::signedCentavosFromDecimal((string) ($summary['total_collections'] ?? '0.00'));
+        $todayC = PaymentMoney::signedCentavosFromDecimal((string) ($summary['today_collections'] ?? '0.00'));
+        if ($this->reversalsApplicable($filters)) {
+            [$revWhere, $revParams] = $this->buildReversalFilterClause($filters);
+            $revStmt = $this->pdo->prepare("
+                SELECT
+                    COALESCE(SUM(bar.reversed_amount), 0) AS total_reversed,
+                    COALESCE(SUM(CASE WHEN DATE(bar.effective_posted_at) = CURDATE() THEN bar.reversed_amount ELSE 0 END), 0) AS today_reversed
+                FROM billing_allocation_reversals bar
+                JOIN students s ON s.student_id = bar.student_id
+                LEFT JOIN billing b ON b.billing_id = bar.billing_id
+                JOIN billing_items bi ON bi.billing_item_id = bar.billing_item_id
+                JOIN fees f ON f.fee_id = bi.fee_id
+                WHERE {$revWhere}
+            ");
+            $revStmt->execute($revParams);
+            $revRow = $revStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            $totalRevC = PaymentMoney::signedCentavosFromDecimal((string) ($revRow['total_reversed'] ?? '0.00'));
+            $todayRevC = PaymentMoney::signedCentavosFromDecimal((string) ($revRow['today_reversed'] ?? '0.00'));
+            $totalC = max(0, $totalC - $totalRevC);
+            $todayC = max(0, $todayC - $todayRevC);
+        }
+        $summary['total_collections'] = PaymentMoney::signedCentavosToDecimalString($totalC);
+        $summary['today_collections'] = PaymentMoney::signedCentavosToDecimalString($todayC);
+        return $summary;
     }
 
 
@@ -135,7 +162,34 @@ class PaymentHistoryService {
             ORDER BY total DESC
         ");
         $stmt->execute($params);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $revByLabel = [];
+        if ($this->reversalsApplicable($filters)) {
+            [$revWhere, $revParams] = $this->buildReversalFilterClause($filters);
+            $revStmt = $this->pdo->prepare("
+                SELECT COALESCE(NULLIF(fc.category_name, ''), 'Unmapped') AS label, SUM(bar.reversed_amount) AS total
+                FROM billing_allocation_reversals bar
+                JOIN students s ON s.student_id = bar.student_id
+                LEFT JOIN billing b ON b.billing_id = bar.billing_id
+                JOIN billing_items bi ON bi.billing_item_id = bar.billing_item_id
+                JOIN fees f ON f.fee_id = bi.fee_id
+                LEFT JOIN fee_categories fc ON fc.category_id = f.category_id
+                WHERE {$revWhere}" . ($category > 0 ? " AND f.category_id = {$category}" : '') . "
+                GROUP BY label
+            ");
+            $revStmt->execute($revParams);
+            foreach ($revStmt->fetchAll(PDO::FETCH_ASSOC) as $rRow) {
+                $revByLabel[(string) $rRow['label']] = PaymentMoney::signedCentavosFromDecimal((string) ($rRow['total'] ?? '0.00'));
+            }
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            $label = (string) $row['label'];
+            $netC = max(0, PaymentMoney::signedCentavosFromDecimal((string) ($row['total'] ?? '0.00')) - ($revByLabel[$label] ?? 0));
+            $out[] = ['label' => $label, 'total' => PaymentMoney::signedCentavosToDecimalString($netC)];
+        }
+        usort($out, static fn(array $a, array $b): int => PaymentMoney::signedCentavosFromDecimal($b['total']) <=> PaymentMoney::signedCentavosFromDecimal($a['total']));
+        return $out;
     }
 
     /** Choices for the report filters. */
@@ -190,7 +244,34 @@ class PaymentHistoryService {
 
         $stmt = $this->pdo->prepare($query);
         $stmt->execute($params);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $revByLabel = [];
+        if ($this->reversalsApplicable($filters)) {
+            [$revWhere, $revParams] = $this->buildReversalFilterClause($filters);
+            $revStmt = $this->pdo->prepare("
+                SELECT COALESCE(NULLIF(fc.category_name, ''), 'Unmapped') AS label, SUM(bar.reversed_amount) AS total
+                FROM billing_allocation_reversals bar
+                JOIN students s ON s.student_id = bar.student_id
+                LEFT JOIN billing b ON b.billing_id = bar.billing_id
+                JOIN billing_items bi ON bi.billing_item_id = bar.billing_item_id
+                JOIN fees f ON f.fee_id = bi.fee_id
+                LEFT JOIN fee_categories fc ON fc.category_id = f.category_id
+                WHERE {$revWhere}" . ($category > 0 ? " AND f.category_id = {$category}" : '') . "
+                GROUP BY label
+            ");
+            $revStmt->execute($revParams);
+            foreach ($revStmt->fetchAll(PDO::FETCH_ASSOC) as $rRow) {
+                $revByLabel[(string) $rRow['label']] = PaymentMoney::signedCentavosFromDecimal((string) ($rRow['total'] ?? '0.00'));
+            }
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            $label = (string) $row['label'];
+            $netC = max(0, PaymentMoney::signedCentavosFromDecimal((string) ($row['total'] ?? '0.00')) - ($revByLabel[$label] ?? 0));
+            $out[] = ['label' => $label, 'total' => PaymentMoney::signedCentavosToDecimalString($netC)];
+        }
+        usort($out, static fn(array $a, array $b): int => PaymentMoney::signedCentavosFromDecimal($b['total']) <=> PaymentMoney::signedCentavosFromDecimal($a['total']));
+        return $out;
     }
 
     /** Prepare a complete, deterministically ordered export cursor. */
@@ -270,26 +351,94 @@ class PaymentHistoryService {
     }
 
     /**
-     * Opening / payments / closing snapshot per billing (no refunds/adjustments tables).
+     * Authoritative opening / payments / closing snapshot per billing.
+     * Hydrates from StudentBalanceReadModelService when OR-03 / G-3 ledger tables are installed.
      */
     public function getLedgerSummariesByBillingIds(array $billingIds): array {
-        $billingIds = array_values(array_filter(array_map('intval', $billingIds)));
+        $billingIds = array_values(array_unique(array_filter(array_map('intval', $billingIds))));
         if (!$billingIds) {
             return [];
         }
 
         $placeholders = implode(',', array_fill(0, count($billingIds), '?'));
+        $useAuthoritative = $this->hasTable('billing_adjustments')
+            || $this->hasTable('billing_allocation_reversals')
+            || $this->hasTable('student_credit_ledger');
+
+        $ledgers = [];
+        if ($useAuthoritative) {
+            $readModel = new StudentBalanceReadModelService($this->pdo);
+            foreach ($billingIds as $bid) {
+                $summary = $readModel->billingSummary($bid);
+                if ($summary === null) {
+                    continue;
+                }
+                $effectiveC = (int) $summary['effective_total_centavos'];
+                $discountC = (int) $summary['discount_centavos'];
+                $netAllocC = (int) $summary['net_allocated_centavos'];
+                $creditAppC = (int) $summary['credit_applications_centavos'];
+                $paidTotalC = $netAllocC + $creditAppC;
+                $outstandingC = (int) $summary['outstanding_balance_centavos'];
+                $ledgers[$bid] = [
+                    'assessed_amount' => PaymentMoney::signedCentavosToDecimalString($effectiveC + $discountC),
+                    'discount_amount' => PaymentMoney::signedCentavosToDecimalString($discountC),
+                    'opening_balance' => PaymentMoney::signedCentavosToDecimalString($effectiveC),
+                    'payments_total' => PaymentMoney::signedCentavosToDecimalString($paidTotalC),
+                    'closing_balance' => PaymentMoney::signedCentavosToDecimalString($outstandingC),
+                    'total_amount' => PaymentMoney::signedCentavosToDecimalString($effectiveC),
+                    'remaining_balance' => PaymentMoney::signedCentavosToDecimalString($outstandingC),
+                    'paid_amount' => PaymentMoney::signedCentavosToDecimalString($paidTotalC),
+                    'net_allocated' => PaymentMoney::signedCentavosToDecimalString($netAllocC),
+                    'credit_applications' => PaymentMoney::signedCentavosToDecimalString($creditAppC),
+                    'debit_adjustments' => (string) $summary['debit_adjustments'],
+                    'credit_adjustments' => (string) $summary['credit_adjustments'],
+                    'billing_status' => (string) $summary['billing_status'],
+                    'is_cashier_scoped' => $this->walkInCashierId !== null,
+                    'available' => true,
+                ];
+            }
+
+            if ($this->walkInCashierId !== null && $ledgers !== []) {
+                foreach ($ledgers as &$entry) {
+                    $entry['payments_total'] = '0.00';
+                }
+                unset($entry);
+                $official = PaymentReportingScope::officialCondition('p');
+                $payStmt = $this->pdo->prepare("
+                    SELECT bi.billing_id, COALESCE(SUM(pa.allocated_amount), 0) AS payments_total
+                    FROM payment_allocations pa
+                    JOIN payments p ON p.payment_id=pa.payment_id
+                    JOIN billing_items bi ON bi.billing_item_id=pa.billing_item_id
+                    WHERE bi.billing_id IN ({$placeholders})
+                      AND {$official}
+                      AND p.transaction_type = 'Walk-in' AND p.verified_by = ?
+                    GROUP BY bi.billing_id
+                ");
+                $payParams = array_merge($billingIds, [$this->walkInCashierId]);
+                $payStmt->execute($payParams);
+                foreach ($payStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                    $bid = (int) $row['billing_id'];
+                    if (isset($ledgers[$bid])) {
+                        $ledgers[$bid]['payments_total'] = PaymentMoney::signedCentavosToDecimalString(
+                            PaymentMoney::signedCentavosFromDecimal((string) ($row['payments_total'] ?? '0.00'))
+                        );
+                    }
+                }
+            }
+            return $ledgers;
+        }
+
         $stmt = $this->pdo->prepare("
             SELECT
                 billing_id,
                 total_amount,
                 COALESCE(discount_amount, 0) AS discount_amount,
-                remaining_balance
+                remaining_balance,
+                billing_status
             FROM billing
             WHERE billing_id IN ({$placeholders})
         ");
         $stmt->execute($billingIds);
-        $ledgers = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $totalCentavos = PaymentMoney::signedCentavosFromDecimal((string) ($row['total_amount'] ?? '0.00'));
             $discountCentavos = PaymentMoney::signedCentavosFromDecimal((string) ($row['discount_amount'] ?? '0.00'));
@@ -301,6 +450,10 @@ class PaymentHistoryService {
                 'opening_balance' => PaymentMoney::signedCentavosToDecimalString($openingCentavos),
                 'payments_total' => '0.00',
                 'closing_balance' => PaymentMoney::signedCentavosToDecimalString($closingCentavos),
+                'total_amount' => PaymentMoney::signedCentavosToDecimalString($openingCentavos),
+                'remaining_balance' => PaymentMoney::signedCentavosToDecimalString($closingCentavos),
+                'paid_amount' => '0.00',
+                'billing_status' => (string) ($row['billing_status'] ?? 'Unpaid'),
                 'is_cashier_scoped' => $this->walkInCashierId !== null,
                 'available' => true,
             ];
@@ -326,13 +479,79 @@ class PaymentHistoryService {
         foreach ($payStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $bid = (int) $row['billing_id'];
             if (isset($ledgers[$bid])) {
-                $ledgers[$bid]['payments_total'] = PaymentMoney::signedCentavosToDecimalString(
+                $paidDec = PaymentMoney::signedCentavosToDecimalString(
                     PaymentMoney::signedCentavosFromDecimal((string) ($row['payments_total'] ?? '0.00'))
                 );
+                $ledgers[$bid]['payments_total'] = $paidDec;
+                $ledgers[$bid]['paid_amount'] = $paidDec;
             }
         }
 
         return $ledgers;
+    }
+
+    private function hasTable(string $table): bool {
+        if ($this->tablePresence === null) {
+            $this->tablePresence = [];
+            if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $rows = $this->pdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);
+            } else {
+                $rows = $this->pdo->query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchAll(PDO::FETCH_COLUMN);
+            }
+            foreach ($rows as $name) {
+                $this->tablePresence[strtolower((string) $name)] = true;
+            }
+        }
+        return $this->tablePresence[strtolower($table)] ?? false;
+    }
+
+    private function reversalsApplicable(array $filters): bool {
+        if ($this->walkInCashierId !== null || !$this->hasTable('billing_allocation_reversals')) {
+            return false;
+        }
+        if (($filters['status'] ?? '') !== '' && $filters['status'] !== 'Verified') {
+            return false;
+        }
+        if (($filters['channel'] ?? '') !== '' || ($filters['payment_method'] ?? '') !== '' || ($filters['processed_by'] ?? '') !== '' || ($filters['review'] ?? '') === '1') {
+            return false;
+        }
+        return true;
+    }
+
+    private function buildReversalFilterClause(array $filters): array {
+        $where = ['1=1'];
+        $params = [];
+        if (($filters['search'] ?? '') !== '') {
+            $where[] = '(s.student_number LIKE :rev_search OR s.full_name LIKE :rev_search)';
+            $params[':rev_search'] = '%' . $filters['search'] . '%';
+        }
+        if (($filters['date_range'] ?? '') !== '') {
+            $range = AccountingReportingPeriod::fromRequest(['period' => $filters['date_range']]);
+            $where[] = 'bar.effective_posted_at >= :rev_range_start AND bar.effective_posted_at < :rev_range_end';
+            $params[':rev_range_start'] = AccountingReportingPeriod::sql($range['start_at']);
+            $params[':rev_range_end'] = AccountingReportingPeriod::sql($range['end_exclusive']);
+        }
+        if (($filters['date_from'] ?? '') !== '') {
+            $where[] = 'bar.effective_posted_at >= :rev_date_from';
+            $params[':rev_date_from'] = $filters['date_from'] . ' 00:00:00';
+        }
+        if (($filters['date_to'] ?? '') !== '') {
+            $where[] = 'bar.effective_posted_at < :rev_date_to';
+            $params[':rev_date_to'] = (new DateTimeImmutable($filters['date_to']))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        }
+        if (($filters['academic_year'] ?? '') !== '') {
+            $where[] = 'b.academic_year = :rev_ay';
+            $params[':rev_ay'] = $filters['academic_year'];
+        }
+        if (($filters['semester'] ?? '') !== '') {
+            $where[] = 'b.semester = :rev_sem';
+            $params[':rev_sem'] = $filters['semester'];
+        }
+        if (($filters['category_id'] ?? '') !== '') {
+            $where[] = 'f.category_id = :rev_cat';
+            $params[':rev_cat'] = (int) $filters['category_id'];
+        }
+        return [implode(' AND ', $where), $params];
     }
 
 

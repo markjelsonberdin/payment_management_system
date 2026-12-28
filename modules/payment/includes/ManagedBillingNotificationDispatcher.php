@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/PaymentMoney.php';
+
 final class ManagedBillingNotificationDispatcher
 {
     public function __construct(private readonly PDO $pdo, private readonly int $maxAttempts = 5, private readonly int $retryDelaySeconds = 60, private readonly int $staleProcessingSeconds = 300)
@@ -36,7 +38,7 @@ final class ManagedBillingNotificationDispatcher
             $this->pdo->prepare("UPDATE billing_notification_outbox SET delivery_status='Processing',attempt_count=?,last_error=NULL WHERE outbox_id=?")->execute([$attempt,$outboxId]);
             $recipient=$this->pdo->prepare('SELECT user_id FROM students WHERE student_id=? LIMIT 1');$recipient->execute([(int)$row['student_id']]);$userId=(int)$recipient->fetchColumn();
             if($userId<=0){$this->setOutcome($row,'PendingAccountLink','RECIPIENT_ACCOUNT_NOT_LINKED');$this->pdo->commit();return 'PendingAccountLink';}
-            $body=sprintf('A new assessment of PHP %s was added for AY %s, %s. Your remaining term balance is PHP %s.',number_format((float)$row['new_assessment_amount'],2),(string)$row['academic_year'],(string)$row['semester'],number_format((float)$row['term_remaining_balance'],2));
+            $body=sprintf('A new assessment of %s was added for AY %s, %s. Your remaining term balance is %s.',PaymentMoney::formatPeso((string)($row['new_assessment_amount']??'0.00')),(string)$row['academic_year'],(string)$row['semester'],PaymentMoney::formatPeso((string)($row['term_remaining_balance']??'0.00')));
             try{$notice=$this->pdo->prepare('INSERT INTO payment_notifications (recipient_user_id,event_key,title,body,target_url) VALUES (?,?,?,?,?)');$notice->execute([$userId,(string)$row['event_key'],'New Billing Assessment',$body,'/modules/student-portal/pages/statement-of-account.php']);}
             catch(PDOException $e){if($e->getCode()!=='23000')throw $e;$existing=$this->pdo->prepare('SELECT notification_id FROM payment_notifications WHERE recipient_user_id=? AND event_key=? LIMIT 1');$existing->execute([$userId,(string)$row['event_key']]);if(!$existing->fetchColumn())throw $e;}
             $this->setOutcome($row,'Sent',null);$this->pdo->commit();return 'Sent';

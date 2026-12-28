@@ -566,7 +566,10 @@ final class ReadyBillingService
     public function listRuns(array $filters,int $actor,string $cid):array
     {
         $this->repo->expireOverdueRuns($actor,$cid);
-        return $this->repo->listRuns($filters);
+        $result=$this->repo->listRuns($filters);
+        $termFilter=isset($filters['term_id'])&&(int)$filters['term_id']>0?(int)$filters['term_id']:null;
+        $result['kpi_summary']=$this->repo->runKpiSummary($termFilter);
+        return $result;
     }
 
     public function runDetail(int $runId,int $actor,string $cid,int $page=1):array

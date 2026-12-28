@@ -19,6 +19,8 @@ final class SchoolSalesInventoryException extends RuntimeException
  */
 final class SchoolSalesInventoryService
 {
+    private ?array $tablePresence = null;
+
     public function __construct(
         private readonly PDO $pdo,
         private readonly ?PDO $corePdo = null
@@ -134,7 +136,8 @@ final class SchoolSalesInventoryService
         string $inspectionResult,
         string $inspectionNotes,
         int $inspectorId,
-        ?string $correlationId = null
+        ?string $correlationId = null,
+        bool $allowOversight = false
     ): array {
         if ($cashierSaleVoidId <= 0 || $saleVariantId <= 0 || $returnedQuantity <= 0 || $inspectorId <= 0) {
             throw new SchoolSalesInventoryException('INSPECTION_INVALID', 'Valid void ID, variant, quantity, and inspector are required.');
@@ -150,6 +153,40 @@ final class SchoolSalesInventoryService
         $cid = $correlationId !== null && $correlationId !== '' ? $correlationId : self::uuidV4();
         $this->pdo->beginTransaction();
         try {
+            if ($this->tableExists('cashier_sale_voids') && $this->tableExists('cash_sale_line_reversals')) {
+                $voidSql = 'SELECT cashier_sale_void_id, cashier_user_id, status FROM cashier_sale_voids WHERE cashier_sale_void_id = ?';
+                if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
+                    $voidSql .= ' FOR UPDATE';
+                }
+                $voidStmt = $this->pdo->prepare($voidSql);
+                $voidStmt->execute([$cashierSaleVoidId]);
+                $voidRow = $voidStmt->fetch(PDO::FETCH_ASSOC);
+                if (!$voidRow) {
+                    throw new SchoolSalesInventoryException('VOID_NOT_FOUND', 'Completed School Sale void record was not found.', 404);
+                }
+                if ((string) ($voidRow['status'] ?? '') !== 'Completed') {
+                    throw new SchoolSalesInventoryException('VOID_NOT_COMPLETED', 'Return inspection requires a completed School Sale void.', 409);
+                }
+                if (!$allowOversight && (int) ($voidRow['cashier_user_id'] ?? 0) !== $inspectorId) {
+                    throw new SchoolSalesInventoryException('VOID_OWNER_MISMATCH', 'Only the Cashier who executed this void (or authorized oversight) may inspect the return.', 403);
+                }
+                $revStmt = $this->pdo->prepare(
+                    'SELECT COUNT(*) AS line_count, COALESCE(SUM(r.quantity_snapshot), 0) AS refunded_qty
+                     FROM cash_sale_line_reversals r
+                     JOIN cash_sale_items csi ON csi.cash_sale_line_id = r.original_cash_sale_line_id
+                     WHERE r.cashier_sale_void_id = ? AND csi.sale_variant_id = ?'
+                );
+                $revStmt->execute([$cashierSaleVoidId, $saleVariantId]);
+                $revRow = $revStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+                if ((int) ($revRow['line_count'] ?? 0) <= 0) {
+                    throw new SchoolSalesInventoryException('RETURN_VARIANT_MISMATCH', 'The selected variant does not match any reversed line on this void.', 422);
+                }
+                $refundedQty = (int) ($revRow['refunded_qty'] ?? 0);
+                if ($returnedQuantity > $refundedQty) {
+                    throw new SchoolSalesInventoryException('RETURN_QUANTITY_EXCEEDS_VOID', 'Returned quantity cannot exceed the refunded quantity on this void.', 422);
+                }
+            }
+
             $dup = $this->pdo->prepare('SELECT * FROM school_sales_return_inspections WHERE cashier_sale_void_id = ?');
             $dup->execute([$cashierSaleVoidId]);
             if ($existing = $dup->fetch(PDO::FETCH_ASSOC)) {
@@ -259,10 +296,23 @@ final class SchoolSalesInventoryService
 
     public function inventoryTableInstalled(): bool
     {
-        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            return (bool)$this->pdo->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='school_sales_inventory'")->fetchColumn();
+        return $this->tableExists('school_sales_inventory');
+    }
+
+    private function tableExists(string $table): bool
+    {
+        if ($this->tablePresence === null) {
+            $this->tablePresence = [];
+            if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $rows = $this->pdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);
+            } else {
+                $rows = $this->pdo->query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchAll(PDO::FETCH_COLUMN);
+            }
+            foreach ($rows as $name) {
+                $this->tablePresence[strtolower((string) $name)] = true;
+            }
         }
-        return (bool)$this->pdo->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'school_sales_inventory'")->fetchColumn();
+        return $this->tablePresence[strtolower($table)] ?? false;
     }
 
     private function mutateStock(int $variantId, int $delta, string $type, string $refType, int $refId, string $reason, int $actorId, string $idempotencyKey, ?int $newLowThreshold): array

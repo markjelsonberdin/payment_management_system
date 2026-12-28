@@ -30,12 +30,13 @@
 
     async function askConfirm(options) {
         if (window.smsPopup && typeof window.smsPopup.confirm === 'function') {
+            const rawTone = String(options.tone || 'primary').toLowerCase();
+            const tone = (rawTone === 'danger' || rawTone === 'success' || rawTone === 'primary') ? rawTone : 'primary';
             const res = await window.smsPopup.confirm({
                 title: options.title,
                 message: options.message,
                 actionLabel: options.actionLabel,
-                cancelLabel: options.cancelLabel || 'Cancel',
-                type: options.type || 'warning'
+                tone: tone
             });
             return Boolean(res);
         }
@@ -573,7 +574,7 @@
             title: 'Apply Unposted Payment to Billing?',
             message: 'This will post the bank-verified payment for Concern #' + concernId + ' to Billing #' + billingId + ' via the immutable Payment Ledger.',
             actionLabel: 'Apply to Billing',
-            type: 'warning'
+            tone: 'primary'
         });
         if (!ok) return;
 
@@ -678,7 +679,7 @@
             title: 'Resolve Payment Concern #' + concernId + '?',
             message: 'Confirm all required bank verification and financial actions are complete before closing this concern.',
             actionLabel: 'Resolve Concern',
-            type: 'warning'
+            tone: 'primary'
         });
         if (!ok) return;
 
@@ -703,7 +704,7 @@
             title: 'Reject Payment Concern #' + concernId + '?',
             message: 'This closes the concern as Rejected with your recorded reason. Existing posted payments are never reversed.',
             actionLabel: 'Reject Concern',
-            type: 'danger'
+            tone: 'danger'
         });
         if (!ok) return;
 
@@ -728,7 +729,7 @@
             title: 'Reopen Concern #' + concernId + '?',
             message: 'Prior resolution history will remain preserved on the audit timeline.',
             actionLabel: 'Reopen Concern',
-            type: 'warning'
+            tone: 'primary'
         });
         if (!ok) return;
 
@@ -814,7 +815,7 @@
             title: 'Submit OR-03 Financial Correction?',
             message: 'This creates a pending correction request for independent Accounting Manager approval. Original posted records remain untouched.',
             actionLabel: 'Submit to Manager',
-            type: 'warning'
+            tone: 'primary'
         });
         if (!ok) return;
 

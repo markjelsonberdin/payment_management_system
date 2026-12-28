@@ -184,15 +184,40 @@ try {
     $mismatchSql = "SELECT COUNT(*) FROM payments p {$allocationJoin} WHERE p.transaction_type='Walk-in' AND p.payment_method='Walk-in' AND p.payment_channel='Cash' AND p.verified_by=? AND p.verified_at IS NOT NULL AND {$official} AND p.verified_at>=? AND p.verified_at<? AND (academic_alloc.payment_id IS NULL OR p.amount<>COALESCE(academic_alloc.allocated_total,0))";
     $allocationMismatchCount = cashierCount($pdo, $mismatchSql, [$cashierId, $currentStart, $currentEnd]);
 
-    // Match the existing Accounting definition: official term-to-date academic
-    // allocations divided by the active term's net assessed amount. School
-    // sales are excluded because they are not collections against student fees.
+    // Match the canonical Accounting definition (aligned with OR-03 adjustments,
+    // allocation reversals & G-3 credit applications): (net official term-to-date
+    // academic allocations + posted credit applications) divided by the active term's
+    // effective net assessed amount. School sales are excluded.
     $collectionEfficiency = null;
     $collectionEfficiencyTerm = null;
     $collectionEfficiencyStatus = 'no_data';
     try {
-        $termStmt = $pdo->query('SELECT academic_year,semester FROM billing ORDER BY academic_year DESC,billing_id DESC LIMIT 1');
-        $activeTerm = $termStmt->fetch(PDO::FETCH_ASSOC);
+        $activeTerm = null;
+        if (cashierTableExists($pdo, 'academic_terms') && cashierTableExists($pdo, 'academic_years')) {
+            $openStmt = $pdo->query(
+                "SELECT ay.ay_code AS academic_year, t.semester_type AS semester
+                 FROM academic_terms t
+                 JOIN academic_years ay ON ay.academic_year_id = t.academic_year_id
+                 WHERE t.status = 'OPEN'
+                 ORDER BY t.academic_term_id DESC
+                 LIMIT 1"
+            );
+            $openCandidate = $openStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+            if ($openCandidate) {
+                $hasOpenBillings = cashierCount(
+                    $pdo,
+                    'SELECT COUNT(*) FROM billing WHERE academic_year=? AND semester=?',
+                    [(string) $openCandidate['academic_year'], (string) $openCandidate['semester']]
+                );
+                if ($hasOpenBillings > 0) {
+                    $activeTerm = $openCandidate;
+                }
+            }
+        }
+        if (!$activeTerm) {
+            $termStmt = $pdo->query('SELECT academic_year,semester FROM billing ORDER BY academic_year DESC,billing_id DESC LIMIT 1');
+            $activeTerm = $termStmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
         if ($activeTerm) {
             $activeAcademicYear = (string) $activeTerm['academic_year'];
             $activeSemester = (string) $activeTerm['semester'];
@@ -201,11 +226,41 @@ try {
                 'SELECT COALESCE(SUM(total_amount-COALESCE(discount_amount,0)),0) FROM billing WHERE academic_year=? AND semester=?',
                 [$activeAcademicYear, $activeSemester]
             );
-            $termCollectionsCentavos = cashierScalarCentavos(
+            if (cashierTableExists($pdo, 'billing_adjustments')) {
+                $debitAdjCentavos = cashierScalarCentavos(
+                    $pdo,
+                    "SELECT COALESCE(SUM(ba.amount),0) FROM billing_adjustments ba JOIN billing b ON b.billing_id=ba.billing_id WHERE ba.adjustment_type='DEBIT' AND b.academic_year=? AND b.semester=?",
+                    [$activeAcademicYear, $activeSemester]
+                );
+                $creditAdjCentavos = cashierScalarCentavos(
+                    $pdo,
+                    "SELECT COALESCE(SUM(ba.amount),0) FROM billing_adjustments ba JOIN billing b ON b.billing_id=ba.billing_id WHERE ba.adjustment_type='CREDIT' AND b.academic_year=? AND b.semester=?",
+                    [$activeAcademicYear, $activeSemester]
+                );
+                $assessedCentavos = max(0, $assessedCentavos + $debitAdjCentavos - $creditAdjCentavos);
+            }
+            $validAllocCentavos = cashierScalarCentavos(
                 $pdo,
                 "SELECT COALESCE(SUM(pa.allocated_amount),0) FROM payment_allocations pa JOIN payments p ON p.payment_id=pa.payment_id JOIN billing_items bi ON bi.billing_item_id=pa.billing_item_id JOIN billing b ON b.billing_id=bi.billing_id WHERE {$official} AND b.academic_year=? AND b.semester=? AND p.verified_at IS NOT NULL AND p.verified_at<?",
                 [$activeAcademicYear, $activeSemester, $currentEnd]
             );
+            $reversalsCentavos = 0;
+            if (cashierTableExists($pdo, 'billing_allocation_reversals')) {
+                $reversalsCentavos = cashierScalarCentavos(
+                    $pdo,
+                    'SELECT COALESCE(SUM(bar.reversed_amount),0) FROM billing_allocation_reversals bar JOIN billing b ON b.billing_id=bar.billing_id WHERE b.academic_year=? AND b.semester=? AND bar.effective_posted_at<?',
+                    [$activeAcademicYear, $activeSemester, $currentEnd]
+                );
+            }
+            $creditAppliedCentavos = 0;
+            if (cashierTableExists($pdo, 'student_credit_ledger')) {
+                $creditAppliedCentavos = cashierScalarCentavos(
+                    $pdo,
+                    "SELECT COALESCE(SUM(scl.amount),0) FROM student_credit_ledger scl JOIN billing b ON b.billing_id=scl.applied_billing_id WHERE scl.entry_type='CREDIT_APPLICATION' AND scl.applied_billing_id IS NOT NULL AND b.academic_year=? AND b.semester=? AND scl.effective_posted_at<?",
+                    [$activeAcademicYear, $activeSemester, $currentEnd]
+                );
+            }
+            $termCollectionsCentavos = max(0, $validAllocCentavos - $reversalsCentavos) + $creditAppliedCentavos;
             if ($assessedCentavos > 0) {
                 $basisPoints = intdiv(($termCollectionsCentavos * 10000) + intdiv($assessedCentavos, 2), $assessedCentavos);
                 $collectionEfficiency = sprintf('%d.%02d', intdiv($basisPoints, 100), $basisPoints % 100);
