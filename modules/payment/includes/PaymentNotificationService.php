@@ -35,7 +35,7 @@ final class PaymentNotificationService
             }
             $userId = (int) ($studentRow['user_id'] ?? 0);
             $studentNumber = trim((string) ($studentRow['student_number'] ?? ''));
-            if ($userId <= 0) {
+            if ($userId <= 0 && $studentNumber === '') {
                 return;
             }
             $channel = trim($channel) ?: 'Payment';
@@ -47,8 +47,13 @@ final class PaymentNotificationService
                 ? LedgerMoney::fromCentavos(LedgerMoney::storedToCentavos($amount))
                 : sprintf('%.2F', $amount);
             $body = sprintf('%s payment of PHP %s was successfully posted. Reference: %s.', $channel, $amountText, $reference);
-            $notice = $this->pdo->prepare('INSERT IGNORE INTO payment_notifications (recipient_user_id, event_key, title, body, target_url) VALUES (?, ?, ?, ?, ?)');
-            $notice->execute([$userId, 'payment-success:' . $paymentId, 'Payment Successful', $body, '/modules/student-portal/pages/statement-of-account.php']);
+            if ($userId > 0) {
+                $notice = $this->pdo->prepare('INSERT IGNORE INTO payment_notifications (recipient_user_id, event_key, title, body, target_url) VALUES (?, ?, ?, ?, ?)');
+                $notice->execute([$userId, 'payment-success:' . $paymentId, 'Payment Successful', $body, '/modules/student-portal/pages/statement-of-account.php']);
+                if ($notice->rowCount() === 0) {
+                    return;
+                }
+            }
 
             if ($studentNumber !== '') {
                 $this->webhookService->sendEvent(

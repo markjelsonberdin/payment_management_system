@@ -140,11 +140,16 @@ final class OutboxDispatcher
             if ($studentId <= 0 || $billingId <= 0) {
                 throw new InvalidArgumentException('billing.notification_requested payload requires student_id and billing_id.');
             }
-            $uStmt = $this->pdo->prepare('SELECT user_id FROM students WHERE student_id = ? LIMIT 1');
+            $uStmt = $this->pdo->prepare('SELECT * FROM students WHERE student_id = ? LIMIT 1');
             $uStmt->execute([$studentId]);
-            $userId = (int) $uStmt->fetchColumn();
-            if ($userId <= 0) {
-                throw new RuntimeException("Student #{$studentId} has no linked user_id for notification.");
+            $studentRow = $uStmt->fetch(PDO::FETCH_ASSOC);
+            $userId = is_array($studentRow) ? (int) ($studentRow['user_id'] ?? 0) : 0;
+            $studentNumber = is_array($studentRow) ? trim((string) ($studentRow['student_number'] ?? '')) : '';
+            if ($studentNumber === '' && isset($p['student_number'])) {
+                $studentNumber = trim((string) $p['student_number']);
+            }
+            if ($userId <= 0 && $studentNumber === '') {
+                throw new RuntimeException("Student #{$studentId} has no linked user_id or student_number for notification.");
             }
             $eventKey = !empty($p['event_key']) && is_string($p['event_key'])
                 ? mb_substr(trim($p['event_key']), 0, 120, 'UTF-8')
@@ -152,9 +157,11 @@ final class OutboxDispatcher
             $isMidTerm = !empty($p['is_mid_term']);
             $title = $isMidTerm ? 'New Mid-Term Fee Added' : 'New Billing Posted';
             $body = sprintf('Your %s billing assessment of PHP %s has been posted.', $termLabel ?: 'current term', $amountStr);
-            $this->pdo->prepare(
-                'INSERT IGNORE INTO payment_notifications (recipient_user_id, event_key, title, body, target_url) VALUES (?, ?, ?, ?, ?)'
-            )->execute([$userId, $eventKey, $title, $body, '/modules/student-portal/pages/account-balance.php']);
+            if ($userId > 0) {
+                $this->pdo->prepare(
+                    'INSERT IGNORE INTO payment_notifications (recipient_user_id, event_key, title, body, target_url) VALUES (?, ?, ?, ?, ?)'
+                )->execute([$userId, $eventKey, $title, $body, '/modules/student-portal/pages/account-balance.php']);
+            }
 
             if (!empty($p['billing_outbox_id'])) {
                 $this->pdo->prepare("UPDATE billing_notification_outbox SET delivery_status = 'Sent', sent_at = CURRENT_TIMESTAMP WHERE outbox_id = ?")

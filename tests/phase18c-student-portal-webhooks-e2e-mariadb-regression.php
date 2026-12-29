@@ -108,8 +108,18 @@ p18cCheck(
         && str_contains($apiReadme, 'idempotent_replay')
         && str_contains($apiReadme, 'X-SMS2-Timestamp')
         && str_contains($apiReadme, 'X-SMS2-Signature')
-        && str_contains($apiReadme, 'payment.billing_posted'),
-    'Static API Docs: api/v1/README.md documents all 11 /me/payments/* routes, image-only 5 MB receipts, idempotent_replay note & webhook contract'
+        && str_contains($apiReadme, 'payment.billing_posted')
+        && str_contains($apiReadme, 'SMS2_SMTP_HOST')
+        && str_contains($apiReadme, 'hash_equals('),
+    'Static API Docs: api/v1/README.md documents all 11 /me/payments/* routes, image-only 5 MB receipts, idempotent_replay note, SMTP config & hash_equals webhook snippet'
+);
+
+$readyApiSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/ready-to-bill.php');
+p18cCheck(
+    str_contains($readyApiSrc, "(\$act === 'process' || (\$act === 'approve' && !empty(\$input['auto_post'])))")
+        && !str_contains($readyApiSrc, "}elseif(\$act==='process'")
+        && str_contains($readyApiSrc, 'StudentBillingNotifier::notifyReadyBillingRun('),
+    'Static Ready-to-Bill Hook: ready-to-bill.php triggers StudentBillingNotifier independently for both process AND approve + auto_post=true'
 );
 p18cCheck(
     !preg_match('/(?:sk_live_|pk_live_|whsk_)[A-Za-z0-9]{16,}/', $apiReadme),
@@ -198,6 +208,27 @@ p18cCheck(
         && ($skipRes['reason'] ?? '') === 'not_configured'
         && $skipCalls === 0,
     'Webhook Offline-Safe: unconfigured URL/secret cleanly no-ops with zero transport calls'
+);
+
+// Non-http/https URLs must be rejected by StudentPortalWebhookService::isConfigured()
+$badSchemeUrls = ['javascript:alert(1)', 'ftp://student.example/webhook.php', 'file:///etc/passwd', 'data:text/plain,hello'];
+$allBadSchemesRejected = true;
+foreach ($badSchemeUrls as $badUrl) {
+    $badWh = new StudentPortalWebhookService($badUrl, $webhookSecret, static function () use (&$skipCalls): array {
+        $skipCalls++;
+        return ['status' => 200, 'body' => '', 'error' => null];
+    });
+    if ($badWh->isConfigured() !== false) {
+        $allBadSchemesRejected = false;
+    }
+    $badRes = $badWh->sendEvent('payment.verified', ['S202600001'], 'Bad scheme test');
+    if (($badRes['skipped'] ?? false) !== true || ($badRes['reason'] ?? '') !== 'not_configured') {
+        $allBadSchemesRejected = false;
+    }
+}
+p18cCheck(
+    $allBadSchemesRejected && $skipCalls === 0,
+    'Webhook URL Scheme Guard: non-http/https URLs (javascript:, ftp:, file:, data:) are rejected with zero transport calls'
 );
 
 // Failing transport (HTTP 500 AND thrown exception) is strictly non-fatal
@@ -535,6 +566,168 @@ try {
             && $concernBellCnt === 1
             && $creditBellCnt === 1,
         'PaymentNotificationService Webhooks: fires payment.verified, payment.concern_updated & payment.credit_updated + writes bells'
+    );
+
+    // Replay of notifyVerifiedPayment() for same paymentId must NOT send duplicate payment.verified webhook
+    $whCountBeforeDupPay = count($capturedWebhooks);
+    $notifSvc->notifyVerifiedPayment($studentId, 9001, '1200.00', 'QRPh', 'PAY-P18C-9001');
+    p18cCheck(
+        count($capturedWebhooks) === $whCountBeforeDupPay,
+        'PaymentNotificationService Idempotency: duplicate notifyVerifiedPayment() replay skips duplicate payment.verified webhook'
+    );
+
+    // ========================================================================
+    // SCENARIO D2: Fix Round 1 — Unlinked user_id=0, Ready-to-Bill Auto-Post, & SMTP Lazy-Load
+    // ========================================================================
+    // 1. Student with user_id = 0 (unlinked) and valid student_number
+    $pdo->exec("INSERT INTO students (user_id, student_number, full_name, course, year_level, status) VALUES (0, 'S2026UNLINKED', 'Unlinked Student', 'BSCS', '1', 'Enrolled')");
+    $unlinkedSid = (int) $pdo->lastInsertId();
+    $pdo->exec("INSERT INTO billing (student_id, academic_term_id, academic_year, semester, billing_type, total_amount, discount_amount, remaining_balance, billing_status)
+                VALUES ({$unlinkedSid}, {$termId}, '2026-2027', '1st', 'Enrollment', 1500.00, 0.00, 1500.00, 'Unpaid')");
+    $unlinkedBid = (int) $pdo->lastInsertId();
+    $pdo->exec("INSERT INTO billing_items (billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status)
+                VALUES ({$unlinkedBid}, {$miscFeeId}, 'Registration & Misc Fee', 'Enrollment', 1500.00, 0.00, 1500.00, 'Unpaid')");
+
+    // 1a. OutboxDispatcher with user_id = 0 skips Bell cleanly & delivers payment.billing_posted webhook (never dead-letters!)
+    $capturedWebhooks = [];
+    $outboxSvc = new ServiceEventOutbox($pdo);
+    $unlinkedPub = $outboxSvc->publish(
+        ServiceEventOutbox::SERVICE_BILLING,
+        ServiceEventOutbox::EVENT_BILLING_NOTIFICATION,
+        "ready-run:702:student:{$unlinkedSid}",
+        'billing',
+        (string) $unlinkedBid,
+        [
+            'student_id' => $unlinkedSid,
+            'student_number' => 'S2026UNLINKED',
+            'billing_id' => $unlinkedBid,
+            'academic_year' => '2026-2027',
+            'semester' => '1st',
+            'term_label' => '2026-2027 1st',
+            'added_amount' => '1500.00',
+            'remaining_balance' => '1500.00',
+            'fee_names' => ['Registration & Misc Fee'],
+            'is_mid_term' => false,
+            'event_key' => "ready-run:702:student:{$unlinkedSid}",
+        ]
+    );
+    $unlinkedDrain = $outboxDispatcher->dispatchOnce('p18c-worker-unlinked', 10, null, ServiceEventOutbox::EVENT_BILLING_NOTIFICATION);
+    $unlinkedEvStatus = (string) $pdo->query('SELECT status FROM service_event_outbox WHERE event_id = ' . (int) $unlinkedPub['event_id'])->fetchColumn();
+    $unlinkedWh = isset($capturedWebhooks[0]) ? json_decode($capturedWebhooks[0]['body'], true) : null;
+    p18cCheck(
+        ($unlinkedDrain['delivered'] ?? 0) === 1
+            && ($unlinkedDrain['failed'] ?? -1) === 0
+            && ($unlinkedDrain['dead_lettered'] ?? -1) === 0
+            && $unlinkedEvStatus === 'Delivered'
+            && is_array($unlinkedWh)
+            && ($unlinkedWh['type'] ?? '') === 'payment.billing_posted'
+            && ($unlinkedWh['subjects']['student_ids'] ?? null) === ['S2026UNLINKED'],
+        'Unlinked user_id=0 Outbox: OutboxDispatcher skips Bell gracefully, delivers payment.billing_posted webhook & never dead-letters'
+    );
+
+    // 1b. PaymentNotificationService::notifyVerifiedPayment() with user_id = 0 skips Bell & still fires payment.verified webhook
+    $capturedWebhooks = [];
+    $notifSvc->notifyVerifiedPayment($unlinkedSid, 9002, '1500.00', 'QRPh', 'PAY-P18C-UNLINKED-9002');
+    $unlinkedPayWh = isset($capturedWebhooks[0]) ? json_decode($capturedWebhooks[0]['body'], true) : null;
+    p18cCheck(
+        is_array($unlinkedPayWh)
+            && ($unlinkedPayWh['type'] ?? '') === 'payment.verified'
+            && ($unlinkedPayWh['subjects']['student_ids'] ?? null) === ['S2026UNLINKED']
+            && ($unlinkedPayWh['data']['payment_id'] ?? 0) === 9002,
+        'Unlinked user_id=0 Verified Payment: skips Bell gracefully & still dispatches signed payment.verified webhook'
+    );
+
+    // 2. Ready-to-Bill auto_post POSTED run -> StudentBillingNotifier::notifyReadyBillingRun() dispatches Bell + Webhook + Email
+    $capturedWebhooks = [];
+    $capturedEmails = [];
+    $pdo->prepare(
+        "INSERT INTO ready_billing_runs
+            (academic_term_id, operation, revision_no, actor_id, submitted_by, approved_by, status,
+             request_key, session_hash, manifest_hash, confirmed_manifest)
+         VALUES (?, 'AddMissing', 1, 101, 101, 102, 'POSTED', ?, ?, ?, '{}')"
+    )->execute([$termId, hash('sha256', 'p18c-autopost-req'), hash('sha256', 'p18c-autopost-sess'), hash('sha256', 'p18c-autopost-man')]);
+    $autoPostRunId = (int) $pdo->lastInsertId();
+    $autoPostResultJson = json_encode([
+        'outcome' => 'ADDED',
+        'billing_id' => $billingId,
+        'added_item_count' => 1,
+        'amount' => '750.00',
+        'items' => [['breakdown_name' => 'Mid-Term Lab Kit Fee', 'amount' => '750.00']],
+        'billing_summary' => ['remaining_balance' => '3250.00'],
+    ], JSON_THROW_ON_ERROR);
+    $pdo->prepare(
+        "INSERT INTO ready_billing_assignments
+            (run_id, student_id, position_no, confirmed_context, plan_hash, status, billing_id, result_json)
+         VALUES (?, ?, 1, '{}', ?, 'Billed', ?, ?)"
+    )->execute([$autoPostRunId, $studentId, hash('sha256', 'p18c-autopost-plan'), $billingId, $autoPostResultJson]);
+
+    $autoPostNotify = StudentBillingNotifier::notifyReadyBillingRun($pdo, $autoPostRunId, 'AddMissing', $billingNotifier);
+    $autoPostWh = isset($capturedWebhooks[0]) ? json_decode($capturedWebhooks[0]['body'], true) : null;
+    p18cCheck(
+        ($autoPostNotify['total'] ?? 0) === 1
+            && ($autoPostNotify['bell_written'] ?? 0) === 1
+            && ($autoPostNotify['webhooks_sent'] ?? 0) === 1
+            && ($autoPostNotify['emails_sent'] ?? 0) === 1
+            && is_array($autoPostWh)
+            && ($autoPostWh['type'] ?? '') === 'payment.billing_posted'
+            && ($autoPostWh['data']['is_mid_term'] ?? false) === true,
+        'Ready-to-Bill Auto-Post Run: notifyReadyBillingRun() dispatches Bell + payment.billing_posted Webhook + Email for POSTED assignments'
+    );
+
+    // 3. StudentBillingNotifier::isSmtpConfigured() lazy-loads includes/mail.php & resolves $_ENV['SMS2_SMTP_HOST']
+    $origEnvSmtp = $_ENV['SMS2_SMTP_HOST'] ?? null;
+    $origServerSmtp = $_SERVER['SMS2_SMTP_HOST'] ?? null;
+    $origGetEnvSmtp = getenv('SMS2_SMTP_HOST');
+    try {
+        putenv('SMS2_SMTP_HOST');
+        unset($_ENV['SMS2_SMTP_HOST'], $_SERVER['SMS2_SMTP_HOST']);
+        $smtpOffBefore = $billingNotifier->isSmtpConfigured();
+        $mailLoadedByCheck = function_exists('smsMailSetting') && function_exists('smsSendMail');
+        $_ENV['SMS2_SMTP_HOST'] = 'smtp.test.invalid';
+        $smtpOnViaEnv = $billingNotifier->isSmtpConfigured();
+    } finally {
+        if ($origGetEnvSmtp === false) {
+            putenv('SMS2_SMTP_HOST');
+        } else {
+            putenv('SMS2_SMTP_HOST=' . $origGetEnvSmtp);
+        }
+        if ($origEnvSmtp === null) {
+            unset($_ENV['SMS2_SMTP_HOST']);
+        } else {
+            $_ENV['SMS2_SMTP_HOST'] = $origEnvSmtp;
+        }
+        if ($origServerSmtp === null) {
+            unset($_SERVER['SMS2_SMTP_HOST']);
+        } else {
+            $_SERVER['SMS2_SMTP_HOST'] = $origServerSmtp;
+        }
+    }
+    p18cCheck(
+        $mailLoadedByCheck && !$smtpOffBefore && $smtpOnViaEnv,
+        'SMTP Config Discovery: StudentBillingNotifier::isSmtpConfigured() lazy-loads includes/mail.php & resolves $_ENV[SMS2_SMTP_HOST]'
+    );
+
+    // 4. Defense-in-depth: CRLF stripped from email subject & non-http(s) STUDENT_PORTAL_URL rejected
+    $capturedEmails = [];
+    putenv('STUDENT_PORTAL_URL=javascript:alert(1)');
+    $billingNotifier->notifyStudentBilling(
+        $studentId,
+        $billingId,
+        "2026-2027 1st\r\nBcc: evil@example.com",
+        '100.00',
+        ['Security Check Fee'],
+        true,
+        null,
+        'p18c-defense-in-depth-1'
+    );
+    putenv('STUDENT_PORTAL_URL=https://student.bestlinksms2portal.com');
+    $secEm = $capturedEmails[0] ?? null;
+    p18cCheck(
+        is_array($secEm)
+            && !preg_match('/[\r\n]/', (string) ($secEm['subject'] ?? ''))
+            && !str_contains((string) ($secEm['html'] ?? ''), 'javascript:')
+            && str_contains((string) ($secEm['html'] ?? ''), '/modules/student-portal/pages/account-balance.php'),
+        'Email Defense-in-Depth: strips CR/LF from email subject & rejects non-http(s) STUDENT_PORTAL_URL scheme'
     );
 
     // ========================================================================

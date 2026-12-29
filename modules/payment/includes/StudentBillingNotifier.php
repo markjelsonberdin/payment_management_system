@@ -340,6 +340,94 @@ final class StudentBillingNotifier
         ];
     }
 
+    /**
+     * Collects posted (`Billed`, `added_item_count > 0`) assignments from a Ready-to-Bill run
+     * (triggered on both `action = 'process'` and `action = 'approve'` with `auto_post = true`)
+     * and dispatches bulk-safe student notifications.
+     *
+     * @return array{mode:string,total:int,bell_written:int,webhooks_sent:int,emails_sent:int,outbox_enqueued:int}
+     */
+    public static function notifyReadyBillingRun(
+        PDO $pdo,
+        int $runId,
+        string $fallbackOperation = '',
+        ?self $notifier = null,
+        int $syncEmailLimit = 20
+    ): array {
+        $empty = [
+            'mode' => 'sync',
+            'total' => 0,
+            'bell_written' => 0,
+            'webhooks_sent' => 0,
+            'emails_sent' => 0,
+            'outbox_enqueued' => 0,
+        ];
+        if ($runId <= 0) {
+            return $empty;
+        }
+
+        $termStmt = $pdo->prepare(
+            'SELECT ay.ay_code, t.semester_type, r.operation
+             FROM ready_billing_runs r
+             LEFT JOIN academic_terms t ON t.academic_term_id = r.academic_term_id
+             LEFT JOIN academic_years ay ON ay.academic_year_id = t.academic_year_id
+             WHERE r.run_id = ? LIMIT 1'
+        );
+        $termStmt->execute([$runId]);
+        $runMeta = $termStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $ayCode = trim((string) ($runMeta['ay_code'] ?? ''));
+        $semType = trim((string) ($runMeta['semester_type'] ?? ''));
+        $termLabel = trim($ayCode . ' ' . $semType);
+        $operation = trim((string) ($runMeta['operation'] ?? $fallbackOperation));
+        $isAddMissing = ($operation === 'AddMissing');
+
+        $aStmt = $pdo->prepare(
+            "SELECT a.student_id, a.billing_id, a.result_json, s.student_number
+             FROM ready_billing_assignments a
+             JOIN students s ON s.student_id = a.student_id
+             WHERE a.run_id = ? AND a.status = 'Billed' AND a.billing_id IS NOT NULL
+             ORDER BY a.position_no ASC"
+        );
+        $aStmt->execute([$runId]);
+        $studentEntries = [];
+        foreach ($aStmt->fetchAll(PDO::FETCH_ASSOC) as $aRow) {
+            $resDecoded = is_string($aRow['result_json'] ?? null) ? json_decode($aRow['result_json'], true) : null;
+            if (!is_array($resDecoded) || (int) ($resDecoded['added_item_count'] ?? 0) <= 0) {
+                continue;
+            }
+            $feeNames = [];
+            foreach ($resDecoded['items'] ?? [] as $line) {
+                if (!is_array($line)) {
+                    continue;
+                }
+                $fn = trim((string) ($line['breakdown_name'] ?? $line['fee_name'] ?? ''));
+                if ($fn !== '') {
+                    $feeNames[] = $fn;
+                }
+            }
+            $studentEntries[] = [
+                'student_id' => (int) $aRow['student_id'],
+                'student_number' => trim((string) ($aRow['student_number'] ?? '')),
+                'billing_id' => (int) $aRow['billing_id'],
+                'academic_year' => $ayCode,
+                'semester' => $semType,
+                'term_label' => $termLabel,
+                'added_amount' => (string) ($resDecoded['amount'] ?? '0.00'),
+                'remaining_balance' => isset($resDecoded['billing_summary']['remaining_balance'])
+                    ? (string) $resDecoded['billing_summary']['remaining_balance']
+                    : null,
+                'fee_names' => $feeNames,
+                'is_mid_term' => $isAddMissing,
+            ];
+        }
+
+        if ($studentEntries === []) {
+            return $empty;
+        }
+
+        return ($notifier ?? new self($pdo))->notifyBulkBilledStudents($studentEntries, $runId, $termLabel, $syncEmailLimit);
+    }
+
     /** @return ?array<string,mixed> */
     private function loadStudent(int $studentId): ?array
     {
@@ -463,7 +551,7 @@ final class StudentBillingNotifier
 
             $portalLink = self::resolvePortalLink();
             $heading = $isMidTermAppend ? 'New Mid-Term Fee Added' : 'New Billing Assessment';
-            $subject = $heading . ' — ' . $termText;
+            $subject = str_replace(["\r", "\n"], '', $heading . ' — ' . $termText);
 
             $safeName = htmlspecialchars($recipientName, ENT_QUOTES, 'UTF-8');
             $safeTerm = htmlspecialchars($termText, ENT_QUOTES, 'UTF-8');
@@ -528,12 +616,7 @@ final class StudentBillingNotifier
             return is_array($res) ? $res : ['ok' => (bool) $res];
         }
 
-        if (!function_exists('smsSendMail')) {
-            $mailHelper = dirname(__DIR__, 3) . '/includes/mail.php';
-            if (is_file($mailHelper)) {
-                require_once $mailHelper;
-            }
-        }
+        self::ensureMailHelperLoaded();
         if (!function_exists('smsSendMail')) {
             return ['ok' => false, 'error' => 'smsSendMail helper unavailable'];
         }
@@ -541,12 +624,20 @@ final class StudentBillingNotifier
         return smsSendMail($to, $subject, $htmlBody, $textBody);
     }
 
-    private function isSmtpConfigured(): bool
+    public function isSmtpConfigured(): bool
     {
-        $envHost = trim((string) (getenv('SMS2_SMTP_HOST') ?: ''));
-        if ($envHost !== '') {
-            return true;
+        self::ensureMailHelperLoaded();
+
+        foreach ([
+            getenv('SMS2_SMTP_HOST'),
+            $_ENV['SMS2_SMTP_HOST'] ?? null,
+            $_SERVER['SMS2_SMTP_HOST'] ?? null,
+        ] as $candidate) {
+            if (is_string($candidate) && trim($candidate) !== '') {
+                return true;
+            }
         }
+
         if (function_exists('smsMailSetting')) {
             try {
                 return trim(smsMailSetting('smtp_host', '')) !== '';
@@ -555,6 +646,21 @@ final class StudentBillingNotifier
             }
         }
         return false;
+    }
+
+    private static function ensureMailHelperLoaded(): void
+    {
+        if (function_exists('smsSendMail') && function_exists('smsMailSetting')) {
+            return;
+        }
+        try {
+            $mailHelper = dirname(__DIR__, 3) . '/includes/mail.php';
+            if (is_file($mailHelper)) {
+                require_once $mailHelper;
+            }
+        } catch (Throwable) {
+            // Non-fatal when Core mail dependencies are unavailable in isolated contexts.
+        }
     }
 
     private function resolveCorePdo(): ?PDO
@@ -576,8 +682,11 @@ final class StudentBillingNotifier
     private static function resolvePortalLink(): string
     {
         $portalUrl = trim((string) (getenv('STUDENT_PORTAL_URL') ?: ''));
-        if ($portalUrl !== '') {
-            return rtrim($portalUrl, '/') . '/payment/index.php';
+        if ($portalUrl !== '' && !preg_match('/[\r\n]/', $portalUrl)) {
+            $scheme = strtolower((string) parse_url($portalUrl, PHP_URL_SCHEME));
+            if (in_array($scheme, ['http', 'https'], true) && filter_var($portalUrl, FILTER_VALIDATE_URL) !== false) {
+                return rtrim($portalUrl, '/') . '/payment/index.php';
+            }
         }
         $base = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
         return $base . '/modules/student-portal/pages/account-balance.php';

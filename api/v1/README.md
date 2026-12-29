@@ -66,6 +66,21 @@ X-SMS2-Timestamp: 1797762000
 X-SMS2-Signature: sha256=<hex(HMAC-SHA256(timestamp + "." + rawBody, STUDENT_PORTAL_WEBHOOK_SECRET))>
 ```
 
+#### PHP Verification Example (`webhook.php`)
+```php
+$rawBody   = (string) file_get_contents('php://input');
+$timestamp = (string) ($_SERVER['HTTP_X_SMS2_TIMESTAMP'] ?? '');
+$signature = (string) ($_SERVER['HTTP_X_SMS2_SIGNATURE'] ?? '');
+$secret    = (string) getenv('STUDENT_PORTAL_WEBHOOK_SECRET');
+
+$valid = ctype_digit($timestamp)
+    && abs(time() - (int) $timestamp) <= 300
+    && hash_equals('sha256=' . hash_hmac('sha256', $timestamp . '.' . $rawBody, $secret), $signature);
+```
+
+### Automatic Billing Email Configuration
+New and mid-term billing notifications also send HTML + plain-text emails via `includes/mail.php` (`smsSendMail()`) when SMTP is configured through `SMS2_SMTP_HOST` / `SMS2_SMTP_PORT` / `SMS2_SMTP_ENCRYPTION` / `SMS2_SMTP_USERNAME` / `SMS2_SMTP_PASSWORD` / `SMS2_MAIL_FROM_EMAIL` environment variables or the Core DB `system_settings` table (`smtp_host`, etc.). Email delivery cleanly no-ops when SMTP is unconfigured.
+
 ### Webhook Payload Schema
 ```json
 {
