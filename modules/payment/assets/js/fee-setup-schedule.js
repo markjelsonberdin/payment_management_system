@@ -47,7 +47,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     function onTab(name) {
         var a = $('schedulePageActions');
-        if (a) a.hidden = !(name === 'schedule' && canManage && state.loaded);
+        if (a) a.hidden = !(name === 'schedule' && canManage && state.loaded && state.terms.length > 0);
         if (name === 'schedule' && !state.loaded) { state.dirty = false; loadAll(); }
         else if (name === 'schedule' && state.loaded && state.dirty) { state.dirty = false; loadAll(); }
         else if (name === 'schedule' && state.loaded && state.termId) syncTermUrl(state.termId);
@@ -74,14 +74,20 @@ document.addEventListener('DOMContentLoaded', function () {
     /** Load error (FS-UI-R1 "STATES"): an error pop-up with Retry; the tab keeps one muted line and a Retry button. */
     function failed(r) {
         $('scheduleLoading').hidden = true;
-        $('scheduleBody').innerHTML = '<div class="fs-empty"><p class="fs-meta">The fee schedule could not be loaded.</p><button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="reload">Retry</button></div>';
+        $('scheduleBody').innerHTML = '<div class="fs-empty"><p class="fs-meta">The fee schedule could not be loaded.</p><button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="reload"><i class="ti ti-refresh" aria-hidden="true"></i>Retry</button></div>';
         if (r && r.status === 401) return K.serverError(r, 'The fee schedule could not be loaded');
         K.loadFailed('The fee schedule could not be loaded', r && r.body && r.body.message ? r.body.message : null, reload);
     }
     function reload() { $('scheduleBody').innerHTML = ''; $('scheduleLoading').hidden = false; return state.loaded ? loadSchedule() : loadAll(); }
     function loadSchedule() {
         renderTermBar();
-        if (!state.termId) { $('scheduleLoading').hidden = true; $('scheduleBody').innerHTML = noTermsLine(); return Promise.resolve(); }
+        if (!state.termId) {
+            $('scheduleLoading').hidden = true;
+            $('scheduleBody').innerHTML = noTermsLine();
+            var a = $('schedulePageActions');
+            if (a) a.hidden = true;
+            return Promise.resolve();
+        }
         return client.get({ action: 'schedule', academic_term_id: state.termId }).then(function (r) {
             $('scheduleLoading').hidden = true;
             if (!r.body || !r.body.ok) return failed(r);
@@ -93,7 +99,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     function noTermsLine() {
         return '<div class="fs-empty"><p class="fs-meta">No academic terms yet. Add an academic year and its terms first.</p>' +
-            (canManageTerms ? '<button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="goto-terms">Go to Academic Terms</button>' : '') + '</div>';
+            (canManageTerms ? '<button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="goto-terms"><i class="ti ti-calendar-plus" aria-hidden="true"></i>Go to Academic Terms</button>' : '') + '</div>';
     }
 
     // ------------------------------------------------------------------ term bar
@@ -121,7 +127,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // ------------------------------------------------------------------ schedule
-    var CATS = [['NON_ACADEMIC', 'Non-Academic Fees'], ['ACADEMIC', 'Academic Fees']];
+    var CATS = [['ACADEMIC', 'Academic Fees'], ['NON_ACADEMIC', 'Non-Academic Fees']];
     // A set priority is a tag; an unset one is muted text (FS-UI-R1).
     function priorityChip(g) { return g.allocation_priority ? '<span class="fs-chip is-priority">Priority ' + esc(g.allocation_priority) + '</span>' : '<span class="fs-meta fs-priority-unset">Priority not set</span>'; }
     function render() {
@@ -146,7 +152,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function emptyCard(g, t) {
         var action = '';
         if (editable(t) && canManage && g.status === 'Active') {
-            action = g.active_breakdowns ? '<button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="create" data-group="' + g.fee_catalog_group_id + '">Create draft</button>'
+            action = g.active_breakdowns ? '<button type="button" class="btn btn-sm btn-outline-primary" data-sch-action="create" data-group="' + g.fee_catalog_group_id + '"><i class="ti ti-file-plus" aria-hidden="true"></i>Create draft</button>'
                 : '<span class="fs-meta">Add fees in the Fee Catalogue first.</span>';
         }
         return '<article class="fs-card fs-group fs-group-empty"><div class="fs-group-head"><div class="fs-group-id">' + priorityChip(g) +
@@ -194,9 +200,10 @@ document.addEventListener('DOMContentLoaded', function () {
             (v.lines.length ? '<div class="table-responsive"><table class="table fs-lines"><thead><tr><th>Fee</th><th>Behavior</th><th>Applies to</th><th class="text-end">Amount</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
                 : '<div class="fs-group-note">No fees yet.</div>') + '</article>';
     }
-    /** Text only for a secondary button; an icon only on a primary (FS-UI-R1). */
+    var SCH_BTN_ICONS = { edit: 'ti-pencil', archive: 'ti-archive', activate: 'ti-circle-check', duplicate: 'ti-copy' };
     function btn(action, vid, label, cls, icon) {
-        return '<button type="button" class="btn btn-sm ' + cls + '" data-sch-action="' + action + '" data-version="' + vid + '">' + (icon ? '<i class="ti ' + icon + '" aria-hidden="true"></i>' : '') + esc(label) + '</button>';
+        var resolvedIcon = icon || SCH_BTN_ICONS[action] || '';
+        return '<button type="button" class="btn btn-sm ' + cls + '" data-sch-action="' + action + '" data-version="' + vid + '">' + (resolvedIcon ? '<i class="ti ' + resolvedIcon + '" aria-hidden="true"></i>' : '') + esc(label) + '</button>';
     }
     function versionById(id) {
         var out = null;
@@ -208,8 +215,24 @@ document.addEventListener('DOMContentLoaded', function () {
     // ------------------------------------------------------------------ Edit Draft (FS-UI-R1 "Edit draft", 880px)
     var draftModal = bootstrap.Modal.getOrCreateInstance($('draftModal'));
     var draft = null, draftCtx = { cid: null };
-    // Main button disabled until the required field (Reason) is filled in.
-    var draftGate = K.gate($('draftModal'), $('dSave'), function () { return !!$('dReason').value.trim(); });
+    function validateDraftState() {
+        var err = $('dValidationErr');
+        if (!draft) return false;
+        var msg = '';
+        if (draft.all_programs === null) msg = 'Choose whether this draft applies to All programs or specific programs.';
+        else if (draft.all_programs === false && !draft.programs.length) msg = 'Select at least one program code.';
+        else if (draft.all_year_levels === null) msg = 'Choose whether this draft applies to All year levels or specific year levels.';
+        else if (draft.all_year_levels === false && !draft.year_levels.length) msg = 'Select at least one year level.';
+        else if (!draft.lines.length) msg = 'Add at least one fee breakdown line.';
+        else if (draft.lines.some(function (l) { var c = cents(l.amount); return c === null || c <= 0; })) msg = 'Enter a valid positive amount (> 0.00) for every fee line.';
+        if (err) {
+            err.textContent = msg;
+            err.hidden = !msg;
+        }
+        return !msg && !!$('dReason').value.trim();
+    }
+    // Main button disabled until applicability, fee lines, amounts, and reason are valid.
+    var draftGate = K.gate($('draftModal'), $('dSave'), validateDraftState);
     function openDraft(v, group) {
         draftCtx.cid = null;
         var g = group || catGroup(v.fee_catalog_group_id) || { group_name: v.group_name, breakdowns: [] };
@@ -267,6 +290,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function updateTotal() {
         var bad = false, sum = draft.lines.reduce(function (s, l) { var c = cents(l.amount); if (c === null || c === 0) bad = true; return s + (c || 0); }, 0);
         $('dTotal').innerHTML = K.peso(centsText(sum)) + (bad ? ' <span class="fs-meta">(check amounts)</span>' : '');
+        draftGate();
     }
     function pruneNarrowedScopes(dim) {
         draft.lines.forEach(function (l) {
@@ -387,7 +411,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('actChecks').innerHTML = checksHtml(checks);
         $('actSupersede').textContent = info.current_active_version_no ? 'The current active version (v' + info.current_active_version_no + ') becomes Superseded and stays in the history.' : 'This becomes the first active schedule of this group for the term.';
         // A failing check: the dialog cannot activate (current behaviour). The main button is not offered and Cancel reads OK.
-        $('actConfirm').hidden = !ok; $('actCancel').textContent = ok ? 'Cancel' : 'OK';
+        $('actConfirm').hidden = !ok; $('actCancel').innerHTML = '<i class="ti ti-x" aria-hidden="true"></i>' + (ok ? 'Cancel' : 'OK');
         K.busy($('actConfirm'), false);
     }
     function openActivate(vid) {

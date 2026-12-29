@@ -259,3 +259,230 @@
         width: 100%;
     }
 }
+
+/* ======================================================================
+ * Global Staff Portal Button System, Hover Elevation, Back Buttons,
+ * Process Flow Bar & Required/Optional Validation Primitives
+ * ====================================================================== */
+.sms-app .sms-main .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.42rem;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.sms-app .sms-main .btn .ti {
+    font-size: 1rem;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.sms-app .sms-main .btn-sm .ti {
+    font-size: 0.94rem;
+}
+
+.sms-app .sms-main .btn:not(:disabled):not(.disabled):active {
+    transform: translateY(0);
+}
+
+.sms-app .sms-main .btn-primary:not(:disabled):not(.disabled):hover,
+.sms-app .sms-main .btn-primary:not(:disabled):not(.disabled):focus-visible {
+    background-color: #123660;
+    border-color: #123660;
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(23, 71, 127, 0.24);
+    transform: translateY(-1px);
+}
+
+.sms-app .sms-main .btn-outline-primary:not(:disabled):not(.disabled):hover,
+.sms-app .sms-main .btn-outline-primary:not(:disabled):not(.disabled):focus-visible {
+    background-color: var(--sms-primary-xlight, #eff6ff);
+    border-color: var(--sms-primary, #17477f);
+    color: var(--sms-primary, #17477f);
+    box-shadow: 0 3px 10px rgba(23, 71, 127, 0.14);
+    transform: translateY(-1px);
+}
+
+.sms-app .sms-main .btn-outline-secondary:not(:disabled):not(.disabled):hover,
+.sms-app .sms-main .btn-outline-secondary:not(:disabled):not(.disabled):focus-visible {
+    background-color: var(--sms-surface-hover, #f1f5f9);
+    border-color: rgba(23, 71, 127, 0.35);
+    color: var(--sms-heading, #0f172a);
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+    transform: translateY(-1px);
+}
+
+.sms-app .sms-main .btn-outline-success:not(:disabled):not(.disabled):hover,
+.sms-app .sms-main .btn-outline-success:not(:disabled):not(.disabled):focus-visible {
+    background-color: #166534;
+    border-color: #166534;
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(22, 101, 52, 0.2);
+    transform: translateY(-1px);
+}
+
+.sms-app .sms-main .btn-outline-warning:not(:disabled):not(.disabled):hover,
+.sms-app .sms-main .btn-outline-warning:not(:disabled):not(.disabled):focus-visible {
+    background-color: #b45309;
+    border-color: #b45309;
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(180, 83, 9, 0.2);
+    transform: translateY(-1px);
+}
+
+.sms-app .sms-main .btn-outline-danger:not(:disabled):not(.disabled):hover,
+.sms-app .sms-main .btn-outline-danger:not(:disabled):not(.disabled):focus-visible {
+    background-color: #b42318;
+    border-color: #b42318;
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(180, 35, 24, 0.2);
+    transform: translateY(-1px);
+}
+
+/* Toggleable active status button state (e.g., Officer Available / Busy) */
+.sms-app .sms-main .btn-outline-success.is-active-status {
+    background-color: #166534;
+    border-color: #166534;
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(22, 101, 52, 0.24);
+}
+
+.sms-app .sms-main .btn-outline-warning.is-active-status {
+    background-color: #b45309;
+    border-color: #b45309;
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(180, 83, 9, 0.24);
+}
+
+/* Unified Back Button */
+.sms-app .sms-main .pms-btn-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-weight: 600;
+    border-radius: 0.65rem;
+    background: var(--sms-surface-solid, #fff);
+    border: 1px solid var(--sms-border, #cbd5e1);
+    color: var(--sms-text-strong, #1e293b);
+}
+
+.sms-app .sms-main .pms-btn-back .ti-arrow-left {
+    transition: transform 0.16s ease;
+}
+
+.sms-app .sms-main .pms-btn-back:not(:disabled):hover,
+.sms-app .sms-main .pms-btn-back:not(:disabled):focus-visible {
+    background: var(--sms-primary-xlight, #eff6ff);
+    border-color: var(--sms-primary, #17477f);
+    color: var(--sms-primary, #17477f);
+    box-shadow: 0 3px 10px rgba(23, 71, 127, 0.12);
+    transform: translateY(-1px);
+}
+
+.sms-app .sms-main .pms-btn-back:not(:disabled):hover .ti-arrow-left {
+    transform: translateX(-2px);
+}
+
+/* Required / Optional Field Badges & Inline Validation Feedback */
+.pms-req-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    padding: 0.08rem 0.42rem;
+    border-radius: 999px;
+    background: #fef2f2;
+    color: #b42318;
+    border: 1px solid #fecaca;
+    margin-left: 0.3rem;
+    vertical-align: middle;
+}
+
+.pms-opt-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.08rem 0.42rem;
+    border-radius: 999px;
+    background: var(--sms-surface-muted, #f1f5f9);
+    color: var(--sms-text-muted, #64748b);
+    border: 1px solid var(--sms-border, #dbe3ee);
+    margin-left: 0.3rem;
+    vertical-align: middle;
+}
+
+.pms-field-error {
+    display: block;
+    margin-top: 0.3rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: #b42318;
+}
+
+.pms-field-error[hidden] {
+    display: none;
+}
+
+/* Guided Process Flow Strip */
+.pms-step-flow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.65rem 1rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--sms-border, #dbe3ee);
+    background: var(--sms-surface-solid, #fff);
+    font-size: 0.82rem;
+    color: var(--sms-text-muted, #64748b);
+}
+
+.pms-step-flow__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    font-weight: 600;
+    color: var(--sms-text-strong, #1e293b);
+}
+
+.pms-step-flow__num {
+    display: inline-grid;
+    place-items: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: var(--sms-primary-xlight, #eff6ff);
+    color: var(--sms-primary, #17477f);
+    border: 1px solid rgba(23, 71, 127, 0.2);
+}
+
+/* Shared Inline Date-Range & Filter Bar Layouts */
+.pms-date-range-toolbar,
+.pms-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.65rem;
+}
+
+.pms-date-range-toolbar .form-control,
+.pms-filter-bar .form-select {
+    width: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sms-app .sms-main .btn,
+    .sms-app .sms-main .pms-btn-back .ti-arrow-left {
+        transition: none;
+    }
+    .sms-app .sms-main .btn:hover,
+    .sms-app .sms-main .pms-btn-back:hover,
+    .sms-app .sms-main .pms-btn-back:hover .ti-arrow-left {
+        transform: none;
+    }
+}

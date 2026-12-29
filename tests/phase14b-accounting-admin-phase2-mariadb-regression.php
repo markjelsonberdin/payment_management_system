@@ -99,9 +99,15 @@ try {
     $c4 = AccountingAdminNavigationValidator::resolveFeeSetupContext($pdo, ['tab' => 'terms'], false);
     p14bAssert($c4['initial_tab'] === 'schedule' && $c4['tab_fallback_reason'] === 'UNAUTHORIZED_TAB', 'Unauthorized ?tab=terms falls back server-side to schedule');
 
-    // 3. Security: unknown/XSS tab & crafted/non-existent term_id MUST be rejected safely
+    // 3. Security: unknown/XSS tab & crafted/non-existent term_id MUST be rejected safely (process-first default: terms when authorized, schedule when not)
     $c5 = AccountingAdminNavigationValidator::resolveFeeSetupContext($pdo, ['tab' => '<script>alert(1)</script>', 'term_id' => '10 OR 1=1'], true);
-    p14bAssert($c5['initial_tab'] === 'schedule' && $c5['initial_term_id'] === null && $c5['tab_fallback_reason'] === 'INVALID_TAB', 'Crafted XSS tab and SQL-injected term_id rejected safely');
+    p14bAssert($c5['initial_tab'] === 'terms' && $c5['initial_term_id'] === null && $c5['tab_fallback_reason'] === 'INVALID_TAB', 'Crafted XSS tab and SQL-injected term_id rejected safely (falls back to Step 1 terms for authorized admin)');
+
+    $c5b = AccountingAdminNavigationValidator::resolveFeeSetupContext($pdo, [], true);
+    p14bAssert($c5b['initial_tab'] === 'terms' && $c5b['tab_fallback_reason'] === null, 'Omitted Fee Setup tab defaults to Step 1 terms for authorized admin');
+
+    $c5c = AccountingAdminNavigationValidator::resolveFeeSetupContext($pdo, [], false);
+    p14bAssert($c5c['initial_tab'] === 'schedule' && $c5c['tab_fallback_reason'] === null, 'Omitted Fee Setup tab safely falls back to schedule when academic_term.manage is absent');
 
     $c6 = AccountingAdminNavigationValidator::resolveFeeSetupContext($pdo, ['tab' => 'schedule', 'term_id' => '999999'], true);
     p14bAssert($c6['initial_term_id'] === null, 'Non-existent term_id=999999 returns null instead of passing invalid term');
@@ -109,12 +115,12 @@ try {
     $c7 = AccountingAdminNavigationValidator::resolveFeeSetupContext($pdo, ['tab' => 'schedule', 'term_id' => '-5'], true);
     p14bAssert($c7['initial_term_id'] === null, 'Negative term_id=-5 returns null');
 
-    // 4. School Sales tab allowlist
+    // 4. School Sales tab allowlist (process-first default: categories)
     p14bAssert(AccountingAdminNavigationValidator::resolveSchoolSalesTab(['tab' => 'inventory']) === 'inventory', 'School Sales ?tab=inventory allowed');
     p14bAssert(AccountingAdminNavigationValidator::resolveSchoolSalesTab(['tab' => 'categories']) === 'categories', 'School Sales ?tab=categories allowed');
     p14bAssert(AccountingAdminNavigationValidator::resolveSchoolSalesTab(['tab' => 'items']) === 'items', 'School Sales ?tab=items allowed');
-    p14bAssert(AccountingAdminNavigationValidator::resolveSchoolSalesTab(['tab' => '../../etc/passwd']) === 'items', 'School Sales crafted tab safely defaults to items');
-    p14bAssert(AccountingAdminNavigationValidator::resolveSchoolSalesTab([]) === 'items', 'School Sales omitted tab defaults to items');
+    p14bAssert(AccountingAdminNavigationValidator::resolveSchoolSalesTab(['tab' => '../../etc/passwd']) === 'categories', 'School Sales crafted tab safely defaults to Step 1 categories');
+    p14bAssert(AccountingAdminNavigationValidator::resolveSchoolSalesTab([]) === 'categories', 'School Sales omitted tab defaults to Step 1 categories');
 
     // 5. Integration contract across PHP & JS files
     $feePhp = (string) file_get_contents(ROOT_PATH . '/modules/payment/pages/accounting/fee-setup.php');

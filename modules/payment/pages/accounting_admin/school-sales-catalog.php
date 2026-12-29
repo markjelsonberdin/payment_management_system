@@ -24,7 +24,7 @@ $activeModule = 'payment';
 $activePage = 'accounting_admin/school-sales-catalog';
 $extraHeadCss = [
     BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
-    BASE_URL . '/modules/payment/assets/css/school-sales-catalog.css?v=2',
+    BASE_URL . '/modules/payment/assets/css/school-sales-catalog.css?v=3',
 ];
 $breadcrumbs = [
     ['label' => 'Accounting Admin', 'url' => BASE_URL . '/modules/payment/index.php'],
@@ -81,7 +81,7 @@ renderBreadcrumbs($breadcrumbs);
                 <span class="accounting-kpi__icon"><i class="ti ti-category" aria-hidden="true"></i></span>
             </div>
             <p class="accounting-kpi__value mgr-tabular" id="kpiSsCategories">—</p>
-            <div class="accounting-kpi__foot"><span>Flexible SS-BR-01 taxonomy</span></div>
+            <div class="accounting-kpi__foot"><span>Organize sellable school items</span></div>
         </article>
         <article class="accounting-kpi is-danger">
             <div class="accounting-kpi__top">
@@ -89,26 +89,35 @@ renderBreadcrumbs($breadcrumbs);
                 <span class="accounting-kpi__icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span>
             </div>
             <p class="accounting-kpi__value mgr-tabular" id="kpiSsLowStock">—</p>
-            <div class="accounting-kpi__foot"><span>At or below threshold</span></div>
+            <div class="accounting-kpi__foot"><span>At or below alert level</span></div>
         </article>
     </section>
 
-    <!-- 3. Dedicated Underlined 3-Tab Navigation Workspace -->
+    <!-- Process-First Setup Flow Guide -->
+    <div class="pms-step-flow mb-3" aria-label="Recommended configuration sequence">
+        <span class="pms-step-flow__item"><span class="pms-step-flow__num">1</span>Create Product Categories</span>
+        <i class="ti ti-chevron-right" aria-hidden="true"></i>
+        <span class="pms-step-flow__item"><span class="pms-step-flow__num">2</span>Add Items, Variants &amp; Prices</span>
+        <i class="ti ti-chevron-right" aria-hidden="true"></i>
+        <span class="pms-step-flow__item"><span class="pms-step-flow__num">3</span>Configure Initial Stock</span>
+    </div>
+
+    <!-- 3. Dedicated Underlined 3-Tab Navigation Workspace (Process-First Order) -->
     <section class="accounting-panel mb-4 py-0 px-3" aria-label="School Sales management sections">
         <ul class="nav mgr-tabs-underline border-bottom-0" id="schoolSalesConfigTabs" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link<?= $initialCatalogTab === 'items' ? ' active' : '' ?> py-3" id="btnTabSsItems" data-tab-key="items" data-bs-toggle="tab" data-bs-target="#tabSsItems" type="button" role="tab" aria-controls="tabSsItems" aria-selected="<?= $initialCatalogTab === 'items' ? 'true' : 'false' ?>">
-                    <i class="ti ti-package me-1" aria-hidden="true"></i>Items &amp; Pricing <span class="ms-1 text-muted small mgr-tabular" id="tabCountItems"></span>
+                <button class="nav-link<?= $initialCatalogTab === 'categories' ? ' active' : '' ?> py-3" id="btnTabSsCategories" data-tab-key="categories" data-bs-toggle="tab" data-bs-target="#tabSsCategories" type="button" role="tab" aria-controls="tabSsCategories" aria-selected="<?= $initialCatalogTab === 'categories' ? 'true' : 'false' ?>">
+                    <i class="ti ti-category me-1" aria-hidden="true"></i>1. Product Categories <span class="ms-1 text-muted small mgr-tabular" id="tabCountCategories"></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link<?= $initialCatalogTab === 'categories' ? ' active' : '' ?> py-3" id="btnTabSsCategories" data-tab-key="categories" data-bs-toggle="tab" data-bs-target="#tabSsCategories" type="button" role="tab" aria-controls="tabSsCategories" aria-selected="<?= $initialCatalogTab === 'categories' ? 'true' : 'false' ?>">
-                    <i class="ti ti-category me-1" aria-hidden="true"></i>Product Categories (SS-BR-01) <span class="ms-1 text-muted small mgr-tabular" id="tabCountCategories"></span>
+                <button class="nav-link<?= $initialCatalogTab === 'items' ? ' active' : '' ?> py-3" id="btnTabSsItems" data-tab-key="items" data-bs-toggle="tab" data-bs-target="#tabSsItems" type="button" role="tab" aria-controls="tabSsItems" aria-selected="<?= $initialCatalogTab === 'items' ? 'true' : 'false' ?>">
+                    <i class="ti ti-package me-1" aria-hidden="true"></i>2. Items &amp; Pricing <span class="ms-1 text-muted small mgr-tabular" id="tabCountItems"></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link<?= $initialCatalogTab === 'inventory' ? ' active' : '' ?> py-3" id="btnTabSsInventory" data-tab-key="inventory" data-bs-toggle="tab" data-bs-target="#tabSsInventory" type="button" role="tab" aria-controls="tabSsInventory" aria-selected="<?= $initialCatalogTab === 'inventory' ? 'true' : 'false' ?>">
-                    <i class="ti ti-box me-1" aria-hidden="true"></i>Inventory &amp; Movement Ledger (SS-BR-06) <span class="ms-1 text-muted small mgr-tabular" id="tabCountLowStock"></span>
+                    <i class="ti ti-box me-1" aria-hidden="true"></i>3. Inventory &amp; Stock <span class="ms-1 text-muted small mgr-tabular" id="tabCountLowStock"></span>
                 </button>
             </li>
         </ul>
@@ -120,7 +129,53 @@ renderBreadcrumbs($breadcrumbs);
          data-csrf="<?= htmlspecialchars(generateCsrfToken(), ENT_QUOTES, 'UTF-8') ?>"
          data-can-manage="<?= $canManage ? '1' : '0' ?>">
 
-        <!-- TAB 1: Items & Pricing (Master-Detail 4/8 Split) -->
+        <!-- STEP 1: Product Categories -->
+        <div class="tab-pane fade<?= $initialCatalogTab === 'categories' ? ' show active' : '' ?>" id="tabSsCategories" role="tabpanel" aria-labelledby="btnTabSsCategories">
+            <section class="accounting-panel">
+                <div class="accounting-panel__heading">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <h2 class="mb-0">Product Categories</h2>
+                            <span class="mgr-code-pill">Step 1 · Item Groups</span>
+                        </div>
+                        <p class="mb-0">Create product categories first (e.g., Uniforms, Books, ID Lanyards, Lab Kits) before adding sellable school items.</p>
+                    </div>
+                </div>
+                <?php if ($canManage): ?>
+                <div class="ss-action-strip mb-4">
+                    <div class="row g-2 align-items-end">
+                        <div class="col-12 col-sm-3">
+                            <label class="form-label small fw-semibold mb-1" for="ssCatCode">Category Code <span class="pms-req-badge">Required</span></label>
+                            <input id="ssCatCode" class="form-control form-control-sm" type="text" placeholder="e.g. LAB_KIT" maxlength="40" autocomplete="off">
+                            <div class="pms-field-error" id="ssCatCodeErr" hidden></div>
+                        </div>
+                        <div class="col-12 col-sm-5">
+                            <label class="form-label small fw-semibold mb-1" for="ssCatName">Category Name <span class="pms-req-badge">Required</span></label>
+                            <input id="ssCatName" class="form-control form-control-sm" type="text" placeholder="e.g. Lab Kits &amp; Supplies" maxlength="100" autocomplete="off">
+                            <div class="pms-field-error" id="ssCatNameErr" hidden></div>
+                        </div>
+                        <div class="col-6 col-sm-2">
+                            <label class="form-label small fw-semibold mb-1" for="ssCatSort">Sort Order <span class="pms-opt-badge">Optional</span></label>
+                            <input id="ssCatSort" class="form-control form-control-sm" type="number" value="100" min="1" aria-label="Sort order">
+                            <div class="pms-field-error" id="ssCatSortErr" hidden></div>
+                        </div>
+                        <div class="col-6 col-sm-2">
+                            <button id="ssBtnCreateCategory" type="button" class="btn btn-sm btn-primary w-100"><i class="ti ti-plus" aria-hidden="true"></i><span>Add Category</span></button>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+                <div class="table-responsive mgr-desktop-table">
+                    <table class="table table-hover table-sm align-middle mb-0">
+                        <thead><tr><th>Code</th><th>Category Name</th><th class="text-center">Sort Order</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+                        <tbody id="ssAdminCategoriesBody"><tr><td colspan="5" class="text-muted small py-3 text-center">Loading categories…</td></tr></tbody>
+                    </table>
+                </div>
+                <div id="ssAdminCategoriesMobile" class="mgr-mobile-cards" aria-label="Product categories mobile list"></div>
+            </section>
+        </div>
+
+        <!-- STEP 2: Items & Pricing (Master-Detail 4/8 Split) -->
         <div class="tab-pane fade<?= $initialCatalogTab === 'items' ? ' show active' : '' ?>" id="tabSsItems" role="tabpanel" aria-labelledby="btnTabSsItems">
             <div class="row g-4 align-items-start">
                 <aside class="col-12 col-xl-4">
@@ -185,7 +240,7 @@ renderBreadcrumbs($breadcrumbs);
                             <div class="accounting-panel__heading">
                                 <div>
                                     <h3 class="h6 fw-bold mb-0">Activation Readiness</h3>
-                                    <p class="mb-0">Server-evaluated prerequisites</p>
+                                    <p class="mb-0">Checks required before this item can be sold at the Cashier Counter</p>
                                 </div>
                                 <span id="readinessBadge" class="badge"></span>
                             </div>
@@ -195,8 +250,8 @@ renderBreadcrumbs($breadcrumbs);
                         <section class="accounting-panel mb-4">
                             <div class="accounting-panel__heading">
                                 <div>
-                                    <h3 class="h6 fw-bold mb-0">Variants &amp; Effective Prices</h3>
-                                    <p class="mb-0">Current official price and complete immutable price history</p>
+                                    <h3 class="h6 fw-bold mb-0">Variants &amp; Official Prices</h3>
+                                    <p class="mb-0">Current selling price and full price change history</p>
                                 </div>
                                 <div id="variantHeaderActions" class="catalog-actions"></div>
                             </div>
@@ -206,8 +261,8 @@ renderBreadcrumbs($breadcrumbs);
                         <section class="accounting-panel mb-4">
                             <div class="accounting-panel__heading">
                                 <div>
-                                    <h3 class="h6 fw-bold mb-0">Applicability</h3>
-                                    <p class="mb-0">Eligibility filtering only; never creates student billing or debt.</p>
+                                    <h3 class="h6 fw-bold mb-0">Who Can Buy (Applicability)</h3>
+                                    <p class="mb-0">Optional program or year-level filter; never creates student billing or debt.</p>
                                 </div>
                                 <div id="applicabilityActions" class="catalog-actions"></div>
                             </div>
@@ -217,8 +272,8 @@ renderBreadcrumbs($breadcrumbs);
                         <section id="bookSection" class="accounting-panel mb-4 d-none">
                             <div class="accounting-panel__heading">
                                 <div>
-                                    <h3 class="h6 fw-bold mb-0">Book Metadata</h3>
-                                    <p class="mb-0">Descriptive metadata only</p>
+                                    <h3 class="h6 fw-bold mb-0">Book Details</h3>
+                                    <p class="mb-0">Title, author, publisher, and ISBN information</p>
                                 </div>
                                 <div id="bookActions" class="catalog-actions"></div>
                             </div>
@@ -229,59 +284,16 @@ renderBreadcrumbs($breadcrumbs);
             </div>
         </div>
 
-        <!-- TAB 2: Flexible Product Categories (SS-BR-01) -->
-        <div class="tab-pane fade<?= $initialCatalogTab === 'categories' ? ' show active' : '' ?>" id="tabSsCategories" role="tabpanel" aria-labelledby="btnTabSsCategories">
-            <section class="accounting-panel">
-                <div class="accounting-panel__heading">
-                    <div>
-                        <div class="d-flex flex-wrap align-items-center gap-2">
-                            <h2 class="mb-0">Flexible Product Categories</h2>
-                            <span class="mgr-code-pill">SS-BR-01</span>
-                        </div>
-                        <p class="mb-0">Configure non-hardcoded Non-Academic School Sales categories.</p>
-                    </div>
-                </div>
-                <?php if ($canManage): ?>
-                <div class="ss-action-strip mb-4">
-                    <div class="row g-2 align-items-end">
-                        <div class="col-12 col-sm-3">
-                            <label class="form-label small fw-semibold mb-1" for="ssCatCode">Category Code</label>
-                            <input id="ssCatCode" class="form-control form-control-sm" type="text" placeholder="e.g. LAB_KIT">
-                        </div>
-                        <div class="col-12 col-sm-5">
-                            <label class="form-label small fw-semibold mb-1" for="ssCatName">Category Name</label>
-                            <input id="ssCatName" class="form-control form-control-sm" type="text" placeholder="e.g. Lab Kits &amp; Supplies">
-                        </div>
-                        <div class="col-6 col-sm-2">
-                            <label class="form-label small fw-semibold mb-1" for="ssCatSort">Sort Order</label>
-                            <input id="ssCatSort" class="form-control form-control-sm" type="number" value="100" min="1" aria-label="Sort order">
-                        </div>
-                        <div class="col-6 col-sm-2">
-                            <button id="ssBtnCreateCategory" type="button" class="btn btn-sm btn-primary w-100"><i class="ti ti-plus me-1" aria-hidden="true"></i>Add Category</button>
-                        </div>
-                    </div>
-                </div>
-                <?php endif; ?>
-                <div class="table-responsive mgr-desktop-table">
-                    <table class="table table-hover table-sm align-middle mb-0">
-                        <thead><tr><th>Code</th><th>Category Name</th><th class="text-center">Sort Order</th><th>Status</th><th class="text-end">Action</th></tr></thead>
-                        <tbody id="ssAdminCategoriesBody"><tr><td colspan="5" class="text-muted small py-3 text-center">Loading categories…</td></tr></tbody>
-                    </table>
-                </div>
-                <div id="ssAdminCategoriesMobile" class="mgr-mobile-cards" aria-label="Product categories mobile list"></div>
-            </section>
-        </div>
-
-        <!-- TAB 3: School Sales Inventory & Movement Ledger (SS-BR-06) -->
+        <!-- STEP 3: Inventory & Stock Movement Ledger -->
         <div class="tab-pane fade<?= $initialCatalogTab === 'inventory' ? ' show active' : '' ?>" id="tabSsInventory" role="tabpanel" aria-labelledby="btnTabSsInventory">
             <section class="accounting-panel">
                 <div class="accounting-panel__heading flex-wrap">
                     <div>
                         <div class="d-flex flex-wrap align-items-center gap-2">
-                            <h2 class="mb-0">School Sales Inventory &amp; Movement Ledger</h2>
-                            <span class="mgr-code-pill">SS-BR-06</span>
+                            <h2 class="mb-0">Inventory &amp; Stock Movement Ledger</h2>
+                            <span class="mgr-code-pill">Step 3 · Stock Ledger</span>
                         </div>
-                        <p class="mb-0">Live stock on hand, low-stock alerts, and append-only stock audit movements.</p>
+                        <p class="mb-0">Track live stock on hand, set low-stock alerts, and record every stock delivery or adjustment.</p>
                     </div>
                     <div class="form-check form-switch mb-0">
                         <input class="form-check-input" type="checkbox" id="ssInvLowOnly">
@@ -291,11 +303,11 @@ renderBreadcrumbs($breadcrumbs);
 
                 <?php if ($canManage): ?>
                 <div class="ss-action-strip mb-4" id="ssInvActionCard">
-                    <div class="small fw-semibold mb-2">Stock Movement Action — Selected Variant: <span id="ssInvSelectedLabel" class="text-primary">Select a variant below</span></div>
+                    <div class="small fw-semibold mb-2">Stock Movement Action — Selected Variant <span class="pms-req-badge">Required</span>: <span id="ssInvSelectedLabel" class="text-primary">Select a variant below</span></div>
                     <input type="hidden" id="ssInvVariantId" value="">
                     <div class="row g-2 align-items-end">
                         <div class="col-12 col-md-3">
-                            <label class="form-label small fw-semibold mb-1" for="ssInvActionType">Action</label>
+                            <label class="form-label small fw-semibold mb-1" for="ssInvActionType">Action <span class="pms-req-badge">Required</span></label>
                             <select id="ssInvActionType" class="form-select form-select-sm">
                                 <option value="stock_in">Stock-In (+Qty)</option>
                                 <option value="configure_initial">Configure Initial Stock</option>
@@ -303,20 +315,21 @@ renderBreadcrumbs($breadcrumbs);
                             </select>
                         </div>
                         <div class="col-6 col-md-2">
-                            <label class="form-label small fw-semibold mb-1" for="ssInvQty">Qty / Delta</label>
+                            <label class="form-label small fw-semibold mb-1" for="ssInvQty">Qty / Delta <span class="pms-req-badge">Required</span></label>
                             <input id="ssInvQty" class="form-control form-control-sm" type="number" placeholder="+25">
                         </div>
                         <div class="col-6 col-md-2">
-                            <label class="form-label small fw-semibold mb-1" for="ssInvThreshold">Low Threshold</label>
+                            <label class="form-label small fw-semibold mb-1" for="ssInvThreshold">Low Threshold <span class="pms-opt-badge">Optional</span></label>
                             <input id="ssInvThreshold" class="form-control form-control-sm" type="number" min="0" placeholder="Optional">
                         </div>
                         <div class="col-12 col-md-3">
-                            <label class="form-label small fw-semibold mb-1" for="ssInvReason">Mandatory Reason</label>
+                            <label class="form-label small fw-semibold mb-1" for="ssInvReason">Reason <span class="pms-req-badge">Required</span></label>
                             <input id="ssInvReason" class="form-control form-control-sm" type="text" placeholder="e.g. Supplier delivery DR #4092">
                         </div>
                         <div class="col-12 col-md-2">
-                            <button id="ssBtnSubmitInventory" type="button" class="btn btn-sm btn-primary w-100">Post Movement</button>
+                            <button id="ssBtnSubmitInventory" type="button" class="btn btn-sm btn-primary w-100"><i class="ti ti-transfer-in" aria-hidden="true"></i><span>Post Movement</span></button>
                         </div>
+                        <div class="col-12"><div class="pms-field-error" id="ssInvErr" hidden></div></div>
                     </div>
                 </div>
                 <?php endif; ?>
@@ -329,7 +342,7 @@ renderBreadcrumbs($breadcrumbs);
                 </div>
                 <div id="ssAdminInventoryMobile" class="mgr-mobile-cards mb-3" aria-label="Inventory mobile list"></div>
 
-                <div id="ssInvMovementsBody" class="small text-muted pt-3 border-top">Click <strong>Ledger</strong> on any variant to inspect its append-only movement history.</div>
+                <div id="ssInvMovementsBody" class="small text-muted pt-3 border-top">Click <strong>Ledger</strong> on any variant to inspect its movement history.</div>
             </section>
         </div>
     </div>
@@ -344,10 +357,10 @@ renderBreadcrumbs($breadcrumbs);
             </div>
             <div id="catalogEditorBody" class="modal-body"></div>
             <div class="mgr-modal-footer">
-                <p class="mgr-modal-footer__note">All catalog mutations are audited via outbox.</p>
+                <p class="mgr-modal-footer__note">All catalog changes are recorded in the audit log.</p>
                 <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button id="catalogEditorSave" type="button" class="btn btn-primary btn-sm">Save</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Cancel</span></button>
+                    <button id="catalogEditorSave" type="button" class="btn btn-primary btn-sm"><i class="ti ti-device-floppy" aria-hidden="true"></i><span>Save</span></button>
                 </div>
             </div>
         </div>
@@ -362,10 +375,10 @@ renderBreadcrumbs($breadcrumbs);
             </div>
             <div class="modal-body"><p id="catalogConfirmText" class="mb-0 small"></p></div>
             <div class="mgr-modal-footer">
-                <p class="mgr-modal-footer__note">Lifecycle changes are validated server-side.</p>
+                <p class="mgr-modal-footer__note">Status changes are verified on the server.</p>
                 <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button id="catalogConfirmRun" type="button" class="btn btn-danger btn-sm">Continue</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Cancel</span></button>
+                    <button id="catalogConfirmRun" type="button" class="btn btn-danger btn-sm"><i class="ti ti-check" aria-hidden="true"></i><span>Continue</span></button>
                 </div>
             </div>
         </div>
@@ -373,6 +386,6 @@ renderBreadcrumbs($breadcrumbs);
 </div>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script>window.SCHOOL_SALES_CATALOG_BOOTSTRAP = <?= json_encode($catalogBootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-catalog.js?v=2"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=5"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-catalog.js?v=3"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=6"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

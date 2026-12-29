@@ -66,7 +66,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var canManage = page.getAttribute('data-can-manage-terms') === '1';
     var state = { loaded: false, loading: false, years: [], terms: [], currentAyId: null, csrf: '' };
     var readyToLoad = false;
-    var initialTab = page.getAttribute('data-initial-tab') || 'schedule';
+    var initialTab = page.getAttribute('data-initial-tab') || (canManage ? 'terms' : 'schedule');
     var hadTabFallback = (page.getAttribute('data-tab-fallback') || '') !== '';
     showTab(initialTab, hadTabFallback);
     if (!canManage) return; // The tab shows a "no permission" empty state; nothing to load.
@@ -194,14 +194,71 @@ document.addEventListener('DOMContentLoaded', function () {
         modals[id] = bootstrap.Modal.getOrCreateInstance($(id));
     });
     var panel = bootstrap.Offcanvas.getOrCreateInstance($('detailsPanel'));
+    function setFieldErr(elId, msg, inputIds) {
+        var box = $(elId);
+        if (box) {
+            box.textContent = msg || '';
+            box.hidden = !msg;
+        }
+        (inputIds || []).forEach(function (id) {
+            var inp = $(id);
+            if (inp) inp.classList.toggle('is-invalid', !!msg);
+        });
+    }
+    function validateAyFields() {
+        var labelOk = true, datesOk = true;
+        var labelVal = $('ayLabel').value.trim();
+        if (!$('ayLabel').disabled) {
+            if (!labelVal) {
+                labelOk = false;
+                setFieldErr('ayLabelErr', '', ['ayLabel']);
+            } else {
+                var m = /^(\d{4})-(\d{4})$/.exec(labelVal);
+                if (!m || parseInt(m[2], 10) !== parseInt(m[1], 10) + 1) {
+                    labelOk = false;
+                    setFieldErr('ayLabelErr', 'Use consecutive years in YYYY-YYYY format (e.g. 2027-2028).', ['ayLabel']);
+                } else {
+                    setFieldErr('ayLabelErr', '', ['ayLabel']);
+                }
+            }
+        } else {
+            setFieldErr('ayLabelErr', '', ['ayLabel']);
+        }
+        var s = $('ayStart').value, e = $('ayEnd').value;
+        if (s && e && s >= e) {
+            datesOk = false;
+            setFieldErr('ayDateErr', 'End date must be later than the start date.', ['ayStart', 'ayEnd']);
+        } else {
+            setFieldErr('ayDateErr', '', ['ayStart', 'ayEnd']);
+            if (!s || !e) datesOk = false;
+        }
+        return labelOk && datesOk && (!ayCtx.editing || !!$('ayReason').value.trim());
+    }
+    function validateTermFields() {
+        var s = $('tStart').value, e = $('tEnd').value, datesOk = true;
+        if (!$('tStart').disabled && s && e) {
+            if (s >= e) {
+                datesOk = false;
+                setFieldErr('tDateErr', 'End date must be later than the start date.', ['tStart', 'tEnd']);
+            } else {
+                var parentAy = year(parseInt($('tAy').value || '0', 10));
+                if (parentAy && (s < parentAy.start_date || e > parentAy.end_date)) {
+                    datesOk = false;
+                    setFieldErr('tDateErr', 'Term dates must stay inside AY ' + parentAy.ay_code + ' (' + fmtDate(parentAy.start_date) + ' – ' + fmtDate(parentAy.end_date) + ').', ['tStart', 'tEnd']);
+                } else {
+                    setFieldErr('tDateErr', '', ['tStart', 'tEnd']);
+                }
+            }
+        } else {
+            setFieldErr('tDateErr', '', ['tStart', 'tEnd']);
+            if (!s || !e) datesOk = false;
+        }
+        return !!($('tAy').value && $('tName').value.trim() && datesOk && (!termCtx.editing || $('tReason').value.trim()));
+    }
     // Main buttons disabled until the required fields are valid (FS-UI-R1 "DIALOGS"). Each returns refresh().
     var gates = {
-        ay: K.gate($('ayModal'), $('aySave'), function () {
-            return !!(($('ayLabel').disabled || $('ayLabel').value.trim()) && $('ayStart').value && $('ayEnd').value && (!ayCtx.editing || $('ayReason').value.trim()));
-        }),
-        term: K.gate($('termModal'), $('termSave'), function () {
-            return !!($('tAy').value && $('tName').value.trim() && $('tStart').value && $('tEnd').value && (!termCtx.editing || $('tReason').value.trim()));
-        }),
+        ay: K.gate($('ayModal'), $('aySave'), validateAyFields),
+        term: K.gate($('termModal'), $('termSave'), validateTermFields),
         close: K.gate($('closeModal'), $('closeConfirm'), function () { return !closeCtx.blocked && $('closeAssessed').checked && !!$('closeReason').value.trim(); }),
         archive: K.gate($('archiveModal'), $('archiveConfirm'), function () { return !!$('archiveReason').value.trim(); }),
         ayArchive: K.gate($('ayArchiveModal'), $('ayArchiveConfirm'), function () { return !!$('ayArchiveReason').value.trim(); })
@@ -257,7 +314,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var actions = '', visible = [], more = [];
             // Year header (FS-UI-R1): "Add term" visible; Edit and Archive year in the "⋯" menu. Below 768px "Add term" moves into the menu too.
             if (editable) {
-                visible.push({ html: '<button type="button" class="btn btn-sm btn-outline-primary" data-action="create-term" data-ay="' + y.academic_year_id + '">Add term</button>',
+                visible.push({ html: '<button type="button" class="btn btn-sm btn-outline-primary" data-action="create-term" data-ay="' + y.academic_year_id + '"><i class="ti ti-plus" aria-hidden="true"></i>Add term</button>',
                     label: 'Add term', attrs: 'data-action="create-term" data-ay="' + y.academic_year_id + '"' });
                 more.push({ label: 'Edit', attrs: 'data-action="edit-ay" data-ay="' + y.academic_year_id + '"' });
             } else if (y.can_archive) {
@@ -314,8 +371,7 @@ document.addEventListener('DOMContentLoaded', function () {
             '<td class="fs-dates">' + fmtDate(t.start_date) + ' – ' + fmtDate(t.end_date) + '</td><td>' + badge(t.status) + '</td>' +
             '<td><div class="fs-row-actions">' + rowActions(t) + '</div></td></tr>';
     }    function btn(action, t, icon, label, cls) {
-        var withIcon = /(^|\s)btn-(primary|danger)(\s|$)/.test(cls);
-        return '<button type="button" class="btn btn-sm ' + cls + '" data-action="' + action + '" data-term="' + t.academic_term_id + '">' + (withIcon ? '<i class="ti ' + icon + '" aria-hidden="true"></i>' : '') + esc(label) + '</button>';
+        return '<button type="button" class="btn btn-sm ' + cls + '" data-action="' + action + '" data-term="' + t.academic_term_id + '">' + (icon ? '<i class="ti ' + icon + '" aria-hidden="true"></i>' : '') + esc(label) + '</button>';
     }
 
     ['fAy', 'fStatus', 'fSort'].forEach(function (id) { $(id).addEventListener(id === 'fAy' ? 'input' : 'change', render); });
@@ -513,7 +569,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('openNote').textContent = ready ? 'Opening lets Accounting activate fees and start billing for this term. Only one term can be open at a time.'
             : 'Nothing was changed. The term is still Upcoming. Fix the failed checks, then try again.';
         $('openConfirm').hidden = !ready;
-        $('openCancel').textContent = ready ? 'Cancel' : 'OK';
+        $('openCancel').innerHTML = '<i class="ti ti-x" aria-hidden="true"></i>' + (ready ? 'Cancel' : 'OK');
         setBusy($('openConfirm'), false);
     }
     function startOpen(termId) {
@@ -685,7 +741,7 @@ document.addEventListener('DOMContentLoaded', function () {
             // Sync the fresh term details (including latest row_version) into state.terms so actions launched from the drawer are never stale.
             var idx = state.terms.findIndex(function (x) { return x.academic_term_id === t.academic_term_id; });
             if (idx !== -1) state.terms[idx] = Object.assign({}, state.terms[idx], t);
-            $('detailsActions').innerHTML = termActions(t, true) + '<button type="button" class="btn btn-sm btn-primary" data-bs-dismiss="offcanvas">Done</button>';
+            $('detailsActions').innerHTML = termActions(t, true) + '<button type="button" class="btn btn-sm btn-primary" data-bs-dismiss="offcanvas"><i class="ti ti-check" aria-hidden="true"></i>Done</button>';
             panel.show();
         }, function () { networkError('The term details could not be loaded'); });
     }

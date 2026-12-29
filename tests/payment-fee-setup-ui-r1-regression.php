@@ -124,10 +124,17 @@ $check($card !== '' && $empty !== '' && $groupCard !== '' && $termRow !== '', 'p
 foreach (['Fee </span>Schedule', 'Fee </span>Catalogue', 'Academic </span>Terms'] as $label) {
     $check(str_contains($page, '<span class="fs-tab-label"><span class="fs-tab-prefix">' . $label . '</span></button>'), "tab label \"$label\" is one inline run (one space)");
 }
-$secondaryWithIcon = '#btn-(?:outline-[a-z]+|light|secondary)\b[^>
-]*>(?:<span[^>]*>[^<]*</span>)?<i class="ti [a-z0-9-]+(?: me-1)?" aria-hidden="true"></i>[A-Za-z]#';
-$check(!preg_match($secondaryWithIcon, $page . $schedule . $catalogue . $tabs . $copy), 'no secondary button has an icon next to its text');
-$check(str_contains($tabs, 'var withIcon = /(^|\s)btn-(primary|danger)(\s|$)/.test(cls);'), 'terms helper adds an icon only to primary or danger buttons');
+$check(
+    strpos($page, 'id="tabbtn-terms"') < strpos($page, 'id="tabbtn-catalogue"')
+    && strpos($page, 'id="tabbtn-catalogue"') < strpos($page, 'id="tabbtn-schedule"'),
+    'process-first tab order: Academic Terms -> Fee Catalogue -> Fee Schedule'
+);
+$check(
+    str_contains($page, 'id="schCopyBtn" data-sch-action="copy"><i class="ti ti-copy"')
+    && str_contains($catalogue, 'fs-cat-section-card')
+    && str_contains($tabs, "(icon ? '<i class=\"ti ' + icon + '\" aria-hidden=\"true\"></i>' : '')"),
+    'action buttons carry Tabler icons and Fee Catalogue renders structured section cards'
+);
 $check(!str_contains($card . $empty . $groupCard, 'fs-code') && !preg_match('/esc\((?:g\.group_code|l\.fee_code|b\.fee_code)\)/', $schedule . $catalogue), 'no GRP-/BRK- codes in lists');
 // Part 3 (acceptance 2 wins over the part 2 note): no system codes anywhere visible, the drawer header included.
 $check(!str_contains($schedule, 'group_code') && !str_contains($schedule, 'fee_code') && str_contains($schedule, "\$('historyContext').textContent = g.group_name || ''"), 'no group code in the version history drawer');
@@ -213,7 +220,7 @@ foreach (['ayDesc', 'tDesc'] as $id) $check(preg_match('#for="' . $id . '">Descr
 $check(substr_count($tabs, 'K.gate(') === 5 && substr_count($schedule, 'K.gate(') === 2 && substr_count($catalogue, 'K.gate(') === 2 && substr_count($copy, 'K.gate(') === 1, 'main buttons disabled until valid in every form dialog');
 // Drawers and states.
 $check(str_contains($page, '>History can\'t be edited.</p>') && str_contains($page, '<ul class="fs-history-list" id="detailsHistory"></ul>'), 'drawers: lists with the "can\'t be edited" note');
-$check(!preg_match('#<section id="tab-.*?spinner-border#s', $fn0($page, '<section id="tab-schedule"', '<?php if ($canManageTerms): ?>
+$check(!preg_match('#<section id="tab-.*?spinner-border#s', $fn0($page, '<section id="tab-terms"', '<?php if ($canManageTerms): ?>
 <!--')) && substr_count($page, 'class="fs-skeleton-list"') === 3, 'loading: skeleton rows in all three tabs, no spinner');
 $check(str_contains($common, "actionLabel: 'Retry'") && str_contains($schedule, 'K.loadFailed(') && str_contains($catalogue, 'K.loadFailed(') && str_contains($tabs, 'K.loadFailed('), 'load error: an error pop-up with Retry on every tab');
 $check(!preg_match('/class="(?:[^"]*\s)?alert(?:-[a-z]+)?(?:\s[^"]*)?"/', $all) && !str_contains($all, 'role="alert"'), 'no banners or inline alerts');

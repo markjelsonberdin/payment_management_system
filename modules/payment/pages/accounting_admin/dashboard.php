@@ -115,7 +115,7 @@ renderBreadcrumbs($breadcrumbs);
                     <h1>Fee Setup &amp; Term Readiness</h1>
                     <span class="mgr-code-pill">Accounting Admin</span>
                 </div>
-                <p class="mgr-header__sub">Monitor academic term schedules, fee catalogue readiness, program codes, and school item configuration.</p>
+                <p class="mgr-header__sub">Check if your academic terms, tuition &amp; fee rates, and school items are ready for student billing.</p>
             </div>
         </div>
         <div class="mgr-header__actions">
@@ -158,12 +158,12 @@ renderBreadcrumbs($breadcrumbs);
             <?php endif; ?>
         </form>
         <div class="ap-subtitle">
-            Showing readiness checks for selected academic term.
+            Showing billing readiness for the selected academic term.
         </div>
     </section>
 
     <!-- 4 KPI Cards (Production MIS Admin top-accent card anatomy) -->
-    <section class="row g-3 mb-4" aria-label="Key Readiness Metrics">
+    <section class="row g-4 mb-4" aria-label="Key Readiness Metrics">
         <div class="col-12 col-sm-6 col-xl-3">
             <div class="ap-card ap-kpi-card is-primary">
                 <div>
@@ -186,7 +186,7 @@ renderBreadcrumbs($breadcrumbs);
                     </div>
                     <div class="ap-kpi-value"><?= number_format($kpis['active_fee_groups']) ?></div>
                 </div>
-                <p class="ap-kpi-note">Catalogue active</p>
+                <p class="ap-kpi-note">Fee types ready to assign rates</p>
             </div>
         </div>
 
@@ -194,7 +194,7 @@ renderBreadcrumbs($breadcrumbs);
             <div class="ap-card ap-kpi-card <?= $kpis['missing_active_schedule'] > 0 ? 'is-danger' : 'is-success' ?>">
                 <div>
                     <div class="ap-kpi-top">
-                        <span class="ap-label-xs mb-0">Missing Active Schedule</span>
+                        <span class="ap-label-xs mb-0">Unscheduled Fee Groups</span>
                         <span class="ap-kpi-icon <?= $kpis['missing_active_schedule'] > 0 ? 'ap-kpi-icon--error' : 'ap-kpi-icon--success' ?>" aria-hidden="true">
                             <i class="ti <?= $kpis['missing_active_schedule'] > 0 ? 'ti-alert-triangle' : 'ti-circle-check' ?>"></i>
                         </span>
@@ -204,7 +204,7 @@ renderBreadcrumbs($breadcrumbs);
                     </div>
                 </div>
                 <p class="ap-kpi-note <?= $kpis['missing_active_schedule'] > 0 ? 'ap-kpi-note--error' : 'ap-kpi-note--success' ?>">
-                    <?= $kpis['missing_active_schedule'] > 0 ? 'Action required' : 'All active groups scheduled' ?>
+                    <?= $kpis['missing_active_schedule'] > 0 ? 'Active fees still missing rates' : 'All active fees have published rates' ?>
                 </p>
             </div>
         </div>
@@ -213,12 +213,12 @@ renderBreadcrumbs($breadcrumbs);
             <div class="ap-card ap-kpi-card is-info">
                 <div>
                     <div class="ap-kpi-top">
-                        <span class="ap-label-xs mb-0">Draft Schedules</span>
+                        <span class="ap-label-xs mb-0">Unpublished Fee Drafts</span>
                         <span class="ap-kpi-icon ap-kpi-icon--secondary" aria-hidden="true"><i class="ti ti-file-pencil"></i></span>
                     </div>
                     <div class="ap-kpi-value"><?= number_format($kpis['draft_schedules']) ?></div>
                 </div>
-                <p class="ap-kpi-note">Pending activation</p>
+                <p class="ap-kpi-note">Saved drafts waiting to be activated</p>
             </div>
         </div>
     </section>
@@ -230,8 +230,8 @@ renderBreadcrumbs($breadcrumbs);
             <section class="ap-card overflow-hidden" aria-label="Selected-Term Readiness">
                 <div class="ap-card-header">
                     <div>
-                        <h2 class="ap-card-title">Selected-Term Readiness</h2>
-                        <p class="ap-card-subtitle">Fee group schedule and breakdown status for the selected term.</p>
+                        <h2 class="ap-card-title">Term Fee Readiness</h2>
+                        <p class="ap-card-subtitle">Shows which fee groups already have active rates for the selected term.</p>
                     </div>
                     <span class="ap-pill ap-pill--neutral"><?= number_format(count($readinessRows)) ?> Group<?= count($readinessRows) === 1 ? '' : 's' ?> Shown</span>
                 </div>
@@ -239,11 +239,11 @@ renderBreadcrumbs($breadcrumbs);
                 <?php if (empty($readinessRows)): ?>
                     <div class="ap-empty-state">
                         <div class="ap-empty-icon" aria-hidden="true"><i class="ti ti-folder-off"></i></div>
-                        <h3 class="ap-card-title">No Fee Groups Configured</h3>
-                        <p class="ap-card-subtitle mt-1 mb-3">There are no fee groups or schedules configured in the catalogue yet.</p>
-                        <a class="ap-btn-primary ap-btn-sm" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>">
+                        <h3 class="ap-card-title">No Fee Groups Configured Yet</h3>
+                        <p class="ap-card-subtitle mt-1 mb-3">Start in Fee Setup: create an Academic Term, add your Fee Groups, then publish their rates.</p>
+                        <a class="ap-btn-primary ap-btn-sm" href="<?= htmlspecialchars($feeSetupTermsUrl, ENT_QUOTES, 'UTF-8') ?>">
                             <i class="ti ti-plus" aria-hidden="true"></i>
-                            <span>Configure Fee Setup</span>
+                            <span>Start Fee Setup</span>
                         </a>
                     </div>
                 <?php else: ?>
@@ -327,11 +327,11 @@ renderBreadcrumbs($breadcrumbs);
             </section>
         </div>
 
-        <!-- Right 4 Cols: Catalogue Checks + Quick Links -->
+        <!-- Right 4 Cols: Setup Checklist + Quick Links -->
         <div class="col-12 col-xl-4 d-flex flex-column gap-4">
-            <section class="ap-card ap-card-body d-flex flex-column gap-3" aria-label="Catalogue Checks">
+            <section class="ap-card ap-card-body d-flex flex-column gap-3" aria-label="Setup Checklist and Alerts">
                 <div class="d-flex align-items-center justify-content-between">
-                    <h2 class="ap-card-title">Catalogue Checks</h2>
+                    <h2 class="ap-card-title">Setup Checklist &amp; Alerts</h2>
                     <i class="ti ti-checklist text-primary fs-5" aria-hidden="true"></i>
                 </div>
 
@@ -387,11 +387,11 @@ renderBreadcrumbs($breadcrumbs);
                         <span class="fw-semibold"><?= number_format($kpis['archived_fee_groups']) ?></span>
                     </div>
                     <div class="d-flex justify-content-between align-items-center">
-                        <span class="text-muted">Online Fee Policy</span>
+                        <span class="text-muted">Online Convenience Fee Rule</span>
                         <a class="fw-semibold text-decoration-none" href="<?= htmlspecialchars($feePolicyUrl, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($feePolicyLabel, ENT_QUOTES, 'UTF-8') ?></a>
                     </div>
                     <div class="d-flex justify-content-between align-items-center">
-                        <span class="text-muted">School Sales Low-Stock</span>
+                        <span class="text-muted">Low-Stock School Items</span>
                         <a class="ap-pill text-decoration-none <?= $kpis['low_stock_count'] > 0 ? 'ap-pill--error' : 'ap-pill--neutral' ?>" href="<?= htmlspecialchars($schoolSalesInventoryUrl, ENT_QUOTES, 'UTF-8') ?>" title="Open School Sales Inventory &amp; Movement Ledger">
                             <?= number_format($kpis['low_stock_count']) ?> alert<?= $kpis['low_stock_count'] === 1 ? '' : 's' ?><?= $kpis['out_of_stock_count'] > 0 ? ' · ' . number_format($kpis['out_of_stock_count']) . ' OOS' : '' ?>
                         </a>
@@ -400,7 +400,7 @@ renderBreadcrumbs($breadcrumbs);
                         <div class="pt-2 border-top d-flex flex-column gap-1" aria-label="Low-stock item preview">
                             <div class="d-flex justify-content-between align-items-center mb-1">
                                 <span class="ap-label-xs mb-0">Inventory Alerts Preview</span>
-                                <a class="small text-decoration-none fw-semibold" href="<?= htmlspecialchars($schoolSalesInventoryUrl, ENT_QUOTES, 'UTF-8') ?>">Manage Stock →</a>
+                                <a class="small text-decoration-none fw-semibold d-inline-flex align-items-center gap-1" href="<?= htmlspecialchars($schoolSalesInventoryUrl, ENT_QUOTES, 'UTF-8') ?>"><span>Manage Stock</span><i class="ti ti-arrow-right" aria-hidden="true"></i></a>
                             </div>
                             <?php foreach ($lowStockItems as $ls): ?>
                                 <?php $qty = (int) ($ls['available_qty'] ?? 0); $thr = (int) ($ls['low_stock_threshold'] ?? 0); ?>
@@ -419,17 +419,24 @@ renderBreadcrumbs($breadcrumbs);
             <section class="ap-card ap-card-body d-flex flex-column gap-3" aria-label="Quick Links">
                 <h2 class="ap-card-title">Quick Links</h2>
                 <div class="d-flex flex-column gap-2">
-                    <a class="ap-quick-link" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>">
-                        <span class="ap-quick-link-left">
-                            <i class="ti ti-list-details" aria-hidden="true"></i>
-                            <span>Fee Schedule (Selected Term)</span>
-                        </span>
-                        <i class="ti ti-chevron-right text-muted" aria-hidden="true"></i>
-                    </a>
                     <a class="ap-quick-link" href="<?= htmlspecialchars($feeSetupTermsUrl, ENT_QUOTES, 'UTF-8') ?>">
                         <span class="ap-quick-link-left">
                             <i class="ti ti-calendar-event" aria-hidden="true"></i>
-                            <span>Academic Terms Lifecycle</span>
+                            <span>1. Academic Terms Lifecycle</span>
+                        </span>
+                        <i class="ti ti-chevron-right text-muted" aria-hidden="true"></i>
+                    </a>
+                    <a class="ap-quick-link" href="<?= htmlspecialchars($feeSetupCatalogueUrl, ENT_QUOTES, 'UTF-8') ?>">
+                        <span class="ap-quick-link-left">
+                            <i class="ti ti-category" aria-hidden="true"></i>
+                            <span>2. Fee Catalogue Groups</span>
+                        </span>
+                        <i class="ti ti-chevron-right text-muted" aria-hidden="true"></i>
+                    </a>
+                    <a class="ap-quick-link" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>">
+                        <span class="ap-quick-link-left">
+                            <i class="ti ti-list-details" aria-hidden="true"></i>
+                            <span>3. Fee Schedule (Selected Term)</span>
                         </span>
                         <i class="ti ti-chevron-right text-muted" aria-hidden="true"></i>
                     </a>

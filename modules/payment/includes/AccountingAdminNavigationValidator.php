@@ -10,11 +10,14 @@ declare(strict_types=1);
  */
 final class AccountingAdminNavigationValidator
 {
-    public const FEE_SETUP_TABS = ['schedule', 'catalogue', 'terms'];
-    public const SCHOOL_SALES_TABS = ['items', 'categories', 'inventory'];
+    public const FEE_SETUP_TABS = ['terms', 'catalogue', 'schedule'];
+    public const SCHOOL_SALES_TABS = ['categories', 'items', 'inventory'];
 
     /**
      * Validate `?tab=` and `?term_id=` for `modules/payment/pages/accounting/fee-setup.php`.
+     *
+     * Process-first default: Step 1 (`terms`) when the user has `academic_term.manage`,
+     * falling back safely to `schedule` for read-only users without term-management rights.
      *
      * @param array<string,mixed> $query
      * @return array{initial_tab:string,initial_term_id:?int,tab_fallback_reason:?string}
@@ -22,7 +25,7 @@ final class AccountingAdminNavigationValidator
     public static function resolveFeeSetupContext(?PDO $pdo, array $query, bool $canManageTerms): array
     {
         $rawTab = isset($query['tab']) && is_string($query['tab']) ? strtolower(trim($query['tab'])) : '';
-        $initialTab = 'schedule';
+        $initialTab = $canManageTerms ? 'terms' : 'schedule';
         $fallbackReason = null;
 
         if ($rawTab !== '') {
@@ -62,12 +65,13 @@ final class AccountingAdminNavigationValidator
 
     /**
      * Validate `?tab=` for `modules/payment/pages/accounting_admin/school-sales-catalog.php`.
+     * Process-first default: Step 1 (`categories`).
      *
      * @param array<string,mixed> $query
      */
     public static function resolveSchoolSalesTab(array $query): string
     {
         $rawTab = isset($query['tab']) && is_string($query['tab']) ? strtolower(trim($query['tab'])) : '';
-        return in_array($rawTab, self::SCHOOL_SALES_TABS, true) ? $rawTab : 'items';
+        return in_array($rawTab, self::SCHOOL_SALES_TABS, true) ? $rawTab : 'categories';
     }
 }

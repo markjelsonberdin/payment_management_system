@@ -112,7 +112,17 @@
     }
     async function reload(preferredId=null) { await loadBase(); if (preferredId && state.items.some(x=>Number(x.sale_item_id)===Number(preferredId))) await selectItem(preferredId); }
 
-    function button(label,command,style='outline-primary',attrs='') { return `<button type="button" class="btn btn-sm btn-${style}" data-command="${command}" ${attrs}>${label}</button>`; }
+    const CMD_ICONS = {
+        'edit-item':'ti-pencil', 'activate-item':'ti-player-play', 'deactivate-item':'ti-player-pause', 'archive-item':'ti-archive',
+        'add-variant':'ti-versions', 'add-standard':'ti-plus', 'edit-variant':'ti-pencil', 'deactivate-variant':'ti-player-pause', 'archive-variant':'ti-archive',
+        'add-price':'ti-tag', 'replace-price':'ti-receipt-2', 'edit-price':'ti-pencil', 'activate-price':'ti-circle-check', 'retire-price':'ti-clock-off', 'cancel-price':'ti-x',
+        'change-mode':'ti-adjustments', 'add-scope':'ti-plus', 'replace-scopes':'ti-replace', 'deactivate-scope':'ti-ban',
+        'add-book':'ti-book', 'edit-book':'ti-pencil'
+    };
+    function button(label,command,style='outline-primary',attrs='') {
+        const icon = CMD_ICONS[command] ? `<i class="ti ${CMD_ICONS[command]}" aria-hidden="true"></i>` : '';
+        return `<button type="button" class="btn btn-sm btn-${style}" data-command="${command}" ${attrs}>${icon}<span>${label}</span></button>`;
+    }
     function renderDetail() {
         const item=state.detail.item; byId('detailName').textContent=item.item_name; byId('detailCode').textContent=item.item_code;
         byId('detailDescription').textContent=item.description||'No description provided.'; byId('detailStatus').className=`badge text-bg-${badge(item.status)}`; byId('detailStatus').textContent=item.status;
@@ -142,19 +152,78 @@
     function renderApplicability(){const item=state.detail.item, rows=state.detail.applicability||[];let actions='';if(permissions.manage){actions+=button(item.applicability_mode==='ALL'?'Set RESTRICTED':'Set ALL','change-mode');if(item.applicability_mode==='RESTRICTED')actions+=button('Add scope','add-scope')+button('Replace active set','replace-scopes','outline-secondary');}byId('applicabilityActions').innerHTML=actions;byId('applicabilityBody').innerHTML=`<div class="mb-3"><span class="badge text-bg-primary">${esc(item.applicability_mode)}</span> <span class="text-muted ms-2">${rows.filter(x=>x.status==='Active').length} Active assignment(s)</span></div>`+(rows.length?`<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Program</th><th>Year</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(x.program_code||'Any')}</td><td>${esc(x.year_level||'Any')}</td><td><span class="badge text-bg-${badge(x.status)}">${esc(x.status)}</span></td><td class="text-end">${permissions.manage&&x.status==='Active'?button('Deactivate','deactivate-scope','outline-danger',`data-id="${x.sale_item_applicability_id}"`):''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="text-muted">No applicability history.</div>');}
     function renderBook(){const item=state.detail.item,isBook=item.type_code==='BOOK';byId('bookSection').classList.toggle('d-none',!isBook);if(!isBook)return;const b=state.book;byId('bookActions').innerHTML=permissions.manage&&item.status!=='Active'&&item.status!=='Archived'?button(b?'Edit metadata':'Add metadata',b?'edit-book':'add-book'):'';byId('bookBody').innerHTML=b?`<dl class="row mb-0"><dt class="col-sm-3">Title</dt><dd class="col-sm-9">${esc(b.book_title)}</dd><dt class="col-sm-3">Author</dt><dd class="col-sm-9">${esc(b.author||'—')}</dd><dt class="col-sm-3">Publisher</dt><dd class="col-sm-9">${esc(b.publisher||'—')}</dd><dt class="col-sm-3">Edition / ISBN</dt><dd class="col-sm-9">${esc(b.edition||'—')} · ${esc(b.isbn||'—')}</dd><dt class="col-sm-3">Notes</dt><dd class="col-sm-9">${esc(b.notes||'—')}</dd></dl>`:'<div class="text-warning"><i class="ti ti-alert-triangle me-2"></i>Book metadata has not been created.</div>';}
 
-    function field(f){const value=esc(f.value??'');if(f.type==='select')return `<div class="catalog-field"><label class="form-label" for="edit_${f.name}">${esc(f.label)}</label><select id="edit_${f.name}" class="form-select" data-field="${f.name}">${f.options.map(o=>`<option value="${esc(o.value)}" ${String(o.value)===String(f.value)?'selected':''}>${esc(o.label)}</option>`).join('')}</select></div>`;if(f.type==='textarea')return `<div class="catalog-field"><label class="form-label" for="edit_${f.name}">${esc(f.label)}</label><textarea id="edit_${f.name}" class="form-control" rows="${f.rows||3}" data-field="${f.name}" placeholder="${esc(f.placeholder||'')}">${value}</textarea>${f.help?`<div class="form-text">${esc(f.help)}</div>`:''}</div>`;return `<div class="catalog-field"><label class="form-label" for="edit_${f.name}">${esc(f.label)}</label><input id="edit_${f.name}" class="form-control" type="${f.type||'text'}" data-field="${f.name}" value="${value}" ${f.required?'required':''} placeholder="${esc(f.placeholder||'')}">${f.help?`<div class="form-text">${esc(f.help)}</div>`:''}</div>`;}
-    function editor(title,fields,onSave){byId('catalogEditorTitle').textContent=title;byId('catalogEditorBody').innerHTML=fields.map(field).join('');state.editorSave=()=>{const data={};byId('catalogEditorBody').querySelectorAll('[data-field]').forEach(el=>data[el.dataset.field]=el.value);return onSave(data);};bootstrap.Modal.getOrCreateInstance(byId('catalogEditorModal')).show();}
+    function fieldBadge(f){return f.required?'<span class="pms-req-badge">Required</span>':'<span class="pms-opt-badge">Optional</span>';}
+    function field(f){const value=esc(f.value??''), badgeHtml=fieldBadge(f), errHtml=`<div class="pms-field-error" id="err_${f.name}" hidden></div>`;
+        if(f.type==='select')return `<div class="catalog-field"><label class="form-label" for="edit_${f.name}">${esc(f.label)} ${badgeHtml}</label><select id="edit_${f.name}" class="form-select" data-field="${f.name}" ${f.required?'required':''}>${f.options.map(o=>`<option value="${esc(o.value)}" ${String(o.value)===String(f.value)?'selected':''}>${esc(o.label)}</option>`).join('')}</select>${errHtml}</div>`;
+        if(f.type==='textarea')return `<div class="catalog-field"><label class="form-label" for="edit_${f.name}">${esc(f.label)} ${badgeHtml}</label><textarea id="edit_${f.name}" class="form-control" rows="${f.rows||3}" data-field="${f.name}" placeholder="${esc(f.placeholder||'')}" ${f.required?'required':''}>${value}</textarea>${f.help?`<div class="form-text">${esc(f.help)}</div>`:''}${errHtml}</div>`;
+        return `<div class="catalog-field"><label class="form-label" for="edit_${f.name}">${esc(f.label)} ${badgeHtml}</label><input id="edit_${f.name}" class="form-control" type="${f.type||'text'}" data-field="${f.name}" value="${value}" ${f.required?'required':''} ${f.step?`step="${esc(f.step)}"`:''} ${f.min!==undefined?`min="${esc(f.min)}"`:''} placeholder="${esc(f.placeholder||'')}">${f.help?`<div class="form-text">${esc(f.help)}</div>`:''}${errHtml}</div>`;
+    }
+    function validateEditorFields(fields, data) {
+        let firstError = '';
+        fields.forEach(f => {
+            const inputEl = byId(`edit_${f.name}`), errEl = byId(`err_${f.name}`);
+            const raw = String(data[f.name] ?? '').trim();
+            let msg = '';
+            if (f.required && !raw) {
+                msg = `${f.label} is required.`;
+            } else if (f.name === 'item_code' && raw && !/^[A-Za-z0-9_-]{2,64}$/.test(raw)) {
+                msg = 'Use letters, numbers, underscore, or hyphen with no spaces (2–64 chars).';
+            } else if (f.name === 'variant_code' && raw && !/^[A-Za-z0-9_-]{1,64}$/.test(raw)) {
+                msg = 'Use letters, numbers, underscore, or hyphen with no spaces.';
+            } else if (f.name === 'amount' && raw) {
+                const m = /^(0|[1-9]\d{0,7})(?:\.(\d{1,2}))?$/.exec(raw);
+                const cents = m ? parseInt(m[1], 10) * 100 + parseInt((m[2] || '0').padEnd(2, '0'), 10) : 0;
+                if (!m || cents <= 0) msg = 'Enter a valid positive amount greater than 0.00 (up to 2 decimal places).';
+            } else if (f.name === 'effective_to' && raw && data.effective_from && raw <= data.effective_from) {
+                msg = 'Effective end time must be later than the effective start time.';
+            } else if (f.name === 'sort_order' && raw && (!/^\d+$/.test(raw) || Number(raw) < 0)) {
+                msg = 'Sort order must be a whole number (0 or greater).';
+            } else if (f.name === 'variant_metadata' && raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) msg = 'Metadata must be a JSON object (e.g. {"color":"blue"}).';
+                } catch {
+                    msg = 'Metadata must be valid JSON syntax.';
+                }
+            }
+            if (inputEl) inputEl.classList.toggle('is-invalid', Boolean(msg));
+            if (errEl) { errEl.textContent = msg; errEl.hidden = !msg; }
+            if (msg && !firstError) firstError = msg;
+        });
+        return firstError;
+    }
+    function editor(title,fields,onSave){
+        byId('catalogEditorTitle').textContent=title;
+        byId('catalogEditorBody').innerHTML=fields.map(field).join('');
+        state.editorSave=()=>{
+            const data={};
+            byId('catalogEditorBody').querySelectorAll('[data-field]').forEach(el=>data[el.dataset.field]=el.value);
+            const validationErr = validateEditorFields(fields, data);
+            if (validationErr) {
+                notify(validationErr, 'warning');
+                return;
+            }
+            return onSave(data);
+        };
+        bootstrap.Modal.getOrCreateInstance(byId('catalogEditorModal')).show();
+    }
     function confirmAction(title,text,onRun){byId('catalogConfirmTitle').textContent=title;byId('catalogConfirmText').textContent=text;state.confirmRun=onRun;bootstrap.Modal.getOrCreateInstance(byId('catalogConfirmModal')).show();}
-    const itemFields=i=>[{name:'item_code',label:'Item code',value:i?.item_code,required:true},{name:'item_name',label:'Item name',value:i?.item_name,required:true},{name:'sale_category_id',label:'Category',type:'select',value:i?.sale_category_id,options:state.categories.filter(x=>x.status==='Active').map(x=>({value:x.sale_category_id,label:x.category_name}))},{name:'sale_item_type_id',label:'Controlled item type',type:'select',value:i?.sale_item_type_id,options:state.types.filter(x=>x.status==='Active').map(x=>({value:x.sale_item_type_id,label:x.type_name}))},{name:'applicability_mode',label:'Applicability mode',type:'select',value:i?.applicability_mode||'ALL',options:[{value:'ALL',label:'ALL'},{value:'RESTRICTED',label:'RESTRICTED'}]},{name:'description',label:'Description',type:'textarea',value:i?.description}];
-    const variantFields=v=>[{name:'variant_code',label:'Variant code',value:v?.variant_code,required:true},{name:'variant_name',label:'Variant name',value:v?.variant_name,required:true},{name:'sku',label:'SKU (optional)',value:v?.sku},{name:'size_label',label:'Size label (optional)',value:v?.size_label},{name:'sort_order',label:'Sort order',type:'number',value:v?.sort_order??0},{name:'variant_metadata',label:'Metadata JSON (optional)',type:'textarea',value:v?.variant_metadata?JSON.stringify(v.variant_metadata,null,2):'',help:'JSON object only; leave blank for none.'}];
-    const priceFields=p=>[{name:'amount',label:'Amount (PHP)',type:'number',value:p?.amount,required:true},{name:'effective_from',label:'Effective from (UTC)',type:'datetime-local',value:p?.effective_from?.replace(' ','T'),required:true},{name:'effective_to',label:'Effective to (UTC, optional)',type:'datetime-local',value:p?.effective_to?.replace(' ','T')}];
+    const itemFields=i=>[{name:'item_code',label:'Item code',value:i?.item_code,required:true,placeholder:'e.g. UNIFORM_POLO'},{name:'item_name',label:'Item name',value:i?.item_name,required:true,placeholder:'e.g. School Polo Uniform'},{name:'sale_category_id',label:'Category',type:'select',required:true,value:i?.sale_category_id,options:state.categories.filter(x=>x.status==='Active').map(x=>({value:x.sale_category_id,label:x.category_name}))},{name:'sale_item_type_id',label:'Controlled item type',type:'select',required:true,value:i?.sale_item_type_id,options:state.types.filter(x=>x.status==='Active').map(x=>({value:x.sale_item_type_id,label:x.type_name}))},{name:'applicability_mode',label:'Applicability mode',type:'select',required:true,value:i?.applicability_mode||'ALL',options:[{value:'ALL',label:'ALL (Available to all students)'},{value:'RESTRICTED',label:'RESTRICTED (Specific program / year)'}]},{name:'description',label:'Description',type:'textarea',value:i?.description,placeholder:'Short description shown to staff'}];
+    const variantFields=v=>[{name:'variant_code',label:'Variant code',value:v?.variant_code,required:true,placeholder:'e.g. SIZE_M'},{name:'variant_name',label:'Variant name',value:v?.variant_name,required:true,placeholder:'e.g. Medium'},{name:'sku',label:'SKU',value:v?.sku,placeholder:'Optional barcode/SKU'},{name:'size_label',label:'Size label',value:v?.size_label,placeholder:'e.g. M, L, XL'},{name:'sort_order',label:'Sort order',type:'number',min:0,value:v?.sort_order??0},{name:'variant_metadata',label:'Metadata JSON',type:'textarea',value:v?.variant_metadata?JSON.stringify(v.variant_metadata,null,2):'',help:'JSON object only; leave blank for none.'}];
+    const priceFields=p=>[{name:'amount',label:'Amount (PHP)',type:'number',step:'0.01',min:'0.01',value:p?.amount,required:true,placeholder:'e.g. 450.00'},{name:'effective_from',label:'Effective from (UTC)',type:'datetime-local',value:p?.effective_from?.replace(' ','T'),required:true},{name:'effective_to',label:'Effective to (UTC)',type:'datetime-local',value:p?.effective_to?.replace(' ','T')}];
     const bookFields=b=>[{name:'book_title',label:'Book title',value:b?.book_title,required:true},{name:'author',label:'Author',value:b?.author},{name:'publisher',label:'Publisher',value:b?.publisher},{name:'edition',label:'Edition',value:b?.edition},{name:'isbn',label:'ISBN',value:b?.isbn},{name:'notes',label:'Notes',type:'textarea',value:b?.notes}];
     function normalizeVariant(d){if(d.variant_metadata.trim()){try{d.variant_metadata=JSON.parse(d.variant_metadata);}catch{throw new Error('Variant metadata must be valid JSON.');}}else d.variant_metadata=null;d.sort_order=Number(d.sort_order);return d;}
     function normalizePrice(d){d.currency='PHP';d.effective_from=d.effective_from.replace('T',' ')+(d.effective_from.length===16?':00':'');d.effective_to=d.effective_to?d.effective_to.replace('T',' ')+(d.effective_to.length===16?':00':''):null;return d;}
     function scopeData(d){return {program_code:d.program_code||null,year_level:d.year_level||null};}
 
     async function command(name,el){const item=state.detail?.item,variantId=Number(el?.dataset.id||0);if(name==='select-item')return selectItem(el.dataset.id);
-        if(name==='create-item')return editor('Create Draft item',itemFields(),d=>runMutation('create_item',{},d,'Draft item created.').then(r=>{state.selectedId=r.result.sale_item_id;}));
+        if(name==='create-item'){
+            if(!state.categories.some(x=>x.status==='Active')) {
+                notify('Create at least one Active Product Category in Step 1 before adding an item.', 'warning');
+                return;
+            }
+            return editor('Create Draft item',itemFields(),d=>runMutation('create_item',{},d,'Draft item created.').then(r=>{state.selectedId=r.result.sale_item_id;}));
+        }
         if(name==='edit-item')return editor('Edit Draft item',itemFields(item),d=>runMutation('update_item',{item_id:item.sale_item_id},d,'Draft item updated.'));
         if(name==='add-variant')return editor('Create Draft variant',variantFields(),d=>runMutation('create_variant',{item_id:item.sale_item_id},normalizeVariant(d),'Draft variant created.'));
         if(name==='add-standard')return confirmAction('Create STANDARD variant','Create an explicit Draft STANDARD variant for this item?',()=>runMutation('create_standard_variant',{item_id:item.sale_item_id},{},'STANDARD variant created.'));

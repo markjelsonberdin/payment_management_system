@@ -16,7 +16,10 @@ document.addEventListener('DOMContentLoaded', function () {
     var state = { loaded: false, groups: [], codes: [], showArchived: false };
     function $(id) { return document.getElementById(id); }
     function emitMutated() { window.dispatchEvent(new CustomEvent('sms:fee-setup-mutated', { detail: { source: 'catalogue' } })); }
-    var CATS = [['NON_ACADEMIC', 'Non-Academic groups'], ['ACADEMIC', 'Academic groups']];
+    var CATS = [
+        ['ACADEMIC', 'Academic groups', 'ti-school', 'Tuition, laboratory, and other course-related fees billed per semester.'],
+        ['NON_ACADEMIC', 'Non-Academic groups', 'ti-building-store', 'Miscellaneous, student services, ID, and other school-wide fees.']
+    ];
 
     // ------------------------------------------------------------------ tab hook
     function onTab(name) {
@@ -54,8 +57,14 @@ document.addEventListener('DOMContentLoaded', function () {
     }    function render() {
         var html = CATS.map(function (c) {
             var gs = state.groups.filter(function (g) { return g.category_code === c[0] && (state.showArchived || g.status === 'Active'); });
-            return '<div class="fs-cat-head"><div><h2 class="fs-cat-title">' + esc(c[1]) + '</h2></div><span class="fs-cat-count">' + gs.length + (gs.length === 1 ? ' group' : ' groups') + '</span></div>' +
-                (gs.length ? gs.map(groupCard).join('') : '<p class="fs-meta fs-empty-line">No groups yet.' + (canManage ? ' Use Add group to create one.' : '') + '</p>');
+            var countLabel = gs.length + (gs.length === 1 ? ' group' : ' groups');
+            var emptyHtml = '<div class="fs-cat-empty-card"><p>No ' + esc(c[1].toLowerCase()) + ' yet.' + (canManage ? ' Add a group to define its fee breakdowns.' : '') + '</p>' +
+                (canManage ? '<button type="button" class="btn btn-sm btn-outline-primary" data-cat-action="add-group" data-default-cat="' + esc(c[0]) + '"><i class="ti ti-plus" aria-hidden="true"></i>Add group</button>' : '') + '</div>';
+            return '<section class="fs-cat-section-card" aria-label="' + esc(c[1]) + '">' +
+                '<div class="fs-cat-section-head"><div class="fs-cat-section-id"><span class="fs-cat-section-icon" aria-hidden="true"><i class="ti ' + esc(c[2]) + '"></i></span>' +
+                '<div><h2 class="fs-cat-section-title">' + esc(c[1]) + '</h2><p class="fs-cat-section-sub">' + esc(c[3]) + '</p></div></div>' +
+                '<span class="fs-chip">' + esc(countLabel) + '</span></div>' +
+                '<div class="fs-cat-section-body">' + (gs.length ? gs.map(groupCard).join('') : emptyHtml) + '</div></section>';
         }).join('');
         $('catalogueBody').innerHTML = html;
     }
@@ -89,9 +98,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     '<div class="fs-bd-actions">' + K.moreMenu(b.fee_name, items) + '</div></div>';
             }).join('') + '</div>' : '<div class="fs-group-note">No breakdowns yet.</div>') + '</article>';
     }
-    /** Secondary buttons are text only (FS-UI-R1). */
+    var CAT_BTN_ICONS = { 'edit-group': 'ti-pencil', 'add-bd': 'ti-plus', 'restore-group': 'ti-arrow-back-up' };
     function btn(action, attr, label) {
-        return '<button type="button" class="btn btn-sm btn-outline-primary" data-cat-action="' + action + '" ' + attr + '>' + esc(label) + '</button>';
+        var icon = CAT_BTN_ICONS[action] || '';
+        return '<button type="button" class="btn btn-sm btn-outline-primary" data-cat-action="' + action + '" ' + attr + '>' + (icon ? '<i class="ti ' + icon + '" aria-hidden="true"></i>' : '') + esc(label) + '</button>';
     }    $('showArchived').addEventListener('change', function () { state.showArchived = this.checked; render(); });
 
     function group(id) { return state.groups.filter(function (g) { return String(g.fee_catalog_group_id) === String(id); })[0]; }
@@ -136,31 +146,31 @@ document.addEventListener('DOMContentLoaded', function () {
         el.addEventListener('hidden.bs.modal', function once() { el.removeEventListener('hidden.bs.modal', once); fn(); });
     }
     function input(id, label, value, extra) {
-        return '<div class="mb-3"><label class="form-label" for="' + id + '">' + label + ' <span class="fs-required">*</span></label><input class="form-control" id="' + id + '" value="' + esc(value || '') + '"' + (extra || '') + '></div>';
+        return '<div class="mb-3"><label class="form-label" for="' + id + '">' + label + ' <span class="fs-required">*</span> <span class="pms-req-badge">Required</span></label><input class="form-control" id="' + id + '" value="' + esc(value || '') + '"' + (extra || '') + '></div>';
     }
     function reasonField(placeholder) {
-        return '<label class="form-label" for="fcReason">Reason <span class="fs-required">*</span></label><textarea class="form-control" id="fcReason" rows="3" maxlength="500" placeholder="' + esc(placeholder) + '"></textarea>';
+        return '<label class="form-label" for="fcReason">Reason <span class="fs-required">*</span> <span class="pms-req-badge">Required</span></label><textarea class="form-control" id="fcReason" rows="3" maxlength="500" placeholder="' + esc(placeholder) + '"></textarea>';
     }
     /** One muted 13px line inside a dialog (no coloured box). */
     function noteInfo(html) { return '<p class="fs-dialog-note mt-3 mb-0">' + html + '</p>'; }
     function optional(id, label, value) {
-        return '<div class="mb-3"><label class="form-label" for="' + id + '">' + label + ' <span class="fs-optional">(optional)</span></label><input class="form-control" id="' + id + '" maxlength="500" value="' + esc(value || '') + '"></div>';
+        return '<div class="mb-3"><label class="form-label" for="' + id + '">' + label + ' <span class="fs-optional">(optional)</span> <span class="pms-opt-badge">Optional</span></label><input class="form-control" id="' + id + '" maxlength="500" value="' + esc(value || '') + '"></div>';
     }
     function reason() { return $('fcReason').value.trim(); }
     function needReason() { return reason() ? null : ['Add a reason', 'Please enter a reason for this change.']; }
 
-    function addGroup() {
+    function addGroup(defaultCat) {
         openForm({ title: 'Add group', submit: '<i class="ti ti-plus me-1" aria-hidden="true"></i>Add group', failTitle: 'The group was not added',
-            html: '<div class="mb-3" role="radiogroup" aria-labelledby="fcCatLabel"><span class="form-label d-block" id="fcCatLabel">Category <span class="fs-required">*</span></span>' +
-                '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcCat" id="fcCatA" value="ACADEMIC"><label class="form-check-label" for="fcCatA">Academic</label></div>' +
-                '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcCat" id="fcCatN" value="NON_ACADEMIC"><label class="form-check-label" for="fcCatN">Non-academic</label></div>' +
+            html: '<div class="mb-3" role="radiogroup" aria-labelledby="fcCatLabel"><span class="form-label d-block" id="fcCatLabel">Category <span class="fs-required">*</span> <span class="pms-req-badge">Required</span></span>' +
+                '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcCat" id="fcCatA" value="ACADEMIC"' + (defaultCat === 'ACADEMIC' ? ' checked' : '') + '><label class="form-check-label" for="fcCatA">Academic</label></div>' +
+                '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcCat" id="fcCatN" value="NON_ACADEMIC"' + (defaultCat === 'NON_ACADEMIC' ? ' checked' : '') + '><label class="form-check-label" for="fcCatN">Non-academic</label></div>' +
                 '<div class="fs-lock-hint">Can\'t be changed later.</div></div>' +
                 input('fcName', 'Name', '', ' maxlength="100" autocomplete="off"') +
                 optional('fcDesc', 'Description', '') +
-                '<div class="mb-3" role="radiogroup" aria-labelledby="fcEnrLabel"><span class="form-label d-block" id="fcEnrLabel">Include in enrollment payments? <span class="fs-required">*</span></span>' +
+                '<div class="mb-3" role="radiogroup" aria-labelledby="fcEnrLabel"><span class="form-label d-block" id="fcEnrLabel">Include in enrollment payments? <span class="fs-required">*</span> <span class="pms-req-badge">Required</span></span>' +
                 '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcEnr" id="fcEnrY" value="yes"><label class="form-check-label" for="fcEnrY">Yes</label></div>' +
                 '<div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="fcEnr" id="fcEnrN" value="no"><label class="form-check-label" for="fcEnrN">No</label></div></div>' +
-                '<div class="mb-3" role="radiogroup" aria-labelledby="fcBasisLabel"><span class="form-label d-block" id="fcBasisLabel">Billing basis <span class="fs-required">*</span></span>' +
+                '<div class="mb-3" role="radiogroup" aria-labelledby="fcBasisLabel"><span class="form-label d-block" id="fcBasisLabel">Billing basis <span class="fs-required">*</span> <span class="pms-req-badge">Required</span></span>' +
                 '<div class="form-check"><input class="form-check-input" type="radio" name="fcBasis" id="fcBasisF" value="FIXED" checked><label class="form-check-label" for="fcBasisF">Fixed amount per term</label></div>' +
                 '<div class="form-check"><input class="form-check-input" type="radio" name="fcBasis" id="fcBasisU" value="PER_UNIT"><label class="form-check-label" for="fcBasisU">Per unit (requires Registrar unit load)</label></div></div>' +
                 reasonField('Why is this group being added?'),
@@ -300,7 +310,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('fcCodesList').innerHTML = state.codes.length ? state.codes.map(function (p) {
             var arch = p.status === 'Archived';
             return '<div class="fs-code-row' + (arch ? ' is-archived' : '') + '"><div><strong>' + esc(p.program_code) + '</strong><div class="fs-dialog-sub m-0">' + esc(p.program_name) + '</div></div>' +
-                '<div class="d-flex gap-2 align-items-center">' + pill(p.status) + (canManage && !arch ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-archive-code="' + esc(p.program_code) + '" data-busy="Archiving…">Archive</button>' : '') + '</div></div>';
+                '<div class="d-flex gap-2 align-items-center">' + pill(p.status) + (canManage && !arch ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-archive-code="' + esc(p.program_code) + '" data-busy="Archiving…"><i class="ti ti-archive" aria-hidden="true"></i>Archive</button>' : '') + '</div></div>';
         }).join('') : '<div class="fs-group-note px-0">No program codes yet.</div>';
     }
     $('fcCodesList').addEventListener('click', function (e) {
@@ -320,11 +330,22 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     var codeAddBtn = $('fcCodeAdd');
     if (canManage && codeAddBtn) {
-        var codeGate = K.gate($('fcCodesPanel'), codeAddBtn, function () { return !!($('fcCode').value.trim() && $('fcCodeName').value.trim() && $('fcCodeReason').value.trim()); });
+        var codeGate = K.gate($('fcCodesPanel'), codeAddBtn, function () {
+            var rawCode = $('fcCode').value.trim();
+            var errEl = $('fcCodeErr');
+            var codeBad = rawCode !== '' && !/^[A-Z0-9_-]{2,60}$/.test(rawCode);
+            if (errEl) {
+                errEl.textContent = codeBad ? 'Code must use uppercase letters, numbers, _ or - (no spaces, e.g. BSIT).' : '';
+                errEl.hidden = !codeBad;
+            }
+            $('fcCode').classList.toggle('is-invalid', codeBad);
+            return !!(rawCode && !codeBad && $('fcCodeName').value.trim() && $('fcCodeReason').value.trim());
+        });
         codeGate();
         codeAddBtn.addEventListener('click', function () {
-            var code = $('fcCode').value, name = $('fcCodeName').value.trim(), why = $('fcCodeReason').value.trim();
+            var code = $('fcCode').value.trim(), name = $('fcCodeName').value.trim(), why = $('fcCodeReason').value.trim();
             if (!code || !name || !why) return K.notify('warning', 'Some details are missing', 'Please enter the code, the program name, and a reason.');
+            if (!/^[A-Z0-9_-]{2,60}$/.test(code)) return K.notify('warning', 'Invalid program code', 'Use uppercase letters, numbers, underscore, or hyphen with no spaces (e.g. BSIT).');
             K.submit(this, codeCtx, client, 'add_program_code', { data: { program_code: code, program_name: name, reason: why } }, 'The program code was not added', function (r) {
                 if (r.body && r.body.ok) {
                     emitMutated();
@@ -339,7 +360,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.addEventListener('click', function (e) {
         var el = e.target.closest('[data-cat-action]'); if (!el) return;
         var a = el.getAttribute('data-cat-action'), g = group(el.getAttribute('data-group')), b = breakdown(el.getAttribute('data-bd'));
-        if (a === 'add-group') addGroup();
+        if (a === 'add-group') addGroup(el.getAttribute('data-default-cat') || '');
         else if (a === 'priority') setPriority();
         else if (a === 'codes') { renderCodes(); codesPanel.show(); }
         else if (a === 'edit-group') editGroup(g);

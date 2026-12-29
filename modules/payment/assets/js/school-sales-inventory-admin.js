@@ -69,6 +69,7 @@
                 const active = String(c.status || '').toUpperCase() === 'ACTIVE';
                 const nextStatus = active ? 'INACTIVE' : 'ACTIVE';
                 const toggleLabel = active ? 'Deactivate' : 'Activate';
+                const toggleIcon = active ? 'ti-player-pause' : 'ti-player-play';
                 const pill = active ? 'is-success' : 'is-neutral';
                 return '<tr>'
                     + '<td class="font-monospace small">' + esc(c.category_code) + '</td>'
@@ -77,7 +78,7 @@
                     + '<td><span class="mgr-status-pill ' + pill + '">' + esc(c.status) + '</span></td>'
                     + '<td class="text-end">'
                     + (canManage
-                        ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-cat-toggle="' + Number(c.sale_category_id) + '" data-next-status="' + nextStatus + '">' + toggleLabel + '</button>'
+                        ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-cat-toggle="' + Number(c.sale_category_id) + '" data-next-status="' + nextStatus + '"><i class="ti ' + toggleIcon + '" aria-hidden="true"></i><span>' + toggleLabel + '</span></button>'
                         : '<span class="text-muted small">View only</span>')
                     + '</td></tr>';
             }).join('');
@@ -87,11 +88,12 @@
                     const active = String(c.status || '').toUpperCase() === 'ACTIVE';
                     const nextStatus = active ? 'INACTIVE' : 'ACTIVE';
                     const toggleLabel = active ? 'Deactivate' : 'Activate';
+                    const toggleIcon = active ? 'ti-player-pause' : 'ti-player-play';
                     const pill = active ? 'is-success' : 'is-neutral';
                     return '<div class="mgr-mobile-card">'
                         + '<div class="mgr-mobile-card__row"><strong>' + esc(c.category_name) + '</strong><span class="mgr-status-pill ' + pill + '">' + esc(c.status) + '</span></div>'
                         + '<div class="mgr-mobile-card__meta font-monospace">' + esc(c.category_code) + ' · Sort ' + esc(c.sort_order) + '</div>'
-                        + (canManage ? '<div class="mt-2 text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-cat-toggle="' + Number(c.sale_category_id) + '" data-next-status="' + nextStatus + '">' + toggleLabel + '</button></div>' : '')
+                        + (canManage ? '<div class="mt-2 text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-cat-toggle="' + Number(c.sale_category_id) + '" data-next-status="' + nextStatus + '"><i class="ti ' + toggleIcon + '" aria-hidden="true"></i><span>' + toggleLabel + '</span></button></div>' : '')
                         + '</div>';
                 }).join('');
             }
@@ -163,9 +165,9 @@
                     + '<td class="text-end">'
                     + '<div class="btn-group btn-group-sm">'
                     + (canManage
-                        ? '<button type="button" class="btn btn-outline-primary" data-inv-select="' + Number(r.sale_variant_id) + '" data-inv-label="' + esc((r.item_name || '') + ' — ' + (r.variant_name || '')) + '">Manage Stock</button>'
+                        ? '<button type="button" class="btn btn-outline-primary" data-inv-select="' + Number(r.sale_variant_id) + '" data-inv-label="' + esc((r.item_name || '') + ' — ' + (r.variant_name || '')) + '"><i class="ti ti-adjustments" aria-hidden="true"></i><span>Manage Stock</span></button>'
                         : '')
-                    + '<button type="button" class="btn btn-outline-secondary" data-inv-history="' + Number(r.sale_variant_id) + '">Ledger</button>'
+                    + '<button type="button" class="btn btn-outline-secondary" data-inv-history="' + Number(r.sale_variant_id) + '"><i class="ti ti-history" aria-hidden="true"></i><span>Ledger</span></button>'
                     + '</div></td></tr>';
             }).join('');
 
@@ -179,8 +181,8 @@
                         + '<div class="mgr-mobile-card__row"><strong>' + esc(r.item_name || ('Item #' + r.sale_item_id)) + '</strong>' + badge + '</div>'
                         + '<div class="mgr-mobile-card__meta">' + esc(r.variant_name || ('Variant #' + r.sale_variant_id)) + ' · ' + esc(r.category_name || '—') + '</div>'
                         + '<div class="mgr-mobile-card__row mt-2"><span class="small mgr-tabular">On Hand: <strong>' + qty + '</strong> / Alert: ' + threshold + '</span><div class="d-flex gap-1">'
-                        + (canManage ? '<button type="button" class="btn btn-sm btn-outline-primary" data-inv-select="' + Number(r.sale_variant_id) + '" data-inv-label="' + esc((r.item_name || '') + ' — ' + (r.variant_name || '')) + '">Manage</button>' : '')
-                        + '<button type="button" class="btn btn-sm btn-outline-secondary" data-inv-history="' + Number(r.sale_variant_id) + '">Ledger</button>'
+                        + (canManage ? '<button type="button" class="btn btn-sm btn-outline-primary" data-inv-select="' + Number(r.sale_variant_id) + '" data-inv-label="' + esc((r.item_name || '') + ' — ' + (r.variant_name || '')) + '"><i class="ti ti-adjustments" aria-hidden="true"></i><span>Manage</span></button>' : '')
+                        + '<button type="button" class="btn btn-sm btn-outline-secondary" data-inv-history="' + Number(r.sale_variant_id) + '"><i class="ti ti-history" aria-hidden="true"></i><span>Ledger</span></button>'
                         + '</div></div></div>';
                 }).join('');
             }
@@ -246,22 +248,38 @@
         }
     }
 
+    function setInlineError(inputId, errId, msg) {
+        const inp = inputId ? document.getElementById(inputId) : null;
+        const box = errId ? document.getElementById(errId) : null;
+        if (inp) inp.classList.toggle('is-invalid', Boolean(msg));
+        if (box) { box.textContent = msg || ''; box.hidden = !msg; }
+    }
+
     const createCatBtn = document.getElementById('ssBtnCreateCategory');
     if (createCatBtn && canManage) {
         createCatBtn.addEventListener('click', async () => {
-            const code = (document.getElementById('ssCatCode')?.value || '').trim();
+            const code = (document.getElementById('ssCatCode')?.value || '').trim().toUpperCase();
             const name = (document.getElementById('ssCatName')?.value || '').trim();
-            const sort = parseInt(document.getElementById('ssCatSort')?.value || '100', 10) || 100;
-            if (!code || !name) {
-                notify('warning', 'Category Details Required', 'Enter both Category Code and Category Name.');
+            const sortRaw = (document.getElementById('ssCatSort')?.value || '').trim();
+            let codeErr = '', nameErr = '', sortErr = '';
+            if (!code) codeErr = 'Category code is required.';
+            else if (!/^[A-Z0-9_-]{2,40}$/.test(code)) codeErr = 'Use uppercase letters, numbers, _ or - (no spaces).';
+            if (!name) nameErr = 'Category name is required.';
+            if (sortRaw !== '' && (!/^\d+$/.test(sortRaw) || parseInt(sortRaw, 10) < 1)) sortErr = 'Sort order must be 1 or greater.';
+            setInlineError('ssCatCode', 'ssCatCodeErr', codeErr);
+            setInlineError('ssCatName', 'ssCatNameErr', nameErr);
+            setInlineError('ssCatSort', 'ssCatSortErr', sortErr);
+            if (codeErr || nameErr || sortErr) {
+                notify('warning', 'Check Category Details', codeErr || nameErr || sortErr);
                 return;
             }
+            const sort = sortRaw !== '' ? parseInt(sortRaw, 10) : 100;
             createCatBtn.disabled = true;
             try {
                 await apiPost(catApi, { action: 'create', category_code: code, category_name: name, sort_order: sort });
                 document.getElementById('ssCatCode').value = '';
                 document.getElementById('ssCatName').value = '';
-                notify('success', 'Category Created', 'Flexible School Sales category added.');
+                notify('success', 'Category Created', 'Product category added successfully.');
                 await loadCategories();
             } catch (err) {
                 notify('error', 'Create Category Failed', err.message);
@@ -276,11 +294,22 @@
         invSubmitBtn.addEventListener('click', async () => {
             const variantId = parseInt(document.getElementById('ssInvVariantId')?.value || '0', 10);
             const action = document.getElementById('ssInvActionType')?.value || 'stock_in';
-            const qty = parseInt(document.getElementById('ssInvQty')?.value || '0', 10);
+            const qtyRaw = (document.getElementById('ssInvQty')?.value || '').trim();
+            const qty = /^-?\d+$/.test(qtyRaw) ? parseInt(qtyRaw, 10) : NaN;
             const thresholdRaw = (document.getElementById('ssInvThreshold')?.value || '').trim();
             const reason = (document.getElementById('ssInvReason')?.value || '').trim();
-            if (!variantId || !reason) {
-                notify('warning', 'Required Fields Missing', 'Select a variant and provide a documented reason.');
+            let errMsg = '';
+            if (!variantId) errMsg = 'Select a variant from the table below first.';
+            else if (Number.isNaN(qty)) errMsg = 'Enter a valid whole number for Qty / Delta.';
+            else if (action === 'stock_in' && qty <= 0) errMsg = 'Stock-In quantity must be greater than 0.';
+            else if (action === 'configure_initial' && qty < 0) errMsg = 'Initial stock cannot be negative.';
+            else if (action === 'manual_adjustment' && qty === 0) errMsg = 'Manual adjustment delta cannot be 0.';
+            else if (thresholdRaw !== '' && (!/^\d+$/.test(thresholdRaw) || parseInt(thresholdRaw, 10) < 0)) errMsg = 'Low threshold must be 0 or greater.';
+            else if (reason.length < 3) errMsg = 'Enter a clear reason (at least 3 characters).';
+            setInlineError('ssInvQty', 'ssInvErr', errMsg);
+            document.getElementById('ssInvReason')?.classList.toggle('is-invalid', reason.length < 3 && Boolean(errMsg));
+            if (errMsg) {
+                notify('warning', 'Check Stock Movement', errMsg);
                 return;
             }
             const payload = { action: action, sale_variant_id: variantId, reason: reason, idempotency_key: uuid() };
@@ -297,8 +326,10 @@
             invSubmitBtn.disabled = true;
             try {
                 await apiPost(invApi, payload);
+                document.getElementById('ssInvQty').value = '';
                 document.getElementById('ssInvReason').value = '';
-                notify('success', 'Inventory Updated', 'Stock movement recorded in append-only ledger.');
+                setInlineError('ssInvQty', 'ssInvErr', '');
+                notify('success', 'Inventory Updated', 'Stock movement recorded in the ledger.');
                 await loadInventory(document.getElementById('ssInvLowOnly')?.checked === true);
                 await loadMovements(variantId);
             } catch (err) {
@@ -316,7 +347,7 @@
 
     document.querySelectorAll('#schoolSalesConfigTabs [data-tab-key]').forEach((tabBtn) => {
         tabBtn.addEventListener('shown.bs.tab', () => {
-            const key = tabBtn.getAttribute('data-tab-key') || 'items';
+            const key = tabBtn.getAttribute('data-tab-key') || 'categories';
             if (window.history && typeof window.history.replaceState === 'function') {
                 try {
                     const url = new URL(window.location.href);

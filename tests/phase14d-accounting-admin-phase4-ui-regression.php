@@ -103,10 +103,10 @@ p14dAssert(
     'school-sales-catalog.css provides explicit dark-mode surface & border styling'
 );
 p14dAssert(
-    str_contains($ssPhp, 'school-sales-catalog.css?v=2')
-    && str_contains($ssPhp, 'school-sales-inventory-admin.js?v=5')
+    str_contains($ssPhp, 'school-sales-catalog.css?v=3')
+    && str_contains($ssPhp, 'school-sales-inventory-admin.js?v=6')
     && substr_count($ssPhp, 'modal-dialog-centered') >= 2,
-    'school-sales-catalog.php uses consistent modal-dialog-centered on both modals and cache-busted Phase 4/5 assets'
+    'school-sales-catalog.php uses consistent modal-dialog-centered on both modals and cache-busted assets'
 );
 p14dAssert(
     str_contains($ssInvJs, 'r.available_qty ?? r.stock_on_hand ?? 0')

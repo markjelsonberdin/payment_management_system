@@ -705,3 +705,120 @@
 .fs-ui[data-theme="dark"] .sms-popup__button.fs-retry, [data-theme="dark"] .fs-ui .sms-popup__button.fs-retry { background: #17477f; color: #fff; }
 .fs-ui .sms-popup__button.fs-retry:hover:not(:disabled),
 .fs-ui[data-theme="dark"] .sms-popup__button.fs-retry:hover:not(:disabled), [data-theme="dark"] .fs-ui .sms-popup__button.fs-retry:hover:not(:disabled) { background: #123660; }
+
+/* ======================================================================
+ * Cross-Portal UI Polish: Process-First Step Numbers & Fee Catalogue Cards
+ * (Strictly uses existing var(--sms-*) CSS variables — zero new hex colors)
+ * ====================================================================== */
+.fs-step-num {
+    display: inline-grid;
+    place-items: center;
+    width: 1.3rem;
+    height: 1.3rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: var(--sms-surface-muted);
+    color: var(--sms-text-muted);
+    border: 1px solid var(--sms-border);
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.fs-tabs .nav-link.active .fs-step-num {
+    background: var(--sms-primary-xlight);
+    color: var(--sms-primary);
+    border-color: var(--sms-primary);
+}
+
+[data-theme="dark"] .fs-tabs .nav-link.active .fs-step-num {
+    color: var(--sms-primary-light);
+    border-color: var(--sms-primary-light);
+}
+
+@media (max-width: 575.98px) {
+    .fs-step-num { display: none; }
+}
+
+.fs-cat-section-card {
+    background: var(--sms-surface-solid);
+    border: 1px solid var(--sms-border);
+    border-top: 3px solid var(--sms-primary);
+    border-radius: var(--fs-card-radius);
+    box-shadow: var(--sms-shadow-sm);
+    margin-bottom: 1.25rem;
+    overflow: hidden;
+}
+
+.fs-cat-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 1rem 1.25rem;
+    background: var(--sms-surface-muted);
+    border-bottom: 1px solid var(--sms-border-soft);
+}
+
+.fs-cat-section-id {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.fs-cat-section-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 0.65rem;
+    background: var(--sms-primary-xlight);
+    color: var(--sms-primary);
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+[data-theme="dark"] .fs-cat-section-icon {
+    color: var(--sms-primary-light);
+}
+
+.fs-cat-section-title {
+    margin: 0;
+    font-size: var(--fs-text-card);
+    font-weight: 700;
+    color: var(--sms-heading);
+}
+
+.fs-cat-section-sub {
+    margin: 0.1rem 0 0;
+    font-size: var(--fs-text-meta);
+    color: var(--sms-text-muted);
+}
+
+.fs-cat-section-body {
+    padding: 1rem 1.25rem;
+}
+
+.fs-cat-section-body > .fs-group:last-child {
+    margin-bottom: 0;
+}
+
+.fs-cat-empty-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+    padding: 1.1rem 1.25rem;
+    border: 1px dashed var(--sms-border);
+    border-radius: var(--fs-btn-radius);
+    background: var(--sms-surface-muted);
+}
+
+.fs-cat-empty-card p {
+    margin: 0;
+    font-size: var(--fs-text-body);
+    color: var(--sms-text-muted);
+}
