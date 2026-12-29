@@ -30,9 +30,10 @@ final class StranglerGatewayRouter
 
     public function __construct(
         private readonly PDO $pdo,
-        private readonly ServiceGatewayMiddleware $middleware
+        private readonly ServiceGatewayMiddleware $middleware,
+        ?callable $payMongoCheckoutFactory = null
     ) {
-        $this->studentPortal = new StudentPortalRestController($pdo);
+        $this->studentPortal = new StudentPortalRestController($pdo, $payMongoCheckoutFactory);
         $this->registrar = new RegistrarRestController($pdo);
         $this->enrollment = new EnrollmentRestController($pdo);
         $this->notifications = new NotificationsRestController($pdo);
@@ -71,6 +72,27 @@ final class StranglerGatewayRouter
             }
             if ($method === 'GET' && preg_match('#^/api/v1/me/payments/receipt/([A-Za-z0-9_-]+)/(\d+)$#', $path, $m)) {
                 return $this->studentPortal->getReceipt($this->middleware->authenticate($request, 'student:self'), $m[1], (int) $m[2]);
+            }
+            if ($method === 'POST' && $path === '/api/v1/me/payments/checkout') {
+                return $this->studentPortal->createCheckout($this->middleware->authenticate($request, 'student:self'), $request);
+            }
+            if ($method === 'GET' && preg_match('#^/api/v1/me/payments/checkout/([A-Za-z0-9._:-]{1,100})/status$#', $path, $m)) {
+                return $this->studentPortal->getCheckoutStatus($this->middleware->authenticate($request, 'student:self'), $m[1]);
+            }
+            if ($method === 'POST' && preg_match('#^/api/v1/me/payments/checkout/([A-Za-z0-9._:-]{1,100})/cancel$#', $path, $m)) {
+                return $this->studentPortal->cancelPaymentIntent($this->middleware->authenticate($request, 'student:self'), $m[1]);
+            }
+            if ($method === 'GET' && $path === '/api/v1/me/payments/concerns') {
+                return $this->studentPortal->listPaymentConcerns($this->middleware->authenticate($request, 'student:self'));
+            }
+            if ($method === 'GET' && preg_match('#^/api/v1/me/payments/concerns/(\d+)$#', $path, $m)) {
+                return $this->studentPortal->getConcernDetail($this->middleware->authenticate($request, 'student:self'), (int) $m[1]);
+            }
+            if ($method === 'POST' && $path === '/api/v1/me/payments/concerns') {
+                return $this->studentPortal->submitPaymentConcern($this->middleware->authenticate($request, 'student:self'), $request);
+            }
+            if ($method === 'POST' && preg_match('#^/api/v1/me/payments/concerns/(\d+)/reply$#', $path, $m)) {
+                return $this->studentPortal->replyToConcern($this->middleware->authenticate($request, 'student:self'), (int) $m[1], $request);
             }
             if ($method === 'POST' && $path === '/api/v1/me/payment-intents') {
                 return $this->studentPortal->createPaymentIntent($this->middleware->authenticate($request, 'student:self'), $request);
@@ -146,6 +168,8 @@ final class StranglerGatewayRouter
             return $this->error($status, $e->errorCode, $e->getMessage(), $correlationId);
         } catch (PaymentConcernWorkflowException $e) {
             return $this->error($e->httpStatus, $e->errorCode, $e->getMessage(), $correlationId);
+        } catch (StudentCreditException $e) {
+            return $this->error($e->httpStatus, $e->errorCode, $e->getMessage(), $correlationId);
         } catch (LedgerPostingException $e) {
             return $this->error($e->httpStatus, $e->errorCode, $e->getMessage(), $correlationId);
         } catch (Throwable $e) {
@@ -156,7 +180,10 @@ final class StranglerGatewayRouter
 
     private function error(int $status, string $code, string $message, string $correlationId): GatewayHttpResponse
     {
-        $headers = $correlationId !== '' ? ['X-Correlation-Id' => $correlationId] : [];
+        $headers = ['Cache-Control' => 'no-store'];
+        if ($correlationId !== '') {
+            $headers['X-Correlation-Id'] = $correlationId;
+        }
         return new GatewayHttpResponse(
             $status,
             [
