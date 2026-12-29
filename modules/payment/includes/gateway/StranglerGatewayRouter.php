@@ -60,6 +60,18 @@ final class StranglerGatewayRouter
             if ($method === 'GET' && $path === '/api/v1/me/payments') {
                 return $this->studentPortal->getPayments($this->middleware->authenticate($request, 'student:self'));
             }
+            if ($method === 'GET' && $path === '/api/v1/me/payments/summary') {
+                return $this->studentPortal->getPaymentSummary($this->middleware->authenticate($request, 'student:self'), $request);
+            }
+            if ($method === 'GET' && preg_match('#^/api/v1/me/payments/soa/(\d+)$#', $path, $m)) {
+                return $this->studentPortal->getBillingSoa($this->middleware->authenticate($request, 'student:self'), (int) $m[1], $request);
+            }
+            if ($method === 'GET' && $path === '/api/v1/me/payments/history') {
+                return $this->studentPortal->getPaymentHistory($this->middleware->authenticate($request, 'student:self'));
+            }
+            if ($method === 'GET' && preg_match('#^/api/v1/me/payments/receipt/([A-Za-z0-9_-]+)/(\d+)$#', $path, $m)) {
+                return $this->studentPortal->getReceipt($this->middleware->authenticate($request, 'student:self'), $m[1], (int) $m[2]);
+            }
             if ($method === 'POST' && $path === '/api/v1/me/payment-intents') {
                 return $this->studentPortal->createPaymentIntent($this->middleware->authenticate($request, 'student:self'), $request);
             }
