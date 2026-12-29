@@ -119,8 +119,8 @@ p17eAssert(
         && str_contains($askBody, 'tone:')
         && !str_contains($askBody, 'cancelLabel:')
         && !preg_match('/\btype\s*:/', $askBody)
-        && str_contains($concernPortal, 'payment-concern-workspace.js?v=5'),
-    'Important #4 Static: payment-concern-workspace.js askConfirm() passes tone: (no type:/cancelLabel:) and portal loads ?v=5'
+        && (bool) preg_match('/payment-concern-workspace\.js\?v=([5-9]|\d{2,})/', $concernPortal),
+    'Important #4 Static: payment-concern-workspace.js askConfirm() passes tone: (no type:/cancelLabel:) and portal loads (>=v5)'
 );
 
 $exportCashier = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/export-cashier-history.php');

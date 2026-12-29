@@ -157,8 +157,8 @@ p16eAssert(
         && str_contains($billJs, "'tab'")
         && str_contains($billJs, 'Summer term')
         && !str_contains($billJs, "semester_type === '1st' ? '1st semester' : '2nd semester'")
-        && str_contains($billPhp, 'billing-invoicing.js?v=5'),
-    'Billing Workspace Static: billing-invoicing.js consumes URLSearchParams (tab/run_id/bulk_status), formats Summer term cleanly, and bumps ?v=5'
+        && (bool) preg_match('/billing-invoicing\.js\?v=([5-9]|\d{2,})/', $billPhp),
+    'Billing Workspace Static: billing-invoicing.js consumes URLSearchParams (tab/run_id/bulk_status), formats Summer term cleanly, and bumps (>=v5)'
 );
 
 $readyApi = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/ready-to-bill.php');

@@ -133,8 +133,8 @@ p16dAssert(
 
 p16dAssert(
     str_contains($reconPhpSrc, 'id="brExportExceptionsBtn"')
-        && str_contains($reconPhpSrc, 'bank-reconciliation-workspace.js?v=5'),
-    'Feature #4 Static: bank-reconciliation.php renders #brExportExceptionsBtn and bumps bank-reconciliation-workspace.js?v=5'
+        && (bool) preg_match('/bank-reconciliation-workspace\.js\?v=([5-9]|\d{2,})/', $reconPhpSrc),
+    'Feature #4 Static: bank-reconciliation.php renders #brExportExceptionsBtn and bumps bank-reconciliation-workspace.js (>=v5)'
 );
 
 // P1-8 & Optional Feature #4: bank-reconciliation-workspace.js

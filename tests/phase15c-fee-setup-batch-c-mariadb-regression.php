@@ -492,13 +492,16 @@ try {
         'M-6: fee-setup-tabs.css scopes sticky .fs-termbar.is-stuck card style and responsive #tbTerm min-width: 0'
     );
 
-    // Cache-busters in fee-setup.php
+    // Cache-busters in fee-setup.php (v10+, tabs v5+, catalogue v5+, schedule v7+)
+    $verAtLeast = static function (string $src, string $asset, int $min): bool {
+        return (bool) preg_match('/' . preg_quote($asset, '/') . '\?v=(\d+)/', $src, $m) && (int) $m[1] >= $min;
+    };
     p15cAssert(
-        str_contains($pagePhp, 'fee-setup-tabs.css?v=10')
-        && str_contains($pagePhp, 'fee-setup-tabs.js?v=5')
-        && str_contains($pagePhp, 'fee-setup-catalogue.js?v=5')
-        && str_contains($pagePhp, 'fee-setup-schedule.js?v=7'),
-        'Batch C UI: fee-setup.php bumps cache-busters (css v10, tabs v5, catalogue v5, schedule v7)'
+        $verAtLeast($pagePhp, 'fee-setup-tabs.css', 10)
+        && $verAtLeast($pagePhp, 'fee-setup-tabs.js', 5)
+        && $verAtLeast($pagePhp, 'fee-setup-catalogue.js', 5)
+        && $verAtLeast($pagePhp, 'fee-setup-schedule.js', 7),
+        'Batch C UI: fee-setup.php bumps cache-busters (css >=v10, tabs >=v5, catalogue >=v5, schedule >=v7)'
     );
 
     echo "\nPhase 15C (Batch C) MariaDB 11.8.8 Regression Summary: {$pass} passed, {$fail} failed.\n";

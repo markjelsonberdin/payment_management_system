@@ -236,15 +236,15 @@ try {
 
     p13cAssert(
         str_contains($mgrDash, 'id="modalStudentCredits"')
-        && str_contains($mgrDash, 'manager-student-credits.js?v=2')
+        && (bool) preg_match('/manager-student-credits\.js\?v=([2-9]|\d{2,})/', $mgrDash)
         && str_contains($deeplinkJs, '#modalStudentCredits'),
-        'Accounting Manager dashboard exposes #modalStudentCredits, loads manager-student-credits.js, and allowlists deep-link'
+        'Accounting Manager dashboard exposes #modalStudentCredits, loads manager-student-credits.js (>=v2), and allowlists deep-link'
     );
     p13cAssert(
         str_contains($offBill, 'id="officerStudentCreditsApp"')
-        && str_contains($offBill, 'officer-student-credits.js?v=2')
+        && (bool) preg_match('/officer-student-credits\.js\?v=([2-9]|\d{2,})/', $offBill)
         && str_contains($cashVoid, 'id="cashierCreditRefundsApp"')
-        && str_contains($cashVoid, 'cashier-credit-refunds.js?v=2'),
+        && (bool) preg_match('/cashier-credit-refunds\.js\?v=([2-9]|\d{2,})/', $cashVoid),
         'Officer billing and Cashier refund workspaces expose G-3 Student Credit tabs and JS controllers'
     );
     foreach (['manager-student-credits.js' => $mgrJs, 'officer-student-credits.js' => $offJs, 'cashier-credit-refunds.js' => $cashJs] as $jsName => $jsSrc) {

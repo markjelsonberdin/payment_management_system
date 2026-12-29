@@ -149,8 +149,8 @@ p16cAssert(
         && str_contains($offHtml, 'canEscalate')
         && str_contains($offHtml, 'canResolve')
         && str_contains($offHtml, 'canReject')
-        && str_contains($offHtml, 'payment-concern-workspace.js?v=5'),
-    'P1-1 Static: Officer portal exposes granular Phase 3B capability flags and bumps payment-concern-workspace.js?v=5'
+        && (bool) preg_match('/payment-concern-workspace\.js\?v=([5-9]|\d{2,})/', $offHtml),
+    'P1-1 Static: Officer portal exposes granular Phase 3B capability flags and bumps payment-concern-workspace.js (>=v5)'
 );
 
 p16cAssert(
