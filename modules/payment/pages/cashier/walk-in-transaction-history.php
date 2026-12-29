@@ -159,7 +159,7 @@ $pageTitle = 'Transactions';
 $activeModule = 'payment';
 $activePage = 'cashier/walk-in-transaction-history';
 $extraHeadCss = [
-    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
+    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9',
     BASE_URL . '/modules/payment/assets/css/cashier/cashier-transaction-history.css?v=2',
 ];
 $breadcrumbs = [['label'=>'Payment Management','url'=>BASE_URL.'/modules/payment/index.php'],['label'=>$pageTitle,'url'=>null]];
@@ -213,7 +213,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
       <div class="cashier-history-filter"><label for="historyStatus">Status</label><select class="form-select form-select-sm" id="historyStatus" name="status"><option value="">All completed</option><option value="Verified" <?= $filters['status'] === 'Verified' ? 'selected' : '' ?>>Academic verified</option><option value="Completed" <?= $filters['status'] === 'Completed' ? 'selected' : '' ?>>School sale completed</option><option value="Partially Refunded" <?= $filters['status'] === 'Partially Refunded' ? 'selected' : '' ?>>Partially Refunded</option><option value="Voided / Refunded" <?= $filters['status'] === 'Voided / Refunded' ? 'selected' : '' ?>>Voided / Refunded</option></select></div>
       <div class="cashier-history-filter"><label for="historyChannel">Payment method</label><select class="form-select form-select-sm" id="historyChannel" name="channel"><option value="">Cash only</option><option value="Cash" <?= $filters['channel'] === 'Cash' ? 'selected' : '' ?>>Cash</option></select></div>
       <div class="cashier-history-filter cashier-history-filter--page-size"><label for="historyPageSize">Rows per page</label><select class="form-select form-select-sm" id="historyPageSize" name="per_page"><?php foreach ($allowedPageSizes as $size): ?><option value="<?= $size ?>" <?= $pageSize === $size ? 'selected' : '' ?>><?= $size ?> rows</option><?php endforeach; ?></select></div>
-      <div class="cashier-history-filter cashier-history-filter--actions"><button class="btn btn-primary btn-sm"><i class="ti ti-adjustments me-1" aria-hidden="true"></i>Apply filters</button><a class="btn btn-outline-secondary btn-sm" href="walk-in-transaction-history.php">Reset</a></div>
+      <div class="cashier-history-filter cashier-history-filter--actions"><button class="btn btn-primary btn-sm"><i class="ti ti-adjustments" aria-hidden="true"></i><span>Apply filters</span></button><a class="btn btn-outline-secondary btn-sm" href="walk-in-transaction-history.php"><i class="ti ti-rotate-2" aria-hidden="true"></i><span>Reset</span></a></div>
     </div>
   </form>
 

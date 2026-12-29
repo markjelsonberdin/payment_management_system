@@ -285,7 +285,7 @@
                         + '<td>' + statusBadge(r.status) + '</td>'
                         + '<td class="text-end">'
                         + (canSubmit
-                            ? '<button type="button" class="btn btn-sm btn-primary" data-pick-closing="' + Number(r.closing_id) + '">Select to Close</button>'
+                            ? '<button type="button" class="btn btn-sm btn-primary" data-pick-closing="' + Number(r.closing_id) + '"><i class="ti ti-arrow-right-circle" aria-hidden="true"></i><span>Select to Close</span></button>'
                             : '<span class="small text-muted">Submitted</span>')
                         + '</td></tr>';
                 }).join('');
@@ -501,8 +501,8 @@
                         + (canVerify && submitted
                             ? '<div class="d-flex justify-content-end gap-1 flex-wrap">'
                               + '<input type="text" class="form-control form-control-sm" style="max-width:170px" data-ver-remarks="' + Number(r.closing_id) + '" placeholder="Verification remarks">'
-                              + '<button type="button" class="btn btn-sm btn-success" data-ver-btn="' + Number(r.closing_id) + '" data-escalate="0">Verify</button>'
-                              + '<button type="button" class="btn btn-sm btn-danger" data-ver-btn="' + Number(r.closing_id) + '" data-escalate="1">Escalate</button>'
+                              + '<button type="button" class="btn btn-sm btn-success" data-ver-btn="' + Number(r.closing_id) + '" data-escalate="0"><i class="ti ti-circle-check" aria-hidden="true"></i><span>Verify</span></button>'
+                              + '<button type="button" class="btn btn-sm btn-danger" data-ver-btn="' + Number(r.closing_id) + '" data-escalate="1"><i class="ti ti-alert-triangle" aria-hidden="true"></i><span>Escalate</span></button>'
                               + '</div>'
                             : '<span class="small text-muted">' + esc(r.verification_remarks || r.resolution_remarks || '—') + '</span>')
                         + '</td></tr>';
@@ -627,7 +627,7 @@
                         + '<td class="small">' + esc(r.verification_remarks || '—') + '</td>'
                         + '<td class="text-end" style="min-width:230px">'
                         + '<input type="text" class="form-control form-control-sm mb-2" data-mgr-res-notes="' + Number(r.closing_id) + '" placeholder="Mandatory resolution remarks…">'
-                        + '<button type="button" class="btn btn-sm btn-primary w-100" data-mgr-res-btn="' + Number(r.closing_id) + '">Resolve &amp; Log</button>'
+                        + '<button type="button" class="btn btn-sm btn-primary w-100" data-mgr-res-btn="' + Number(r.closing_id) + '"><i class="ti ti-check" aria-hidden="true"></i><span>Resolve &amp; Log</span></button>'
                         + '</td></tr>').join('')
                     + '</tbody></table></div>';
 

@@ -174,7 +174,7 @@ $cashierSafeError = PaymentSafeError::takeFlash('cashier-collection');
 $pageTitle    = $cashierView === 'school-items' ? 'School Sales Portal' : 'Payment Collection Portal';
 $activeModule = 'payment';
 $activePage   = $cashierView === 'school-items' ? 'cashier/school-sales' : 'cashier/payment-collection-portal';
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9'];
 $breadcrumbs  = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => $pageTitle, 'url' => null],
@@ -257,7 +257,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                     <div class="input-group">
                         <span class="input-group-text"><i class="ti ti-school" aria-hidden="true"></i></span>
                         <input type="text" class="form-control" id="searchStudentNumber" placeholder="Search by Student Number or Full Name..." aria-label="Search by Student Number or Full Name" autocomplete="off">
-                        <button class="btn btn-primary px-4 fw-semibold" type="button" id="btnSearchStudent">Find</button>
+                        <button class="btn btn-primary px-4 fw-semibold" type="button" id="btnSearchStudent"><i class="ti ti-search" aria-hidden="true"></i><span>Find</span></button>
                     </div>
                     <div id="studentSearchDropdown" class="list-group position-absolute w-100 shadow-sm d-none mt-1" style="z-index: 1050; max-height: 260px; overflow-y: auto;" role="listbox" aria-label="Student search suggestions"></div>
                 </div>
@@ -373,7 +373,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                 <input type="number" step="0.01" class="form-control fw-bold fs-5 mgr-tabular" name="cash_received" id="inputCashReceived" placeholder="Amount tendered">
                             </div>
                             <div class="d-flex flex-wrap gap-1 mt-1" id="quickCashTenderBar" aria-label="Quick cash received buttons">
-                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-quick-cash="exact">Exact Cash</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-quick-cash="exact"><i class="ti ti-cash" aria-hidden="true"></i><span>Exact Cash</span></button>
                                 <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-quick-cash-add="10000">+₱100</button>
                                 <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-quick-cash-add="50000">+₱500</button>
                                 <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" data-quick-cash-add="100000">+₱1,000</button>
@@ -384,13 +384,13 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                         <div class="col-12">
                             <div class="d-flex flex-wrap align-items-center gap-1" id="quickTenderBar" role="group" aria-label="Quick payment amount buttons">
                                 <span class="small text-muted fw-semibold me-1"><i class="ti ti-bolt me-1" aria-hidden="true"></i>Quick Amount:</span>
-                                <button type="button" class="btn btn-outline-success btn-sm" data-quick-tender="exact" title="Pay Full Scope Balance">Exact</button>
-                                <button type="button" class="btn btn-outline-primary btn-sm d-none" id="btnQuickEnrollmentMin" data-quick-tender="enrollment_min" title="Apply Enrollment Minimum">Enrollment Min</button>
+                                <button type="button" class="btn btn-outline-success btn-sm" data-quick-tender="exact" title="Pay Full Scope Balance"><i class="ti ti-checks" aria-hidden="true"></i><span>Exact</span></button>
+                                <button type="button" class="btn btn-outline-primary btn-sm d-none" id="btnQuickEnrollmentMin" data-quick-tender="enrollment_min" title="Apply Enrollment Minimum"><i class="ti ti-school" aria-hidden="true"></i><span>Enrollment Min</span></button>
                                 <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender-add="10000">+₱100</button>
                                 <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender-add="20000">+₱200</button>
                                 <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender-add="50000">+₱500</button>
                                 <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender-add="100000">+₱1,000</button>
-                                <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender="clear">Clear</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" data-quick-tender="clear"><i class="ti ti-eraser" aria-hidden="true"></i><span>Clear</span></button>
                             </div>
                         </div>
 
@@ -422,11 +422,13 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                             <small class="text-primary fw-semibold"><i class="ti ti-sparkles me-1" aria-hidden="true"></i>Automatically generated upon save.</small>
                         </div>
 
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted">Change / Excess Calculation</label>
-                            <div class="mgr-drawer-section py-2 px-3 mb-0 text-end">
-                                <span class="fw-bolder fs-5 mgr-tabular" id="lblChangeAmount">₱ 0.00</span>
-                                <div class="small text-muted" id="cashChangePreview">Enter cash received to auto-compute change.</div>
+                        <div class="col-12">
+                            <div class="mgr-drawer-section py-2 px-3 mb-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                    <div class="form-label fw-bold small text-muted mb-0"><i class="ti ti-coins text-primary me-1" aria-hidden="true"></i>Change / Excess Calculation</div>
+                                    <div class="small text-muted" id="cashChangePreview">Enter cash received to auto-compute change.</div>
+                                </div>
+                                <span class="fw-bolder fs-4 text-primary mgr-tabular" id="lblChangeAmount">₱ 0.00</span>
                             </div>
                         </div>
 
@@ -474,7 +476,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
       <div class="mgr-modal-footer">
         <p class="mgr-modal-footer__note mb-0"><i class="ti ti-shield-check me-1" aria-hidden="true"></i>Server-authoritative OR sequence</p>
         <div class="d-flex gap-2">
-          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Back</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm pms-btn-back" data-bs-dismiss="modal"><i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span></button>
           <button type="button" class="btn btn-success btn-sm fw-semibold" id="btnConfirmPayment"><i class="ti ti-check me-1" aria-hidden="true"></i>Confirm &amp; Process Payment</button>
         </div>
       </div>

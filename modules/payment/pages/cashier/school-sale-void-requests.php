@@ -14,7 +14,7 @@ $startCreditRefunds = strtolower(trim((string) ($_GET['tab'] ?? ''))) === 'credi
 $pageTitle = 'School Sale Void Requests';
 $activeModule = 'payment';
 $activePage = 'cashier/school-sale-void-requests';
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9'];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Cashier', 'url' => BASE_URL . '/modules/payment/pages/cashier/dashboard.php'],
@@ -141,8 +141,9 @@ renderBreadcrumbs($breadcrumbs);
                         <div class="mb-3">
                             <label for="cashCreditSearch" class="form-label small fw-semibold">Search Student with Credit</label>
                             <div class="input-group input-group-sm">
+                                <span class="input-group-text" aria-hidden="true"><i class="ti ti-search"></i></span>
                                 <input type="text" class="form-control" id="cashCreditSearch" placeholder="Student ID or name…">
-                                <button type="button" class="btn btn-outline-primary" id="btnCashCreditSearch">Search</button>
+                                <button type="button" class="btn btn-outline-primary" id="btnCashCreditSearch"><i class="ti ti-search" aria-hidden="true"></i><span>Search</span></button>
                             </div>
                             <div id="cashCreditStudentResults" class="mt-2 small" aria-live="polite"></div>
                         </div>
@@ -189,6 +190,6 @@ renderBreadcrumbs($breadcrumbs);
     </div>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
-<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-sale-void-requests.js?v=2"></script><?php endif; ?>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-credit-refunds.js?v=2"></script>
+<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-sale-void-requests.js?v=3"></script><?php endif; ?>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-credit-refunds.js?v=3"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

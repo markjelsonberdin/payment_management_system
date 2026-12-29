@@ -125,7 +125,7 @@
                     if (r.status === 'Approved') {
                         actionHtml = '<div class="d-flex flex-column gap-1">'
                             + '<input type="text" class="form-control form-control-sm js-cash-exec-ref" data-id="' + esc(r.request_id) + '" maxlength="120" placeholder="Cash voucher / slip #…">'
-                            + '<button type="button" class="btn btn-success btn-sm js-cash-exec-refund" data-id="' + esc(r.request_id) + '" data-amount="' + esc(r.amount) + '" data-student="' + esc(r.full_name) + '">Execute Cash Refund</button>'
+                            + '<button type="button" class="btn btn-success btn-sm js-cash-exec-refund" data-id="' + esc(r.request_id) + '" data-amount="' + esc(r.amount) + '" data-student="' + esc(r.full_name) + '"><i class="ti ti-cash-banknote" aria-hidden="true"></i><span>Execute Cash Refund</span></button>'
                             + '</div>';
                     } else if (r.status === 'Executed') {
                         actionHtml = '<span class="small text-success fw-semibold">Disbursed · Slip: ' + esc(r.execution_reference || 'Recorded') + '</span>';

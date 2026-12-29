@@ -17,7 +17,7 @@ $canWalkInHistory = paymentEffectivePermission($cashierRole, 'payment.walkin_his
 $pageTitle='Dashboard'; $activeModule='payment'; $activePage='cashier/dashboard';
 $loadChartJs = true;
 $extraHeadCss = [
-  BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
+  BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9',
   BASE_URL . '/modules/payment/assets/css/cashier/cashier-dashboard.css?v=3',
 ];
 $breadcrumbs=[['label'=>'Payment Management','url'=>BASE_URL.'/modules/payment/index.php'],['label'=>'Dashboard','url'=>null]];
@@ -53,31 +53,36 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php'; require_once ROOT_PATH . '
   </header>
 
   <?php if ($canCollectAcademic || $canSchoolSales || $canVoidOrRefund || $canWalkInHistory): ?>
-    <nav id="cashierQuickActions" class="d-flex flex-wrap align-items-center gap-2 mb-3" aria-label="Cashier quick actions">
-      <?php if ($canCollectAcademic): ?>
-        <a class="btn btn-sm btn-primary fw-semibold" href="<?= BASE_URL ?>/modules/payment/pages/cashier/payment-collection-portal.php">
-          <i class="ti ti-cash me-1" aria-hidden="true"></i>Collect Academic Payment
-        </a>
-      <?php endif; ?>
-      <?php if ($canSchoolSales): ?>
-        <a class="btn btn-sm btn-outline-primary fw-semibold" href="<?= BASE_URL ?>/modules/payment/pages/cashier/payment-collection-portal.php?view=school-items">
-          <i class="ti ti-shopping-bag me-1" aria-hidden="true"></i>School Sales POS
-        </a>
-        <a class="btn btn-sm btn-outline-secondary fw-semibold" href="<?= BASE_URL ?>/modules/payment/pages/cashier/payment-collection-portal.php?view=school-items#cashierSchoolSalesClosingApp">
-          <i class="ti ti-calculator me-1" aria-hidden="true"></i>Daily Cash Closing
-        </a>
-      <?php endif; ?>
-      <?php if ($canVoidOrRefund): ?>
-        <a class="btn btn-sm btn-outline-secondary fw-semibold" href="<?= BASE_URL ?>/modules/payment/pages/cashier/school-sale-void-requests.php">
-          <i class="ti ti-receipt-refund me-1" aria-hidden="true"></i>Voids &amp; Credit Refunds
-        </a>
-      <?php endif; ?>
-      <?php if ($canWalkInHistory): ?>
-        <a class="btn btn-sm btn-outline-secondary fw-semibold" href="<?= BASE_URL ?>/modules/payment/pages/cashier/walk-in-transaction-history.php">
-          <i class="ti ti-history me-1" aria-hidden="true"></i>Transaction History
-        </a>
-      <?php endif; ?>
-    </nav>
+    <section class="accounting-panel p-3 mb-4" aria-label="Cashier quick actions panel">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span class="small fw-bold text-uppercase text-muted"><i class="ti ti-bolt text-primary me-1" aria-hidden="true"></i>Quick Actions</span>
+        <nav id="cashierQuickActions" class="d-flex flex-wrap align-items-center gap-2" aria-label="Cashier quick actions">
+          <?php if ($canCollectAcademic): ?>
+            <a class="btn btn-sm btn-primary fw-semibold" href="<?= BASE_URL ?>/modules/payment/pages/cashier/payment-collection-portal.php">
+              <i class="ti ti-cash" aria-hidden="true"></i><span>Collect Academic Payment</span>
+            </a>
+          <?php endif; ?>
+          <?php if ($canSchoolSales): ?>
+            <a class="btn btn-sm btn-outline-primary fw-semibold" href="<?= BASE_URL ?>/modules/payment/pages/cashier/payment-collection-portal.php?view=school-items">
+              <i class="ti ti-shopping-bag" aria-hidden="true"></i><span>School Sales POS</span>
+            </a>
+            <a class="btn btn-sm btn-outline-secondary fw-semibold" href="<?= BASE_URL ?>/modules/payment/pages/cashier/payment-collection-portal.php?view=school-items#cashierSchoolSalesClosingApp">
+              <i class="ti ti-calculator" aria-hidden="true"></i><span>Daily Cash Closing</span>
+            </a>
+          <?php endif; ?>
+          <?php if ($canVoidOrRefund): ?>
+            <a class="btn btn-sm btn-outline-secondary fw-semibold" href="<?= BASE_URL ?>/modules/payment/pages/cashier/school-sale-void-requests.php">
+              <i class="ti ti-receipt-refund" aria-hidden="true"></i><span>Voids &amp; Credit Refunds</span>
+            </a>
+          <?php endif; ?>
+          <?php if ($canWalkInHistory): ?>
+            <a class="btn btn-sm btn-outline-secondary fw-semibold" href="<?= BASE_URL ?>/modules/payment/pages/cashier/walk-in-transaction-history.php">
+              <i class="ti ti-history" aria-hidden="true"></i><span>Transaction History</span>
+            </a>
+          <?php endif; ?>
+        </nav>
+      </div>
+    </section>
   <?php endif; ?>
 
   <div id="dashboardAlert" class="small text-muted mb-3" role="status" aria-live="polite">Preparing report…</div>
@@ -208,7 +213,7 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php'; require_once ROOT_PATH . '
         <h2 id="recentCashierTxTitle" class="mb-0"><i class="ti ti-list-details text-primary me-1" aria-hidden="true"></i>Recent Transactions</h2>
         <p class="mb-0">Same successful records used by this dashboard.</p>
       </div>
-      <a id="recentTransactionsLink" href="<?= BASE_URL ?>/modules/payment/pages/cashier/walk-in-transaction-history.php" class="btn btn-sm btn-outline-primary">View All</a>
+      <a id="recentTransactionsLink" href="<?= BASE_URL ?>/modules/payment/pages/cashier/walk-in-transaction-history.php" class="btn btn-sm btn-outline-primary"><span>View All</span><i class="ti ti-arrow-right" aria-hidden="true"></i></a>
     </div>
     <div class="table-responsive mgr-desktop-table">
       <table class="table table-hover align-middle mb-0">

@@ -110,7 +110,7 @@
         <td class="text-end mgr-tabular">${money(line.unit_price_snapshot)}</td>
         <td class="text-end fw-semibold mgr-tabular">${money(line.line_total)}</td>
         <td><input class="form-control form-control-sm" maxlength="500" data-void-reason="${Number(line.cash_sale_line_id)}" data-void-scope="desktop" placeholder="Reason required"></td>
-        <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger" data-void-request="${Number(line.cash_sale_line_id)}" data-void-scope="desktop">Request void</button></td>
+        <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger" data-void-request="${Number(line.cash_sale_line_id)}" data-void-scope="desktop"><i class="ti ti-receipt-refund" aria-hidden="true"></i><span>Request void</span></button></td>
       </tr>`).join('')}</tbody></table></div>`;
 
     const mobileHtml = `<div class="mgr-mobile-cards">${lines.map((line) => `<div class="mgr-mobile-card">
@@ -122,7 +122,7 @@
       <div class="mgr-mobile-card__meta">${esc(line.full_name)} (${esc(line.student_number)}) · Unit ${money(line.unit_price_snapshot)}</div>
       <div class="mt-2 d-flex flex-column gap-2">
         <input class="form-control form-control-sm" maxlength="500" data-void-reason="${Number(line.cash_sale_line_id)}" data-void-scope="mobile" placeholder="Mandatory void reason">
-        <button type="button" class="btn btn-sm btn-outline-danger w-100" data-void-request="${Number(line.cash_sale_line_id)}" data-void-scope="mobile">Request Void</button>
+        <button type="button" class="btn btn-sm btn-outline-danger w-100" data-void-request="${Number(line.cash_sale_line_id)}" data-void-scope="mobile"><i class="ti ti-receipt-refund" aria-hidden="true"></i><span>Request Void</span></button>
       </div>
     </div>`).join('')}</div>`;
 
@@ -153,7 +153,7 @@
         <td class="text-end fw-semibold mgr-tabular">${money(request.refund_total)}</td>
         <td class="small">${esc(request.reason)}${request.decision_note ? `<small class="d-block text-muted">Manager: ${esc(request.decision_note)}</small>` : ''}${request.refund_slip_number ? `<small class="d-block text-muted mgr-tabular">Refund slip: ${esc(request.refund_slip_number)}</small>` : ''}</td>
         <td>${statusPill(request.status)}</td>
-        <td class="text-end">${request.status === 'Approved' ? `<button type="button" class="btn btn-sm btn-danger" data-void-execute="${Number(request.request_id)}">Execute cash refund</button>` : request.status === 'Executed' ? '<small class="text-muted">Refund slip recorded</small>' : '<small class="text-muted">—</small>'}</td>
+        <td class="text-end">${request.status === 'Approved' ? `<button type="button" class="btn btn-sm btn-danger" data-void-execute="${Number(request.request_id)}"><i class="ti ti-cash-banknote" aria-hidden="true"></i><span>Execute cash refund</span></button>` : request.status === 'Executed' ? '<small class="text-muted">Refund slip recorded</small>' : '<small class="text-muted">—</small>'}</td>
       </tr>`).join('')}</tbody></table></div>`;
 
     const mobileHtml = `<div class="mgr-mobile-cards">${requests.map((request) => `<div class="mgr-mobile-card">
@@ -165,7 +165,7 @@
       <div class="mgr-mobile-card__meta">${esc(request.full_name)} (${esc(request.student_number)}) · ${esc(request.reason)}</div>
       <div class="mgr-mobile-card__row mt-2">
         <strong class="mgr-tabular">${money(request.refund_total)}</strong>
-        ${request.status === 'Approved' ? `<button type="button" class="btn btn-sm btn-danger" data-void-execute="${Number(request.request_id)}">Execute Refund</button>` : request.refund_slip_number ? `<small class="text-muted mgr-tabular">Slip: ${esc(request.refund_slip_number)}</small>` : ''}
+        ${request.status === 'Approved' ? `<button type="button" class="btn btn-sm btn-danger" data-void-execute="${Number(request.request_id)}"><i class="ti ti-cash-banknote" aria-hidden="true"></i><span>Execute Refund</span></button>` : request.refund_slip_number ? `<small class="text-muted mgr-tabular">Slip: ${esc(request.refund_slip_number)}</small>` : ''}
       </div>
     </div>`).join('')}</div>`;
 

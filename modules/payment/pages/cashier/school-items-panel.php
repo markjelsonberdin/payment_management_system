@@ -18,7 +18,7 @@
                 <div class="input-group">
                     <span class="input-group-text"><i class="ti ti-id-badge-2" aria-hidden="true"></i></span>
                     <input id="saleStudentNumber" class="form-control" placeholder="Student number" autocomplete="off">
-                    <button type="button" id="findSaleStudent" class="btn btn-primary fw-semibold">Find</button>
+                    <button type="button" id="findSaleStudent" class="btn btn-primary fw-semibold"><i class="ti ti-search" aria-hidden="true"></i><span>Find</span></button>
                 </div>
                 <div id="saleStudentInfo" class="d-none mt-3 mgr-drawer-section mb-0">
                     <strong id="saleStudentName" class="d-block"></strong>
@@ -72,13 +72,13 @@
                     </div>
                 </div>
                 <div id="saleQuickTenderBar" class="d-flex flex-wrap align-items-center gap-1 mt-2" role="group" aria-label="Quick cash tender amounts">
-                    <span class="small text-muted fw-semibold me-1">Quick Tender:</span>
-                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" data-quick-tender="exact">Exact</button>
+                    <span class="small text-muted fw-semibold me-1"><i class="ti ti-bolt me-1" aria-hidden="true"></i>Quick Tender:</span>
+                    <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" data-quick-tender="exact"><i class="ti ti-checks" aria-hidden="true"></i><span>Exact</span></button>
                     <button type="button" class="btn btn-sm btn-outline-secondary mgr-tabular" data-quick-tender="10000">+₱100</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary mgr-tabular" data-quick-tender="20000">+₱200</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary mgr-tabular" data-quick-tender="50000">+₱500</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary mgr-tabular" data-quick-tender="100000">+₱1,000</button>
-                    <button type="button" class="btn btn-sm btn-outline-danger" data-quick-tender="clear">Clear</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" data-quick-tender="clear"><i class="ti ti-eraser" aria-hidden="true"></i><span>Clear</span></button>
                 </div>
                 <div class="mt-3">
                     <label class="form-label small fw-bold text-muted" for="saleRemarks">Remarks</label>
@@ -230,7 +230,7 @@
                 <div class="row g-2 mb-3">
                     <div class="col-md-4"><label class="form-label small fw-bold text-muted mb-1" for="ssOpenDate">Business Date</label><input id="ssOpenDate" class="form-control form-control-sm" type="date" value="<?= htmlspecialchars((new DateTimeImmutable('now', new DateTimeZone('Asia/Manila')))->format('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>"></div>
                     <div class="col-md-4"><label class="form-label small fw-bold text-muted mb-1" for="ssOpenCash">Opening Cash (₱)</label><input id="ssOpenCash" class="form-control form-control-sm mgr-tabular" type="text" value="0.00"></div>
-                    <div class="col-md-4 d-flex align-items-end"><button type="button" id="ssBtnOpenShift" class="btn btn-sm btn-outline-primary w-100 fw-semibold">Open Daily Shift</button></div>
+                    <div class="col-md-4 d-flex align-items-end"><button type="button" id="ssBtnOpenShift" class="btn btn-sm btn-outline-primary w-100 fw-semibold"><i class="ti ti-lock-open" aria-hidden="true"></i><span>Open Daily Shift</span></button></div>
                 </div>
 
                 <div class="mgr-drawer-section mb-3">
@@ -261,11 +261,11 @@
                         </div>
                     </div>
 
-                    <div class="row g-2">
-                        <div class="col-md-3"><label class="form-label small fw-bold text-muted mb-1" for="ssCloseShiftId">Closing ID</label><input id="ssCloseShiftId" class="form-control form-control-sm mgr-tabular" type="number" min="1" placeholder="Select below"></div>
-                        <div class="col-md-3"><label class="form-label small fw-bold text-muted mb-1" for="ssCloseActualCash">Actual Counted (₱)</label><input id="ssCloseActualCash" class="form-control form-control-sm mgr-tabular" type="text" placeholder="0.00"></div>
-                        <div class="col-md-4"><label class="form-label small fw-bold text-muted mb-1" for="ssCloseRemarks">Remarks</label><input id="ssCloseRemarks" class="form-control form-control-sm" type="text" placeholder="Optional count notes"><div id="ssCloseRemarksHint" class="small text-warning fw-semibold mt-1 d-none">Variance detected — remarks required before closing</div></div>
-                        <div class="col-md-2 d-flex align-items-end"><button type="button" id="ssBtnSubmitClosing" class="btn btn-sm btn-primary w-100 fw-semibold">Submit</button></div>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-sm-6 col-md-3"><label class="form-label small fw-bold text-muted mb-1" for="ssCloseShiftId">Closing ID</label><input id="ssCloseShiftId" class="form-control form-control-sm mgr-tabular" type="number" min="1" placeholder="Select below"></div>
+                        <div class="col-sm-6 col-md-3"><label class="form-label small fw-bold text-muted mb-1" for="ssCloseActualCash">Actual Counted (₱)</label><input id="ssCloseActualCash" class="form-control form-control-sm mgr-tabular" type="text" placeholder="0.00"></div>
+                        <div class="col-md-6"><label class="form-label small fw-bold text-muted mb-1" for="ssCloseRemarks">Remarks</label><input id="ssCloseRemarks" class="form-control form-control-sm" type="text" placeholder="Optional count notes"><div id="ssCloseRemarksHint" class="small text-warning fw-semibold mt-1 d-none">Variance detected — remarks required before closing</div></div>
+                        <div class="col-12 d-flex justify-content-end mt-2"><button type="button" id="ssBtnSubmitClosing" class="btn btn-sm btn-primary fw-semibold px-3"><i class="ti ti-send" aria-hidden="true"></i><span>Submit Daily Closing</span></button></div>
                     </div>
 
                     <details id="ssDenomCounterWrap" class="mt-3 pt-2 border-top">
@@ -298,7 +298,7 @@
                         </div>
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 pt-2 border-top">
                             <div class="small">Counted Total: <strong id="ssDenomTotal" class="mgr-tabular text-primary">₱0.00</strong></div>
-                            <button type="button" id="ssBtnResetDenoms" class="btn btn-sm btn-outline-secondary">Reset Counts</button>
+                            <button type="button" id="ssBtnResetDenoms" class="btn btn-sm btn-outline-secondary"><i class="ti ti-rotate-2" aria-hidden="true"></i><span>Reset Counts</span></button>
                         </div>
                     </details>
                 </div>
@@ -338,29 +338,29 @@
 
                 <div class="mgr-drawer-section mb-3">
                     <div class="mgr-drawer-section__title">Report Damaged / Discrepant Stock</div>
-                    <div class="row g-2">
-                        <div class="col-4"><input id="ssDmgVariantId" class="form-control form-control-sm" type="number" min="1" placeholder="Variant ID" aria-label="Damaged variant ID"></div>
-                        <div class="col-3"><input id="ssDmgQty" class="form-control form-control-sm" type="number" min="1" placeholder="Qty" aria-label="Damaged quantity"></div>
-                        <div class="col-5"><button type="button" id="ssBtnReportDamage" class="btn btn-sm btn-outline-danger w-100 fw-semibold">Log Damage</button></div>
-                        <div class="col-12"><input id="ssDmgReason" class="form-control form-control-sm" type="text" placeholder="Documented damage/discrepancy reason" aria-label="Damage reason"></div>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-6 col-sm-4"><label class="form-label small fw-bold text-muted mb-1" for="ssDmgVariantId">Variant ID</label><input id="ssDmgVariantId" class="form-control form-control-sm" type="number" min="1" placeholder="e.g. 12" aria-label="Damaged variant ID"></div>
+                        <div class="col-6 col-sm-3"><label class="form-label small fw-bold text-muted mb-1" for="ssDmgQty">Qty</label><input id="ssDmgQty" class="form-control form-control-sm" type="number" min="1" placeholder="1" aria-label="Damaged quantity"></div>
+                        <div class="col-12 col-sm-5"><button type="button" id="ssBtnReportDamage" class="btn btn-sm btn-outline-danger w-100 fw-semibold"><i class="ti ti-alert-triangle" aria-hidden="true"></i><span>Log Damage</span></button></div>
+                        <div class="col-12"><label class="form-label small fw-bold text-muted mb-1" for="ssDmgReason">Reason</label><input id="ssDmgReason" class="form-control form-control-sm" type="text" placeholder="Documented damage/discrepancy reason" aria-label="Damage reason"></div>
                     </div>
                 </div>
 
                 <div class="mgr-drawer-section mb-0">
                     <div class="mgr-drawer-section__title">Physical Return Inspection (Post-Approved Void)</div>
-                    <div class="row g-2">
+                    <div class="row g-2 align-items-end">
                         <div class="col-12">
                             <label class="form-label small fw-bold text-muted mb-1" for="ssRetVoidPicker">Executed Void Picker (Auto-Fill)</label>
                             <select id="ssRetVoidPicker" class="form-select form-select-sm" aria-label="Select uninspected executed void">
                                 <option value="">Loading uninspected voids…</option>
                             </select>
                         </div>
-                        <div class="col-4"><input id="ssRetVoidId" class="form-control form-control-sm" type="number" min="1" placeholder="Void ID" aria-label="Void request ID"></div>
-                        <div class="col-4"><input id="ssRetVariantId" class="form-control form-control-sm" type="number" min="1" placeholder="Variant ID" aria-label="Return variant ID"></div>
-                        <div class="col-4"><input id="ssRetQty" class="form-control form-control-sm" type="number" min="1" placeholder="Qty" aria-label="Return quantity"></div>
-                        <div class="col-6"><select id="ssRetResult" class="form-select form-select-sm" aria-label="Inspection result"><option value="RESELLABLE">RESELLABLE (Restock)</option><option value="DAMAGED_NON_RESELLABLE">Damaged / Non-Resellable (No Restock)</option></select></div>
-                        <div class="col-6"><button type="button" id="ssBtnInspectReturn" class="btn btn-sm btn-outline-primary w-100 fw-semibold">Record Inspection</button></div>
-                        <div class="col-12"><input id="ssRetNotes" class="form-control form-control-sm" type="text" placeholder="Mandatory physical condition inspection notes" aria-label="Physical condition inspection notes"></div>
+                        <div class="col-4"><label class="form-label small fw-bold text-muted mb-1" for="ssRetVoidId">Void ID</label><input id="ssRetVoidId" class="form-control form-control-sm" type="number" min="1" placeholder="Void ID" aria-label="Void request ID"></div>
+                        <div class="col-4"><label class="form-label small fw-bold text-muted mb-1" for="ssRetVariantId">Variant ID</label><input id="ssRetVariantId" class="form-control form-control-sm" type="number" min="1" placeholder="Variant ID" aria-label="Return variant ID"></div>
+                        <div class="col-4"><label class="form-label small fw-bold text-muted mb-1" for="ssRetQty">Qty</label><input id="ssRetQty" class="form-control form-control-sm" type="number" min="1" placeholder="Qty" aria-label="Return quantity"></div>
+                        <div class="col-sm-6"><label class="form-label small fw-bold text-muted mb-1" for="ssRetResult">Inspection Result</label><select id="ssRetResult" class="form-select form-select-sm" aria-label="Inspection result"><option value="RESELLABLE">RESELLABLE (Restock)</option><option value="DAMAGED_NON_RESELLABLE">Damaged / Non-Resellable (No Restock)</option></select></div>
+                        <div class="col-sm-6"><button type="button" id="ssBtnInspectReturn" class="btn btn-sm btn-outline-primary w-100 fw-semibold"><i class="ti ti-clipboard-check" aria-hidden="true"></i><span>Record Inspection</span></button></div>
+                        <div class="col-12"><label class="form-label small fw-bold text-muted mb-1" for="ssRetNotes">Inspection Notes</label><input id="ssRetNotes" class="form-control form-control-sm" type="text" placeholder="Mandatory physical condition inspection notes" aria-label="Physical condition inspection notes"></div>
                     </div>
                 </div>
             </section>
@@ -369,7 +369,7 @@
 </div>
 
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=5"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=6"></script>
 <script>
 (() => {
     const moneyFmt = window.SMS2MoneyFormat;
