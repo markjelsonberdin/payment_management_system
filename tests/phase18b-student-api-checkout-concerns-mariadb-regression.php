@@ -257,7 +257,7 @@ try {
         string $successUrl,
         string $cancelUrl,
         int $qrExpirySeconds
-    ) use (&$providerShouldFail, &$capturedFactoryCalls): array {
+    ) use (&$providerShouldFail, &$capturedFactoryCalls, $pdo): array {
         $capturedFactoryCalls[] = [
             'channel' => $channel,
             'checkout_total' => $checkoutTotal,
@@ -265,6 +265,7 @@ try {
             'success_url' => $successUrl,
             'cancel_url' => $cancelUrl,
             'qr_expiry_seconds' => $qrExpirySeconds,
+            'in_transaction_during_provider_call' => $pdo->inTransaction(),
         ];
         if ($providerShouldFail) {
             throw new PayMongoProviderException('TIMEOUT', 'Simulated PayMongo outage');
@@ -367,7 +368,25 @@ try {
         'Checkout QRPh: POST /checkout returns 201 with exact fee (1500.00 + 20.37 = 1520.37), qr_image & payment_intent_id'
     );
 
-    // Verify DB persistence of payment_intent_id & payment_method_id
+    // Verify DB persistence of payment_intent_id & payment_method_id, AND zero open DB tx during PayMongo call!
+    $firstCall = $capturedFactoryCalls[0] ?? [];
+    p18bCheck(
+        ($firstCall['in_transaction_during_provider_call'] ?? true) === false,
+        'Two-Phase Checkout: DB transaction (students FOR UPDATE) is NOT held during external PayMongo call'
+    );
+
+    // Cross-student billing_id on POST /checkout -> 404 BILLING_NOT_FOUND (no 422 existence oracle)
+    $idorCheckout = $dispatch('POST', '/api/v1/me/payments/checkout', '2026-890002', [
+        'billing_id' => $billingA1,
+        'amount' => '1500.00',
+        'channel' => 'qrph',
+        'allocation_context' => 'ENROLLMENT_PRIORITY',
+    ], 'p18b-idor-chk-1');
+    p18bCheck(
+        $idorCheckout->status === 404 && ($idorCheckout->body['error'] ?? '') === 'BILLING_NOT_FOUND',
+        'Anti-IDOR Checkout: Student B requesting checkout on Student A billing_id receives 404 BILLING_NOT_FOUND'
+    );
+
     $dbPayStmt = $pdo->prepare('SELECT payment_status, payment_intent_id, payment_method_id, expires_at FROM payments WHERE payment_id = ?');
     $dbPayStmt->execute([$qrPayId]);
     $dbPayRow = $dbPayStmt->fetch(PDO::FETCH_ASSOC);
@@ -443,7 +462,7 @@ try {
         'Checkout Expiry Sweep: backdated Pending payment transitions to Expired via MARK_EXPIRED_IF_DUE on /status'
     );
 
-    // 2g. Open-redirect protection + Wallet (gcash) checkout
+    // 2g. Open-redirect protection (incl. ASCII control char injection) + Wallet (gcash) checkout
     $capturedFactoryCalls = [];
     $chkGcash = $dispatch('POST', '/api/v1/me/payments/checkout', '2026-890001', [
         'billing_id' => $billingA1,
@@ -451,7 +470,7 @@ try {
         'channel' => 'gcash',
         'allocation_context' => 'ENROLLMENT_PRIORITY',
         'success_url' => 'https://evil.example/phish',
-        'cancel_url' => 'http://evil.example/steal',
+        'cancel_url' => "https://portal.school.edu.ph/ok\r\nX-Injected: 1",
     ], 'p18b-chk-gcash-001');
     $gcashRef = (string) ($chkGcash->body['data']['checkout']['reference_number'] ?? '');
     $lastCall = $capturedFactoryCalls[count($capturedFactoryCalls) - 1] ?? [];
@@ -461,8 +480,8 @@ try {
             && str_starts_with((string) ($lastCall['success_url'] ?? ''), 'https://portal.school.edu.ph/payment/return.php?ref=')
             && !str_contains((string) ($lastCall['success_url'] ?? ''), 'evil.example')
             && str_starts_with((string) ($lastCall['cancel_url'] ?? ''), 'https://portal.school.edu.ph/payment/return.php?ref=')
-            && !str_contains((string) ($lastCall['cancel_url'] ?? ''), 'evil.example'),
-        'Anti-Open-Redirect: malicious success_url/cancel_url stripped and replaced with safe STUDENT_PORTAL_URL default'
+            && !str_contains((string) ($lastCall['cancel_url'] ?? ''), "\r"),
+        'Anti-Open-Redirect: malicious & CRLF-injected redirect URLs stripped and replaced with safe STUDENT_PORTAL_URL default'
     );
 
     // 2h. Cancel Pending GCash checkout via POST /checkout/{ref}/cancel
@@ -503,22 +522,34 @@ try {
     // Cancel maya checkout so billingA1 has no active pending attempt for OR-03 check
     $dispatch('POST', "/api/v1/me/payments/checkout/{$mayaRef}/cancel", '2026-890001', [], 'p18b-cancel-maya-1');
 
-    // 2k. Provider outage -> 502 PAYMENT_PROVIDER_UNAVAILABLE and clean DB rollback (ZERO orphan rows)
+    // 2k. Provider outage -> 502 PAYMENT_PROVIDER_UNAVAILABLE, marks Pending->Failed via MARK_INIT_FAILED (zero active Pending), allowing immediate retry!
     $providerShouldFail = true;
-    $countBeforeOutage = (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE student_id = {$studentAId}")->fetchColumn();
     $chkOutage = $dispatch('POST', '/api/v1/me/payments/checkout', '2026-890001', [
         'billing_id' => $billingA1,
         'amount' => '1000.00',
         'channel' => 'qrph',
         'allocation_context' => 'ENROLLMENT_PRIORITY',
     ], 'p18b-chk-outage-001');
-    $countAfterOutage = (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE student_id = {$studentAId}")->fetchColumn();
     $providerShouldFail = false;
+    $activePendingAfterOutage = (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE student_id = {$studentAId} AND billing_id = {$billingA1} AND payment_status = 'Pending'")->fetchColumn();
+    $failedAfterOutage = (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE student_id = {$studentAId} AND billing_id = {$billingA1} AND payment_status = 'Failed'")->fetchColumn();
+    $chkRetryAfterOutage = $dispatch('POST', '/api/v1/me/payments/checkout', '2026-890001', [
+        'billing_id' => $billingA1,
+        'amount' => '1000.00',
+        'channel' => 'qrph',
+        'allocation_context' => 'ENROLLMENT_PRIORITY',
+    ], 'p18b-chk-outage-retry-002');
+    $retryRef = (string) ($chkRetryAfterOutage->body['data']['checkout']['reference_number'] ?? '');
+    if ($retryRef !== '') {
+        $dispatch('POST', "/api/v1/me/payments/checkout/{$retryRef}/cancel", '2026-890001', [], 'p18b-cancel-retry-002');
+    }
     p18bCheck(
         $chkOutage->status === 502
             && ($chkOutage->body['error'] ?? '') === 'PAYMENT_PROVIDER_UNAVAILABLE'
-            && $countBeforeOutage === $countAfterOutage,
-        'Checkout Provider Failure: returns 502 PAYMENT_PROVIDER_UNAVAILABLE and rolls back cleanly (zero orphan rows)'
+            && $activePendingAfterOutage === 0
+            && $failedAfterOutage >= 1
+            && $chkRetryAfterOutage->status === 201,
+        'Checkout Provider Failure: returns 502, transitions Pending->Failed (zero active Pending), and allows immediate retry'
     );
 
     // 2l. OR-03 CREDIT reduces balance -> checkout for old higher amount returns 422; OR-03 DEBIT reopens Paid billing -> 201!
@@ -552,7 +583,7 @@ try {
     $validPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
     $validPngBytes = base64_decode($validPngBase64, true);
 
-    // 3a. Submit concern with valid PNG base64 receipt_attachment
+    // 3a. Submit concern with valid PNG base64 receipt_attachment AND attempted mass-assignment of internal flags
     $subConcern = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890001', [
         'concern_category' => 'Payment Not Reflected',
         'hellomoney_reference' => 'HM-P18B-001',
@@ -560,6 +591,8 @@ try {
         'claimed_payment_date' => '2026-12-20',
         'claimed_amount' => '1500.00',
         'student_remarks' => 'Paid via HelloMoney transfer but balance not yet updated.',
+        'requires_bank_verification' => false,
+        'requires_financial_action' => true,
         'receipt_attachment' => [
             'filename' => 'hellomoney-receipt.png',
             'content_base64' => $validPngBase64,
@@ -571,6 +604,9 @@ try {
     $receiptPathRow = $pdo->prepare('SELECT receipt_path, ocr_status FROM payment_concerns WHERE concern_id = ?');
     $receiptPathRow->execute([$concernId]);
     $pcRow = $receiptPathRow->fetch(PDO::FETCH_ASSOC);
+    $wfFlagsStmt = $pdo->prepare('SELECT requires_bank_verification, requires_financial_action FROM payment_concern_workflows WHERE concern_id = ?');
+    $wfFlagsStmt->execute([$concernId]);
+    $wfFlagsRow = $wfFlagsStmt->fetch(PDO::FETCH_ASSOC);
     $storedReceiptRef = (string) ($pcRow['receipt_path'] ?? '');
     $storage = new PrivateReceiptStorageService(null, $pdo);
     $readBackBytes = null;
@@ -587,7 +623,19 @@ try {
             && ($concernData['workflow_status'] ?? '') === 'Under Review'
             && str_starts_with($storedReceiptRef, PrivateReceiptStorageService::DB_PREFIX)
             && $readBackBytes === $validPngBytes,
-        'Concern Submit: POST /concerns returns 201, ocr_status=Not Scanned, auto-assigned Under Review, PNG persisted in payment_receipt_files'
+        'Concern Submit: POST /concerns returns 201, ocr_status=Not Scanned, auto-assigned Under Review, PNG persisted via PrivateReceiptStorageService'
+    );
+    p18bCheck(
+        is_array($wfFlagsRow)
+            && (int) ($wfFlagsRow['requires_bank_verification'] ?? 0) === 1
+            && (int) ($wfFlagsRow['requires_financial_action'] ?? 1) === 0,
+        'Mass-Assignment Guard: client-injected requires_bank_verification=false / requires_financial_action=true are ignored'
+    );
+    p18bCheck(
+        !array_key_exists('assigned_staff_id', $concernData)
+            && !array_key_exists('assignment_type', $concernData)
+            && !array_key_exists('related_duplicate_concern_ids', $concernData),
+        'Concern Projection: POST /concerns response omits assigned_staff_id, assignment_type & related_duplicate_concern_ids'
     );
 
     // 3b. Reject disguised HTML file as .png -> 422 UNSUPPORTED_RECEIPT_TYPE (and no orphan concern row)
@@ -628,8 +676,8 @@ try {
         'Receipt Guard: malformed base64 rejected with 422 INVALID_RECEIPT_ATTACHMENT'
     );
 
-    // 3d. Reject oversized attachment (> 10 MB) -> 422 RECEIPT_TOO_LARGE
-    $oversizedRaw = str_repeat('A', (10 * 1024 * 1024) + 16);
+    // 3d. Reject oversized attachment (> 5 MB canonical PrivateReceiptStorageService limit) -> 422 RECEIPT_TOO_LARGE
+    $oversizedRaw = str_repeat('A', (5 * 1024 * 1024) + 16);
     $tooLarge = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890001', [
         'concern_category' => 'Payment Not Reflected',
         'hellomoney_reference' => 'HM-P18B-LARGE',
@@ -644,7 +692,7 @@ try {
     unset($oversizedRaw);
     p18bCheck(
         $tooLarge->status === 422 && ($tooLarge->body['error'] ?? '') === 'RECEIPT_TOO_LARGE',
-        'Receipt Guard: attachment exceeding 10 MB rejected with 422 RECEIPT_TOO_LARGE'
+        'Receipt Guard: attachment exceeding 5 MB canonical limit rejected with 422 RECEIPT_TOO_LARGE'
     );
 
     // 3e. GET /api/v1/me/payments/concerns lists Student A's concerns with can_reply=false
@@ -734,7 +782,7 @@ try {
         'Concern Reply: POST /concerns/{id}/reply transitions Waiting for Student -> Under Review and records STUDENT_RESPONDED'
     );
 
-    // 3k. Valid PDF attachment accepted on submit (application/pdf in payment_receipt_files)
+    // 3k. Canonical PrivateReceiptStorageService parity: application/pdf rejected with 422 UNSUPPORTED_RECEIPT_TYPE
     $minimalPdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
     $pdfConcern = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890001', [
         'concern_category' => 'Bank Transfer Verification',
@@ -747,18 +795,27 @@ try {
             'content_base64' => base64_encode($minimalPdf),
         ],
     ], 'p18b-concern-pdf-1');
-    $pdfConcernId = (int) ($pdfConcern->body['data']['concern_id'] ?? 0);
-    $pdfRef = (string) $pdo->query("SELECT receipt_path FROM payment_concerns WHERE concern_id = {$pdfConcernId}")->fetchColumn();
-    $pdfFileId = str_starts_with($pdfRef, PrivateReceiptStorageService::DB_PREFIX) ? substr($pdfRef, strlen(PrivateReceiptStorageService::DB_PREFIX)) : '';
-    $pdfMimeStmt = $pdo->prepare('SELECT mime_type, byte_size FROM payment_receipt_files WHERE file_id = ?');
-    $pdfMimeStmt->execute([$pdfFileId]);
-    $pdfRow = $pdfMimeStmt->fetch(PDO::FETCH_ASSOC);
     p18bCheck(
-        $pdfConcern->status === 201
-            && is_array($pdfRow)
-            && ($pdfRow['mime_type'] ?? '') === 'application/pdf'
-            && (int) ($pdfRow['byte_size'] ?? 0) === strlen($minimalPdf),
-        'Receipt PDF Support: valid application/pdf base64 attachment stored securely in payment_receipt_files'
+        $pdfConcern->status === 422 && ($pdfConcern->body['error'] ?? '') === 'UNSUPPORTED_RECEIPT_TYPE',
+        'Receipt Parity Guard: application/pdf rejected with 422 UNSUPPORTED_RECEIPT_TYPE (image-only PrivateReceiptStorageService policy)'
+    );
+
+    // 3l. Cross-student duplicate HelloMoney ref: flagged as duplicate, but NEVER leaks Student A's concern_id or staff ID!
+    $dupConcernB = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890002', [
+        'concern_category' => 'Payment Not Reflected',
+        'hellomoney_reference' => 'HM-P18B-001',
+        'claimed_payment_date' => '2026-12-20',
+        'claimed_amount' => '1500.00',
+        'student_remarks' => 'Student B submitting same HelloMoney reference.',
+    ], 'p18b-concern-dup-b');
+    $dupDataB = $dupConcernB->body['data'] ?? [];
+    p18bCheck(
+        $dupConcernB->status === 201
+            && ($dupDataB['is_duplicate_flagged'] ?? false) === true
+            && !array_key_exists('related_duplicate_concern_ids', $dupDataB)
+            && !array_key_exists('assigned_staff_id', $dupDataB)
+            && !array_key_exists('assignment_type', $dupDataB),
+        'Anti-Leak Duplicate Concern: Student B duplicate ref sets is_duplicate_flagged=true without leaking Student A concern_id or assigned_staff_id'
     );
 } finally {
     if ($origPortalUrl === false) {

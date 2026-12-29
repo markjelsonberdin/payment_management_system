@@ -80,6 +80,37 @@ final class PrivateReceiptStorageService
         return self::PREFIX . $name;
     }
 
+    /**
+     * Validates raw image bytes using the canonical storage policy (<= MAX_BYTES, JPEG/PNG/WebP,
+     * valid image geometry and decode) and persists exclusively in the database receipt store.
+     */
+    public function storeBytes(string $bytes): string
+    {
+        $size = strlen($bytes);
+        if ($size < 1 || $size > self::MAX_BYTES) {
+            throw new ReceiptStorageException('RECEIPT_SIZE_INVALID');
+        }
+
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+        if (!is_string($mime) || !isset(self::MIME_EXTENSIONS[$mime])) {
+            throw new ReceiptStorageException('RECEIPT_TYPE_INVALID');
+        }
+
+        $imageInfo = @getimagesizefromstring($bytes);
+        if ($imageInfo === false || ($imageInfo['mime'] ?? '') !== $mime || ($imageInfo[0] ?? 0) < 1 || ($imageInfo[1] ?? 0) < 1) {
+            throw new ReceiptStorageException('RECEIPT_IMAGE_INVALID');
+        }
+        if (function_exists('imagecreatefromstring') && @imagecreatefromstring($bytes) === false) {
+            throw new ReceiptStorageException('RECEIPT_IMAGE_INVALID');
+        }
+
+        if ($this->pdo === null) {
+            throw new ReceiptStorageException('PRIVATE_RECEIPT_STORAGE_UNAVAILABLE');
+        }
+
+        return $this->saveToDatabase($bytes, $mime);
+    }
+
     /** @return array{bytes:string,mime:string,extension:string,modified:int,legacy:bool} */
     public function read(string $reference): array
     {
