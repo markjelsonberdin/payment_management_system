@@ -292,7 +292,8 @@ try {
                         PaymentMoney::formatPeso((string) $data['amount']),
                         trim((string) ($data['target_fee_name'] ?? '')) ?: 'your billing assessment',
                         (string) ($data['reference_number'] ?? ('Credit #' . $reqId))
-                    )
+                    ),
+                    $reqId
                 );
             }
         } catch (Throwable $notifyErr) {
@@ -341,7 +342,8 @@ try {
                         'Your Student Credit cash refund of %s has been released. Disbursement reference: %s.',
                         PaymentMoney::formatPeso((string) $data['amount']),
                         $execRef !== '' ? $execRef : ('Refund #' . $reqId)
-                    )
+                    ),
+                    $reqId
                 );
             }
         } catch (Throwable $notifyErr) {

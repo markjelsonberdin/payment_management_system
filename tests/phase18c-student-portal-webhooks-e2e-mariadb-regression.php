@@ -6,7 +6,8 @@ declare(strict_types=1);
  * 1. Signed Student Portal Webhooks (`StudentPortalWebhookService`) 1:1 parity with `khnny/sms2-student-portal/webhook.php`
  * 2. Automatic New & Mid-Term Billing Notifications (`StudentBillingNotifier`) across all 3 channels:
  *    Portal Bell (`payment_notifications`), Signed Webhook (`payment.billing_posted`), and Email (`smsSendMail`)
- *    + Bulk threshold (>20 students) enqueuing into `service_event_outbox` drained by `OutboxDispatcher`
+ *    + Bulk threshold (>3 students, MAX_SYNC_BULK_STUDENTS) enqueuing into `service_event_outbox` drained by `OutboxDispatcher`
+ *    + Sync channel short-circuit & Outbox retry-on-failure with deterministic event UUIDs
  * 3. `PaymentNotificationService` webhooks for `payment.verified`, `payment.concern_updated`, `payment.credit_updated`
  * 4. Cross-Portal Full Phase 1 E2E Smoke across `/api/v1/me/payments/*` (Term + Initial + Mid-Term + OR-03 + Verified + OR-04 + Concern)
  * 5. Static guardrails: zero `(float)`/`floatval()`, zero real secrets in `.env.example`/`api/v1/README.md`, required docs/config keys
@@ -114,6 +115,14 @@ p18cCheck(
     'Static API Docs: api/v1/README.md documents all 11 /me/payments/* routes, image-only 5 MB receipts, idempotent_replay note, SMTP config & hash_equals webhook snippet'
 );
 
+p18cCheck(
+    str_contains($apiReadme, 'PMS-HMAC-v1\nMETHOD\nPATH_WITH_QUERY\nTIMESTAMP\nSHA256(RAW_BODY)\nIDEMPOTENCY_KEY\nSTUDENT_REF')
+        && str_contains($apiReadme, 'v1=')
+        && !str_contains($apiReadme, 'CORRELATION_ID\nIDEMPOTENCY_KEY')
+        && str_contains($apiReadme, "hash_hmac('sha256'"),
+    'Static API Docs (Critical #1): api/v1/README.md documents exact 7-line PMS-HMAC-v1 canonical string, v1= prefix & PHP signing snippet'
+);
+
 $readyApiSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/api/accounting/ready-to-bill.php');
 p18cCheck(
     str_contains($readyApiSrc, "(\$act === 'process' || (\$act === 'approve' && !empty(\$input['auto_post'])))")
@@ -210,8 +219,15 @@ p18cCheck(
     'Webhook Offline-Safe: unconfigured URL/secret cleanly no-ops with zero transport calls'
 );
 
-// Non-http/https URLs must be rejected by StudentPortalWebhookService::isConfigured()
-$badSchemeUrls = ['javascript:alert(1)', 'ftp://student.example/webhook.php', 'file:///etc/passwd', 'data:text/plain,hello'];
+// Non-http/https URLs AND plaintext http:// on non-localhost hosts must be rejected by StudentPortalWebhookService::isConfigured()
+$badSchemeUrls = [
+    'javascript:alert(1)',
+    'ftp://student.example/webhook.php',
+    'file:///etc/passwd',
+    'data:text/plain,hello',
+    'http://student.bestlinksms2portal.com/webhook.php',
+    'http://localhost.evil.example/webhook.php',
+];
 $allBadSchemesRejected = true;
 foreach ($badSchemeUrls as $badUrl) {
     $badWh = new StudentPortalWebhookService($badUrl, $webhookSecret, static function () use (&$skipCalls): array {
@@ -222,13 +238,44 @@ foreach ($badSchemeUrls as $badUrl) {
         $allBadSchemesRejected = false;
     }
     $badRes = $badWh->sendEvent('payment.verified', ['S202600001'], 'Bad scheme test');
-    if (($badRes['skipped'] ?? false) !== true || ($badRes['reason'] ?? '') !== 'not_configured') {
+    if (($badRes['skipped'] ?? false) !== true || ($badRes['attempted'] ?? true) !== false || ($badRes['reason'] ?? '') !== 'not_configured') {
         $allBadSchemesRejected = false;
     }
 }
+$allowedLocalHttp = [
+    'http://localhost:8080/webhook.php',
+    'http://127.0.0.1:8080/webhook.php',
+    'http://[::1]:8080/webhook.php',
+    'https://student.bestlinksms2portal.com/webhook.php',
+];
+$allAllowedUrlsAccepted = true;
+foreach ($allowedLocalHttp as $okUrl) {
+    $okWh = new StudentPortalWebhookService($okUrl, $webhookSecret, $mockTransport);
+    if ($okWh->isConfigured() !== true) {
+        $allAllowedUrlsAccepted = false;
+    }
+}
 p18cCheck(
-    $allBadSchemesRejected && $skipCalls === 0,
-    'Webhook URL Scheme Guard: non-http/https URLs (javascript:, ftp:, file:, data:) are rejected with zero transport calls'
+    $allBadSchemesRejected && $allAllowedUrlsAccepted && $skipCalls === 0,
+    'Webhook URL Policy (Important #7): rejects non-HTTPS remote URLs & unsafe schemes, allows HTTPS and localhost/127.0.0.1/[::1] HTTP'
+);
+
+// Deterministic UUID helper & custom eventId propagation on sendEvent()/emit()
+$detUuid1 = StudentPortalWebhookService::deterministicUuid('p18c-seed-1');
+$detUuid2 = StudentPortalWebhookService::deterministicUuid('p18c-seed-1');
+$detUuid3 = StudentPortalWebhookService::deterministicUuid('p18c-seed-2');
+$capturedWebhooks = [];
+$emitRes = $webhookSvc->emit('payment.verified', ['S202600001'], 'Deterministic ID check', ['payment_id' => 77], $detUuid1);
+$emittedJson = isset($capturedWebhooks[0]) ? json_decode($capturedWebhooks[0]['body'], true) : null;
+p18cCheck(
+    $detUuid1 === $detUuid2
+        && $detUuid1 !== $detUuid3
+        && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $detUuid1) === 1
+        && ($emitRes['sent'] ?? false) === true
+        && ($emitRes['attempted'] ?? false) === true
+        && ($emitRes['event_id'] ?? '') === $detUuid1
+        && ($emittedJson['id'] ?? '') === $detUuid1,
+    'Webhook Deterministic Event ID (Important #3): deterministicUuid() & emit() preserve exact deterministic UUID across retries'
 );
 
 // Failing transport (HTTP 500 AND thrown exception) is strictly non-fatal
@@ -482,10 +529,15 @@ try {
     );
 
     // ========================================================================
-    // SCENARIO C: Bulk Threshold (>20 students) -> Immediate Bell + Outbox Async Drain
+    // SCENARIO C: Bulk Threshold (MAX_SYNC_BULK_STUDENTS = 3) + Sync Short-Circuit + Outbox Async Drain
     // ========================================================================
+    p18cCheck(
+        StudentBillingNotifier::MAX_SYNC_BULK_STUDENTS === 3,
+        'Bulk Threshold Constant (Important #4): StudentBillingNotifier::MAX_SYNC_BULK_STUDENTS === 3'
+    );
+
     $bulkEntries = [];
-    for ($i = 1; $i <= 22; $i++) {
+    for ($i = 1; $i <= 5; $i++) {
         $uid = 984000 + $i;
         $snum = sprintf('S20269%04d', $i);
         $pdo->prepare("INSERT INTO students (user_id, student_number, full_name, course, year_level, status) VALUES (?, ?, ?, 'BSIT', '1', 'Enrolled')")
@@ -514,33 +566,146 @@ try {
         ];
     }
 
+    // C1. Default limit (3) spills over 5 students cleanly to async_outbox
     $whBeforeBulk = count($capturedWebhooks);
     $emBeforeBulk = count($capturedEmails);
-    $bulkRes = $billingNotifier->notifyBulkBilledStudents($bulkEntries, 701, '2026-2027 1st', 20);
-    $bulkBellCount = (int) $pdo->query("SELECT COUNT(*) FROM payment_notifications WHERE recipient_user_id BETWEEN 984001 AND 984022")->fetchColumn();
+    $bulkRes = $billingNotifier->notifyBulkBilledStudents($bulkEntries, 701, '2026-2027 1st');
+    $bulkBellCount = (int) $pdo->query("SELECT COUNT(*) FROM payment_notifications WHERE recipient_user_id BETWEEN 984001 AND 984005")->fetchColumn();
     $outboxPendingCount = (int) $pdo->query("SELECT COUNT(*) FROM service_event_outbox WHERE event_type = 'billing.notification_requested' AND status = 'Pending'")->fetchColumn();
 
     p18cCheck(
         ($bulkRes['mode'] ?? '') === 'async_outbox'
-            && $bulkBellCount === 22
-            && $outboxPendingCount === 22
+            && $bulkBellCount === 5
+            && $outboxPendingCount === 5
             && count($capturedWebhooks) === $whBeforeBulk
             && count($capturedEmails) === $emBeforeBulk,
-        'Bulk Threshold (>20): writes 22 immediate bells, enqueues 22 service_event_outbox rows & defers webhook/email synchronously'
+        'Bulk Threshold (>3): writes 5 immediate bells, enqueues 5 service_event_outbox rows & defers webhook/email synchronously'
     );
 
-    // Drain via OutboxDispatcher with injected webhook & notifier -> all 22 webhooks + emails delivered!
+    // Drain all 5 queued events via OutboxDispatcher with healthy webhook & notifier -> all 5 delivered!
+    $manilaNow = new DateTimeImmutable('now', new DateTimeZone('Asia/Manila'));
     $outboxDispatcher = new OutboxDispatcher($pdo, $webhookSvc, $billingNotifier);
-    $drainRes = $outboxDispatcher->dispatchOnce('p18c-worker-1', 50, null, ServiceEventOutbox::EVENT_BILLING_NOTIFICATION);
+    $drainRes = $outboxDispatcher->dispatchOnce('p18c-worker-1', 50, null, ServiceEventOutbox::EVENT_BILLING_NOTIFICATION, $manilaNow->modify('+10 seconds')->format('Y-m-d H:i:s'));
     $outboxDeliveredCount = (int) $pdo->query("SELECT COUNT(*) FROM service_event_outbox WHERE event_type = 'billing.notification_requested' AND status = 'Delivered'")->fetchColumn();
     p18cCheck(
-        ($drainRes['processed'] ?? 0) === 22
-            && ($drainRes['delivered'] ?? 0) === 22
+        ($drainRes['processed'] ?? 0) === 5
+            && ($drainRes['delivered'] ?? 0) === 5
             && ($drainRes['failed'] ?? -1) === 0
-            && $outboxDeliveredCount === 22
-            && (count($capturedWebhooks) - $whBeforeBulk) === 22
-            && (count($capturedEmails) - $emBeforeBulk) === 22,
-        'OutboxDispatcher Drain: delivers all 22 queued payment.billing_posted webhooks & emails asynchronously'
+            && $outboxDeliveredCount === 5
+            && (count($capturedWebhooks) - $whBeforeBulk) === 5
+            && (count($capturedEmails) - $emBeforeBulk) === 5,
+        'OutboxDispatcher Drain: delivers all 5 queued payment.billing_posted webhooks & emails asynchronously'
+    );
+
+    // C2. OutboxDispatcher retry-on-failure (Important #3): failed webhook marks Failed (not Delivered), retry succeeds with SAME deterministic event_uuid!
+    $flakyAttempts = 0;
+    $flakyWebhookIds = [];
+    $flakyWhSvc = new StudentPortalWebhookService(
+        $webhookUrl,
+        $webhookSecret,
+        static function (string $url, array $headers, string $body) use (&$flakyAttempts, &$flakyWebhookIds): array {
+            $flakyAttempts++;
+            $decoded = json_decode($body, true);
+            $flakyWebhookIds[] = (string) ($decoded['id'] ?? '');
+            if ($flakyAttempts === 1) {
+                return ['status' => 503, 'body' => 'Service Unavailable', 'error' => 'Simulated 503'];
+            }
+            return ['status' => 200, 'body' => '{"ok":true}', 'error' => null];
+        },
+        static fn(): int => $fixedNow
+    );
+    $flakyNotifier = new StudentBillingNotifier($pdo, $flakyWhSvc, $corePdo, $mailSender);
+    $flakyDispatcher = new OutboxDispatcher($pdo, $flakyWhSvc, $flakyNotifier);
+    $flakyPub = (new ServiceEventOutbox($pdo))->publish(
+        ServiceEventOutbox::SERVICE_BILLING,
+        ServiceEventOutbox::EVENT_BILLING_NOTIFICATION,
+        'p18c-flaky-outbox-1',
+        'billing',
+        (string) $billingId,
+        [
+            'student_id' => $studentId,
+            'student_number' => 'S202600001',
+            'billing_id' => $billingId,
+            'term_label' => '2026-2027 1st',
+            'added_amount' => '150.00',
+            'remaining_balance' => '3250.00',
+            'event_key' => 'p18c-flaky-outbox-1',
+        ]
+    );
+    $flakyEventId = (int) $flakyPub['event_id'];
+    $flakyEventUuid = (string) $flakyPub['event_uuid'];
+
+    $failDrain = $flakyDispatcher->dispatchOnce('p18c-worker-flaky', 5, null, ServiceEventOutbox::EVENT_BILLING_NOTIFICATION, $manilaNow->modify('+30 seconds')->format('Y-m-d H:i:s'));
+    $statusAfterFail = (string) $pdo->query("SELECT status FROM service_event_outbox WHERE event_id = {$flakyEventId}")->fetchColumn();
+    // Advance clock past 30s backoff so the failed event is claimed again
+    $retryDrain = $flakyDispatcher->dispatchOnce('p18c-worker-flaky', 5, null, ServiceEventOutbox::EVENT_BILLING_NOTIFICATION, $manilaNow->modify('+180 seconds')->format('Y-m-d H:i:s'));
+    $statusAfterRetry = (string) $pdo->query("SELECT status FROM service_event_outbox WHERE event_id = {$flakyEventId}")->fetchColumn();
+    p18cCheck(
+        ($failDrain['failed'] ?? 0) === 1
+            && ($failDrain['delivered'] ?? -1) === 0
+            && $statusAfterFail === 'Failed'
+            && ($retryDrain['delivered'] ?? 0) === 1
+            && $statusAfterRetry === 'Delivered'
+            && count($flakyWebhookIds) === 2
+            && $flakyWebhookIds[0] === $flakyEventUuid
+            && $flakyWebhookIds[1] === $flakyEventUuid,
+        'OutboxDispatcher Retry + Deterministic ID (Important #3): failed webhook marks Failed, retry succeeds with IDENTICAL event_uuid'
+    );
+
+    // C2b. When webhook & email are both unconfigured (attempted === false), OutboxDispatcher marks Delivered cleanly
+    $noopWhSvc = new StudentPortalWebhookService('', '');
+    $noopBillingNotifier = new StudentBillingNotifier($pdo, $noopWhSvc, null, null);
+    $noopOutboxDisp = new OutboxDispatcher($pdo, $noopWhSvc, $noopBillingNotifier);
+    $noopPub = (new ServiceEventOutbox($pdo))->publish(
+        ServiceEventOutbox::SERVICE_BILLING,
+        ServiceEventOutbox::EVENT_BILLING_NOTIFICATION,
+        'p18c-noop-outbox-1',
+        'billing',
+        (string) $billingId,
+        [
+            'student_id' => $studentId,
+            'student_number' => 'S202600001',
+            'billing_id' => $billingId,
+            'term_label' => '2026-2027 1st',
+            'added_amount' => '100.00',
+            'remaining_balance' => '3250.00',
+            'event_key' => 'p18c-noop-outbox-1',
+        ]
+    );
+    $noopDrain = $noopOutboxDisp->dispatchOnce('p18c-worker-noop', 5, null, ServiceEventOutbox::EVENT_BILLING_NOTIFICATION, $manilaNow->modify('+240 seconds')->format('Y-m-d H:i:s'));
+    $noopStatus = (string) $pdo->query('SELECT status FROM service_event_outbox WHERE event_id = ' . (int) $noopPub['event_id'])->fetchColumn();
+    p18cCheck(
+        ($noopDrain['delivered'] ?? 0) === 1 && ($noopDrain['failed'] ?? -1) === 0 && $noopStatus === 'Delivered',
+        'OutboxDispatcher Skipped Channels (Important #3): unconfigured webhook & email (attempted=false) mark Delivered cleanly'
+    );
+
+    // C3. Sync run (<=3 students) short-circuits failing webhook & email channels after first failure while still writing all 3 Bell rows!
+    $scWhCalls = 0;
+    $scEmCalls = 0;
+    $scFailWh = new StudentPortalWebhookService(
+        $webhookUrl,
+        $webhookSecret,
+        static function () use (&$scWhCalls): array {
+            $scWhCalls++;
+            return ['status' => 502, 'body' => 'Bad Gateway', 'error' => 'Connection timed out'];
+        },
+        static fn(): int => $fixedNow
+    );
+    $scFailMail = static function () use (&$scEmCalls): array {
+        $scEmCalls++;
+        return ['ok' => false, 'error' => 'SMTP connection timed out'];
+    };
+    $scNotifier = new StudentBillingNotifier($pdo, $scFailWh, $corePdo, $scFailMail);
+    $scEntries = array_slice($bulkEntries, 0, 3);
+    $scRes = $scNotifier->notifyBulkBilledStudents($scEntries, 709, '2026-2027 1st');
+    $scBellCount = (int) $pdo->query("SELECT COUNT(*) FROM payment_notifications WHERE event_key LIKE 'ready-run:709:student:%'")->fetchColumn();
+    p18cCheck(
+        ($scRes['mode'] ?? '') === 'sync'
+            && ($scRes['bell_written'] ?? 0) === 3
+            && $scBellCount === 3
+            && $scWhCalls === 1
+            && $scEmCalls === 1,
+        'Sync Channel Short-Circuit (Important #4): 3-student sync run writes all 3 Bell rows but short-circuits failing webhook (1 call) & email (1 call)'
     );
 
     // ========================================================================
@@ -568,12 +733,14 @@ try {
         'PaymentNotificationService Webhooks: fires payment.verified, payment.concern_updated & payment.credit_updated + writes bells'
     );
 
-    // Replay of notifyVerifiedPayment() for same paymentId must NOT send duplicate payment.verified webhook
+    // Replay of notifyVerifiedPayment(), notifyStudentConcernUpdate(), and notifyStudentCreditUpdate() for linked student must NOT send duplicate webhooks
     $whCountBeforeDupPay = count($capturedWebhooks);
     $notifSvc->notifyVerifiedPayment($studentId, 9001, '1200.00', 'QRPh', 'PAY-P18C-9001');
+    $notifSvc->notifyStudentConcernUpdate($studentId, 501, 'Waiting for Student', 'Please upload a clearer HelloMoney receipt.');
+    $notifSvc->notifyStudentCreditUpdate($studentId, 'CREDIT_APPLICATION', '300.00', 'PHP 300.00 Student Credit was applied to your billing.');
     p18cCheck(
         count($capturedWebhooks) === $whCountBeforeDupPay,
-        'PaymentNotificationService Idempotency: duplicate notifyVerifiedPayment() replay skips duplicate payment.verified webhook'
+        'PaymentNotificationService Idempotency (Important #5): duplicate verified/concern/credit replays skip duplicate webhooks when Bell rowCount()===0'
     );
 
     // ========================================================================
@@ -625,16 +792,32 @@ try {
         'Unlinked user_id=0 Outbox: OutboxDispatcher skips Bell gracefully, delivers payment.billing_posted webhook & never dead-letters'
     );
 
-    // 1b. PaymentNotificationService::notifyVerifiedPayment() with user_id = 0 skips Bell & still fires payment.verified webhook
+    // 1b. PaymentNotificationService with user_id = 0 skips Bell & emits deterministic webhook IDs across replays (Important #5)
     $capturedWebhooks = [];
     $notifSvc->notifyVerifiedPayment($unlinkedSid, 9002, '1500.00', 'QRPh', 'PAY-P18C-UNLINKED-9002');
+    $notifSvc->notifyVerifiedPayment($unlinkedSid, 9002, '1500.00', 'QRPh', 'PAY-P18C-UNLINKED-9002');
+    $notifSvc->notifyStudentConcernUpdate($unlinkedSid, 502, 'Resolved', 'Resolved unlinked concern.');
+    $notifSvc->notifyStudentConcernUpdate($unlinkedSid, 502, 'Resolved', 'Resolved unlinked concern.');
+    $notifSvc->notifyStudentCreditUpdate($unlinkedSid, 'CREDIT_REFUND', '200.00', 'Refunded PHP 200.00.', 88);
+    $notifSvc->notifyStudentCreditUpdate($unlinkedSid, 'CREDIT_REFUND', '200.00', 'Refunded PHP 200.00.', 88);
     $unlinkedPayWh = isset($capturedWebhooks[0]) ? json_decode($capturedWebhooks[0]['body'], true) : null;
+    $unlinkedPayWh2 = isset($capturedWebhooks[1]) ? json_decode($capturedWebhooks[1]['body'], true) : null;
+    $unlinkedConcWh1 = isset($capturedWebhooks[2]) ? json_decode($capturedWebhooks[2]['body'], true) : null;
+    $unlinkedConcWh2 = isset($capturedWebhooks[3]) ? json_decode($capturedWebhooks[3]['body'], true) : null;
+    $unlinkedCredWh1 = isset($capturedWebhooks[4]) ? json_decode($capturedWebhooks[4]['body'], true) : null;
+    $unlinkedCredWh2 = isset($capturedWebhooks[5]) ? json_decode($capturedWebhooks[5]['body'], true) : null;
     p18cCheck(
         is_array($unlinkedPayWh)
             && ($unlinkedPayWh['type'] ?? '') === 'payment.verified'
             && ($unlinkedPayWh['subjects']['student_ids'] ?? null) === ['S2026UNLINKED']
-            && ($unlinkedPayWh['data']['payment_id'] ?? 0) === 9002,
-        'Unlinked user_id=0 Verified Payment: skips Bell gracefully & still dispatches signed payment.verified webhook'
+            && ($unlinkedPayWh['data']['payment_id'] ?? 0) === 9002
+            && ($unlinkedPayWh['id'] ?? '') !== ''
+            && ($unlinkedPayWh['id'] ?? '') === ($unlinkedPayWh2['id'] ?? '')
+            && ($unlinkedConcWh1['id'] ?? '') !== ''
+            && ($unlinkedConcWh1['id'] ?? '') === ($unlinkedConcWh2['id'] ?? '')
+            && ($unlinkedCredWh1['id'] ?? '') !== ''
+            && ($unlinkedCredWh1['id'] ?? '') === ($unlinkedCredWh2['id'] ?? ''),
+        'Unlinked user_id=0 Deterministic Webhook IDs (Important #5): replays emit identical deterministic UUIDs for payment.verified, payment.concern_updated & payment.credit_updated'
     );
 
     // 2. Ready-to-Bill auto_post POSTED run -> StudentBillingNotifier::notifyReadyBillingRun() dispatches Bell + Webhook + Email

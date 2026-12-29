@@ -12,7 +12,7 @@ declare(strict_types=1);
  * - Full Phase 3B Payment Concern API:
  *   - GET  /api/v1/me/payments/concerns (student-scoped list with can_reply, ocr_status, updated_at)
  *   - GET  /api/v1/me/payments/concerns/{id} (detail, latest_officer_request, safe receipt metadata, student-safe timeline, 404 anti-IDOR)
- *   - POST /api/v1/me/payments/concerns (Phase 3B submit + base64 PNG/PDF receipt stored in payment_receipt_files, magic-byte & 10MB guards, Manual Scan Only)
+ *   - POST /api/v1/me/payments/concerns (Phase 3B submit + base64 image-only JPEG/PNG/WebP receipt stored in payment_receipt_files, magic-byte & 5MB guards, Manual Scan Only)
  *   - POST /api/v1/me/payments/concerns/{id}/reply (Waiting for Student reply + optional replacement receipt, 409 invalid state, 404 anti-IDOR)
  * - Zero-float & security header static guardrails
  *
@@ -76,6 +76,17 @@ $routerSrc = (string) file_get_contents(ROOT_PATH . '/modules/payment/includes/g
 p18bCheck(
     str_contains($routerSrc, 'catch (StudentCreditException') && str_contains($routerSrc, "'Cache-Control' => 'no-store'"),
     'Static Router: StranglerGatewayRouter catches StudentCreditException and sets Cache-Control: no-store on errors'
+);
+
+$ctrlSrc = (string) file_get_contents(ROOT_PATH . '/api/v1/controllers/StudentPortalRestController.php');
+$cancelPos = strpos($ctrlSrc, 'function cancelPaymentIntent');
+$cancelBody = $cancelPos !== false ? substr($ctrlSrc, $cancelPos, 1800) : '';
+$txPos = strpos($cancelBody, 'beginTransaction()');
+$forUpdatePos = strpos($cancelBody, 'FOR UPDATE');
+$verPos = strpos($cancelBody, 'PAYMENT_ALREADY_VERIFIED');
+p18bCheck(
+    $txPos !== false && $forUpdatePos !== false && $verPos !== false && $txPos < $forUpdatePos && $forUpdatePos < $verPos,
+    'Static TOCTOU Guard: cancelPaymentIntent() locks payment row with FOR UPDATE inside beginTransaction() before Verified check'
 );
 
 // ============================================================================
@@ -417,6 +428,52 @@ try {
         'Checkout Idempotency: replay with same Idempotency-Key returns 200 idempotent_replay=true with ZERO duplicate rows'
     );
 
+    // 2b-conflict. Reusing same Idempotency-Key with mismatched amount/channel/billing_id/allocation_context -> 409 IDEMPOTENCY_CONFLICT
+    $chkConflictAmt = $dispatch('POST', '/api/v1/me/payments/checkout', '2026-890001', [
+        'billing_id' => $billingA1,
+        'amount' => '1400.00',
+        'channel' => 'QRPh',
+        'allocation_context' => 'ENROLLMENT_PRIORITY',
+    ], 'p18b-chk-001');
+    $chkConflictChan = $dispatch('POST', '/api/v1/me/payments/checkout', '2026-890001', [
+        'billing_id' => $billingA1,
+        'amount' => '1500.00',
+        'channel' => 'gcash',
+        'allocation_context' => 'ENROLLMENT_PRIORITY',
+    ], 'p18b-chk-001');
+    $chkConflictCtx = $dispatch('POST', '/api/v1/me/payments/checkout', '2026-890001', [
+        'billing_id' => $billingA1,
+        'amount' => '1500.00',
+        'channel' => 'QRPh',
+        'allocation_context' => 'SPECIFIC_ITEM',
+        'billing_item_id' => $itemA1,
+    ], 'p18b-chk-001');
+    $chkConflictBilling = $dispatch('POST', '/api/v1/me/payments/checkout', '2026-890001', [
+        'billing_id' => $billingA2Paid,
+        'amount' => '1500.00',
+        'channel' => 'QRPh',
+        'allocation_context' => 'ENROLLMENT_PRIORITY',
+    ], 'p18b-chk-001');
+    p18bCheck(
+        $chkConflictAmt->status === 409 && ($chkConflictAmt->body['error'] ?? '') === 'IDEMPOTENCY_CONFLICT'
+            && $chkConflictChan->status === 409 && ($chkConflictChan->body['error'] ?? '') === 'IDEMPOTENCY_CONFLICT'
+            && $chkConflictCtx->status === 409 && ($chkConflictCtx->body['error'] ?? '') === 'IDEMPOTENCY_CONFLICT'
+            && $chkConflictBilling->status === 409 && ($chkConflictBilling->body['error'] ?? '') === 'IDEMPOTENCY_CONFLICT',
+        'Checkout Idempotency Conflict: reusing Idempotency-Key with different amount, channel, allocation_context, or billing_id returns 409 IDEMPOTENCY_CONFLICT'
+    );
+
+    // 2b-scalar. Non-scalar array inputs on POST /checkout return 422 cleanly without PHP warnings
+    $chkArrayInput = $dispatch('POST', '/api/v1/me/payments/checkout', '2026-890001', [
+        'billing_id' => [$billingA1],
+        'amount' => ['1500.00'],
+        'channel' => ['qrph'],
+        'allocation_context' => ['ENROLLMENT_PRIORITY'],
+    ], 'p18b-chk-array-guard');
+    p18bCheck(
+        $chkArrayInput->status === 422 && ($chkArrayInput->body['error'] ?? '') === 'PAYMENT_VALIDATION_FAILED',
+        'Checkout Scalar Guard: non-scalar array fields return 422 PAYMENT_VALIDATION_FAILED cleanly'
+    );
+
     // 2c. Second checkout with NEW Idempotency-Key on same billing target -> 409 PENDING_PAYMENT_EXISTS + existing_reference
     $chkDup = $dispatch('POST', '/api/v1/me/payments/checkout', '2026-890001', [
         'billing_id' => $billingA1,
@@ -638,6 +695,59 @@ try {
         'Concern Projection: POST /concerns response omits assigned_staff_id, assignment_type & related_duplicate_concern_ids'
     );
 
+    // 3a-idem. Replaying POST /concerns with identical Idempotency-Key & payload returns 200 idempotent_replay=true with ZERO duplicate concerns or receipt blobs!
+    $concernsBeforeSubReplay = (int) $pdo->query('SELECT COUNT(*) FROM payment_concerns')->fetchColumn();
+    $receiptsBeforeSubReplay = (int) $pdo->query('SELECT COUNT(*) FROM payment_receipt_files')->fetchColumn();
+    $subConcernReplay = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890001', [
+        'concern_category' => 'Payment Not Reflected',
+        'hellomoney_reference' => 'HM-P18B-001',
+        'aub_reference' => 'AUB-P18B-001',
+        'claimed_payment_date' => '2026-12-20',
+        'claimed_amount' => '1500.00',
+        'student_remarks' => 'Paid via HelloMoney transfer but balance not yet updated.',
+        'receipt_attachment' => [
+            'filename' => 'hellomoney-receipt.png',
+            'content_base64' => $validPngBase64,
+        ],
+    ], 'p18b-concern-sub-1');
+    $concernsAfterSubReplay = (int) $pdo->query('SELECT COUNT(*) FROM payment_concerns')->fetchColumn();
+    $receiptsAfterSubReplay = (int) $pdo->query('SELECT COUNT(*) FROM payment_receipt_files')->fetchColumn();
+    p18bCheck(
+        $subConcernReplay->status === 200
+            && ($subConcernReplay->body['data']['idempotent_replay'] ?? null) === true
+            && (int) ($subConcernReplay->body['data']['concern_id'] ?? 0) === $concernId
+            && $concernsAfterSubReplay === $concernsBeforeSubReplay
+            && $receiptsAfterSubReplay === $receiptsBeforeSubReplay,
+        'Concern Submit Idempotency: identical replay returns 200 idempotent_replay=true with same concern_id & ZERO duplicate concerns or receipt blobs'
+    );
+
+    // 3a-conflict. Replaying POST /concerns with SAME Idempotency-Key & DIFFERENT payload returns 409 IDEMPOTENCY_CONFLICT
+    $subConcernConflict = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890001', [
+        'concern_category' => 'Payment Not Reflected',
+        'hellomoney_reference' => 'HM-P18B-001',
+        'aub_reference' => 'AUB-P18B-001',
+        'claimed_payment_date' => '2026-12-20',
+        'claimed_amount' => '1800.00',
+        'student_remarks' => 'Different amount with same Idempotency-Key.',
+    ], 'p18b-concern-sub-1');
+    p18bCheck(
+        $subConcernConflict->status === 409 && ($subConcernConflict->body['error'] ?? '') === 'IDEMPOTENCY_CONFLICT',
+        'Concern Submit Idempotency Conflict: reusing Idempotency-Key with different payload returns 409 IDEMPOTENCY_CONFLICT'
+    );
+
+    // 3a-scalar. Non-scalar array fields on POST /concerns return 422 cleanly
+    $subConcernArray = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890001', [
+        'concern_category' => ['Payment Not Reflected'],
+        'hellomoney_reference' => ['HM-ARRAY'],
+        'claimed_payment_date' => '2026-12-20',
+        'claimed_amount' => '1500.00',
+        'student_remarks' => ['Array remarks'],
+    ], 'p18b-concern-array-guard');
+    p18bCheck(
+        $subConcernArray->status === 422,
+        'Concern Submit Scalar Guard: non-scalar array fields return 422 cleanly'
+    );
+
     // 3b. Reject disguised HTML file as .png -> 422 UNSUPPORTED_RECEIPT_TYPE (and no orphan concern row)
     $concernsBeforeBad = (int) $pdo->query('SELECT COUNT(*) FROM payment_concerns')->fetchColumn();
     $badMime = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890001', [
@@ -778,8 +888,45 @@ try {
             && ($replyResp->headers['Cache-Control'] ?? '') === 'no-store'
             && ($replyData['workflow_status'] ?? '') === 'Under Review'
             && ($detailAfterReply->body['data']['can_reply'] ?? null) === false
-            && in_array('STUDENT_RESPONDED', $timelineAfter, true),
-        'Concern Reply: POST /concerns/{id}/reply transitions Waiting for Student -> Under Review and records STUDENT_RESPONDED'
+            && in_array('STUDENT_RESPONDED', $timelineAfter, true)
+            && !in_array('StudentApiIdempotency', $timelineAfter, true),
+        'Concern Reply: POST /concerns/{id}/reply transitions Waiting for Student -> Under Review, records STUDENT_RESPONDED & hides StudentApiIdempotency from student timeline'
+    );
+
+    // 3j-idem. Replaying POST /concerns/{id}/reply with SAME Idempotency-Key & payload returns 200 idempotent_replay=true (NOT 409) & ZERO duplicate receipt blobs!
+    $receiptsBeforeReplyReplay = (int) $pdo->query('SELECT COUNT(*) FROM payment_receipt_files')->fetchColumn();
+    $replyReplay = $dispatch('POST', "/api/v1/me/payments/concerns/{$concernId}/reply", '2026-890001', [
+        'message' => 'Here is the clearer HelloMoney receipt showing the full reference.',
+        'receipt_attachment' => [
+            'filename' => 'clearer-receipt.png',
+            'content_base64' => $validPngBase64,
+        ],
+    ], 'p18b-reply-ok-1');
+    $receiptsAfterReplyReplay = (int) $pdo->query('SELECT COUNT(*) FROM payment_receipt_files')->fetchColumn();
+    p18bCheck(
+        $replyReplay->status === 200
+            && ($replyReplay->body['data']['idempotent_replay'] ?? null) === true
+            && ($replyReplay->body['data']['workflow_status'] ?? '') === 'Under Review'
+            && $receiptsAfterReplyReplay === $receiptsBeforeReplyReplay,
+        'Concern Reply Idempotency: identical replay returns 200 idempotent_replay=true (not 409) & ZERO duplicate receipt blobs'
+    );
+
+    // 3j-conflict. Replaying POST /concerns/{id}/reply with SAME Idempotency-Key & DIFFERENT message returns 409 IDEMPOTENCY_CONFLICT
+    $replyConflict = $dispatch('POST', "/api/v1/me/payments/concerns/{$concernId}/reply", '2026-890001', [
+        'message' => 'Changed reply body on same Idempotency-Key.',
+    ], 'p18b-reply-ok-1');
+    p18bCheck(
+        $replyConflict->status === 409 && ($replyConflict->body['error'] ?? '') === 'IDEMPOTENCY_CONFLICT',
+        'Concern Reply Idempotency Conflict: reusing Idempotency-Key with different payload returns 409 IDEMPOTENCY_CONFLICT'
+    );
+
+    // 3j-scalar. Non-scalar array message on POST /concerns/{id}/reply returns 422 cleanly
+    $replyArray = $dispatch('POST', "/api/v1/me/payments/concerns/{$concernId}/reply", '2026-890001', [
+        'message' => ['array message'],
+    ], 'p18b-reply-array-guard');
+    p18bCheck(
+        $replyArray->status === 422,
+        'Concern Reply Scalar Guard: non-scalar array message returns 422 cleanly'
     );
 
     // 3k. Canonical PrivateReceiptStorageService parity: application/pdf rejected with 422 UNSUPPORTED_RECEIPT_TYPE

@@ -25,7 +25,40 @@ Configure service keys via `PAYMENT_SERVICE_KEYS` (see [`modules/payment/.env.ex
 | `X-Correlation-Id` | Yes | Lowercase UUID v4 trace identifier |
 | `Idempotency-Key` | Writes (`POST`) | Unique caller-supplied idempotency token for safe retries |
 | `X-Student-Ref` | Yes (`student:self`) | Authenticated student's `student_number` (canonical identity — path/body student IDs are never trusted) |
-| `X-Signature` | Yes | Hex HMAC-SHA256 over canonical string `METHOD\nPATH_WITH_QUERY\nTIMESTAMP\nCORRELATION_ID\nIDEMPOTENCY_KEY\nSTUDENT_REF\nSHA256(RAW_BODY)` |
+| `X-Signature` | Yes | `v1=<hex_hmac_sha256>` over the 7-line canonical string `PMS-HMAC-v1\nMETHOD\nPATH_WITH_QUERY\nTIMESTAMP\nSHA256(RAW_BODY)\nIDEMPOTENCY_KEY\nSTUDENT_REF` (note: `X-Correlation-Id` is NOT part of the canonical string; `SHA256(RAW_BODY)` is line 5) |
+
+#### PHP Client Signing Example (`ServiceRequestSigner` parity)
+```php
+$method         = 'GET';
+$pathWithQuery  = '/api/v1/me/payments/summary';
+$timestamp      = (string) time();
+$rawBody        = ''; // JSON body string on POST; empty string on GET
+$idempotencyKey = ''; // Required on POST; empty string on GET
+$studentRef     = 'S202600001';
+$correlationId  = sprintf('%08x-%04x-4%03x-8%03x-%012x', random_int(0, 0xffffffff), random_int(0, 0xffff), random_int(0, 0xfff), random_int(0, 0xfff), random_int(0, 0xffffffffffff));
+
+$canonical = implode("\n", [
+    'PMS-HMAC-v1',
+    strtoupper($method),
+    $pathWithQuery,
+    $timestamp,
+    hash('sha256', $rawBody),
+    $idempotencyKey,
+    $studentRef,
+]);
+$signature = 'v1=' . hash_hmac('sha256', $canonical, $serviceKeySecret);
+
+$headers = [
+    'X-Client-Id: ' . $serviceKeyId,
+    'X-Timestamp: ' . $timestamp,
+    'X-Correlation-Id: ' . $correlationId,
+    'X-Student-Ref: ' . $studentRef,
+    'X-Signature: ' . $signature,
+];
+if ($idempotencyKey !== '') {
+    $headers[] = 'Idempotency-Key: ' . $idempotencyKey;
+}
+```
 
 All `/api/v1/me/*` responses return `Cache-Control: no-store` and enforce strict student ownership (`404` on cross-student resource access).
 
@@ -39,13 +72,13 @@ All `/api/v1/me/*` responses return `Cache-Control: no-store` and enforce strict
 | 2 | `GET /api/v1/me/payments/soa/{billingId}` | Authoritative Statement of Account (OR-03 DEBIT/CREDIT, allocation reversals, G-3 credits) + official verified payments | Strict ownership (`404 BILLING_NOT_FOUND`); optional `?as_of=` |
 | 3 | `GET /api/v1/me/payments/history` | Official verified payments (`PaymentReportingScope::officialCondition`, zero sandbox `test` Verified leak) + active-env non-Verified attempts + completed `school_sales[]` net of executed OR-04 reversals | Exact decimal centavo strings (zero floats) |
 | 4 | `GET /api/v1/me/payments/receipt/{type}/{id}` | Structured receipt for `type` in `payment` or `cash_sale` (includes allocations / OR-04 refund disclosures & `reprint_count`) | `400 INVALID_RECEIPT_TYPE` on unsupported type; `404 RECEIPT_NOT_FOUND` on foreign or test-mode payment |
-| 5 | `POST /api/v1/me/payments/checkout` | Production PayMongo checkout (`qrph`, `gcash`, `maya`, `card`) validated by OR-03/G-3 `PaymentValidationService` with two-phase `Pending` reservation & `STUDENT_PORTAL_URL`-allowlisted redirects | Returns `201` on creation (`qr_image` / `checkout_url`), `409 PENDING_PAYMENT_EXISTS` on concurrent target, `502 PAYMENT_PROVIDER_UNAVAILABLE` on provider failure. **Idempotent replay note:** replays (`200`, `idempotent_replay: true`) return the persisted payment state with `qr_image: null` and `checkout_url: null` because transient gateway QR/checkout payloads are not stored in the database |
+| 5 | `POST /api/v1/me/payments/checkout` | Production PayMongo checkout (`qrph`, `gcash`, `maya`, `card`) validated by OR-03/G-3 `PaymentValidationService` with two-phase `Pending` reservation & `STUDENT_PORTAL_URL`-allowlisted redirects | Returns `201` on creation (`qr_image` / `checkout_url`), `409 PENDING_PAYMENT_EXISTS` on concurrent target, `409 IDEMPOTENCY_CONFLICT` if the same `Idempotency-Key` is reused with different parameters, `502 PAYMENT_PROVIDER_UNAVAILABLE` on provider failure. **Idempotent replay note:** exact-match replays (`200`, `idempotent_replay: true`) return the persisted payment state with `qr_image: null` and `checkout_url: null` because transient gateway QR/checkout payloads are not stored in the database |
 | 6 | `GET /api/v1/me/payments/checkout/{ref}/status` | Live checkout status with automatic `MARK_EXPIRED_IF_DUE` sweep for overdue `Pending` attempts | Strict ownership (`404 PAYMENT_INTENT_NOT_FOUND`) |
 | 7 | `POST /api/v1/me/payments/checkout/{ref}/cancel` | Transitions a `Pending` checkout attempt to `Cancelled` (`MARK_CANCELLED`) | `409` if already `Verified`; `404` on cross-student ref |
 | 8 | `GET /api/v1/me/payments/concerns` | Lists student's Phase 3B payment concerns (`workflow_status`, `can_reply`, `ocr_status`, `aub_reference`, `updated_at`) | Scoped strictly to `X-Student-Ref` |
 | 9 | `GET /api/v1/me/payments/concerns/{concernId}` | Full student-safe concern detail, `latest_officer_request`, safe receipt metadata (zero raw storage path leak), and student-visible timeline | Strict ownership (`404 CONCERN_NOT_FOUND`) |
-| 10 | `POST /api/v1/me/payments/concerns` | Submits a Phase 3B concern via `PaymentConcernWorkflowService::submitConcern()` with optional base64 `receipt_attachment` (`ocr_status = 'Not Scanned'`, Manual Scan Only) | See **Receipt Attachment Policy** below |
-| 11 | `POST /api/v1/me/payments/concerns/{concernId}/reply` | Submits student response when concern is in `Waiting for Student` status (with optional replacement receipt) | `409` if not in `Waiting for Student`; `404` on cross-student ID |
+| 10 | `POST /api/v1/me/payments/concerns` | Submits a Phase 3B concern via `PaymentConcernWorkflowService::submitConcern()` with optional base64 `receipt_attachment` (`ocr_status = 'Not Scanned'`, Manual Scan Only) | Idempotent on `Idempotency-Key` (`200 idempotent_replay: true` on exact retry, `409 IDEMPOTENCY_CONFLICT` on mismatched payload); see **Receipt Attachment Policy** below |
+| 11 | `POST /api/v1/me/payments/concerns/{concernId}/reply` | Submits student response when concern is in `Waiting for Student` status (with optional replacement receipt) | Idempotent on `Idempotency-Key` (`200 idempotent_replay: true` on exact retry, `409 IDEMPOTENCY_CONFLICT` on mismatched payload); `409` if not in `Waiting for Student`; `404` on cross-student ID |
 
 ### Receipt Attachment Policy (`POST /concerns` & `POST /concerns/{id}/reply`)
 - Stored via `PrivateReceiptStorageService::storeBytes()` in private database-backed receipt storage (`db-receipt:...`, never publicly exposed).
@@ -79,7 +112,7 @@ $valid = ctype_digit($timestamp)
 ```
 
 ### Automatic Billing Email Configuration
-New and mid-term billing notifications also send HTML + plain-text emails via `includes/mail.php` (`smsSendMail()`) when SMTP is configured through `SMS2_SMTP_HOST` / `SMS2_SMTP_PORT` / `SMS2_SMTP_ENCRYPTION` / `SMS2_SMTP_USERNAME` / `SMS2_SMTP_PASSWORD` / `SMS2_MAIL_FROM_EMAIL` environment variables or the Core DB `system_settings` table (`smtp_host`, etc.). Email delivery cleanly no-ops when SMTP is unconfigured.
+New and mid-term billing notifications also send HTML + plain-text emails via `includes/mail.php` (`smsSendMail()`) when SMTP is configured through `SMS2_SMTP_HOST` / `SMS2_SMTP_PORT` / `SMS2_SMTP_ENCRYPTION` / `SMS2_SMTP_USERNAME` / `SMS2_SMTP_PASSWORD` / `SMS2_MAIL_FROM_EMAIL` environment variables or the Core DB `system_settings` table (`smtp_host`, etc.). Email delivery cleanly no-ops when SMTP is unconfigured. Bulk Ready-to-Bill runs exceeding `3` students (`StudentBillingNotifier::MAX_SYNC_BULK_STUDENTS`) write in-app bells immediately and spill outbound webhooks/emails over to `service_event_outbox` for asynchronous delivery with retry backoff.
 
 ### Webhook Payload Schema
 ```json

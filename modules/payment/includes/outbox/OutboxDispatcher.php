@@ -163,30 +163,43 @@ final class OutboxDispatcher
                 )->execute([$userId, $eventKey, $title, $body, '/modules/student-portal/pages/account-balance.php']);
             }
 
+            // Outbound Student Portal webhook (`payment.billing_posted`) + Email delivery with deterministic outbox event_uuid
+            $feeNames = is_array($p['fee_names'] ?? null) ? $p['fee_names'] : [];
+            $remainingOverride = isset($p['remaining_balance']) && is_string($p['remaining_balance'])
+                ? $p['remaining_balance']
+                : null;
+            $eventUuid = isset($event['event_uuid']) && is_string($event['event_uuid']) && trim($event['event_uuid']) !== ''
+                ? trim($event['event_uuid'])
+                : null;
+            $notifyRes = $this->billingNotifier->notifyStudentBilling(
+                $studentId,
+                $billingId,
+                $termLabel,
+                $amountStr,
+                $feeNames,
+                $isMidTerm,
+                $remainingOverride,
+                $eventKey,
+                true,
+                ['event_id' => $eventUuid]
+            );
+
+            $webhookFailed = !empty($notifyRes['webhook']['attempted']) && empty($notifyRes['webhook']['sent']);
+            $emailFailed = !empty($notifyRes['email']['attempted']) && empty($notifyRes['email']['sent']);
+            if ($webhookFailed || $emailFailed) {
+                $failures = [];
+                if ($webhookFailed) {
+                    $failures[] = 'webhook: ' . (string) ($notifyRes['webhook']['error'] ?? 'delivery failed');
+                }
+                if ($emailFailed) {
+                    $failures[] = 'email: ' . (string) ($notifyRes['email']['error'] ?? 'delivery failed');
+                }
+                throw new RuntimeException('Billing notification delivery failed (' . implode('; ', $failures) . ').');
+            }
+
             if (!empty($p['billing_outbox_id'])) {
                 $this->pdo->prepare("UPDATE billing_notification_outbox SET delivery_status = 'Sent', sent_at = CURRENT_TIMESTAMP WHERE outbox_id = ?")
                     ->execute([(int) $p['billing_outbox_id']]);
-            }
-
-            // Non-fatal outbound Student Portal webhook (`payment.billing_posted`) + Email delivery
-            try {
-                $feeNames = is_array($p['fee_names'] ?? null) ? $p['fee_names'] : [];
-                $remainingOverride = isset($p['remaining_balance']) && is_string($p['remaining_balance'])
-                    ? $p['remaining_balance']
-                    : null;
-                $this->billingNotifier->notifyStudentBilling(
-                    $studentId,
-                    $billingId,
-                    $termLabel,
-                    $amountStr,
-                    $feeNames,
-                    $isMidTerm,
-                    $remainingOverride,
-                    $eventKey,
-                    true
-                );
-            } catch (Throwable $notifyErr) {
-                error_log('Outbox billing webhook/email delivery failed: ' . $notifyErr->getMessage());
             }
 
             return 'Billing notification delivered for Billing #' . $billingId;

@@ -13,12 +13,13 @@ require_once __DIR__ . '/outbox/ServiceEventOutbox.php';
  * 3. Branded Student Email (`includes/mail.php` `smsSendMail()`)
  *
  * Strictly zero-float (exact centavos via `PaymentMoney`), non-fatal, and offline-safe.
- * For large bulk runs (`count > $syncEmailLimit`, default 20), immediately writes in-app
+ * For bulk runs (`count > MAX_SYNC_BULK_STUDENTS`, default 3), immediately writes in-app
  * bells and enqueues `billing.notification_requested` into `service_event_outbox` so
  * `OutboxDispatcher` delivers webhooks and emails asynchronously without blocking HTTP.
  */
 final class StudentBillingNotifier
 {
+    public const MAX_SYNC_BULK_STUDENTS = 3;
     private const DEFAULT_TARGET_URL = '/modules/student-portal/pages/statement-of-account.php';
 
     private readonly StudentPortalWebhookService $webhookService;
@@ -43,6 +44,7 @@ final class StudentBillingNotifier
      * Dispatches initial or mid-term billing notification for a single student.
      *
      * @param list<string> $feeNames
+     * @param array{event_id?:?string,skip_webhook?:bool,skip_email?:bool} $context
      * @return array{
      *   bell_inserted:bool,
      *   bell_skipped:bool,
@@ -60,14 +62,15 @@ final class StudentBillingNotifier
         bool $isMidTermAppend = false,
         ?string $remainingBalanceOverride = null,
         ?string $eventKeyOverride = null,
-        bool $skipBellInsert = false
+        bool $skipBellInsert = false,
+        array $context = []
     ): array {
         $emptyResult = [
             'bell_inserted' => false,
             'bell_skipped' => true,
             'event_key' => '',
-            'webhook' => ['sent' => false, 'skipped' => true, 'reason' => 'invalid_student'],
-            'email' => ['sent' => false, 'skipped' => true, 'reason' => 'invalid_student'],
+            'webhook' => ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'invalid_student', 'error' => null],
+            'email' => ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'invalid_student', 'error' => null],
         ];
 
         try {
@@ -114,16 +117,25 @@ final class StudentBillingNotifier
                         'bell_inserted' => false,
                         'bell_skipped' => true,
                         'event_key' => $eventKey,
-                        'webhook' => ['sent' => false, 'skipped' => true, 'reason' => 'already_notified'],
-                        'email' => ['sent' => false, 'skipped' => true, 'reason' => 'already_notified'],
+                        'webhook' => ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'already_notified', 'error' => null],
+                        'email' => ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'already_notified', 'error' => null],
                     ];
                 }
             }
 
+            $eventId = isset($context['event_id']) && is_string($context['event_id']) && trim($context['event_id']) !== ''
+                ? trim($context['event_id'])
+                : null;
+            $skipWebhook = !empty($context['skip_webhook']);
+            $skipEmail = !empty($context['skip_email']);
+
             // Channel 2: Real-Time Student Portal Webhook (`payment.billing_posted`)
-            $webhookResult = ['sent' => false, 'skipped' => true, 'reason' => 'missing_student_number'];
-            if ($studentNumber !== '') {
-                $webhookResult = $this->webhookService->sendEvent(
+            if ($skipWebhook) {
+                $webhookResult = ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'channel_short_circuited', 'error' => null];
+            } elseif ($studentNumber === '') {
+                $webhookResult = ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'missing_student_number', 'error' => null];
+            } else {
+                $webhookResult = $this->webhookService->emit(
                     StudentPortalWebhookService::EVENT_BILLING_POSTED,
                     [$studentNumber],
                     $body,
@@ -134,21 +146,26 @@ final class StudentBillingNotifier
                         'remaining_balance' => $remainingExact,
                         'is_mid_term' => $isMidTermAppend,
                         'fee_names' => $cleanFees,
-                    ]
+                    ],
+                    $eventId
                 );
             }
 
             // Channel 3: Student Email via `includes/mail.php` (`smsSendMail`)
-            $emailResult = $this->sendBillingEmail(
-                $userId,
-                $studentName,
-                $resolvedTerm,
-                $cleanFees,
-                $feeSummary,
-                $addedPeso,
-                $remainingPeso,
-                $isMidTermAppend
-            );
+            if ($skipEmail) {
+                $emailResult = ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'channel_short_circuited', 'error' => null];
+            } else {
+                $emailResult = $this->sendBillingEmail(
+                    $userId,
+                    $studentName,
+                    $resolvedTerm,
+                    $cleanFees,
+                    $feeSummary,
+                    $addedPeso,
+                    $remainingPeso,
+                    $isMidTermAppend
+                );
+            }
 
             return [
                 'bell_inserted' => $bellInserted,
@@ -163,15 +180,16 @@ final class StudentBillingNotifier
                 'bell_inserted' => false,
                 'bell_skipped' => true,
                 'event_key' => '',
-                'webhook' => ['sent' => false, 'skipped' => false, 'error' => $e->getMessage()],
-                'email' => ['sent' => false, 'skipped' => false, 'error' => $e->getMessage()],
+                'webhook' => ['sent' => false, 'skipped' => false, 'attempted' => true, 'error' => $e->getMessage()],
+                'email' => ['sent' => false, 'skipped' => false, 'attempted' => true, 'error' => $e->getMessage()],
             ];
         }
     }
 
     /**
      * Bulk-safe notification dispatcher for Ready-to-Bill runs.
-     * - count <= $syncEmailLimit (default 20): synchronous Bell + Webhook + Email (non-fatal per student)
+     * - count <= $syncEmailLimit (default MAX_SYNC_BULK_STUDENTS = 3): synchronous Bell + Webhook + Email
+     *   with per-channel failure short-circuiting so worst-case HTTP latency is bounded to a single timeout
      * - count >  $syncEmailLimit: immediate Bell + enqueue `billing.notification_requested` into `service_event_outbox`
      *
      * @param list<array<string,mixed>> $studentEntries
@@ -181,7 +199,7 @@ final class StudentBillingNotifier
         array $studentEntries,
         int $runId,
         string $termLabel,
-        int $syncEmailLimit = 20
+        int $syncEmailLimit = self::MAX_SYNC_BULK_STUDENTS
     ): array {
         $total = count($studentEntries);
         if ($total === 0) {
@@ -201,6 +219,8 @@ final class StudentBillingNotifier
         $outboxEnqueued = 0;
 
         if ($total <= max(1, $syncEmailLimit)) {
+            $webhookChannelFailed = false;
+            $emailChannelFailed = false;
             foreach ($studentEntries as $entry) {
                 $sid = (int) ($entry['student_id'] ?? 0);
                 $bid = (int) ($entry['billing_id'] ?? 0);
@@ -225,16 +245,25 @@ final class StudentBillingNotifier
                     $fees,
                     $isMidTerm,
                     $remOverride,
-                    $eventKey
+                    $eventKey,
+                    false,
+                    [
+                        'skip_webhook' => $webhookChannelFailed,
+                        'skip_email' => $emailChannelFailed,
+                    ]
                 );
                 if ($res['bell_inserted']) {
                     $bellWritten++;
                 }
                 if (!empty($res['webhook']['sent'])) {
                     $webhooksSent++;
+                } elseif (!empty($res['webhook']['attempted'])) {
+                    $webhookChannelFailed = true;
                 }
                 if (!empty($res['email']['sent'])) {
                     $emailsSent++;
+                } elseif (!empty($res['email']['attempted'])) {
+                    $emailChannelFailed = true;
                 }
             }
 
@@ -352,7 +381,7 @@ final class StudentBillingNotifier
         int $runId,
         string $fallbackOperation = '',
         ?self $notifier = null,
-        int $syncEmailLimit = 20
+        int $syncEmailLimit = self::MAX_SYNC_BULK_STUDENTS
     ): array {
         $empty = [
             'mode' => 'sync',
@@ -506,7 +535,7 @@ final class StudentBillingNotifier
 
     /**
      * @param list<string> $cleanFees
-     * @return array{sent:bool,skipped:bool,reason?:string,to?:string,error?:string}
+     * @return array{sent:bool,skipped:bool,attempted:bool,reason?:string,to?:string,error:?string}
      */
     private function sendBillingEmail(
         int $userId,
@@ -520,24 +549,24 @@ final class StudentBillingNotifier
     ): array {
         try {
             if ($userId <= 0) {
-                return ['sent' => false, 'skipped' => true, 'reason' => 'missing_user_id'];
+                return ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'missing_user_id', 'error' => null];
             }
 
             $core = $this->resolveCorePdo();
             if (!$core instanceof PDO) {
-                return ['sent' => false, 'skipped' => true, 'reason' => 'core_db_unavailable'];
+                return ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'core_db_unavailable', 'error' => null];
             }
 
             $uStmt = $core->prepare("SELECT email, full_name FROM users WHERE id = ? AND status = 'active' LIMIT 1");
             $uStmt->execute([$userId]);
             $user = $uStmt->fetch(PDO::FETCH_ASSOC);
             if (!is_array($user)) {
-                return ['sent' => false, 'skipped' => true, 'reason' => 'user_not_found'];
+                return ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'user_not_found', 'error' => null];
             }
 
             $email = trim((string) ($user['email'] ?? ''));
             if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-                return ['sent' => false, 'skipped' => true, 'reason' => 'missing_email'];
+                return ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'missing_email', 'error' => null];
             }
 
             $recipientName = trim((string) ($user['full_name'] ?? ''));
@@ -546,7 +575,7 @@ final class StudentBillingNotifier
             }
 
             if ($this->mailSender === null && !$this->isSmtpConfigured()) {
-                return ['sent' => false, 'skipped' => true, 'reason' => 'smtp_not_configured'];
+                return ['sent' => false, 'skipped' => true, 'attempted' => false, 'reason' => 'smtp_not_configured', 'error' => null];
             }
 
             $portalLink = self::resolvePortalLink();
@@ -596,15 +625,15 @@ final class StudentBillingNotifier
 
             $mailRes = $this->dispatchMail($email, $subject, $htmlBody, $textBody);
             if (!empty($mailRes['ok'])) {
-                return ['sent' => true, 'skipped' => false, 'to' => $email];
+                return ['sent' => true, 'skipped' => false, 'attempted' => true, 'to' => $email, 'error' => null];
             }
 
             $err = (string) ($mailRes['error'] ?? 'Mail delivery failed');
             error_log('StudentBillingNotifier email delivery failed: ' . $err);
-            return ['sent' => false, 'skipped' => false, 'to' => $email, 'error' => $err];
+            return ['sent' => false, 'skipped' => false, 'attempted' => true, 'to' => $email, 'error' => $err];
         } catch (Throwable $e) {
             error_log('StudentBillingNotifier email error: ' . $e->getMessage());
-            return ['sent' => false, 'skipped' => false, 'error' => $e->getMessage()];
+            return ['sent' => false, 'skipped' => false, 'attempted' => true, 'error' => $e->getMessage()];
         }
     }
 

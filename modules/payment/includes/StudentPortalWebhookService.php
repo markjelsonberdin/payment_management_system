@@ -64,20 +64,23 @@ final class StudentPortalWebhookService
      *
      * @param list<string> $studentIds
      * @param array<string,mixed> $extraData
-     * @return array{sent:bool,skipped:bool,reason?:string,http_status?:int,event_id?:string,error?:string}
+     * @return array{sent:bool,skipped:bool,attempted:bool,reason?:string,http_status?:int,event_id?:string,error:?string}
      */
     public function sendEvent(
         string $eventType,
         array $studentIds,
         string $message,
-        array $extraData = []
+        array $extraData = [],
+        ?string $eventId = null
     ): array {
         try {
             if (!$this->isConfigured()) {
                 return [
                     'sent' => false,
                     'skipped' => true,
+                    'attempted' => false,
                     'reason' => 'not_configured',
+                    'error' => null,
                 ];
             }
 
@@ -91,16 +94,18 @@ final class StudentPortalWebhookService
                 return [
                     'sent' => false,
                     'skipped' => true,
+                    'attempted' => false,
                     'reason' => 'invalid_payload',
+                    'error' => null,
                 ];
             }
 
-            $eventId = self::uuidV4();
+            $resolvedEventId = ($eventId !== null && trim($eventId) !== '') ? trim($eventId) : self::uuidV4();
             $data = $extraData;
             $data['message'] = trim($message);
 
             $payload = [
-                'id' => $eventId,
+                'id' => $resolvedEventId,
                 'type' => $cleanType,
                 'subjects' => [
                     'student_ids' => $cleanStudentIds,
@@ -127,8 +132,10 @@ final class StudentPortalWebhookService
                 return [
                     'sent' => true,
                     'skipped' => false,
+                    'attempted' => true,
                     'http_status' => $status,
-                    'event_id' => $eventId,
+                    'event_id' => $resolvedEventId,
+                    'error' => null,
                 ];
             }
 
@@ -136,15 +143,16 @@ final class StudentPortalWebhookService
             error_log(sprintf(
                 'StudentPortalWebhookService delivery failed (%s, event=%s): %s',
                 $cleanType,
-                $eventId,
+                $resolvedEventId,
                 $errorDetail
             ));
 
             return [
                 'sent' => false,
                 'skipped' => false,
+                'attempted' => true,
                 'http_status' => $status,
-                'event_id' => $eventId,
+                'event_id' => $resolvedEventId,
                 'error' => $errorDetail,
             ];
         } catch (Throwable $e) {
@@ -152,10 +160,40 @@ final class StudentPortalWebhookService
             return [
                 'sent' => false,
                 'skipped' => false,
+                'attempted' => true,
                 'http_status' => 0,
                 'error' => $e->getMessage(),
             ];
         }
+    }
+
+    /**
+     * Alias for `sendEvent()` supporting deterministic `$eventId` across retries.
+     *
+     * @param list<string> $studentIds
+     * @param array<string,mixed> $extraData
+     * @return array{sent:bool,skipped:bool,attempted:bool,reason?:string,http_status?:int,event_id?:string,error:?string}
+     */
+    public function emit(
+        string $eventType,
+        array $studentIds,
+        string $message,
+        array $extraData = [],
+        ?string $eventId = null
+    ): array {
+        return $this->sendEvent($eventType, $studentIds, $message, $extraData, $eventId);
+    }
+
+    /**
+     * Formats a deterministic UUID-style identifier from SHA-256 so receiver-side deduplication
+     * remains stable across outbox retries and unlinked-account replays.
+     */
+    public static function deterministicUuid(string $seed): string
+    {
+        $bytes = substr(hash('sha256', $seed, true), 0, 16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 
     /**
@@ -187,11 +225,25 @@ final class StudentPortalWebhookService
         if ($this->webhookUrl === '' || $this->webhookSecret === '') {
             return false;
         }
+        if (preg_match('/[\x00-\x1F\x7F\\\\]/', $this->webhookUrl) === 1) {
+            return false;
+        }
         if (filter_var($this->webhookUrl, FILTER_VALIDATE_URL) === false) {
             return false;
         }
-        $scheme = strtolower((string) parse_url($this->webhookUrl, PHP_URL_SCHEME));
-        return in_array($scheme, ['http', 'https'], true);
+        $parts = parse_url($this->webhookUrl);
+        if (!is_array($parts)) {
+            return false;
+        }
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower(trim((string) ($parts['host'] ?? ''), '[]'));
+        if ($host === '') {
+            return false;
+        }
+        if ($scheme === 'https') {
+            return true;
+        }
+        return $scheme === 'http' && in_array($host, ['localhost', '127.0.0.1', '::1'], true);
     }
 
     /**

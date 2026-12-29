@@ -65,7 +65,8 @@ final class PaymentNotificationService
                         'amount' => $exactDecimal,
                         'channel' => $channel,
                         'reference_number' => $reference,
-                    ]
+                    ],
+                    StudentPortalWebhookService::deterministicUuid('payment-verified:' . $paymentId)
                 );
             }
         } catch (Throwable $e) {
@@ -95,11 +96,13 @@ final class PaymentNotificationService
                 ? mb_substr(trim($message), 0, 500, 'UTF-8')
                 : sprintf('Your payment concern #%d status was updated to %s.', $concernId, $cleanStatus);
 
+            $slug = strtolower(preg_replace('/[^a-zA-Z0-9]+/', '-', $cleanStatus) ?: 'updated');
+            $slug = trim($slug, '-') ?: 'updated';
+            $dedupeKey = $slug . ':' . substr(hash('sha256', $cleanMessage), 0, 10);
+
             if ($userId > 0) {
-                $slug = strtolower(preg_replace('/[^a-zA-Z0-9]+/', '-', $cleanStatus) ?: 'updated');
-                $slug = trim($slug, '-') ?: 'updated';
                 $eventKey = mb_substr(
-                    'concern-update:' . $concernId . ':' . $slug . ':' . substr(hash('sha256', $cleanMessage), 0, 10),
+                    'concern-update:' . $concernId . ':' . $dedupeKey,
                     0,
                     120,
                     'UTF-8'
@@ -115,6 +118,9 @@ final class PaymentNotificationService
                     $cleanMessage,
                     '/modules/student-portal/pages/payment-concerns.php',
                 ]);
+                if ($notice->rowCount() === 0) {
+                    return;
+                }
             }
 
             if ($studentNumber !== '') {
@@ -125,7 +131,8 @@ final class PaymentNotificationService
                     [
                         'concern_id' => $concernId,
                         'status' => $cleanStatus,
-                    ]
+                    ],
+                    StudentPortalWebhookService::deterministicUuid('concern-update:' . $concernId . ':' . $dedupeKey)
                 );
             }
         } catch (Throwable $e) {
@@ -136,7 +143,7 @@ final class PaymentNotificationService
     /**
      * Writes an idempotent student bell notice and fires non-fatal `payment.credit_updated` webhook.
      */
-    public function notifyStudentCreditUpdate(int $studentId, string $entryType, string $amountDecimal, string $message): void
+    public function notifyStudentCreditUpdate(int $studentId, string $entryType, string $amountDecimal, string $message, ?int $requestId = null): void
     {
         try {
             if ($studentId <= 0) {
@@ -164,11 +171,13 @@ final class PaymentNotificationService
                 default => 'Student Credit Updated',
             };
 
+            $slug = strtolower(preg_replace('/[^a-zA-Z0-9]+/', '-', $normalizedType) ?: 'credit');
+            $slug = trim($slug, '-') ?: 'credit';
+            $dedupeKey = $slug . ':' . substr(hash('sha256', $exactAmount . '|' . $cleanMessage), 0, 12);
+
             if ($userId > 0) {
-                $slug = strtolower(preg_replace('/[^a-zA-Z0-9]+/', '-', $normalizedType) ?: 'credit');
-                $slug = trim($slug, '-') ?: 'credit';
                 $eventKey = mb_substr(
-                    'credit-update:' . $studentId . ':' . $slug . ':' . substr(hash('sha256', $exactAmount . '|' . $cleanMessage), 0, 12),
+                    'credit-update:' . $studentId . ':' . $dedupeKey,
                     0,
                     120,
                     'UTF-8'
@@ -183,9 +192,13 @@ final class PaymentNotificationService
                     $cleanMessage,
                     '/modules/student-portal/pages/statement-of-account.php',
                 ]);
+                if ($notice->rowCount() === 0) {
+                    return;
+                }
             }
 
             if ($studentNumber !== '') {
+                $seedScope = ($requestId !== null && $requestId > 0) ? (string) $requestId : ('s' . $studentId);
                 $this->webhookService->sendEvent(
                     StudentPortalWebhookService::EVENT_CREDIT_UPDATED,
                     [$studentNumber],
@@ -193,7 +206,8 @@ final class PaymentNotificationService
                     [
                         'entry_type' => $normalizedType,
                         'amount' => $exactAmount,
-                    ]
+                    ],
+                    StudentPortalWebhookService::deterministicUuid('credit-update:' . $seedScope . ':' . $dedupeKey)
                 );
             }
         } catch (Throwable $e) {

@@ -67,9 +67,9 @@ final class StudentPortalRestController
     public function getPaymentSummary(VerifiedServiceCaller $caller, GatewayHttpRequest $request): GatewayHttpResponse
     {
         $student = ServiceGatewayMiddleware::resolveStudentByRef($this->pdo, (string) $caller->studentRef);
-        $asOf = isset($request->query['as_of']) ? trim((string) $request->query['as_of']) : null;
+        $asOf = self::extractAsOfQuery($request);
         $summary = (new StudentBalanceReadModelService($this->pdo))
-            ->studentAccountSummary($student['student_id'], $asOf !== '' ? $asOf : null);
+            ->studentAccountSummary($student['student_id'], $asOf);
 
         $termStatuses = $this->loadTermStatuses($summary['terms']);
         $hasFeeGroupCol = $this->columnExists('billing_items', 'fee_group_version_id');
@@ -119,23 +119,30 @@ final class StudentPortalRestController
             throw new GatewayRouteException('BILLING_NOT_FOUND', 'No billing assessment found for this student.', 404);
         }
 
-        $asOf = isset($request->query['as_of']) ? trim((string) $request->query['as_of']) : null;
+        $asOf = self::extractAsOfQuery($request);
         $soa = (new StudentBalanceReadModelService($this->pdo))
-            ->billingSummary($billingId, $asOf !== '' ? $asOf : null);
+            ->billingSummary($billingId, $asOf);
         if ($soa === null) {
             throw new GatewayRouteException('BILLING_NOT_FOUND', 'No billing assessment found for this student.', 404);
         }
 
         $official = PaymentReportingScope::officialCondition('p');
-        $pStmt = $this->pdo->prepare(
-            "SELECT p.payment_id, p.billing_id, p.transaction_type, p.payment_method, p.payment_channel,
-                    p.amount, p.processing_fee, p.checkout_total, p.reference_number, p.receipt_number,
-                    p.payment_status, p.payment_date, p.verified_at, p.created_at
-             FROM payments p
-             WHERE p.billing_id = ? AND p.student_id = ? AND {$official}
-             ORDER BY p.verified_at DESC, p.payment_id DESC"
-        );
-        $pStmt->execute([$billingId, $student['student_id']]);
+        $asOfCutoff = isset($soa['as_of_cutoff']) && is_string($soa['as_of_cutoff']) && $soa['as_of_cutoff'] !== ''
+            ? $soa['as_of_cutoff']
+            : null;
+        $sql = "SELECT p.payment_id, p.billing_id, p.transaction_type, p.payment_method, p.payment_channel,
+                       p.amount, p.processing_fee, p.checkout_total, p.reference_number, p.receipt_number,
+                       p.payment_status, p.payment_date, p.verified_at, p.created_at
+                FROM payments p
+                WHERE p.billing_id = ? AND p.student_id = ? AND {$official}";
+        $params = [$billingId, $student['student_id']];
+        if ($asOfCutoff !== null) {
+            $sql .= ' AND COALESCE(p.verified_at, p.created_at) <= ?';
+            $params[] = $asOfCutoff;
+        }
+        $sql .= ' ORDER BY p.verified_at DESC, p.payment_id DESC';
+        $pStmt = $this->pdo->prepare($sql);
+        $pStmt->execute($params);
         $officialPayments = [];
         foreach ($pStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $officialPayments[] = $this->normalizePaymentRow($row);
@@ -211,18 +218,34 @@ final class StudentPortalRestController
         $student = ServiceGatewayMiddleware::resolveStudentByRef($this->pdo, (string) $caller->studentRef);
         $body = $request->jsonBody();
 
-        $billingId = (int) ($body['billing_id'] ?? 0);
-        $categoryId = isset($body['category_id']) && $body['category_id'] !== '' ? (int) $body['category_id'] : null;
-        $amountRaw = isset($body['amount']) && (is_string($body['amount']) || is_int($body['amount']))
-            ? trim((string) $body['amount'])
-            : '';
-        $channel = strtolower(trim((string) ($body['channel'] ?? '')));
-        $allocationContext = strtoupper(trim((string) ($body['allocation_context'] ?? 'ENROLLMENT_PRIORITY')));
-        $billingItemId = isset($body['billing_item_id']) && $body['billing_item_id'] !== ''
-            ? (int) $body['billing_item_id']
-            : null;
-        $rawSuccessUrl = isset($body['success_url']) && is_string($body['success_url']) ? trim($body['success_url']) : null;
-        $rawCancelUrl = isset($body['cancel_url']) && is_string($body['cancel_url']) ? trim($body['cancel_url']) : null;
+        $billingId = self::parsePositiveIntField($body, 'billing_id', 'PAYMENT_VALIDATION_FAILED', 'A valid billing_id is required.', true);
+        $categoryId = self::parsePositiveIntField($body, 'category_id', 'PAYMENT_VALIDATION_FAILED', 'category_id must be a positive integer.', false);
+        $billingItemId = self::parsePositiveIntField($body, 'billing_item_id', 'PAYMENT_VALIDATION_FAILED', 'billing_item_id must be a positive integer.', false);
+
+        if (array_key_exists('amount', $body) && $body['amount'] !== null && !is_string($body['amount']) && !is_int($body['amount'])) {
+            throw new GatewayRouteException('PAYMENT_VALIDATION_FAILED', 'Enter a positive DECIMAL amount with up to two decimal places.', 422);
+        }
+        $amountRaw = isset($body['amount']) ? trim((string) $body['amount']) : '';
+        $channel = strtolower(trim(self::parseStringField($body, 'channel', 'PAYMENT_VALIDATION_FAILED', 'Channel must be one of qrph, gcash, maya, or card.')));
+        $allocationContext = strtoupper(trim(self::parseStringField($body, 'allocation_context', 'PAYMENT_VALIDATION_FAILED', 'Allocation context must be ENROLLMENT_PRIORITY or SPECIFIC_ITEM.', 'ENROLLMENT_PRIORITY')));
+        if ($allocationContext === '') {
+            $allocationContext = 'ENROLLMENT_PRIORITY';
+        }
+        $rawSuccessUrl = self::parseOptionalStringField($body, 'success_url', 'PAYMENT_VALIDATION_FAILED', 'success_url must be a valid URL string.');
+        $rawCancelUrl = self::parseOptionalStringField($body, 'cancel_url', 'PAYMENT_VALIDATION_FAILED', 'cancel_url must be a valid URL string.');
+
+        $amountMoney = null;
+        if ($amountRaw !== '') {
+            try {
+                $parsedMoney = PaymentMoney::fromDecimalString($amountRaw, PaymentMoney::maxCentavosForDecimal(10, 2));
+                if ($parsedMoney->toCentavos() > 0) {
+                    $amountMoney = $parsedMoney;
+                }
+            } catch (Throwable) {
+                $amountMoney = null;
+            }
+        }
+        $channelLabel = self::CHANNEL_LABELS[$channel] ?? '';
 
         $referenceNumber = 'PAY-' . strtoupper(substr(
             hash('sha256', $caller->client . '|' . $student['student_number'] . '|' . $caller->idempotencyKey),
@@ -231,15 +254,16 @@ final class StudentPortalRestController
         ));
 
         // Fast-path idempotent replay check before validation / duplicate-pending guard
-        $existing = $this->findCheckoutByReference($referenceNumber, $student['student_id']);
-        if ($existing !== null) {
+        $existingRecord = $this->findCheckoutRecordByReference($referenceNumber, $student['student_id']);
+        if ($existingRecord !== null) {
+            self::assertCheckoutReplayMatches($existingRecord, $billingId ?? 0, $amountMoney, $channelLabel, $allocationContext, $billingItemId);
             return self::ok($caller, [
                 'idempotent_replay' => true,
-                'checkout' => $existing,
+                'checkout' => $existingRecord['checkout'],
             ], 200);
         }
 
-        if ($billingId <= 0) {
+        if ($billingId === null || $billingId <= 0) {
             throw new GatewayRouteException('PAYMENT_VALIDATION_FAILED', 'A valid billing_id is required.', 422);
         }
         // Strict 404 ownership guard before PaymentValidationService (no cross-student 422 oracle)
@@ -248,19 +272,14 @@ final class StudentPortalRestController
         if (!$ownBillingStmt->fetchColumn()) {
             throw new GatewayRouteException('BILLING_NOT_FOUND', 'Billing record not found.', 404);
         }
-        if (!isset(self::CHANNEL_LABELS[$channel])) {
+        if ($channelLabel === '') {
             throw new GatewayRouteException('PAYMENT_VALIDATION_FAILED', 'Channel must be one of qrph, gcash, maya, or card.', 422);
         }
         if (!in_array($allocationContext, ['ENROLLMENT_PRIORITY', 'SPECIFIC_ITEM'], true)) {
             throw new GatewayRouteException('PAYMENT_VALIDATION_FAILED', 'Allocation context must be ENROLLMENT_PRIORITY or SPECIFIC_ITEM.', 422);
         }
-        try {
-            $amountMoney = PaymentMoney::fromDecimalString($amountRaw, PaymentMoney::maxCentavosForDecimal(10, 2));
-        } catch (Throwable) {
+        if ($amountMoney === null) {
             throw new GatewayRouteException('PAYMENT_VALIDATION_FAILED', 'Enter a positive DECIMAL amount with up to two decimal places.', 422);
-        }
-        if ($amountMoney->toCentavos() <= 0) {
-            throw new GatewayRouteException('PAYMENT_VALIDATION_FAILED', 'Payment amount must be greater than zero.', 422);
         }
         $amountDecimal = $amountMoney->toDecimalString();
 
@@ -293,7 +312,6 @@ final class StudentPortalRestController
             $feePolicy = 'absorb_by_school';
         }
         $feeData = (new ConvenienceFeeService())->calculateFeeExact($amountDecimal, $channel, $feePolicy);
-        $channelLabel = self::CHANNEL_LABELS[$channel];
 
         // Phase A: Short DB transaction under students FOR UPDATE — re-check idempotent replay,
         // enforce duplicate-pending guard, create Pending attempt via Ledger, then COMMIT before PayMongo HTTP!
@@ -303,12 +321,13 @@ final class StudentPortalRestController
             $lockStmt->execute([$student['student_id']]);
 
             // Re-check idempotent replay inside the row lock to close concurrent replay race
-            $lockedExisting = $this->findCheckoutByReference($referenceNumber, $student['student_id']);
+            $lockedExisting = $this->findCheckoutRecordByReference($referenceNumber, $student['student_id']);
             if ($lockedExisting !== null) {
-                $this->pdo->commit();
+                self::assertCheckoutReplayMatches($lockedExisting, $billingId, $amountMoney, $channelLabel, $allocationContext, $billingItemId);
+                $this->pdo->rollBack();
                 return self::ok($caller, [
                     'idempotent_replay' => true,
-                    'checkout' => $lockedExisting,
+                    'checkout' => $lockedExisting['checkout'],
                 ], 200);
             }
 
@@ -647,22 +666,80 @@ final class StudentPortalRestController
         $student = ServiceGatewayMiddleware::resolveStudentByRef($this->pdo, (string) $caller->studentRef);
         $body = $request->jsonBody();
 
-        // Explicit allowlist ONLY — never forward raw client flags (e.g. requires_bank_verification)
+        // Explicit allowlist ONLY with scalar guards — never forward raw client flags
         $payload = self::buildAllowedConcernPayload($body);
 
-        $storedReceiptRef = null;
+        $decodedReceiptBytes = null;
         if (array_key_exists('receipt_attachment', $body) && $body['receipt_attachment'] !== null) {
-            $storedReceiptRef = $this->storeBase64ReceiptAttachment($body['receipt_attachment']);
-            $payload['receipt_path'] = $storedReceiptRef;
+            $decodedReceiptBytes = self::decodeBase64ReceiptAttachment($body['receipt_attachment']);
+        }
+        $receiptSha256 = $decodedReceiptBytes !== null ? hash('sha256', $decodedReceiptBytes) : null;
+
+        $normalizedClaimedAmount = trim((string) $payload['claimed_amount']);
+        if ($normalizedClaimedAmount !== '') {
+            try {
+                $normalizedClaimedAmount = PaymentMoney::fromDecimalString($normalizedClaimedAmount, self::MAX_CENTAVOS)->toDecimalString();
+            } catch (Throwable) {
+            }
         }
 
+        $op = 'concern_submit';
+        $scopedKey = hash('sha256', $op . ':' . $student['student_id'] . ':0:' . $caller->idempotencyKey);
+        $canonicalPayload = [
+            'concern_category' => trim((string) $payload['concern_category']),
+            'hellomoney_reference' => strtoupper(trim((string) $payload['hellomoney_reference'])),
+            'aub_reference' => strtoupper(trim((string) $payload['aub_reference'])),
+            'payment_date' => trim((string) $payload['payment_date']),
+            'claimed_amount' => $normalizedClaimedAmount,
+            'description' => trim((string) $payload['description']),
+            'receipt_sha256' => $receiptSha256,
+        ];
+        $requestFingerprint = hash('sha256', json_encode($canonicalPayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+
+        $storedReceiptRef = null;
+        $this->pdo->beginTransaction();
         try {
+            $lockStmt = $this->pdo->prepare('SELECT student_id FROM students WHERE student_id = ? FOR UPDATE');
+            $lockStmt->execute([$student['student_id']]);
+
+            $existingIdem = $this->findConcernIdempotencyRecord($student['student_id'], $scopedKey);
+            if ($existingIdem !== null) {
+                $storedFp = (string) ($existingIdem['metadata']['request_fingerprint'] ?? '');
+                if ($storedFp === '' || !hash_equals($storedFp, $requestFingerprint)) {
+                    $this->pdo->rollBack();
+                    throw new GatewayRouteException(
+                        'IDEMPOTENCY_CONFLICT',
+                        'Idempotency-Key was already used with a different concern payload.',
+                        409
+                    );
+                }
+                $replayPayload = $this->loadStudentSafeConcernSubmission($existingIdem['concern_id'], $student['student_id']);
+                $this->pdo->rollBack();
+                return self::ok($caller, array_merge($replayPayload, ['idempotent_replay' => true]), 200);
+            }
+
+            if ($decodedReceiptBytes !== null) {
+                $storedReceiptRef = $this->storeValidatedReceiptBytes($decodedReceiptBytes);
+                $payload['receipt_path'] = $storedReceiptRef;
+            }
+
             $res = (new PaymentConcernWorkflowService($this->pdo))->submitConcern(
                 $student['student_id'],
                 $student['student_number'],
                 $payload
             );
+
+            $this->recordConcernIdempotencyEvent((int) $res['concern_id'], [
+                'op' => $op,
+                'scoped_key' => $scopedKey,
+                'request_fingerprint' => $requestFingerprint,
+            ]);
+
+            $this->pdo->commit();
         } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             if ($storedReceiptRef !== null) {
                 (new PrivateReceiptStorageService(null, $this->pdo))->discardNew($storedReceiptRef);
             }
@@ -688,36 +765,94 @@ final class StudentPortalRestController
         }
 
         $body = $request->jsonBody();
-        $message = trim((string) ($body['message'] ?? $body['response'] ?? ''));
+        $msgKey = array_key_exists('message', $body) ? 'message' : 'response';
+        $message = trim(self::parseStringField($body, $msgKey, 'INVALID_REQUEST_FIELD', 'Reply message must be a string.'));
+
+        $decodedReceiptBytes = null;
+        if (array_key_exists('receipt_attachment', $body) && $body['receipt_attachment'] !== null) {
+            $decodedReceiptBytes = self::decodeBase64ReceiptAttachment($body['receipt_attachment']);
+        }
+        $receiptSha256 = $decodedReceiptBytes !== null ? hash('sha256', $decodedReceiptBytes) : null;
+
+        $op = 'concern_reply';
+        $scopedKey = hash('sha256', $op . ':' . $student['student_id'] . ':' . $concernId . ':' . $caller->idempotencyKey);
+        $canonicalPayload = [
+            'concern_id' => $concernId,
+            'message' => $message,
+            'receipt_sha256' => $receiptSha256,
+        ];
+        $requestFingerprint = hash('sha256', json_encode($canonicalPayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
 
         $newReceiptRef = null;
-        if (array_key_exists('receipt_attachment', $body) && $body['receipt_attachment'] !== null) {
-            $newReceiptRef = $this->storeBase64ReceiptAttachment($body['receipt_attachment']);
-        }
-
+        $this->pdo->beginTransaction();
         try {
+            $lockStmt = $this->pdo->prepare('SELECT student_id FROM students WHERE student_id = ? FOR UPDATE');
+            $lockStmt->execute([$student['student_id']]);
+
+            $existingIdem = $this->findConcernIdempotencyRecord($student['student_id'], $scopedKey);
+            if ($existingIdem !== null) {
+                $storedFp = (string) ($existingIdem['metadata']['request_fingerprint'] ?? '');
+                if ($storedFp === '' || !hash_equals($storedFp, $requestFingerprint)) {
+                    $this->pdo->rollBack();
+                    throw new GatewayRouteException(
+                        'IDEMPOTENCY_CONFLICT',
+                        'Idempotency-Key was already used with a different concern reply payload.',
+                        409
+                    );
+                }
+                $wfStmt = $this->pdo->prepare('SELECT workflow_status FROM payment_concern_workflows WHERE concern_id = ? LIMIT 1');
+                $wfStmt->execute([$concernId]);
+                $wfStatus = (string) ($wfStmt->fetchColumn() ?: ($existingIdem['metadata']['workflow_status'] ?? 'Under Review'));
+                $prevStatus = (string) ($existingIdem['metadata']['previous_status'] ?? 'Waiting for Student');
+                $this->pdo->rollBack();
+
+                return self::ok($caller, [
+                    'concern_id' => $concernId,
+                    'previous_status' => $prevStatus,
+                    'workflow_status' => $wfStatus,
+                    'idempotent_replay' => true,
+                ], 200);
+            }
+
+            if ($decodedReceiptBytes !== null) {
+                $newReceiptRef = $this->storeValidatedReceiptBytes($decodedReceiptBytes);
+            }
+
             $res = (new PaymentConcernWorkflowService($this->pdo))->recordStudentResponse(
                 $concernId,
                 $student['student_id'],
                 $message,
                 $newReceiptRef
             );
+
+            $this->recordConcernIdempotencyEvent($concernId, [
+                'op' => $op,
+                'scoped_key' => $scopedKey,
+                'request_fingerprint' => $requestFingerprint,
+                'previous_status' => (string) ($res['previous_status'] ?? 'Waiting for Student'),
+                'workflow_status' => (string) ($res['workflow_status'] ?? 'Under Review'),
+            ]);
+
+            $this->pdo->commit();
         } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             if ($newReceiptRef !== null) {
                 (new PrivateReceiptStorageService(null, $this->pdo))->discardNew($newReceiptRef);
             }
             throw $e;
         }
 
-        return self::ok($caller, $res, 200);
+        return self::ok($caller, array_merge($res, ['idempotent_replay' => false]), 200);
     }
 
     public function getBilling(VerifiedServiceCaller $caller, GatewayHttpRequest $request): GatewayHttpResponse
     {
         $student = ServiceGatewayMiddleware::resolveStudentByRef($this->pdo, (string) $caller->studentRef);
-        $asOf = isset($request->query['as_of']) ? trim((string) $request->query['as_of']) : null;
+        $asOf = self::extractAsOfQuery($request);
         $summary = (new StudentBalanceReadModelService($this->pdo))
-            ->studentAccountSummary($student['student_id'], $asOf !== '' ? $asOf : null);
+            ->studentAccountSummary($student['student_id'], $asOf);
 
         return self::ok($caller, [
             'student_number' => $student['student_number'],
@@ -737,9 +872,9 @@ final class StudentPortalRestController
         if ($billingId <= 0) {
             throw new GatewayRouteException('BILLING_NOT_FOUND', 'No billing assessment found for this student and academic term.', 404);
         }
-        $asOf = isset($request->query['as_of']) ? trim((string) $request->query['as_of']) : null;
+        $asOf = self::extractAsOfQuery($request);
         $soa = (new StudentBalanceReadModelService($this->pdo))
-            ->billingSummary($billingId, $asOf !== '' ? $asOf : null);
+            ->billingSummary($billingId, $asOf);
 
         return self::ok($caller, [
             'student_number' => $student['student_number'],
@@ -773,10 +908,13 @@ final class StudentPortalRestController
     {
         $student = ServiceGatewayMiddleware::resolveStudentByRef($this->pdo, (string) $caller->studentRef);
         $body = $request->jsonBody();
-        $billingId = (int) ($body['billing_id'] ?? 0);
-        $amountRaw = trim((string) ($body['amount'] ?? ''));
-        $channel = trim((string) ($body['payment_channel'] ?? 'QRPh'));
-        $context = strtoupper(trim((string) ($body['allocation_context'] ?? 'ENROLLMENT_PRIORITY')));
+        $billingId = self::parsePositiveIntField($body, 'billing_id', 'INVALID_BILLING_ID', 'A valid billing_id is required.', true) ?? 0;
+        if (array_key_exists('amount', $body) && $body['amount'] !== null && !is_string($body['amount']) && !is_int($body['amount'])) {
+            throw new GatewayRouteException('INVALID_AMOUNT', 'Enter a positive DECIMAL amount with up to two decimal places.');
+        }
+        $amountRaw = isset($body['amount']) ? trim((string) $body['amount']) : '';
+        $channel = trim(self::parseStringField($body, 'payment_channel', 'UNSUPPORTED_CHANNEL', 'Unsupported online payment channel.', 'QRPh'));
+        $context = strtoupper(trim(self::parseStringField($body, 'allocation_context', 'INVALID_ALLOCATION_CONTEXT', 'Allocation context must be ENROLLMENT_PRIORITY or SPECIFIC_ITEM.', 'ENROLLMENT_PRIORITY')));
 
         if ($billingId <= 0) {
             throw new GatewayRouteException('INVALID_BILLING_ID', 'A valid billing_id is required.');
@@ -867,20 +1005,23 @@ final class StudentPortalRestController
     public function cancelPaymentIntent(VerifiedServiceCaller $caller, string $reference): GatewayHttpResponse
     {
         $student = ServiceGatewayMiddleware::resolveStudentByRef($this->pdo, (string) $caller->studentRef);
-        $stmt = $this->pdo->prepare(
-            'SELECT payment_id, payment_status FROM payments WHERE reference_number = ? AND student_id = ? LIMIT 1'
-        );
-        $stmt->execute([$reference, $student['student_id']]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) {
-            throw new GatewayRouteException('PAYMENT_INTENT_NOT_FOUND', 'Payment intent not found for this student.', 404);
-        }
-        if ((string) $row['payment_status'] === 'Verified') {
-            throw new GatewayRouteException('PAYMENT_ALREADY_VERIFIED', 'A verified payment cannot be cancelled.', 409);
-        }
 
         $this->pdo->beginTransaction();
         try {
+            $stmt = $this->pdo->prepare(
+                'SELECT payment_id, payment_status FROM payments WHERE reference_number = ? AND student_id = ? LIMIT 1 FOR UPDATE'
+            );
+            $stmt->execute([$reference, $student['student_id']]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$row) {
+                $this->pdo->rollBack();
+                throw new GatewayRouteException('PAYMENT_INTENT_NOT_FOUND', 'Payment intent not found for this student.', 404);
+            }
+            if ((string) $row['payment_status'] === 'Verified') {
+                $this->pdo->rollBack();
+                throw new GatewayRouteException('PAYMENT_ALREADY_VERIFIED', 'A verified payment cannot be cancelled.', 409);
+            }
+
             $changed = (new InProcessPaymentLedger($this->pdo))->changePendingStatus(
                 new PendingStatusChangeCommand(
                     change: PendingStatusChangeCommand::MARK_CANCELLED,
@@ -1418,16 +1559,24 @@ final class StudentPortalRestController
     }
 
     /**
-     * Looks up an existing student-owned checkout attempt by deterministic reference_number.
+     * Looks up an existing student-owned checkout attempt by deterministic reference_number,
+     * returning both the student-safe checkout payload and canonical replay comparison fields.
      *
-     * @return array<string,mixed>|null
+     * @return array{
+     *   billing_id:int,
+     *   amount:string,
+     *   payment_channel:string,
+     *   allocation_context:string,
+     *   billing_item_id:?int,
+     *   checkout:array<string,mixed>
+     * }|null
      */
-    private function findCheckoutByReference(string $referenceNumber, int $studentId): ?array
+    private function findCheckoutRecordByReference(string $referenceNumber, int $studentId): ?array
     {
         $stmt = $this->pdo->prepare(
             'SELECT payment_id, billing_id, reference_number, payment_channel, gateway_environment,
                     payment_status, amount, processing_fee, checkout_total, expires_at,
-                    payment_intent_id, checkout_session_id
+                    payment_intent_id, checkout_session_id, allocation_context, billing_item_id
              FROM payments
              WHERE reference_number = ? AND student_id = ?
              LIMIT 1'
@@ -1437,26 +1586,136 @@ final class StudentPortalRestController
         if (!$existing) {
             return null;
         }
+        $normalizedAmount = self::normalizeDecimal((string) $existing['amount']);
         return [
-            'payment_id' => (int) $existing['payment_id'],
             'billing_id' => (int) $existing['billing_id'],
-            'reference_number' => (string) $existing['reference_number'],
+            'amount' => $normalizedAmount,
             'payment_channel' => (string) $existing['payment_channel'],
-            'gateway_environment' => (string) ($existing['gateway_environment'] ?? 'test'),
-            'payment_status' => (string) $existing['payment_status'],
-            'amount' => self::normalizeDecimal((string) $existing['amount']),
-            'processing_fee' => $existing['processing_fee'] !== null
-                ? self::normalizeDecimal((string) $existing['processing_fee'])
-                : '0.00',
-            'checkout_total' => $existing['checkout_total'] !== null
-                ? self::normalizeDecimal((string) $existing['checkout_total'])
-                : self::normalizeDecimal((string) $existing['amount']),
-            'expires_at' => $existing['expires_at'] !== null ? (string) $existing['expires_at'] : null,
-            'qr_image' => null,
-            'checkout_url' => null,
-            'payment_intent_id' => $existing['payment_intent_id'] !== null ? (string) $existing['payment_intent_id'] : null,
-            'checkout_session_id' => $existing['checkout_session_id'] !== null ? (string) $existing['checkout_session_id'] : null,
+            'allocation_context' => strtoupper(trim((string) ($existing['allocation_context'] ?? 'ENROLLMENT_PRIORITY'))) ?: 'ENROLLMENT_PRIORITY',
+            'billing_item_id' => $existing['billing_item_id'] !== null ? (int) $existing['billing_item_id'] : null,
+            'checkout' => [
+                'payment_id' => (int) $existing['payment_id'],
+                'billing_id' => (int) $existing['billing_id'],
+                'reference_number' => (string) $existing['reference_number'],
+                'payment_channel' => (string) $existing['payment_channel'],
+                'gateway_environment' => (string) ($existing['gateway_environment'] ?? 'test'),
+                'payment_status' => (string) $existing['payment_status'],
+                'amount' => $normalizedAmount,
+                'processing_fee' => $existing['processing_fee'] !== null
+                    ? self::normalizeDecimal((string) $existing['processing_fee'])
+                    : '0.00',
+                'checkout_total' => $existing['checkout_total'] !== null
+                    ? self::normalizeDecimal((string) $existing['checkout_total'])
+                    : $normalizedAmount,
+                'expires_at' => $existing['expires_at'] !== null ? (string) $existing['expires_at'] : null,
+                'qr_image' => null,
+                'checkout_url' => null,
+                'payment_intent_id' => $existing['payment_intent_id'] !== null ? (string) $existing['payment_intent_id'] : null,
+                'checkout_session_id' => $existing['checkout_session_id'] !== null ? (string) $existing['checkout_session_id'] : null,
+            ],
         ];
+    }
+
+    /**
+     * Verifies that an idempotent checkout replay matches all persisted request parameters
+     * (exact integer centavos via PaymentMoney); throws 409 IDEMPOTENCY_CONFLICT on mismatch.
+     *
+     * @param array{billing_id:int,amount:string,payment_channel:string,allocation_context:string,billing_item_id:?int} $existingRecord
+     */
+    private static function assertCheckoutReplayMatches(
+        array $existingRecord,
+        int $billingId,
+        ?PaymentMoney $amountMoney,
+        string $channelLabel,
+        string $allocationContext,
+        ?int $billingItemId
+    ): void {
+        $existingCentavos = PaymentMoney::fromDecimalString($existingRecord['amount'], PaymentMoney::maxCentavosForDecimal(10, 2))->toCentavos();
+        if (
+            $existingRecord['billing_id'] !== $billingId
+            || $amountMoney === null
+            || $existingCentavos !== $amountMoney->toCentavos()
+            || $existingRecord['payment_channel'] !== $channelLabel
+            || $existingRecord['allocation_context'] !== $allocationContext
+            || $existingRecord['billing_item_id'] !== $billingItemId
+        ) {
+            throw new GatewayRouteException(
+                'IDEMPOTENCY_CONFLICT',
+                'Idempotency-Key was already used for a checkout with different parameters.',
+                409
+            );
+        }
+    }
+
+    /**
+     * Looks up a previously recorded Student API idempotency timeline event scoped to the student.
+     *
+     * @return array{concern_id:int,metadata:array<string,mixed>}|null
+     */
+    private function findConcernIdempotencyRecord(int $studentId, string $scopedKey): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT e.concern_id, e.metadata_json
+             FROM payment_concern_timeline_events e
+             INNER JOIN payment_concerns pc ON pc.concern_id = e.concern_id
+             WHERE pc.student_id = ?
+               AND e.event_type = 'StudentApiIdempotency'
+               AND JSON_UNQUOTE(JSON_EXTRACT(e.metadata_json, '$.scoped_key')) = ?
+             LIMIT 1"
+        );
+        $stmt->execute([$studentId, $scopedKey]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return null;
+        }
+        $decoded = is_string($row['metadata_json'] ?? null) ? json_decode($row['metadata_json'], true) : [];
+        return [
+            'concern_id' => (int) $row['concern_id'],
+            'metadata' => is_array($decoded) ? $decoded : [],
+        ];
+    }
+
+    /**
+     * Appends an internal Student API idempotency marker row into `payment_concern_timeline_events`
+     * (excluded from student-visible timelines by `projectStudentSafeTimeline()`).
+     *
+     * @param array<string,mixed> $metadata
+     */
+    private function recordConcernIdempotencyEvent(int $concernId, array $metadata): void
+    {
+        $this->pdo->prepare(
+            "INSERT INTO payment_concern_timeline_events (
+                concern_id, event_type, actor_user_id, actor_role, previous_status, new_status, summary, metadata_json
+             ) VALUES (?, 'StudentApiIdempotency', NULL, 'student_api', NULL, NULL, 'Student API idempotency key recorded.', ?)"
+        )->execute([
+            $concernId,
+            json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+        ]);
+    }
+
+    /**
+     * Reconstructs the strictly student-safe concern submission payload for idempotent replays.
+     *
+     * @return array<string,mixed>
+     */
+    private function loadStudentSafeConcernSubmission(int $concernId, int $studentId): array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT pcw.concern_id, pcw.student_number_snapshot AS student_number,
+                    pcw.concern_category, pcw.workflow_status, pc.ocr_status,
+                    pcw.is_duplicate_flagged, pcw.queued_at, sla.sla_due_at
+             FROM payment_concern_workflows pcw
+             INNER JOIN payment_concerns pc ON pc.concern_id = pcw.concern_id
+             LEFT JOIN payment_concern_sla_tracking sla ON sla.concern_id = pcw.concern_id
+             WHERE pcw.concern_id = ? AND pc.student_id = ?
+             LIMIT 1"
+        );
+        $stmt->execute([$concernId, $studentId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            throw new GatewayRouteException('CONCERN_NOT_FOUND', 'Payment concern not found.', 404);
+        }
+        return self::projectStudentSafeConcernSubmission($row);
     }
 
     /**
@@ -1497,21 +1756,106 @@ final class StudentPortalRestController
     }
 
     /**
-     * Builds an explicit allowlisted concern submission payload (blocks mass-assignment of internal workflow flags).
+     * Builds an explicit allowlisted concern submission payload with strict scalar guards
+     * (blocks mass-assignment of internal workflow flags and PHP array-to-string warnings).
      *
      * @param array<string,mixed> $body
      * @return array<string,mixed>
      */
     private static function buildAllowedConcernPayload(array $body): array
     {
+        $aubKey = array_key_exists('aub_reference', $body) ? 'aub_reference' : 'claimed_aub_reference';
+        $dateKey = array_key_exists('payment_date', $body) ? 'payment_date' : 'claimed_payment_date';
+        $descKey = array_key_exists('description', $body) ? 'description' : 'student_remarks';
+
+        if (array_key_exists('claimed_amount', $body) && $body['claimed_amount'] !== null && !is_string($body['claimed_amount']) && !is_int($body['claimed_amount'])) {
+            throw new GatewayRouteException('INVALID_REQUEST_FIELD', 'claimed_amount must be a numeric decimal string.', 422);
+        }
+
         return [
-            'concern_category' => $body['concern_category'] ?? '',
-            'hellomoney_reference' => $body['hellomoney_reference'] ?? '',
-            'aub_reference' => $body['aub_reference'] ?? ($body['claimed_aub_reference'] ?? ''),
-            'payment_date' => $body['payment_date'] ?? ($body['claimed_payment_date'] ?? ''),
-            'claimed_amount' => $body['claimed_amount'] ?? '',
-            'description' => $body['description'] ?? ($body['student_remarks'] ?? ''),
+            'concern_category' => self::parseStringField($body, 'concern_category', 'INVALID_REQUEST_FIELD', 'concern_category must be a string.'),
+            'hellomoney_reference' => self::parseStringField($body, 'hellomoney_reference', 'INVALID_REQUEST_FIELD', 'hellomoney_reference must be a string.'),
+            'aub_reference' => self::parseStringField($body, $aubKey, 'INVALID_REQUEST_FIELD', 'aub_reference must be a string.'),
+            'payment_date' => self::parseStringField($body, $dateKey, 'INVALID_REQUEST_FIELD', 'payment_date must be a string.'),
+            'claimed_amount' => isset($body['claimed_amount']) ? (string) $body['claimed_amount'] : '',
+            'description' => self::parseStringField($body, $descKey, 'INVALID_REQUEST_FIELD', 'description must be a string.'),
         ];
+    }
+
+    private static function extractAsOfQuery(GatewayHttpRequest $request): ?string
+    {
+        if (!array_key_exists('as_of', $request->query) || $request->query['as_of'] === null) {
+            return null;
+        }
+        if (!is_string($request->query['as_of'])) {
+            throw new GatewayRouteException('AS_OF_DATE_INVALID', 'Invalid as_of query parameter; expected YYYY-MM-DD or YYYY-MM-DD HH:MM:SS.', 422);
+        }
+        $trimmed = trim($request->query['as_of']);
+        return $trimmed !== '' ? $trimmed : null;
+    }
+
+    /** @param array<string,mixed> $body */
+    private static function parsePositiveIntField(
+        array $body,
+        string $key,
+        string $errorCode,
+        string $message,
+        bool $allowMissingAsNull
+    ): ?int {
+        if (!array_key_exists($key, $body) || $body[$key] === null || $body[$key] === '') {
+            return $allowMissingAsNull ? null : null;
+        }
+        $val = $body[$key];
+        if (is_int($val)) {
+            if ($val > 0) {
+                return $val;
+            }
+            throw new GatewayRouteException($errorCode, $message, 422);
+        }
+        if (is_string($val)) {
+            $trimmed = trim($val);
+            if ($trimmed === '') {
+                return null;
+            }
+            if (ctype_digit($trimmed) && (int) $trimmed > 0) {
+                return (int) $trimmed;
+            }
+        }
+        throw new GatewayRouteException($errorCode, $message, 422);
+    }
+
+    /** @param array<string,mixed> $body */
+    private static function parseStringField(
+        array $body,
+        string $key,
+        string $errorCode,
+        string $message,
+        string $default = ''
+    ): string {
+        if (!array_key_exists($key, $body) || $body[$key] === null) {
+            return $default;
+        }
+        if (!is_string($body[$key])) {
+            throw new GatewayRouteException($errorCode, $message, 422);
+        }
+        return $body[$key];
+    }
+
+    /** @param array<string,mixed> $body */
+    private static function parseOptionalStringField(
+        array $body,
+        string $key,
+        string $errorCode,
+        string $message
+    ): ?string {
+        if (!array_key_exists($key, $body) || $body[$key] === null) {
+            return null;
+        }
+        if (!is_string($body[$key])) {
+            throw new GatewayRouteException($errorCode, $message, 422);
+        }
+        $trimmed = trim($body[$key]);
+        return $trimmed !== '' ? $trimmed : null;
     }
 
     /**
@@ -1634,12 +1978,12 @@ final class StudentPortalRestController
     }
 
     /**
-     * Validates a base64 receipt attachment against the canonical PrivateReceiptStorageService policy
-     * (JPEG/PNG/WebP images, max 5 MB) and persists it exclusively via PrivateReceiptStorageService::storeBytes().
+     * Decodes and size-checks a base64 receipt attachment in memory (zero DB writes yet,
+     * allowing idempotency checks to run before storing any blob).
      *
      * @param mixed $attachment
      */
-    private function storeBase64ReceiptAttachment(mixed $attachment): string
+    private static function decodeBase64ReceiptAttachment(mixed $attachment): string
     {
         if (!is_array($attachment)) {
             throw new GatewayRouteException('INVALID_RECEIPT_ATTACHMENT', 'receipt_attachment must be an object with filename and content_base64.', 422);
@@ -1666,6 +2010,15 @@ final class StudentPortalRestController
             throw new GatewayRouteException('RECEIPT_TOO_LARGE', 'Receipt attachment must not exceed 5 MB.', 422);
         }
 
+        return $decoded;
+    }
+
+    /**
+     * Validates raw receipt bytes against the canonical PrivateReceiptStorageService policy
+     * (JPEG/PNG/WebP images, max 5 MB) and persists exclusively via PrivateReceiptStorageService::storeBytes().
+     */
+    private function storeValidatedReceiptBytes(string $decoded): string
+    {
         try {
             return (new PrivateReceiptStorageService(null, $this->pdo))->storeBytes($decoded);
         } catch (ReceiptStorageException $e) {

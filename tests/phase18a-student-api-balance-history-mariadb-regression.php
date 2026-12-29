@@ -317,11 +317,11 @@ try {
                 VALUES ({$billingAClosed}, {$miscFeeId}, 'Laboratory & Misc Fee', 'Enrollment Assessment', 1500.00, 0.00, 1500.00, 'Unpaid')");
 
     // Term 2 (OPEN 2026-2027 1st): ₱4,200.00 original -> OR-03 CREDIT -₱500.00 -> Official Live Verified Payment ₱1,200.00 => authoritative outstanding ₱2,500.00
-    $pdo->exec("INSERT INTO billing (student_id, academic_term_id, academic_year, semester, billing_type, total_amount, discount_amount, remaining_balance, billing_status)
-                VALUES ({$studentAId}, {$termOpenId}, '2026-2027', '1st', 'Enrollment', 4200.00, 0.00, 4200.00, 'Unpaid')");
+    $pdo->exec("INSERT INTO billing (student_id, academic_term_id, academic_year, semester, billing_type, total_amount, discount_amount, remaining_balance, billing_status, created_at)
+                VALUES ({$studentAId}, {$termOpenId}, '2026-2027', '1st', 'Enrollment', 4200.00, 0.00, 4200.00, 'Unpaid', '2026-08-15 08:00:00')");
     $billingAOpen = (int) $pdo->lastInsertId();
-    $pdo->exec("INSERT INTO billing_items (billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status)
-                VALUES ({$billingAOpen}, {$miscFeeId}, 'Laboratory & Misc Fee', 'Enrollment Assessment', 4200.00, 0.00, 4200.00, 'Unpaid')");
+    $pdo->exec("INSERT INTO billing_items (billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status, added_at)
+                VALUES ({$billingAOpen}, {$miscFeeId}, 'Laboratory & Misc Fee', 'Enrollment Assessment', 4200.00, 0.00, 4200.00, 'Unpaid', '2026-08-15 08:00:00')");
     $itemAOpen = (int) $pdo->lastInsertId();
 
     $postOr03($pdo, $billingAOpen, $itemAOpen, $studentAId, 'Laboratory & Misc Fee', '4200.00', '3700.00', '-500.00', 'CREDIT', '500.00', 'OR03-P18A-STUDA-1');
@@ -452,6 +452,28 @@ try {
             && in_array($officialPayId, $soaOfficialIds, true)
             && !in_array($testVerifiedPayId, $soaOfficialIds, true),
         'SOA returns exact authoritative outstanding (2500.00) and official_payments without sandbox test leak'
+    );
+
+    // Historical ?as_of= must also filter official_payments by COALESCE(verified_at, created_at) <= as_of_cutoff
+    $soaBeforePay = $dispatch('GET', "/api/v1/me/payments/soa/{$billingAOpen}?as_of=2026-08-31", '2026-880001');
+    $soaAfterPay = $dispatch('GET', "/api/v1/me/payments/soa/{$billingAOpen}?as_of=2026-09-02", '2026-880001');
+    $beforePayIds = array_map(static fn(array $p): int => (int) ($p['payment_id'] ?? 0), $soaBeforePay->body['data']['official_payments'] ?? []);
+    $afterPayIds = array_map(static fn(array $p): int => (int) ($p['payment_id'] ?? 0), $soaAfterPay->body['data']['official_payments'] ?? []);
+    p18aCheck(
+        $soaBeforePay->status === 200
+            && !in_array($officialPayId, $beforePayIds, true)
+            && $soaAfterPay->status === 200
+            && in_array($officialPayId, $afterPayIds, true),
+        'Historical SOA (?as_of=): official_payments excludes payments verified after cutoff (2026-08-31) and includes them after verified_at (2026-09-02)'
+    );
+
+    // Non-scalar ?as_of[]=2026-09-01 must return 422 AS_OF_DATE_INVALID cleanly without PHP array-to-string warnings
+    $arrayAsOfPath = '/api/v1/me/payments/summary?as_of[]=2026-09-01';
+    $arrayAsOfHeaders = ServiceRequestSigner::headers($portalKey, 'GET', $arrayAsOfPath, '', '11111111-2222-4333-8444-555555555555', '', '2026-880001', $fixedNow);
+    $arrayAsOfResp = $router->handle(new GatewayHttpRequest('GET', $arrayAsOfPath, $arrayAsOfHeaders, '', ['as_of' => ['2026-09-01']]));
+    p18aCheck(
+        $arrayAsOfResp->status === 422 && ($arrayAsOfResp->body['error'] ?? '') === 'AS_OF_DATE_INVALID',
+        'Scalar Guard: non-scalar ?as_of[] array returns 422 AS_OF_DATE_INVALID cleanly'
     );
 
     // Cross-student IDOR check: Student B requesting Student A's billing SOA -> 404 BILLING_NOT_FOUND
