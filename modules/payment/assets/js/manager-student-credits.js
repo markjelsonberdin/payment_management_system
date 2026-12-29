@@ -87,8 +87,8 @@
                     + '<td>'
                     + '<input type="text" class="form-control form-control-sm mb-2 js-credit-remarks" data-id="' + esc(r.request_id) + '" maxlength="500" placeholder="Mandatory decision remarks…">'
                     + '<div class="d-flex gap-2">'
-                    + '<button type="button" class="btn btn-primary btn-sm flex-fill js-credit-decide" data-id="' + esc(r.request_id) + '" data-decision="Approve" data-type="' + esc(r.request_type) + '" data-amount="' + esc(r.amount) + '" data-student="' + esc(r.full_name) + '">' + approveLabel + '</button>'
-                    + '<button type="button" class="btn btn-outline-danger btn-sm js-credit-decide" data-id="' + esc(r.request_id) + '" data-decision="Reject" data-type="' + esc(r.request_type) + '" data-amount="' + esc(r.amount) + '" data-student="' + esc(r.full_name) + '">Reject</button>'
+                    + '<button type="button" class="btn btn-primary btn-sm flex-fill js-credit-decide" data-id="' + esc(r.request_id) + '" data-decision="Approve" data-type="' + esc(r.request_type) + '" data-amount="' + esc(r.amount) + '" data-student="' + esc(r.full_name) + '"><i class="ti ti-check" aria-hidden="true"></i><span>' + approveLabel + '</span></button>'
+                    + '<button type="button" class="btn btn-outline-danger btn-sm js-credit-decide" data-id="' + esc(r.request_id) + '" data-decision="Reject" data-type="' + esc(r.request_type) + '" data-amount="' + esc(r.amount) + '" data-student="' + esc(r.full_name) + '"><i class="ti ti-x" aria-hidden="true"></i><span>Reject</span></button>'
                     + '</div></td></tr>';
             }).join('')
             + '</tbody></table></div>';

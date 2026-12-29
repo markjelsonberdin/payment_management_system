@@ -115,8 +115,8 @@
         <td style="min-width:230px">
           <input class="form-control form-control-sm mb-2" maxlength="500" data-void-note="${Number(request.request_id)}" placeholder="Optional approval note / mandatory reject reason">
           <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-sm btn-primary flex-grow-1" data-void-approve="${Number(request.request_id)}">Approve</button>
-            <button type="button" class="btn btn-sm btn-outline-danger" data-void-reject="${Number(request.request_id)}">Reject</button>
+            <button type="button" class="btn btn-sm btn-primary flex-grow-1" data-void-approve="${Number(request.request_id)}"><i class="ti ti-check" aria-hidden="true"></i><span>Approve</span></button>
+            <button type="button" class="btn btn-sm btn-outline-danger" data-void-reject="${Number(request.request_id)}"><i class="ti ti-x" aria-hidden="true"></i><span>Reject</span></button>
           </div>
         </td>
       </tr>`).join('')}</tbody></table></div>`;

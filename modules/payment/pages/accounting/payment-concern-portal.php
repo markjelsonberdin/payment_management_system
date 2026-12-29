@@ -312,12 +312,12 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                 <p class="mgr-header__sub">Monitor active student payment investigations, SLA timers, and assigned Accounting Officers.</p>
             </div>
         </div>
-        <div class="mgr-header__actions">
-            <div class="input-group input-group-sm" style="min-width:220px;max-width:270px">
+        <div class="mgr-header__actions pms-filter-bar">
+            <div class="input-group input-group-sm" style="width:240px;max-width:100%">
                 <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
-                <input type="search" id="mgrConcernSearch" class="form-control" placeholder="Search student, HelloMoney ref, or #…" aria-label="Search payment concerns">
+                <input type="search" id="mgrConcernSearch" class="form-control" placeholder="Search student, ref, or #…" aria-label="Search payment concerns">
             </div>
-            <select id="mgrConcernStatusFilter" class="form-select form-select-sm" style="min-width:190px" aria-label="Filter concern workflow status">
+            <select id="mgrConcernStatusFilter" class="form-select form-select-sm w-auto" style="min-width:175px;max-width:215px" aria-label="Filter concern workflow status">
                 <option value="">All Statuses</option>
                 <option value="Submitted">Submitted</option>
                 <option value="Waiting for Bank Verification">Waiting for Bank Verification</option>
@@ -326,7 +326,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                 <option value="Resolved">Resolved</option>
                 <option value="Rejected">Rejected</option>
             </select>
-            <a href="payment-concern-portal.php" class="accounting-dashboard__refresh-button text-decoration-none">
+            <a href="payment-concern-portal.php" class="btn btn-outline-secondary btn-sm text-decoration-none">
                 <i class="ti ti-refresh" aria-hidden="true"></i>
                 <span>Refresh</span>
             </a>
@@ -511,7 +511,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                 <button type="button" class="btn btn-outline-primary btn-sm js-mgr-inspect-concern"
                                     data-concern-id="<?= (int) $item['concern_id'] ?>"
                                     data-concern-summary="<?= htmlspecialchars(json_encode($item, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8') ?>">
-                                    Inspect
+                                    <i class="ti ti-eye" aria-hidden="true"></i><span>Inspect</span>
                                 </button>
                             </div>
                         </div>
@@ -522,14 +522,14 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
     <?php endif; ?>
 
     <!-- 4. Right-Side Read-Only Investigation Summary Drawer -->
-    <div class="offcanvas offcanvas-end" tabindex="-1" id="mgrConcernReadOnlyDrawer" aria-labelledby="mgrConcernDrawerTitle" style="width:min(480px, 100vw)">
-        <div class="offcanvas-header border-bottom">
+    <div class="offcanvas offcanvas-end mgr-offcanvas" tabindex="-1" id="mgrConcernReadOnlyDrawer" aria-labelledby="mgrConcernDrawerTitle" style="width:min(500px, 100vw)">
+        <div class="offcanvas-header">
             <div>
                 <div class="d-flex align-items-center gap-2">
                     <h2 class="offcanvas-title h6 fw-bold mb-0" id="mgrConcernDrawerTitle">Concern Investigation Summary</h2>
-                    <span class="mgr-status-pill is-neutral">Read-Only</span>
+                    <span class="mgr-status-pill is-neutral"><i class="ti ti-eye" aria-hidden="true"></i>Read-Only</span>
                 </div>
-                <p class="small text-muted mb-0 mgr-tabular" id="mgrConcernDrawerSub">Select a concern to inspect</p>
+                <p class="small text-muted mb-0 mgr-tabular mt-1" id="mgrConcernDrawerSub">Select a concern to inspect</p>
             </div>
             <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
         </div>
@@ -542,7 +542,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
         </div>
         <div class="mgr-modal-footer">
             <p class="mgr-modal-footer__note"><i class="ti ti-lock me-1" aria-hidden="true"></i>Read-only oversight mode (payment_concern.view)</p>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Close</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas"><i class="ti ti-x" aria-hidden="true"></i><span>Close</span></button>
         </div>
     </div>
 </main>
@@ -604,52 +604,76 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
 
             drawerBody.innerHTML = `
                 <div class="mgr-drawer-section">
-                    <h3 class="mgr-drawer-section__title">Student Claimed Information (Immutable)</h3>
-                    <div class="small mb-1"><strong>Student:</strong> ${esc(summary.full_name)} (${esc(summary.student_number)})</div>
-                    <div class="small mb-1"><strong>Category:</strong> ${esc(claimed.concern_category || summary.category)}</div>
-                    <div class="small mb-1"><strong>Claimed Amount:</strong> <span class="fw-semibold mgr-tabular">${fmt(claimed.claimed_amount ?? summary.claimed_amount)}</span></div>
-                    <div class="small mb-1"><strong>Claimed Date:</strong> ${esc(claimed.claimed_payment_date || 'Not recorded')}</div>
-                    <div class="small mb-0"><strong>HelloMoney Ref:</strong> <code class="small">${esc(claimed.hellomoney_reference || summary.hellomoney_ref)}</code></div>
-                </div>
-                <div class="mgr-drawer-section">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h3 class="mgr-drawer-section__title mb-0">OCR Evidence</h3>
-                        <span class="mgr-status-pill is-neutral">Supporting Evidence Only</span>
+                    <div class="mgr-drawer-section__head">
+                        <h3 class="mgr-drawer-section__title"><i class="ti ti-user-check" aria-hidden="true"></i>Student Claimed Information</h3>
+                        <span class="mgr-status-pill is-neutral">Immutable</span>
                     </div>
-                    <div class="small mb-1"><strong>Status:</strong> ${esc(ocr.status || summary.ocr_status || 'Pending')}</div>
-                    <div class="small mb-1"><strong>Extracted Ref:</strong> ${esc(ocr.reference_number || 'Not extracted')}</div>
-                    <div class="small mb-1"><strong>Extracted Amount:</strong> <span class="mgr-tabular">${fmt(ocr.extracted_amount)}</span></div>
-                    <div class="small mb-0"><strong>Confidence:</strong> ${ocr.confidence_score !== null && ocr.confidence_score !== undefined ? esc(ocr.confidence_score) + '%' : 'Not available'}</div>
+                    <div class="mgr-kv-grid">
+                        <span class="mgr-kv-label">Student</span><span class="mgr-kv-value fw-semibold">${esc(summary.full_name)} <span class="text-muted mgr-tabular">(${esc(summary.student_number)})</span></span>
+                        <span class="mgr-kv-label">Category</span><span class="mgr-kv-value">${esc(claimed.concern_category || summary.category)}</span>
+                        <span class="mgr-kv-label">Claimed Amount</span><span class="mgr-kv-value fw-bold mgr-tabular">${fmt(claimed.claimed_amount ?? summary.claimed_amount)}</span>
+                        <span class="mgr-kv-label">Claimed Date</span><span class="mgr-kv-value mgr-tabular">${esc(claimed.claimed_payment_date || 'Not recorded')}</span>
+                        <span class="mgr-kv-label">HelloMoney Ref</span><span class="mgr-kv-value"><code class="small">${esc(claimed.hellomoney_reference || summary.hellomoney_ref)}</code></span>
+                    </div>
                 </div>
                 <div class="mgr-drawer-section">
-                    <h3 class="mgr-drawer-section__title">Linked AUB Bank Transaction &amp; OR-03 Link</h3>
+                    <div class="mgr-drawer-section__head">
+                        <h3 class="mgr-drawer-section__title"><i class="ti ti-scan" aria-hidden="true"></i>OCR Evidence</h3>
+                        <span class="mgr-status-pill is-neutral">Supporting Only</span>
+                    </div>
+                    <div class="mgr-kv-grid">
+                        <span class="mgr-kv-label">OCR Status</span><span class="mgr-kv-value">${esc(ocr.status || summary.ocr_status || 'Pending')}</span>
+                        <span class="mgr-kv-label">Extracted Ref</span><span class="mgr-kv-value mgr-tabular">${esc(ocr.reference_number || 'Not extracted')}</span>
+                        <span class="mgr-kv-label">Extracted Amount</span><span class="mgr-kv-value mgr-tabular">${fmt(ocr.extracted_amount)}</span>
+                        <span class="mgr-kv-label">Confidence</span><span class="mgr-kv-value mgr-tabular">${ocr.confidence_score !== null && ocr.confidence_score !== undefined ? esc(ocr.confidence_score) + '%' : 'Not available'}</span>
+                    </div>
+                </div>
+                <div class="mgr-drawer-section">
+                    <div class="mgr-drawer-section__head">
+                        <h3 class="mgr-drawer-section__title"><i class="ti ti-building-bank" aria-hidden="true"></i>Bank Match &amp; Adjustment Link</h3>
+                    </div>
                     ${bank
-                        ? `<div class="small mb-1 text-success fw-semibold">Linked Bank Row #${Number(bank.bank_row_id)} · Ref: ${esc(bank.reference_number)}</div>
-                           <div class="small mb-0 mgr-tabular">Amount: ${fmt(bank.amount)} · Date: ${esc(bank.transaction_date || '—')}</div>`
+                        ? `<div class="mgr-kv-grid">
+                             <span class="mgr-kv-label">Linked Bank Row</span><span class="mgr-kv-value text-success fw-semibold mgr-tabular">#${Number(bank.bank_row_id)} · ${esc(bank.reference_number)}</span>
+                             <span class="mgr-kv-label">Bank Amount</span><span class="mgr-kv-value fw-bold mgr-tabular">${fmt(bank.amount)}</span>
+                             <span class="mgr-kv-label">Transaction Date</span><span class="mgr-kv-value mgr-tabular">${esc(bank.transaction_date || '—')}</span>
+                           </div>`
                         : '<div class="small text-muted">No AUB bank transaction linked yet.</div>'}
                     ${corr.correction_request_id
-                        ? `<div class="small mt-2 pt-2 border-top"><strong>OR-03 Correction #${Number(corr.correction_request_id)}:</strong> <span class="mgr-status-pill is-info">${esc(corr.correction_status || 'PendingManagerReview')}</span> · Requested ${fmt(corr.correction_requested_amount)}</div>`
+                        ? `<div class="small mt-2 pt-2 border-top d-flex flex-wrap align-items-center gap-2"><strong>Billing Adjustment #${Number(corr.correction_request_id)}:</strong> <span class="mgr-status-pill is-info">${esc(corr.correction_status || 'PendingManagerReview')}</span> <span class="mgr-tabular">Requested ${fmt(corr.correction_requested_amount)}</span></div>`
                         : ''}
                 </div>
                 <div class="mgr-drawer-section">
-                    <h3 class="mgr-drawer-section__title">SLA &amp; Audit Timeline (${timeline.length})</h3>
-                    <div class="small mb-2"><strong>Workflow Status:</strong> <span class="mgr-status-pill is-info">${esc(d.workflow_status || summary.workflow_status)}</span> · <strong>Assigned:</strong> ${esc(summary.assigned_officer)}</div>
-                    <div class="small text-muted mb-2"><strong>SLA:</strong> ${sla.is_paused ? 'Paused (' + esc(sla.pause_reason || 'Waiting') + ')' : (sla.is_overdue ? 'Overdue' : 'On Track')} ${sla.sla_due_at ? '· Due ' + esc(sla.sla_due_at) : ''}</div>
+                    <div class="mgr-drawer-section__head">
+                        <h3 class="mgr-drawer-section__title"><i class="ti ti-timeline" aria-hidden="true"></i>SLA &amp; Audit Timeline</h3>
+                        <span class="mgr-status-pill is-neutral">${timeline.length} ${timeline.length === 1 ? 'event' : 'events'}</span>
+                    </div>
+                    <div class="mgr-kv-grid mb-2">
+                        <span class="mgr-kv-label">Workflow Status</span><span class="mgr-kv-value"><span class="mgr-status-pill is-info">${esc(d.workflow_status || summary.workflow_status)}</span></span>
+                        <span class="mgr-kv-label">Assigned Officer</span><span class="mgr-kv-value">${esc(summary.assigned_officer)}</span>
+                        <span class="mgr-kv-label">SLA Timer</span><span class="mgr-kv-value">${sla.is_paused ? 'Paused (' + esc(sla.pause_reason || 'Waiting') + ')' : (sla.is_overdue ? 'Overdue' : 'On Track')}${sla.sla_due_at ? ' · Due ' + esc(sla.sla_due_at) : ''}</span>
+                    </div>
                     ${timeline.length
-                        ? '<ul class="list-unstyled small mb-0">' + timeline.map((ev) => `<li class="border-top py-2"><div class="fw-semibold text-primary">${esc(ev.event_type)}</div><div class="text-muted">${esc(ev.created_at || '')}</div><div>${esc(ev.summary || '')}</div></li>`).join('') + '</ul>'
-                        : '<p class="small text-muted mb-0">No timeline events recorded yet.</p>'}
+                        ? '<ul class="mgr-timeline-list">' + timeline.map((ev) => `<li class="mgr-timeline-item"><div class="fw-semibold text-primary">${esc(ev.event_type)}</div><div class="small text-muted mgr-tabular">${esc(ev.created_at || '')}</div><div class="mt-1">${esc(ev.summary || '')}</div></li>`).join('') + '</ul>'
+                        : '<p class="mgr-drawer-note">No audit timeline events have been logged for this concern yet.</p>'}
                 </div>
             `;
         } catch (_) {
             drawerBody.innerHTML = `
                 <div class="mgr-drawer-section">
-                    <h3 class="mgr-drawer-section__title">Concern Summary (Legacy Record)</h3>
-                    <div class="small mb-1"><strong>Concern #:</strong> ${esc(summary.concern_code)}</div>
-                    <div class="small mb-1"><strong>Student:</strong> ${esc(summary.full_name)} (${esc(summary.student_number)})</div>
-                    <div class="small mb-1"><strong>Claimed Amount:</strong> ${fmt(summary.claimed_amount)}</div>
-                    <div class="small mb-1"><strong>Workflow Status:</strong> ${esc(summary.workflow_status)}</div>
-                    <div class="small mb-1"><strong>Assigned Officer:</strong> ${esc(summary.assigned_officer)}</div>
-                    <div class="small mb-0"><strong>Submitted:</strong> ${esc(summary.submitted_at || 'Not recorded')}</div>
+                    <div class="mgr-drawer-section__head">
+                        <h3 class="mgr-drawer-section__title"><i class="ti ti-file-description" aria-hidden="true"></i>Concern Summary</h3>
+                        <span class="mgr-status-pill is-neutral">Legacy Record</span>
+                    </div>
+                    <div class="mgr-kv-grid">
+                        <span class="mgr-kv-label">Concern #</span><span class="mgr-kv-value fw-bold text-primary mgr-tabular">${esc(summary.concern_code)}</span>
+                        <span class="mgr-kv-label">Student</span><span class="mgr-kv-value fw-semibold">${esc(summary.full_name)} <span class="text-muted mgr-tabular">(${esc(summary.student_number)})</span></span>
+                        <span class="mgr-kv-label">Claimed Amount</span><span class="mgr-kv-value fw-bold mgr-tabular">${fmt(summary.claimed_amount)}</span>
+                        <span class="mgr-kv-label">Workflow Status</span><span class="mgr-kv-value"><span class="mgr-status-pill is-info">${esc(summary.workflow_status)}</span></span>
+                        <span class="mgr-kv-label">Assigned Officer</span><span class="mgr-kv-value">${esc(summary.assigned_officer)}</span>
+                        <span class="mgr-kv-label">Submitted At</span><span class="mgr-kv-value mgr-tabular">${esc(summary.submitted_at || 'Not recorded')}</span>
+                    </div>
+                    <p class="mgr-drawer-note"><i class="ti ti-info-circle me-1" aria-hidden="true"></i>This concern was filed under the legacy intake flow and has no extended OCR or SLA audit timeline yet.</p>
                 </div>
             `;
         }

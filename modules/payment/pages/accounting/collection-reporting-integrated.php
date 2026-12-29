@@ -164,7 +164,7 @@ $feeStatement = [
     'sections' => [['title' => 'Collected per fee category', 'rows' => $feeStatementRows !== [] ? array_merge($feeStatementRows, [['Total', $peso($summary['total_collections'])]]) : [['Result', 'No collections for this period.']]]],
 ];
 
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9'];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 ?>
@@ -198,7 +198,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
         <i class="ti ti-alert-triangle" aria-hidden="true"></i>
         <h2 class="h6 fw-bold mb-1">Report Data Unavailable</h2>
         <p class="small text-muted mb-3"><?= $esc($reportError) ?></p>
-        <a class="btn btn-outline-primary btn-sm" href="<?= $esc($reportUrl) ?>">Reset the report</a>
+        <a class="btn btn-outline-primary btn-sm" href="<?= $esc($reportUrl) ?>"><i class="ti ti-rotate-2" aria-hidden="true"></i><span>Reset the report</span></a>
       </div>
     </section>
     <script>window.addEventListener('DOMContentLoaded', () => { if (window.smsPopup && typeof window.smsPopup.notify === 'function') window.smsPopup.notify({ type: 'error', title: 'Report Data Unavailable', message: <?= json_encode($reportError, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> }); });</script>
@@ -273,8 +273,8 @@ require_once ROOT_PATH . '/includes/layout-start.php';
             <?php endforeach; ?>
           </div>
           <div class="pms-filterbar__actions">
-            <a class="btn btn-outline-secondary" href="<?= $esc($reportUrl) ?>">Reset Filters</a>
-            <button class="btn btn-primary" type="submit"><i class="ti ti-filter me-1" aria-hidden="true"></i>Apply Filters</button>
+            <a class="btn btn-outline-secondary" href="<?= $esc($reportUrl) ?>"><i class="ti ti-rotate-2" aria-hidden="true"></i><span>Reset Filters</span></a>
+            <button class="btn btn-primary" type="submit"><i class="ti ti-filter" aria-hidden="true"></i><span>Apply Filters</span></button>
           </div>
         </div>
       </div>
@@ -434,16 +434,24 @@ require_once ROOT_PATH . '/includes/layout-start.php';
       data-report-api="<?= $esc(BASE_URL . '/modules/payment/api/accounting/school-sales-reports.php') ?>"
       data-csrf="<?= $esc(generateCsrfToken()) ?>"
       data-can-verify="<?= $ssCanVerifyClosing ? '1' : '0' ?>">
-      <div class="pms-panel__head">
+      <div class="pms-panel__head flex-wrap gap-3">
         <div>
           <span class="ss-scope-badge"><i class="ti ti-shopping-bag" aria-hidden="true"></i>SCHOOL SALES ONLY — Excludes Academic Tuition &amp; Fees</span>
           <h2 class="pms-panel__title">School Sales &amp; Daily Cash Reconciliation Report (Non-Academic)</h2>
-          <p class="small text-muted mb-0">Strictly separated from Student Tuition &amp; Assessment collections (SS-BR-11 / SS-BR-12).</p>
+          <p class="small text-muted mb-0">Strictly separated from student tuition and assessment collections.</p>
         </div>
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-          <input type="date" id="ssRepStart" class="form-control form-control-sm" value="<?= $esc($ssTodayPht) ?>" aria-label="School sales report start date">
-          <input type="date" id="ssRepEnd" class="form-control form-control-sm" value="<?= $esc($ssTodayPht) ?>" aria-label="School sales report end date">
-          <button type="button" id="ssBtnRefreshReport" class="btn btn-sm btn-outline-primary">Refresh</button>
+        <div class="pms-date-range-toolbar">
+          <label class="pms-date-field" for="ssRepStart">
+            <span class="pms-date-field__label">From</span>
+            <input type="date" id="ssRepStart" class="form-control form-control-sm w-auto" value="<?= $esc($ssTodayPht) ?>" aria-label="School sales report start date">
+          </label>
+          <label class="pms-date-field" for="ssRepEnd">
+            <span class="pms-date-field__label">To</span>
+            <input type="date" id="ssRepEnd" class="form-control form-control-sm w-auto" value="<?= $esc($ssTodayPht) ?>" aria-label="School sales report end date">
+          </label>
+          <button type="button" id="ssBtnRefreshReport" class="btn btn-sm btn-outline-primary">
+            <i class="ti ti-refresh" aria-hidden="true"></i><span>Refresh</span>
+          </button>
         </div>
       </div>
       <div class="pms-panel__body">

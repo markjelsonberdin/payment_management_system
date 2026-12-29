@@ -125,10 +125,10 @@
           '<td class="text-wrap small" style="min-width:180px">' + esc(r.reason) + '<small class="d-block text-primary mt-1">Ref: ' + esc(r.evidence_reference || '—') + '</small></td>' +
           '<td class="small">' + esc(r.requested_by_name) + '<small class="d-block text-muted">Acct. Officer</small></td>' +
           '<td style="min-width:230px">' + (isAwaitingPost
-            ? '<button type="button" class="btn btn-sm btn-primary w-100" data-post-id="' + esc(r.correction_request_id) + '">Post Adjustment</button>'
+            ? '<button type="button" class="btn btn-sm btn-primary w-100" data-post-id="' + esc(r.correction_request_id) + '"><i class="ti ti-send" aria-hidden="true"></i><span>Post Adjustment</span></button>'
             : '<input type="text" class="form-control form-control-sm mb-2" data-reason-for="' + esc(r.correction_request_id) + '" maxlength="500" placeholder="Mandatory decision remarks…">' +
-              '<div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-primary flex-grow-1" data-decision="approve" data-id="' + esc(r.correction_request_id) + '">Approve &amp; Post</button>' +
-              '<button type="button" class="btn btn-sm btn-outline-danger" data-decision="reject" data-id="' + esc(r.correction_request_id) + '">Reject</button></div>') +
+              '<div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-primary flex-grow-1" data-decision="approve" data-id="' + esc(r.correction_request_id) + '"><i class="ti ti-check" aria-hidden="true"></i><span>Approve &amp; Post</span></button>' +
+              '<button type="button" class="btn btn-sm btn-outline-danger" data-decision="reject" data-id="' + esc(r.correction_request_id) + '"><i class="ti ti-x" aria-hidden="true"></i><span>Reject</span></button></div>') +
           '</td>' +
           '</tr>';
       }).join('');

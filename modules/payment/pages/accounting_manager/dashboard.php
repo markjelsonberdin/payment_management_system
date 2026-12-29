@@ -132,7 +132,7 @@ $pageTitle = 'Financial Oversight — Accounting Manager';
 $activeModule = 'payment';
 $activePage = 'accounting_manager/dashboard';
 $loadChartJs = true;
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=8'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9'];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Financial Oversight', 'url' => null],
@@ -317,7 +317,7 @@ $managerCsrf = csrfToken();
                         <h2 id="recentTitle">Recent Verified Collections</h2>
                         <p>Verified academic payment allocations in the selected period</p>
                     </div>
-                    <a class="btn btn-outline-primary btn-sm" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-history-ledger-system.php', ENT_QUOTES, 'UTF-8') ?>">Full History</a>
+                    <a class="btn btn-outline-primary btn-sm" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-history-ledger-system.php', ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-history" aria-hidden="true"></i><span>Full History</span></a>
                 </div>
                 <div class="table-responsive mgr-desktop-table">
                     <table class="table align-middle mb-0">
@@ -472,7 +472,7 @@ $managerCsrf = csrfToken();
                 </div>
                 <div class="mgr-modal-footer">
                     <p class="mgr-modal-footer__note">Audit Trail: All posted corrections are logged under Manager ID.</p>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Close</span></button>
                 </div>
             </div>
         </div>
@@ -514,7 +514,7 @@ $managerCsrf = csrfToken();
                 </div>
                 <div class="mgr-modal-footer">
                     <p class="mgr-modal-footer__note">Cashier executes physical cash payout only after Manager approval.</p>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Close</span></button>
                 </div>
             </div>
         </div>
@@ -545,7 +545,7 @@ $managerCsrf = csrfToken();
                 </div>
                 <div class="mgr-modal-footer">
                     <p class="mgr-modal-footer__note">Resolution logs are permanently attached to the Shift Closing Report.</p>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Close</span></button>
                 </div>
             </div>
         </div>
@@ -576,7 +576,7 @@ $managerCsrf = csrfToken();
                 </div>
                 <div class="mgr-modal-footer">
                     <p class="mgr-modal-footer__note">Maker-Checker enforced: credit entries post immutably to student_credit_ledger.</p>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Close</span></button>
                 </div>
             </div>
         </div>
@@ -585,11 +585,11 @@ $managerCsrf = csrfToken();
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <?php if ($report !== null): ?>
 <script>window.ACCOUNTING_ADMIN_DASHBOARD_BOOTSTRAP = <?= json_encode($report, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
-<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-admin-dashboard.js?v=3', ENT_QUOTES, 'UTF-8') ?>" defer></script>
+<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-admin-dashboard.js?v=4', ENT_QUOTES, 'UTF-8') ?>" defer></script>
 <?php endif; ?>
-<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=4"></script><?php endif; ?>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=4"></script>
+<?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-void-approvals.js?v=5"></script><?php endif; ?>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-approvals.js?v=5"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=5"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-student-credits.js?v=2"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-student-credits.js?v=3"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-modal-deeplink.js?v=2" defer></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

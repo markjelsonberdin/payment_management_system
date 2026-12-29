@@ -10,7 +10,7 @@ requirePaymentPermission('billing.bulk.approve');
 $pageTitle = 'Bulk Billing Approvals';
 $activeModule = 'payment';
 $activePage = 'accounting_manager/bulk-billing-approvals';
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=8'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9'];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Financial Oversight', 'url' => BASE_URL . '/modules/payment/pages/accounting_manager/dashboard.php'],
@@ -36,7 +36,7 @@ renderBreadcrumbs($breadcrumbs);
             </div>
         </div>
         <div class="mgr-header__actions">
-            <a class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/dashboard.php', ENT_QUOTES, 'UTF-8') ?>">
+            <a class="btn btn-outline-secondary btn-sm pms-btn-back d-inline-flex align-items-center gap-1" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/dashboard.php', ENT_QUOTES, 'UTF-8') ?>">
                 <i class="ti ti-arrow-left" aria-hidden="true"></i>
                 <span>Back to Oversight</span>
             </a>
@@ -95,7 +95,7 @@ renderBreadcrumbs($breadcrumbs);
                     <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
                     <input type="search" id="bulkRunSearch" class="form-control" placeholder="Search run #, term, or officer…" aria-label="Search Bulk Billing runs">
                 </div>
-                <select id="bulkRunStatusFilter" class="form-select form-select-sm" style="min-width:210px" aria-label="Filter Bulk Billing runs">
+                <select id="bulkRunStatusFilter" class="form-select form-select-sm w-auto" style="min-width:210px" aria-label="Filter Bulk Billing runs">
                     <option value="SUBMITTED,RESUBMITTED" selected>Pending approval (Submitted / Resubmitted)</option>
                     <option value="RETURNED_FOR_CORRECTION">Returned for correction</option>
                     <option value="APPROVED_PENDING_POSTING,POSTING_FAILED">Approved / Posting Failed</option>
@@ -166,8 +166,8 @@ renderBreadcrumbs($breadcrumbs);
                     <div class="mgr-modal-footer">
                         <p class="mgr-modal-footer__note">Entire Bulk Billing run remains held until resubmitted.</p>
                         <div class="d-flex gap-2">
-                            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                            <button type="submit" class="btn btn-danger btn-sm" id="btnConfirmReturnAssessment">Confirm Return</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Cancel</span></button>
+                            <button type="submit" class="btn btn-danger btn-sm" id="btnConfirmReturnAssessment"><i class="ti ti-arrow-back-up" aria-hidden="true"></i><span>Confirm Return</span></button>
                         </div>
                     </div>
                 </form>

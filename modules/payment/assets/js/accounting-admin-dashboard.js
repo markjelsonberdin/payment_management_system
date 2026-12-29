@@ -83,12 +83,12 @@
     const kpis = data.kpis || {};
     const scopeLabel = `${data.scope?.academic_year || ''} · ${data.scope?.semester || ''}`.trim();
     const rows = [
-      ['Cash Collections', methodTotal(data, 'Cash'), 'Verified Cashier Desk allocations', 'Cashier Desk', 'ti-cash-banknote', ''],
-      ['Live QR Ph', methodTotal(data, 'QR Ph'), 'Live PayMongo QR Ph allocations', 'Gateway Feed', 'ti-qrcode', ''],
-      ['Gross Academic Collections', kpis.official_academic_collections, 'Gross collections is not net settlement or payout', `${Number(kpis.verified_payment_count || 0).toLocaleString()} txns`, 'ti-building-bank', ''],
-      ['Matched Bank Transfers', methodTotal(data, 'Bank Transfer'), 'Accounting-verified & matched AUB evidence', 'AUB Bank', 'ti-wallet', 'is-success'],
-      ['Current Outstanding Balance', kpis.outstanding_balance, `Snapshot as of ${timestamp(kpis.outstanding_as_of)}`, 'Selected Term', 'ti-receipt', 'is-danger'],
-      ['Collection Efficiency', kpis.collection_efficiency === null ? null : `${Number(kpis.collection_efficiency).toFixed(1)}%`, kpis.net_assessed_amount === null ? 'Net assessment unavailable' : `${amount(kpis.term_to_date_collections)} ÷ ${amount(kpis.net_assessed_amount)}`, scopeLabel || 'Term', 'ti-trending-up', 'is-success']
+      ['Walk-In Cash Payments', methodTotal(data, 'Cash'), 'Cash paid directly at the Cashier Desk', 'Cashier Desk', 'ti-cash-banknote', ''],
+      ['Online QR Ph Payments', methodTotal(data, 'QR Ph'), 'Verified PayMongo QR Ph student payments', 'PayMongo QR Ph', 'ti-qrcode', ''],
+      ['Total Tuition & Fee Collections', kpis.official_academic_collections, 'Combined verified tuition and school fee payments', `${Number(kpis.verified_payment_count || 0).toLocaleString()} txns`, 'ti-building-bank', ''],
+      ['Bank Transfer Payments (AUB)', methodTotal(data, 'Bank Transfer'), 'Verified AUB bank deposits matched to students', 'AUB Bank', 'ti-wallet', 'is-success'],
+      ['Unpaid Student Balances', kpis.outstanding_balance, `Remaining tuition & fees due as of ${timestamp(kpis.outstanding_as_of)}`, 'Selected Term', 'ti-receipt', 'is-danger'],
+      ['Collection Rate', kpis.collection_efficiency === null ? null : `${Number(kpis.collection_efficiency).toFixed(1)}%`, kpis.net_assessed_amount === null ? 'Net assessment unavailable' : `${amount(kpis.term_to_date_collections)} collected of ${amount(kpis.net_assessed_amount)} billed`, scopeLabel || 'Term', 'ti-trending-up', 'is-success']
     ];
     byId('accountingKpis').innerHTML = rows.map(([label, value, note, tag, icon, tone]) => `
       <article class="accounting-kpi ${tone}">

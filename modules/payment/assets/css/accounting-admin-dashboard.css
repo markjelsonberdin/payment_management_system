@@ -687,8 +687,8 @@
 }
 .mgr-reminders-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: .9rem;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: .95rem;
 }
 .mgr-reminder-card {
   display: flex;
@@ -1038,19 +1038,100 @@
   opacity: .84;
 }
 .mgr-drawer-section {
-  padding: .9rem 1rem;
-  margin-bottom: .85rem;
+  padding: .95rem 1.05rem;
+  margin-bottom: .9rem;
   border: 1px solid var(--acct-border);
-  border-radius: .75rem;
+  border-radius: .8rem;
   background: var(--acct-panel);
+  box-shadow: 0 .1rem .35rem rgba(18, 45, 82, .035);
+}
+.mgr-drawer-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .65rem;
+  padding-bottom: .5rem;
+  border-bottom: 1px solid var(--acct-border);
 }
 .mgr-drawer-section__title {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
   margin: 0 0 .55rem;
-  font-size: .72rem;
+  font-size: .73rem;
   font-weight: 800;
-  letter-spacing: .05em;
+  letter-spacing: .045em;
   text-transform: uppercase;
+  color: var(--acct-ink);
+}
+.mgr-drawer-section__head .mgr-drawer-section__title {
+  margin-bottom: 0;
+}
+.mgr-drawer-section__title .ti {
+  font-size: .95rem;
+  color: var(--acct-blue);
+}
+.mgr-offcanvas {
+  background: var(--acct-panel);
+  color: var(--acct-ink);
+  border-left: 1px solid var(--acct-border);
+}
+.mgr-offcanvas .offcanvas-header {
+  padding: 1.05rem 1.2rem;
+  border-bottom: 1px solid var(--acct-border);
+  background: var(--acct-soft);
+}
+.mgr-offcanvas .offcanvas-body {
+  padding: 1.1rem 1.2rem;
+  background: var(--acct-panel);
+}
+.mgr-kv-grid {
+  display: grid;
+  grid-template-columns: minmax(115px, 38%) minmax(0, 1fr);
+  gap: .42rem .75rem;
+  align-items: baseline;
+  font-size: .82rem;
+}
+.mgr-kv-label {
   color: var(--acct-muted);
+  font-weight: 600;
+}
+.mgr-kv-value {
+  color: var(--acct-ink);
+  font-weight: 500;
+  word-break: break-word;
+}
+.mgr-timeline-list {
+  list-style: none;
+  margin: .5rem 0 0;
+  padding: 0;
+}
+.mgr-timeline-item {
+  position: relative;
+  padding: .55rem 0 .55rem .9rem;
+  border-left: 2px solid var(--acct-border);
+  font-size: .8rem;
+}
+.mgr-timeline-item::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: .85rem;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--acct-blue);
+}
+.mgr-drawer-note {
+  margin: .75rem 0 0;
+  padding: .65rem .8rem;
+  border-radius: .65rem;
+  border: 1px dashed var(--acct-border);
+  background: var(--acct-soft);
+  color: var(--acct-muted);
+  font-size: .77rem;
+  line-height: 1.45;
 }
 
 /* Phase 11B: Fee Policy Selectable Radio Cards & School Sales Action Strip */
