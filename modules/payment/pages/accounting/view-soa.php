@@ -51,7 +51,7 @@ $formatSignedAdjustment = static function (int $centavos): string {
 $pageTitle    = 'Statement of Account (SOA)';
 $activeModule = 'payment';
 $activePage   = 'accounting/student-billing-invoicing';
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=8'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9'];
 $breadcrumbs  = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Student Billing & Invoicing', 'url' => BASE_URL . '/modules/payment/pages/accounting/student-billing-invoicing.php'],
@@ -170,8 +170,8 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             
             <!-- Action Toolbar (Print Button) -->
             <div class="d-flex justify-content-between align-items-center mb-3 no-print">
-                <a href="student-billing-invoicing.php" class="btn btn-outline-secondary btn-sm shadow-sm">
-                    <i class="ti ti-arrow-left me-1" aria-hidden="true"></i> Back to List
+                <a href="student-billing-invoicing.php" class="btn btn-outline-secondary btn-sm pms-btn-back shadow-sm">
+                    <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back to List</span>
                 </a>
                 <button type="button" onclick="window.print()" class="btn btn-primary btn-sm shadow-sm fw-bold">
                     <i class="ti ti-printer me-1" aria-hidden="true"></i> Print SOA

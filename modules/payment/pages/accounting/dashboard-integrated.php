@@ -15,8 +15,8 @@ $breadcrumbs = [
     ['label' => 'Accounting Officer Dashboard', 'url' => null],
 ];
 $extraHeadCss = [
-    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7',
-    BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=4',
+    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9',
+    BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=5',
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
@@ -30,7 +30,7 @@ renderBreadcrumbs($breadcrumbs);
       data-concerns-url="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/payment-concern-portal.php', ENT_QUOTES, 'UTF-8') ?>"
       data-aub-url="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting/bank-reconciliation.php', ENT_QUOTES, 'UTF-8') ?>">
 
-    <!-- 1. Compact Header + Academic Year & Semester Filters -->
+    <!-- 1. Compact Header -->
     <header class="mgr-header">
         <div class="mgr-header__title-group">
             <span class="mgr-header__icon"><i class="ti ti-receipt" aria-hidden="true"></i></span>
@@ -42,7 +42,16 @@ renderBreadcrumbs($breadcrumbs);
                 <p class="mgr-header__sub">Manage student assessments, bulk billing runs, and payment concern resolutions.</p>
             </div>
         </div>
-        <form id="officerDashboardFilters" class="d-flex flex-wrap align-items-end gap-2">
+        <div class="mgr-header__actions">
+            <button type="button" id="officerRefreshBtn" class="btn btn-outline-secondary btn-sm">
+                <i class="ti ti-refresh" aria-hidden="true"></i><span>Refresh</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Term Filter Card (Aligned Academic Year & Semester) -->
+    <section class="ap-card ap-term-bar mb-4" aria-label="Academic term filter">
+        <form id="officerDashboardFilters" class="ap-term-controls flex-grow-1">
             <div>
                 <label class="ap-label-xs" for="officerAcademicYear">Academic Year</label>
                 <select id="officerAcademicYear" class="form-select ap-select ap-select--compact" name="academic_year"></select>
@@ -57,12 +66,11 @@ renderBreadcrumbs($breadcrumbs);
                 </select>
             </div>
         </form>
-    </header>
-
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div id="officerDashboardState" class="small text-muted" role="status">Loading operational dashboard…</div>
-        <small id="officerDashboardUpdated" class="text-muted"></small>
-    </div>
+        <div class="small text-muted d-none d-md-flex align-items-center gap-1">
+            <i class="ti ti-calendar-event text-primary" aria-hidden="true"></i>
+            <span>Showing operational metrics for the selected term</span>
+        </div>
+    </section>
 
     <!-- 2. 4 KPI Cards -->
     <section class="row g-3 mb-4" id="officerKpis" aria-label="Key Operational Metrics"></section>
@@ -109,9 +117,9 @@ renderBreadcrumbs($breadcrumbs);
         </div>
     </section>
 
-    <!-- 4. Work Queue (8) + Quick Actions & Attention Required (4) -->
-    <section class="row g-4 mb-4 align-items-start" aria-label="Bulk Billing Work Queue and Actions">
-        <div class="col-12 col-xl-8">
+    <!-- 4. Unified 2-Column Operational Workspace (Left 8: Work Queue + Activity; Right 4: Quick Actions + Attention + Summary) -->
+    <section class="row g-4 align-items-start" aria-label="Operational Work Queue, Actions and Summary">
+        <div class="col-12 col-xl-8 d-flex flex-column gap-4">
             <div class="ap-card overflow-hidden">
                 <div class="ap-card-header">
                     <div>
@@ -141,6 +149,13 @@ renderBreadcrumbs($breadcrumbs);
                     </table>
                 </div>
                 <div id="workQueueMobile" class="d-md-none"></div>
+            </div>
+
+            <div class="ap-card ap-card-body">
+                <h2 class="ap-card-title mb-3">Recent Operational Activity</h2>
+                <ul id="recentOperationalList" class="ap-activity-list">
+                    <li class="text-muted small">Loading recent activity…</li>
+                </ul>
             </div>
         </div>
 
@@ -174,21 +189,7 @@ renderBreadcrumbs($breadcrumbs);
                 </div>
                 <div id="attentionRequired" class="d-flex flex-column gap-2"></div>
             </div>
-        </div>
-    </section>
 
-    <!-- 5. Recent Operational Activity (6) + My Bulk Generation Summary (6) -->
-    <section class="row g-4" aria-label="Operational Activity and Personal Summary">
-        <div class="col-12 col-lg-6">
-            <div class="ap-card ap-card-body h-100">
-                <h2 class="ap-card-title mb-3">Recent Operational Activity</h2>
-                <ul id="recentOperationalList" class="ap-activity-list">
-                    <li class="text-muted small">Loading recent activity…</li>
-                </ul>
-            </div>
-        </div>
-
-        <div class="col-12 col-lg-6">
             <div class="ap-summary-panel">
                 <div>
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -200,21 +201,21 @@ renderBreadcrumbs($breadcrumbs);
                     </p>
                 </div>
                 <div class="row g-2">
-                    <div class="col-12 col-sm-4">
+                    <div class="col-4">
                         <div class="ap-summary-stat">
-                            <span class="ap-label-xs mb-0">My Own Runs</span>
+                            <span class="ap-label-xs mb-0">My Runs</span>
                             <div id="mySummaryRuns" class="ap-summary-stat-val">0</div>
                         </div>
                     </div>
-                    <div class="col-12 col-sm-4">
+                    <div class="col-4">
                         <div class="ap-summary-stat">
-                            <span class="ap-label-xs mb-0">Assessed Students</span>
+                            <span class="ap-label-xs mb-0">Students</span>
                             <div id="mySummaryStudents" class="ap-summary-stat-val">0</div>
                         </div>
                     </div>
-                    <div class="col-12 col-sm-4">
+                    <div class="col-4">
                         <div class="ap-summary-stat">
-                            <span class="ap-label-xs mb-0">My Assessed Total</span>
+                            <span class="ap-label-xs mb-0">Total</span>
                             <div id="mySummaryTotal" class="ap-summary-stat-val">₱0.00</div>
                         </div>
                     </div>
@@ -224,5 +225,5 @@ renderBreadcrumbs($breadcrumbs);
     </section>
 </main>
 <script src="<?= htmlspecialchars(BASE_URL . '/assets/vendor/chartjs/chart.umd.min.js', ENT_QUOTES, 'UTF-8') ?>"></script>
-<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-officer-dashboard.js?v=5', ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-officer-dashboard.js?v=6', ENT_QUOTES, 'UTF-8') ?>"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

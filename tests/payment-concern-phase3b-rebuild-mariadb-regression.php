@@ -182,8 +182,13 @@ try {
     ], '2026-12-17 09:15:00');
     pcCheck($cLow['assigned_staff_id'] === 503 && $cLow['assignment_type'] === 'AUTO_LOWEST_LOAD', 'Scenario 7: Multiple Available staff assigns to lowest active workload (Officer 503)');
 
-    // Mark 502 Busy and 503 Offline (simulating logout/session expiry) -> existing assignments MUST remain!
+    // Mark 502 Busy, test self-toggle Offline (unselect), and mark 503 Offline -> existing assignments MUST remain!
     $availability->setOwnStatus(502, 'Officer Two', 'accounting_officer', 'Busy', '2026-12-17 09:20:00');
+    $selfOff = $availability->setOwnStatus(502, 'Officer Two', 'accounting_officer', 'Offline', '2026-12-17 09:20:30');
+    pcCheck($selfOff['availability_status'] === 'Offline' && $selfOff['fifo_assigned_concern'] === null, 'Scenario 5: Staff can unselect duty status back to Offline without triggering FIFO');
+    $q2StillOwned = $workflow->getWorkspaceDetail($q2['concern_id']);
+    pcCheck($q2StillOwned['assigned_staff_id'] === 502, 'Scenario 5: Existing assignment preserved when staff self-toggles to Offline');
+    $availability->setOwnStatus(502, 'Officer Two', 'accounting_officer', 'Busy', '2026-12-17 09:20:45');
     $offRes = $availability->markOfflineOnSessionEnd(503, 'session_expired', '2026-12-17 09:21:00');
     pcCheck($offRes['updated'] === true && $offRes['availability_status'] === 'Offline', 'Scenario 5: Session end automatically marks staff Offline');
     $cLowDetail = $workflow->getWorkspaceDetail($cLow['concern_id']);

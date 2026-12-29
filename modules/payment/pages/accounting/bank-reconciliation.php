@@ -78,7 +78,7 @@ try {
 $pageTitle    = 'Bank Reconciliation';
 $activeModule = 'payment';
 $activePage   = 'accounting/bank-reconciliation';
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=7'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9'];
 $breadcrumbs  = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => 'Bank Reconciliation', 'url' => null],
@@ -105,8 +105,8 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             </div>
         </div>
         <div class="mgr-header__actions">
-            <a href="payment-concern-portal.php" class="btn btn-outline-secondary btn-sm">
-                <i class="ti ti-arrow-left me-1" aria-hidden="true"></i>Back to Concerns
+            <a href="payment-concern-portal.php" class="btn btn-outline-secondary btn-sm pms-btn-back">
+                <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back to Concerns</span>
             </a>
         </div>
     </header>
@@ -195,7 +195,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                         <h2 id="brHistoryHeading" class="mb-0"><i class="ti ti-history me-1 text-primary" aria-hidden="true"></i>Statement Upload History</h2>
                         <p class="mb-0">Select any statement to inspect progress, complete, or reopen with a documented reason.</p>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="brSelectStatement(null)">Show All Statements</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="brSelectStatement(null)"><i class="ti ti-list" aria-hidden="true"></i><span>Show All Statements</span></button>
                 </div>
 
                 <div class="table-responsive mgr-desktop-table">
@@ -236,7 +236,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                             <span class="mgr-status-pill <?= $sTone ?>"><?= htmlspecialchars($stmt['status']) ?></span>
                                         </td>
                                         <td class="text-end">
-                                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="brSelectStatement(<?= (int) $stmt['id'] ?>)">Select</button>
+                                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="brSelectStatement(<?= (int) $stmt['id'] ?>)"><i class="ti ti-check" aria-hidden="true"></i><span>Select</span></button>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -277,7 +277,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                 </div>
                                 <div class="mgr-mobile-card__row mt-2">
                                     <small class="text-muted">Statement #<?= (int) $stmt['id'] ?></small>
-                                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="brSelectStatement(<?= (int) $stmt['id'] ?>)">Select</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" onclick="brSelectStatement(<?= (int) $stmt['id'] ?>)"><i class="ti ti-check" aria-hidden="true"></i><span>Select</span></button>
                                 </div>
                             </div>
                         <?php endforeach; ?>
@@ -327,7 +327,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <input type="search" id="brFilterSearch" class="form-control form-control-sm" style="width: 220px;" placeholder="Search reference or description" aria-label="Search bank transactions">
-                <select id="brFilterStatus" class="form-select form-select-sm" style="width: 170px;" onchange="brLoadTransactions(1)" aria-label="Filter transaction status">
+                <select id="brFilterStatus" class="form-select form-select-sm w-auto" style="min-width: 165px;" onchange="brLoadTransactions(1)" aria-label="Filter transaction status">
                     <option value="">All Statuses</option>
                     <option value="Suggested">Suggested</option>
                     <option value="Matched">Matched</option>
@@ -397,7 +397,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                             <td><span class="mgr-status-pill <?= $rowTone ?>"><?= htmlspecialchars($bankRow['status']) ?></span></td>
                             <td><?= $bankRow['matched_payment_id'] ? '<span class="payment-table-primary mgr-tabular">Payment #' . (int) $bankRow['matched_payment_id'] . '</span>' : '<span class="mgr-status-pill is-neutral">Unlinked</span>' ?></td>
                             <td class="text-end">
-                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(<?= (int) $bankRow['id'] ?>)">Review</button>
+                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(<?= (int) $bankRow['id'] ?>)"><i class="ti ti-eye" aria-hidden="true"></i><span>Review</span></button>
                             </td>
                         </tr>
                     <?php endforeach; endif; ?>
@@ -433,7 +433,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                     </div>
                     <div class="mgr-mobile-card__row mt-2">
                         <strong class="mgr-tabular"><?= htmlspecialchars($moneyFmt) ?></strong>
-                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(<?= (int) $bankRow['id'] ?>)">Review</button>
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(<?= (int) $bankRow['id'] ?>)"><i class="ti ti-eye" aria-hidden="true"></i><span>Review</span></button>
                     </div>
                 </div>
             <?php endforeach; endif; ?>
@@ -470,7 +470,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             <div class="modal-body mgr-modal-body" id="brRowModalBody"></div>
             <div class="mgr-modal-footer">
                 <p class="mgr-modal-footer__note mb-0"><i class="ti ti-lock me-1" aria-hidden="true"></i>Manual confirmation only · append-only audit trail</p>
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Close</span></button>
             </div>
         </div>
     </div>
@@ -497,8 +497,8 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                 <div class="mgr-modal-footer">
                     <p class="mgr-modal-footer__note mb-0">Recorded permanently in reconciliation audit history.</p>
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary btn-sm fw-semibold">Confirm</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Cancel</span></button>
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold"><i class="ti ti-check" aria-hidden="true"></i><span>Confirm</span></button>
                     </div>
                 </div>
             </form>
@@ -522,5 +522,5 @@ window.SMS2_BANK_RECON = {
     }
 };
 </script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/bank-reconciliation-workspace.js?v=5"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/bank-reconciliation-workspace.js?v=6"></script>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

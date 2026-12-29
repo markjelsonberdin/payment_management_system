@@ -150,6 +150,20 @@
         return body.data;
     }
 
+    function actionIconFor(action) {
+        if (action.icon) return action.icon;
+        const lbl = String(action.label || '').toLowerCase();
+        if (lbl === 'back') return 'ti-arrow-left';
+        if (lbl === 'close' || lbl === 'cancel') return 'ti-x';
+        if (lbl === 'retry') return 'ti-refresh';
+        if (lbl === 'done') return 'ti-check';
+        if (lbl.includes('draft')) return 'ti-device-floppy';
+        if (lbl.includes('cancel')) return 'ti-trash';
+        if (lbl.includes('submit')) return 'ti-send';
+        if (lbl.includes('preview')) return 'ti-eye';
+        return action.primary ? 'ti-check' : '';
+    }
+
     function open(title, body, actions = []) {
         if (!dialog.open) state.opener = document.activeElement;
         $('rbDialogTitle').textContent = title;
@@ -158,8 +172,10 @@
         for (const action of actions) {
             const button = document.createElement('button');
             button.type = 'button';
-            button.className = 'btn ' + (action.primary ? 'btn-primary' : (action.danger ? 'btn-outline-danger' : 'btn-outline-primary'));
-            button.textContent = action.label;
+            const isBack = String(action.label || '').toLowerCase() === 'back';
+            button.className = 'btn ' + (action.primary ? 'btn-primary' : (action.danger ? 'btn-outline-danger' : (isBack ? 'btn-outline-secondary pms-btn-back' : 'btn-outline-primary')));
+            const icon = actionIconFor(action);
+            button.innerHTML = (icon ? `<i class="ti ${icon}" aria-hidden="true"></i>` : '') + `<span>${E(action.label)}</span>`;
             button.addEventListener('click', async () => {
                 button.disabled = true;
                 try { await action.run(); } catch (error) { showError(error.message, action.retry); } finally { if (button.isConnected) button.disabled = false; }
@@ -195,7 +211,7 @@
         const write = canWrite;
         let html = `<div class="rb-grid-head">${write ? '<span></span>' : ''}<span>COURSE / YEAR</span><span>WAITING</span><span>FEE GROUPS</span><span>BASE / STUDENT</span></div>`;
         for (const g of data.groups) {
-            html += `<article class="rb-group">${write ? `<input type="checkbox" class="rb-check" data-group="${E(g.key)}" aria-label="Select ${E(g.program)} Year ${E(g.year ?? 'unavailable')}" ${state.selected.has(g.key) ? 'checked' : ''}>` : ''}<div><button type="button" class="rb-course" data-detail="${E(g.key)}">${E(g.program)}</button><small>Year ${E(g.year ?? 'unavailable')}</small>${g.held ? `<small>${g.held} on hold</small>` : ''}</div><div><strong>${g.count}</strong>${scope().joined_since ? `<small>${g.joined_count} recent</small>` : ''}</div><div>${E(g.fees.join(' · ') || 'Fees available in preview')}<small>Tuition: awaiting Registrar units</small></div><div><div class="rb-group-amount">${g.amount_from === g.amount_to ? amount(g.amount_from) : 'From ' + amount(g.amount_from)}${g.amount_from === null ? '' : ' / student'}</div>${write ? `<button type="button" class="btn btn-outline-primary" data-preview="${E(g.key)}">Preview group</button>` : ''}</div></article>`;
+            html += `<article class="rb-group">${write ? `<input type="checkbox" class="rb-check" data-group="${E(g.key)}" aria-label="Select ${E(g.program)} Year ${E(g.year ?? 'unavailable')}" ${state.selected.has(g.key) ? 'checked' : ''}>` : ''}<div><button type="button" class="rb-course" data-detail="${E(g.key)}">${E(g.program)}</button><small>Year ${E(g.year ?? 'unavailable')}</small>${g.held ? `<small>${g.held} on hold</small>` : ''}</div><div><strong>${g.count}</strong>${scope().joined_since ? `<small>${g.joined_count} recent</small>` : ''}</div><div>${E(g.fees.join(' · ') || 'Fees available in preview')}<small>Tuition: awaiting Registrar units</small></div><div><div class="rb-group-amount">${g.amount_from === g.amount_to ? amount(g.amount_from) : 'From ' + amount(g.amount_from)}${g.amount_from === null ? '' : ' / student'}</div>${write ? `<button type="button" class="btn btn-outline-primary btn-sm" data-preview="${E(g.key)}"><i class="ti ti-eye" aria-hidden="true"></i><span>Preview group</span></button>` : ''}</div></article>`;
         }
         if (!data.groups.length) html = '<p class="rb-group-empty">No students match the selected tab or filter.</p>';
         $('rbGroups').innerHTML = html;
@@ -215,9 +231,13 @@
     function pager(container, page, pages, onPage) {
         container.replaceChildren();
         if (pages <= 1) return;
-        for (const [text, target, disabled] of [['Previous', page - 1, page <= 1], [`${page} / ${pages}`, page, true], ['Next', page + 1, page >= pages]]) {
+        for (const [html, target, disabled] of [
+            ['<i class="ti ti-chevron-left" aria-hidden="true"></i><span>Previous</span>', page - 1, page <= 1],
+            [`<span>${page} / ${pages}</span>`, page, true],
+            ['<span>Next</span><i class="ti ti-chevron-right" aria-hidden="true"></i>', page + 1, page >= pages]
+        ]) {
             const b = document.createElement('button');
-            b.type = 'button'; b.className = 'btn btn-outline-primary'; b.textContent = text; b.disabled = disabled;
+            b.type = 'button'; b.className = 'btn btn-outline-secondary btn-sm'; b.innerHTML = html; b.disabled = disabled;
             b.addEventListener('click', () => onPage(target));
             container.append(b);
         }
@@ -247,8 +267,8 @@
             $('rbConfirmedRequests').replaceChildren();
             for (const run of data.confirmed_requests || []) {
                 const b = document.createElement('button');
-                b.type = 'button'; b.className = 'btn btn-outline-primary mt-3';
-                b.textContent = `Resume posting for approved run #${run.run_id}`;
+                b.type = 'button'; b.className = 'btn btn-outline-primary btn-sm mt-3';
+                b.innerHTML = `<i class="ti ti-player-play" aria-hidden="true"></i><span>Resume posting for approved run #${Number(run.run_id)}</span>`;
                 b.addEventListener('click', () => processRun(run));
                 $('rbConfirmedRequests').append(b);
             }
@@ -291,10 +311,10 @@
                     <td class="text-end">${s.total_amount !== undefined ? amount(s.total_amount) : '—'}</td>
                     <td><small>${E(r.submitted_at || r.created_at || '—')}</small>${expiryHtml}</td>
                     <td class="text-end">
-                        <button type="button" class="btn btn-outline-primary btn-sm" data-run-view="${r.run_id}">Inspect</button>
-                        ${canPost ? `<button type="button" class="btn btn-primary btn-sm ms-1" data-run-post="${r.run_id}">Post</button>` : ''}
-                        ${canResubmit ? `<button type="button" class="btn btn-outline-secondary btn-sm ms-1" data-run-resubmit="${r.run_id}">Resubmit</button>` : ''}
-                        ${canCancel ? `<button type="button" class="btn btn-outline-danger btn-sm ms-1" data-run-cancel="${r.run_id}">Cancel</button>` : ''}
+                        <button type="button" class="btn btn-outline-primary btn-sm" data-run-view="${r.run_id}"><i class="ti ti-eye" aria-hidden="true"></i><span>Inspect</span></button>
+                        ${canPost ? `<button type="button" class="btn btn-primary btn-sm ms-1" data-run-post="${r.run_id}"><i class="ti ti-send" aria-hidden="true"></i><span>Post</span></button>` : ''}
+                        ${canResubmit ? `<button type="button" class="btn btn-outline-secondary btn-sm ms-1" data-run-resubmit="${r.run_id}"><i class="ti ti-refresh" aria-hidden="true"></i><span>Resubmit</span></button>` : ''}
+                        ${canCancel ? `<button type="button" class="btn btn-outline-danger btn-sm ms-1" data-run-cancel="${r.run_id}"><i class="ti ti-x" aria-hidden="true"></i><span>Cancel</span></button>` : ''}
                     </td>
                 </tr>`;
             }

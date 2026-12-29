@@ -21,6 +21,7 @@
     const detailCache = {};
     let staffRoster = [];
     let activeQueueFilter = 'all';
+    let currentOwnStatus = 'Offline';
 
     function notify(type, title, message) {
         if (window.smsPopup && typeof window.smsPopup.notify === 'function') {
@@ -105,14 +106,28 @@
     }
 
     function updateAvailabilityBadge(statusText) {
-        const badge = document.getElementById('pcwStaffAvailabilityBadge');
-        if (!badge) return;
         const normalized = String(statusText || 'Offline');
-        const tone = normalized === 'Available'
-            ? 'is-success'
-            : (normalized === 'Busy' ? 'is-warning' : 'is-neutral');
-        badge.textContent = 'Status: ' + normalized;
-        badge.className = 'mgr-status-pill ' + tone;
+        currentOwnStatus = normalized;
+        const badge = document.getElementById('pcwStaffAvailabilityBadge');
+        if (badge) {
+            const tone = normalized === 'Available'
+                ? 'is-success'
+                : (normalized === 'Busy' ? 'is-warning' : 'is-neutral');
+            badge.textContent = 'Status: ' + normalized;
+            badge.className = 'mgr-status-pill ' + tone;
+        }
+        const btnAvailable = document.getElementById('pcwBtnAvailable');
+        const btnBusy = document.getElementById('pcwBtnBusy');
+        if (btnAvailable) {
+            const isAvail = normalized === 'Available';
+            btnAvailable.classList.toggle('is-active-status', isAvail);
+            btnAvailable.setAttribute('aria-pressed', isAvail ? 'true' : 'false');
+        }
+        if (btnBusy) {
+            const isBusy = normalized === 'Busy';
+            btnBusy.classList.toggle('is-active-status', isBusy);
+            btnBusy.setAttribute('aria-pressed', isBusy ? 'true' : 'false');
+        }
     }
 
     // Hydrate #pcwStaffAvailabilityBadge and staff roster on page load
@@ -199,15 +214,21 @@
         img.style.transformOrigin = 'center top';
     };
 
-    // Staff availability toggle (Available / Busy)
+    // Staff availability toggle (Available / Busy; clicking active status unselects back to Offline)
     window.pcwSetAvailability = async function (status) {
+        const targetStatus = (status === currentOwnStatus && (status === 'Available' || status === 'Busy'))
+            ? 'Offline'
+            : status;
         try {
-            const data = await apiPost({ action: 'set_availability', status: status });
+            const data = await apiPost({ action: 'set_availability', status: targetStatus });
             updateAvailabilityBadge(data.availability_status);
             const extra = data.fifo_assigned_concern
                 ? ' Automatically assigned Concern #' + data.fifo_assigned_concern.concern_id + ' from Unassigned Queue (FIFO).'
                 : '';
-            notify('success', 'Availability Updated', 'Your status is now ' + data.availability_status + '.' + extra);
+            const msg = data.availability_status === 'Offline'
+                ? 'Your duty status is now unselected (Offline). Existing assignments remain yours; new concerns will not auto-assign to you.'
+                : 'Your status is now ' + data.availability_status + '.' + extra;
+            notify('success', 'Availability Updated', msg);
             if (data.fifo_assigned_concern) {
                 setTimeout(function () { window.location.reload(); }, 900);
             } else {
@@ -289,7 +310,7 @@
                     + '<label class="form-label small fw-bold text-muted mb-1" for="pcw_reqinfo_msg_' + concernId + '">Request Student Information (Pauses SLA)</label>'
                     + '<div class="input-group input-group-sm">'
                     + '<input type="text" id="pcw_reqinfo_msg_' + concernId + '" class="form-control" maxlength="1000" placeholder="Message to student (required)">'
-                    + '<button type="button" class="btn btn-outline-info" onclick="pcwRequestInformation(' + concernId + ', this)">Request Info</button>'
+                    + '<button type="button" class="btn btn-outline-info" onclick="pcwRequestInformation(' + concernId + ', this)"><i class="ti ti-mail-forward" aria-hidden="true"></i><span>Request Info</span></button>'
                     + '</div></div>';
             }
 
@@ -298,7 +319,7 @@
                     + '<label class="form-label small fw-bold text-muted mb-1" for="pcw_waitbank_notes_' + concernId + '">Mark Waiting for Bank Verification (Pauses SLA)</label>'
                     + '<div class="input-group input-group-sm">'
                     + '<input type="text" id="pcw_waitbank_notes_' + concernId + '" class="form-control" maxlength="1000" placeholder="Reason pending AUB CSV (required)">'
-                    + '<button type="button" class="btn btn-outline-secondary" onclick="pcwMarkWaitingBank(' + concernId + ', this)">Wait Bank</button>'
+                    + '<button type="button" class="btn btn-outline-secondary" onclick="pcwMarkWaitingBank(' + concernId + ', this)"><i class="ti ti-clock-pause" aria-hidden="true"></i><span>Wait Bank</span></button>'
                     + '</div></div>';
             }
 
@@ -309,7 +330,7 @@
                     + '<option value="">Select Accounting Officer…</option>' + staffOptions + '</select>'
                     + '<div class="input-group input-group-sm">'
                     + '<input type="text" id="pcw_reassign_reason_' + concernId + '" class="form-control" maxlength="500" placeholder="Reassignment reason (required)">'
-                    + '<button type="button" class="btn btn-outline-secondary" onclick="pcwReassignConcern(' + concernId + ', this)">Reassign</button>'
+                    + '<button type="button" class="btn btn-outline-secondary" onclick="pcwReassignConcern(' + concernId + ', this)"><i class="ti ti-user-share" aria-hidden="true"></i><span>Reassign</span></button>'
                     + '</div></div>';
             }
 
@@ -318,7 +339,7 @@
                     + '<label class="form-label small fw-bold text-muted mb-1" for="pcw_escalate_reason_' + concernId + '">Escalate Concern</label>'
                     + '<div class="input-group input-group-sm">'
                     + '<input type="text" id="pcw_escalate_reason_' + concernId + '" class="form-control" maxlength="1000" placeholder="Escalation reason (required)">'
-                    + '<button type="button" class="btn btn-outline-danger" onclick="pcwEscalateConcern(' + concernId + ', this)">Escalate</button>'
+                    + '<button type="button" class="btn btn-outline-danger" onclick="pcwEscalateConcern(' + concernId + ', this)"><i class="ti ti-urgent" aria-hidden="true"></i><span>Escalate</span></button>'
                     + '</div></div>';
             }
 
@@ -353,7 +374,7 @@
                 + '<h6 class="mgr-drawer-section__title"><i class="ti ti-refresh me-1" aria-hidden="true"></i>Controlled Reopen (Preserves Prior Resolution)</h6>'
                 + '<div class="input-group input-group-sm">'
                 + '<input type="text" id="pcw_reopen_reason_' + concernId + '" class="form-control" maxlength="1000" placeholder="Mandatory reason for reopening this closed concern">'
-                + '<button type="button" class="btn btn-outline-primary" onclick="pcwReopenConcern(' + concernId + ', this)">Reopen Concern</button>'
+                + '<button type="button" class="btn btn-outline-primary" onclick="pcwReopenConcern(' + concernId + ', this)"><i class="ti ti-refresh" aria-hidden="true"></i><span>Reopen Concern</span></button>'
                 + '</div></div>'
             );
         }
@@ -476,7 +497,7 @@
                             + '<td class="mgr-tabular">' + escapeHtml(r.transaction_date) + '</td>'
                             + '<td class="mgr-tabular">' + escapeHtml(r.reference_number) + '</td>'
                             + '<td class="mgr-tabular fw-semibold">' + money(r.amount) + '</td>'
-                            + '<td class="text-end"><button type="button" class="btn btn-outline-success btn-sm" onclick="pcwLinkBankTransaction(' + concernId + ', ' + Number(r.bank_row_id) + ', this)">Link Row</button></td>'
+                            + '<td class="text-end"><button type="button" class="btn btn-outline-success btn-sm" onclick="pcwLinkBankTransaction(' + concernId + ', ' + Number(r.bank_row_id) + ', this)"><i class="ti ti-link" aria-hidden="true"></i><span>Link Row</span></button></td>'
                             + '</tr>';
                     }).join('') + '</tbody></table></div>';
             } catch (err) {

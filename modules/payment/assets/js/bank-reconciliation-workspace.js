@@ -274,7 +274,7 @@
                     + '<td class="mgr-tabular">' + esc(r.transaction_date) + '</td>'
                     + '<td>' + statusPill(r.status) + '</td>'
                     + '<td>' + linked + '</td>'
-                    + '<td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(' + rowNum + ')">Review</button></td>'
+                    + '<td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(' + rowNum + ')"><i class="ti ti-eye" aria-hidden="true"></i><span>Review</span></button></td>'
                     + '</tr>';
             }).join('');
 
@@ -293,7 +293,7 @@
                         + '<div class="mgr-mobile-card__meta">' + esc(r.filename) + ' · ' + esc(r.transaction_date) + '</div>'
                         + '<div class="mgr-mobile-card__row mt-2">'
                         + '<strong class="mgr-tabular">' + money(r.amount) + '</strong>'
-                        + '<button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(' + rowNum + ')">Review</button>'
+                        + '<button type="button" class="btn btn-sm btn-outline-primary" onclick="brOpenRowModal(' + rowNum + ')"><i class="ti ti-eye" aria-hidden="true"></i><span>Review</span></button>'
                         + '</div>'
                         + '</div>';
                 }).join('');
@@ -342,7 +342,7 @@
                         ? ' <span class="mgr-status-pill is-danger">Diff: ' + money(c.discrepancy_amount) + '</span>'
                         : ' <span class="mgr-status-pill is-success">Exact Amount</span>';
                     const confirmBtn = (!row.matched_payment_id && canProcessRow)
-                        ? '<button type="button" class="btn btn-sm btn-primary" onclick="brConfirmMatch(' + rowIdNum + ',' + payIdNum + ',' + (c.has_amount_discrepancy ? 'true' : 'false') + ')">Confirm Match</button>'
+                        ? '<button type="button" class="btn btn-sm btn-primary" onclick="brConfirmMatch(' + rowIdNum + ',' + payIdNum + ',' + (c.has_amount_discrepancy ? 'true' : 'false') + ')"><i class="ti ti-check" aria-hidden="true"></i><span>Confirm Match</span></button>'
                         : '';
                     return '<div class="mgr-drawer-section mb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">'
                         + '<div class="small"><strong>Payment #' + payIdNum + '</strong> (' + esc(c.target_type) + ' · ' + esc(c.payment_status) + ')' + discTag

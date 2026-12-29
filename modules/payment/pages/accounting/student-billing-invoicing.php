@@ -22,8 +22,8 @@ $activeModule = 'payment';
 $activePage = 'accounting/student-billing-invoicing';
 $pageTitle = 'Student Billing & Invoicing';
 $extraHeadCss = [
-    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=8',
-    BASE_URL . '/modules/payment/assets/css/ready-to-bill.css?v=2',
+    BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9',
+    BASE_URL . '/modules/payment/assets/css/ready-to-bill.css?v=3',
 ];
 $breadcrumbs = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
@@ -130,11 +130,11 @@ renderBreadcrumbs($breadcrumbs);
                         <p>Select course/year groups to preview before submitting for Accounting Manager approval.</p>
                     </div>
                     <div class="d-flex flex-wrap gap-2 align-items-center">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="rbAttention">View Needs attention</button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="rbMissing">Supplemental / Add new fees</button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="rbWaitingView" hidden>Waiting to be billed</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="rbAttention"><i class="ti ti-alert-triangle" aria-hidden="true"></i><span>View Needs attention</span></button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="rbMissing"><i class="ti ti-plus" aria-hidden="true"></i><span>Supplemental / Add new fees</span></button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="rbWaitingView" hidden><i class="ti ti-users" aria-hidden="true"></i><span>Waiting to be billed</span></button>
                         <?php if ($canPreview && $canProcess): ?>
-                            <button type="button" class="btn btn-outline-primary btn-sm rb-write" id="rbAll" disabled>Preview all</button>
+                            <button type="button" class="btn btn-outline-primary btn-sm rb-write" id="rbAll" disabled><i class="ti ti-eye" aria-hidden="true"></i><span>Preview all</span></button>
                         <?php else: ?>
                             <span class="mgr-status-pill is-neutral">View only</span>
                         <?php endif; ?>
@@ -156,7 +156,7 @@ renderBreadcrumbs($breadcrumbs);
                         <label for="rbSince" class="form-label small fw-semibold">Joined since</label>
                         <input class="form-control form-control-sm" type="datetime-local" id="rbSince" name="joined_since">
                     </div>
-                    <button class="btn btn-outline-primary btn-sm" type="submit">Filter</button>
+                    <button class="btn btn-outline-primary btn-sm" type="submit"><i class="ti ti-filter" aria-hidden="true"></i><span>Filter</span></button>
                 </form>
 
                 <div id="rbGroups" role="tabpanel" aria-labelledby="rbTabAll" aria-busy="true"><p class="rb-muted" role="status">Loading students and published fee schedule…</p></div>
@@ -168,7 +168,7 @@ renderBreadcrumbs($breadcrumbs);
                         <strong class="d-block small" id="rbSelected">No groups selected</strong>
                         <small class="text-muted">No billing is posted until Accounting Manager approves the submitted snapshot.</small>
                     </div>
-                    <button class="btn btn-primary btn-sm rb-write" id="rbSelectedPreview" type="button" disabled>Preview selected groups</button>
+                    <button class="btn btn-primary btn-sm rb-write" id="rbSelectedPreview" type="button" disabled><i class="ti ti-eye-check" aria-hidden="true"></i><span>Preview selected groups</span></button>
                 </div>
                 <?php endif; ?>
                 <p class="rb-footnote">Totals may vary based on prior One-Time fees. Full breakdown, exclusions, and duplicate checks appear in the preview.</p>
@@ -181,8 +181,8 @@ renderBreadcrumbs($breadcrumbs);
                         <h2 id="rbRunsHeading">Bulk Billing Runs &amp; Approval Status</h2>
                         <p>Submitted runs require Accounting Manager approval within 7 calendar days before posting.</p>
                     </div>
-                    <div class="d-flex flex-wrap gap-2">
-                        <select class="form-select form-select-sm" id="rbRunStatusFilter" style="min-width:200px" aria-label="Filter runs by status">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <select class="form-select form-select-sm w-auto" id="rbRunStatusFilter" style="min-width:200px" aria-label="Filter runs by status">
                             <option value="">All statuses</option>
                             <option value="DRAFT">Draft</option>
                             <option value="SUBMITTED">Submitted</option>
@@ -194,7 +194,7 @@ renderBreadcrumbs($breadcrumbs);
                             <option value="EXPIRED">Expired</option>
                             <option value="CANCELLED">Cancelled</option>
                         </select>
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="rbRefreshRuns">Refresh runs</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="rbRefreshRuns"><i class="ti ti-refresh" aria-hidden="true"></i><span>Refresh runs</span></button>
                     </div>
                 </div>
                 <div id="rbRunsList" aria-live="polite"><p class="rb-muted">Loading Bulk Billing runs…</p></div>
@@ -207,9 +207,9 @@ renderBreadcrumbs($breadcrumbs);
                         <p class="small text-muted mb-0">Open a course group to inspect individual Statements of Account or view the full payment ledger.</p>
                     </div>
                     <div class="d-flex flex-wrap gap-2">
-                        <a href="<?= BASE_URL ?>/modules/payment/pages/accounting/payment-history-ledger-system.php" class="btn btn-outline-primary btn-sm">Payment history</a>
+                        <a href="<?= BASE_URL ?>/modules/payment/pages/accounting/payment-history-ledger-system.php" class="btn btn-outline-primary btn-sm"><i class="ti ti-history" aria-hidden="true"></i><span>Payment history</span></a>
                         <?php if ($canApprove): ?>
-                            <a href="<?= BASE_URL ?>/modules/payment/pages/accounting_manager/bulk-billing-approvals.php" class="btn btn-primary btn-sm">Manager Approval Queue</a>
+                            <a href="<?= BASE_URL ?>/modules/payment/pages/accounting_manager/bulk-billing-approvals.php" class="btn btn-primary btn-sm"><i class="ti ti-checklist" aria-hidden="true"></i><span>Manager Approval Queue</span></a>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -235,7 +235,7 @@ renderBreadcrumbs($breadcrumbs);
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
                                 <input type="text" id="indStudentSearch" class="form-control" maxlength="16" placeholder="S202600142" autocomplete="off" required>
-                                <button type="submit" class="btn btn-primary" id="btnIndLookup">Lookup Student</button>
+                                <button type="submit" class="btn btn-primary" id="btnIndLookup"><i class="ti ti-search" aria-hidden="true"></i><span>Lookup Student</span></button>
                             </div>
                             <div class="form-text small">Uses canonical S + 9 digits format synchronized with Registrar.</div>
                         </form>
@@ -310,7 +310,7 @@ renderBreadcrumbs($breadcrumbs);
                                 <label for="offCreditSearch" class="form-label small fw-semibold">Search Student with Credit</label>
                                 <div class="input-group input-group-sm">
                                     <input type="text" class="form-control" id="offCreditSearch" placeholder="Student ID or name…">
-                                    <button type="button" class="btn btn-outline-primary" id="btnOffCreditSearch">Search</button>
+                                    <button type="button" class="btn btn-outline-primary" id="btnOffCreditSearch"><i class="ti ti-search" aria-hidden="true"></i><span>Search</span></button>
                                 </div>
                                 <div id="offCreditStudentResults" class="mt-2 small" aria-live="polite"></div>
                             </div>
@@ -375,6 +375,6 @@ renderBreadcrumbs($breadcrumbs);
 </section>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=5"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=6"></script>
 <?php if ($canCreditRequest): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/officer-student-credits.js?v=2"></script><?php endif; ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

@@ -50,7 +50,8 @@ final class PaymentConcernAvailabilityService
     public function __construct(private readonly PDO $pdo) {}
 
     /**
-     * Self-toggle for Accounting Staff / Officer (Available or Busy only).
+     * Self-toggle for Accounting Staff / Officer (Available, Busy, or Offline).
+     * Selecting Offline unselects active duty status while preserving all existing assignments.
      * Becoming Available triggers automatic FIFO assignment from the Unassigned Queue.
      *
      * @return array<string,mixed>
@@ -69,8 +70,8 @@ final class PaymentConcernAvailabilityService
         if (!in_array($normalizedRole, ['accounting_officer'], true)) {
             throw new PaymentConcernAvailabilityException('FORBIDDEN_ROLE', 'Only Accounting Staff/Officers may toggle concern availability.', 403);
         }
-        if (!in_array($status, [self::STATUS_AVAILABLE, self::STATUS_BUSY], true)) {
-            throw new PaymentConcernAvailabilityException('INVALID_SELF_STATUS', 'Staff may only switch their own availability between Available and Busy.', 422);
+        if (!in_array($status, self::ALL_STATUSES, true)) {
+            throw new PaymentConcernAvailabilityException('INVALID_SELF_STATUS', 'Availability status must be Available, Busy, or Offline.', 422);
         }
 
         $now = $this->normalizeNow($nowIso);

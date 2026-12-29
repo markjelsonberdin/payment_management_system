@@ -198,7 +198,7 @@ $breadcrumbs  = [
 
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
-paymentUiUseSharedCss(['css/accounting/payment-history.css?v=8', 'css/accounting-admin-dashboard.css?v=7'], true);
+paymentUiUseSharedCss(['css/accounting/payment-history.css?v=8', 'css/accounting-admin-dashboard.css?v=9'], true);
 require_once __DIR__ . '/../../../../includes/layout-start.php';
 
 $fromRow = $totalRows === 0 ? 0 : $offset + 1;
@@ -239,7 +239,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
                 <i class="ti ti-alert-triangle" aria-hidden="true"></i>
                 <h2 class="h6 fw-bold mb-1">Unable to Load Payment History</h2>
                 <p class="small text-muted mb-3"><?= htmlspecialchars($dbError, ENT_QUOTES, 'UTF-8') ?></p>
-                <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $currentPage]), ENT_QUOTES, 'UTF-8') ?>">Retry</a>
+                <a class="btn btn-sm btn-outline-primary" href="<?= htmlspecialchars(paymentHistoryQueryUrl($queryBase, ['page' => $currentPage]), ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-refresh" aria-hidden="true"></i><span>Retry</span></a>
             </div>
         </section>
         <script>window.addEventListener('DOMContentLoaded', () => { if (window.smsPopup && typeof window.smsPopup.notify === 'function') window.smsPopup.notify({ type: 'error', title: 'Payment History Unavailable', message: <?= json_encode($dbError, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?> }); });</script>
@@ -325,8 +325,8 @@ $toRow = min($offset + count($paymentList), $totalRows);
                 <div class="col-sm-6 col-lg-3 d-flex gap-2">
                     <input type="hidden" name="sort" value="<?= htmlspecialchars($sort, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" name="dir" value="<?= htmlspecialchars($dir, ENT_QUOTES, 'UTF-8') ?>">
-                    <button type="submit" class="btn btn-primary fw-bold flex-grow-1">Apply Filters</button>
-                    <a href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary">Clear Filters</a>
+                    <button type="submit" class="btn btn-primary fw-bold flex-grow-1"><i class="ti ti-filter" aria-hidden="true"></i><span>Apply Filters</span></button>
+                    <a href="<?= htmlspecialchars(PAYMENT_HISTORY_PAGE, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary"><i class="ti ti-rotate-2" aria-hidden="true"></i><span>Clear Filters</span></a>
                 </div>
             </div>
         </div>

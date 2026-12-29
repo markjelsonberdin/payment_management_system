@@ -148,7 +148,7 @@ $concernSafeError = PaymentSafeError::takeFlash('concern-portal');
 $pageTitle    = $isManagerReadOnly ? 'Payment Concerns Oversight' : 'Payment Concern Portal';
 $activeModule = 'payment';
 $activePage   = 'accounting/payment-concern-portal';
-$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=8'];
+$extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9'];
 $breadcrumbs  = [
     ['label' => 'Payment Management', 'url' => BASE_URL . '/modules/payment/index.php'],
     ['label' => $pageTitle, 'url' => null],
@@ -705,28 +705,23 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             </div>
         </div>
         <div class="mgr-header__actions">
-            <div class="d-inline-flex align-items-center gap-1 flex-wrap">
+            <div class="d-inline-flex align-items-center gap-1 flex-wrap" role="group" aria-label="Officer duty status">
                 <span class="mgr-status-pill is-neutral" id="pcwStaffAvailabilityBadge">Status: Loading…</span>
                 <?php if ($canPcwReview): ?>
-                <button type="button" class="btn btn-sm btn-outline-success" onclick="pcwSetAvailability('Available')">
-                    <i class="ti ti-circle-check me-1" aria-hidden="true"></i>Available
+                <button type="button" id="pcwBtnAvailable" class="btn btn-sm btn-outline-success" aria-pressed="false" title="Click to set Available (click again to unselect and go Offline)" onclick="pcwSetAvailability('Available')">
+                    <i class="ti ti-circle-check" aria-hidden="true"></i><span>Available</span>
                 </button>
-                <button type="button" class="btn btn-sm btn-outline-warning" onclick="pcwSetAvailability('Busy')">
-                    <i class="ti ti-clock-pause me-1" aria-hidden="true"></i>Busy
+                <button type="button" id="pcwBtnBusy" class="btn btn-sm btn-outline-warning" aria-pressed="false" title="Click to set Busy (click again to unselect and go Offline)" onclick="pcwSetAvailability('Busy')">
+                    <i class="ti ti-clock-pause" aria-hidden="true"></i><span>Busy</span>
                 </button>
                 <?php endif; ?>
             </div>
             <a href="bank-reconciliation.php" class="btn btn-sm btn-outline-primary" title="Open AUB Bank Reconciliation">
-                <i class="ti ti-building-bank me-1" aria-hidden="true"></i>Bank Recon
+                <i class="ti ti-building-bank" aria-hidden="true"></i><span>Bank Recon</span>
             </a>
-            <a href="payment-concern-portal.php" class="accounting-dashboard__refresh-button text-decoration-none" title="Refresh review queue">
-                <i class="ti ti-refresh" aria-hidden="true"></i>
-                <span>Refresh</span>
+            <a href="payment-concern-portal.php" class="btn btn-sm btn-outline-secondary text-decoration-none" title="Refresh review queue">
+                <i class="ti ti-refresh" aria-hidden="true"></i><span>Refresh</span>
             </a>
-            <div class="input-group input-group-sm" style="min-width:210px;max-width:250px">
-                <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
-                <input type="search" id="offConcernSearch" class="form-control" placeholder="Search concerns…" aria-label="Search payment concerns">
-            </div>
         </div>
     </header>
 
@@ -793,11 +788,19 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                     <h2 id="offConcernsTitle" class="mb-0">Assigned &amp; Active Payment Concerns</h2>
                     <span class="mgr-status-pill is-neutral" id="offConcernCountPill"><?= number_format(count($concernsList)) ?> records</span>
                 </div>
-                <div class="d-flex flex-wrap align-items-center gap-1" role="group" aria-label="Queue quick filters" id="pcwQuickFilterBar">
-                    <button type="button" class="btn btn-sm btn-primary pcw-quick-filter-pill" data-pcw-filter="all" aria-pressed="true">All Queue</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary pcw-quick-filter-pill" data-pcw-filter="mine" aria-pressed="false">Assigned to Me</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary pcw-quick-filter-pill" data-pcw-filter="unassigned" aria-pressed="false">Unassigned Queue</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary pcw-quick-filter-pill" data-pcw-filter="sla_risk" aria-pressed="false">SLA At-Risk</button>
+                <div class="pms-filter-bar mb-0">
+                    <div class="pms-filter-bar__search">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text"><i class="ti ti-search" aria-hidden="true"></i></span>
+                            <input type="search" id="offConcernSearch" class="form-control" placeholder="Search student, concern #, or ref…" aria-label="Search payment concerns">
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center gap-1" role="group" aria-label="Queue quick filters" id="pcwQuickFilterBar">
+                        <button type="button" class="btn btn-sm btn-primary pcw-quick-filter-pill" data-pcw-filter="all" aria-pressed="true"><i class="ti ti-list" aria-hidden="true"></i><span>All Queue</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary pcw-quick-filter-pill" data-pcw-filter="mine" aria-pressed="false"><i class="ti ti-user-check" aria-hidden="true"></i><span>Assigned to Me</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary pcw-quick-filter-pill" data-pcw-filter="unassigned" aria-pressed="false"><i class="ti ti-inbox" aria-hidden="true"></i><span>Unassigned Queue</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary pcw-quick-filter-pill" data-pcw-filter="sla_risk" aria-pressed="false"><i class="ti ti-clock-exclamation" aria-hidden="true"></i><span>SLA At-Risk</span></button>
+                    </div>
                 </div>
             </div>
 
@@ -991,11 +994,11 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                 <div class="d-flex justify-content-between align-items-center mb-3">
                                     <h6 class="fw-bold text-muted mb-0"><i class="ti ti-photo me-2" aria-hidden="true"></i>Receipt Image</h6>
                                     <div class="btn-group btn-group-sm" role="group" aria-label="Receipt zoom controls">
-                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= $cid ?>, 0.25)" title="Zoom in">+</button>
-                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= $cid ?>, -0.25)" title="Zoom out">-</button>
-                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= $cid ?>, 0)" title="Reset zoom">100%</button>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= $cid ?>, 0.25)" title="Zoom in" aria-label="Zoom in"><i class="ti ti-zoom-in" aria-hidden="true"></i></button>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= $cid ?>, -0.25)" title="Zoom out" aria-label="Zoom out"><i class="ti ti-zoom-out" aria-hidden="true"></i></button>
+                                        <button type="button" class="btn btn-outline-secondary" onclick="pcwZoomReceipt(<?= $cid ?>, 0)" title="Reset zoom" aria-label="Reset zoom"><i class="ti ti-zoom-reset" aria-hidden="true"></i><span>100%</span></button>
                                         <?php if ($canConcernEvidence && $hasReceiptAttachment): ?>
-                                            <a class="btn btn-outline-primary" href="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= $cid ?>&amp;download=1" download title="Download receipt"><i class="ti ti-download" aria-hidden="true"></i></a>
+                                            <a class="btn btn-outline-primary" href="<?= BASE_URL ?>/modules/payment/api/accounting/view-receipt.php?concern_id=<?= $cid ?>&amp;download=1" download title="Download receipt" aria-label="Download receipt"><i class="ti ti-download" aria-hidden="true"></i></a>
                                         <?php endif; ?>
                                     </div>
                                 </div>
@@ -1158,7 +1161,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                                 <div id="pcw_actions_panel_<?= $cid ?>" class="mb-3"></div>
 
                                 <div class="mt-auto pt-3 border-top d-flex gap-2 justify-content-end">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Close</span></button>
                                 </div>
                             </div>
                         </div>
@@ -1313,8 +1316,8 @@ function scanConcernOCR(concernId, btnElement, retry = false) {
                 <div class="mgr-modal-footer">
                     <p class="mgr-modal-footer__note mb-0"><i class="ti ti-shield-lock me-1" aria-hidden="true"></i>Original posted records remain immutable.</p>
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary btn-sm fw-semibold" id="or03SubmitBtn">Submit for Accounting Manager Approval</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal"><i class="ti ti-x" aria-hidden="true"></i><span>Cancel</span></button>
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold" id="or03SubmitBtn"><i class="ti ti-send" aria-hidden="true"></i><span>Submit for Accounting Manager Approval</span></button>
                     </div>
                 </div>
             </form>
@@ -1342,6 +1345,6 @@ window.SMS2_CONCERN_WORKSPACE = {
     }
 };
 </script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-concern-workspace.js?v=5"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-concern-workspace.js?v=6"></script>
 <?php endif; ?>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

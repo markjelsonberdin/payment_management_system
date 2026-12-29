@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const semSelect = document.getElementById('officerSemester');
   const stateEl = document.getElementById('officerDashboardState');
   const updatedEl = document.getElementById('officerDashboardUpdated');
+  const refreshBtn = document.getElementById('officerRefreshBtn');
 
   const charts = {};
   let hasInitializedScope = false;
@@ -412,8 +413,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function load(event) {
     if (event) event.preventDefault();
-    stateEl.className = 'small text-muted';
-    stateEl.textContent = 'Loading operational dashboard…';
+    if (stateEl) {
+      stateEl.className = 'small text-muted';
+      stateEl.textContent = 'Loading operational dashboard…';
+    }
+    if (refreshBtn) refreshBtn.disabled = true;
 
     try {
       const params = new URLSearchParams();
@@ -455,16 +459,18 @@ document.addEventListener('DOMContentLoaded', () => {
       renderActivity(data);
       renderMySummary(data);
 
-      updatedEl.textContent = `Updated ${new Date().toLocaleTimeString('en-PH', { timeStyle: 'short' })}`;
-      stateEl.textContent = `AY ${data.scope.academic_year.replace('-', '–')} · ${formatSemesterLabel(data.scope.semester)} · Live operational metrics`;
+      if (updatedEl) updatedEl.textContent = `Updated ${new Date().toLocaleTimeString('en-PH', { timeStyle: 'short' })}`;
+      if (stateEl) stateEl.textContent = `AY ${data.scope.academic_year.replace('-', '–')} · ${formatSemesterLabel(data.scope.semester)} · Live operational metrics`;
       bindQuickActions();
     } catch {
-      stateEl.textContent = 'Operational dashboard data could not be loaded.';
+      if (stateEl) stateEl.textContent = 'Operational dashboard data could not be loaded.';
       window.smsPopup?.notify({
         type: 'error',
         title: 'Dashboard unavailable',
         message: 'Operational dashboard is temporarily unavailable. Please try again.',
       });
+    } finally {
+      if (refreshBtn) refreshBtn.disabled = false;
     }
   }
 
@@ -476,6 +482,7 @@ document.addEventListener('DOMContentLoaded', () => {
   yearSelect.addEventListener('change', load);
   semSelect.addEventListener('change', load);
   form.addEventListener('submit', load);
+  if (refreshBtn) refreshBtn.addEventListener('click', load);
   bindQuickActions();
   load();
 });
