@@ -1,0 +1,689 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/PaymentMoney.php';
+require_once __DIR__ . '/StudentBalanceReadModelService.php';
+require_once __DIR__ . '/StudentPortalWebhookService.php';
+require_once __DIR__ . '/outbox/ServiceEventOutbox.php';
+
+/**
+ * Unified New & Mid-Term Billing Student Notifier across all 3 channels:
+ * 1. In-App Student Bell (`payment_notifications`)
+ * 2. Real-Time Student Portal Webhook (`payment.billing_posted`)
+ * 3. Branded Student Email (`includes/mail.php` `smsSendMail()`)
+ *
+ * Strictly zero-float (exact centavos via `PaymentMoney`), non-fatal, and offline-safe.
+ * For large bulk runs (`count > $syncEmailLimit`, default 20), immediately writes in-app
+ * bells and enqueues `billing.notification_requested` into `service_event_outbox` so
+ * `OutboxDispatcher` delivers webhooks and emails asynchronously without blocking HTTP.
+ */
+final class StudentBillingNotifier
+{
+    private const DEFAULT_TARGET_URL = '/modules/student-portal/pages/statement-of-account.php';
+
+    private readonly StudentPortalWebhookService $webhookService;
+    private readonly ?PDO $corePdo;
+    private readonly ?Closure $mailSender;
+
+    /**
+     * @param ?callable(string, string, string, string): array{ok:bool,error?:string} $mailSender
+     */
+    public function __construct(
+        private readonly PDO $pdo,
+        ?StudentPortalWebhookService $webhookService = null,
+        ?PDO $corePdo = null,
+        ?callable $mailSender = null
+    ) {
+        $this->webhookService = $webhookService ?? new StudentPortalWebhookService();
+        $this->corePdo = $corePdo;
+        $this->mailSender = $mailSender !== null ? Closure::fromCallable($mailSender) : null;
+    }
+
+    /**
+     * Dispatches initial or mid-term billing notification for a single student.
+     *
+     * @param list<string> $feeNames
+     * @return array{
+     *   bell_inserted:bool,
+     *   bell_skipped:bool,
+     *   event_key:string,
+     *   webhook:array<string,mixed>,
+     *   email:array<string,mixed>
+     * }
+     */
+    public function notifyStudentBilling(
+        int $studentId,
+        int $billingId,
+        string $termLabel,
+        string $addedAmountDecimal,
+        array $feeNames = [],
+        bool $isMidTermAppend = false,
+        ?string $remainingBalanceOverride = null,
+        ?string $eventKeyOverride = null,
+        bool $skipBellInsert = false
+    ): array {
+        $emptyResult = [
+            'bell_inserted' => false,
+            'bell_skipped' => true,
+            'event_key' => '',
+            'webhook' => ['sent' => false, 'skipped' => true, 'reason' => 'invalid_student'],
+            'email' => ['sent' => false, 'skipped' => true, 'reason' => 'invalid_student'],
+        ];
+
+        try {
+            if ($studentId <= 0 || $billingId <= 0) {
+                return $emptyResult;
+            }
+
+            $student = $this->loadStudent($studentId);
+            if ($student === null) {
+                return $emptyResult;
+            }
+
+            $userId = (int) ($student['user_id'] ?? 0);
+            $studentNumber = trim((string) ($student['student_number'] ?? ''));
+            $studentName = trim((string) ($student['full_name'] ?? 'Student'));
+            if ($studentName === '') {
+                $studentName = 'Student';
+            }
+
+            $addedExact = self::normalizeDecimal($addedAmountDecimal);
+            $addedPeso = PaymentMoney::formatPeso($addedExact);
+
+            $resolvedTerm = trim($termLabel);
+            $remainingExact = $this->resolveAuthoritativeRemaining($billingId, $remainingBalanceOverride, $addedExact, $resolvedTerm);
+            $remainingPeso = PaymentMoney::formatPeso($remainingExact);
+            if ($resolvedTerm === '') {
+                $resolvedTerm = 'current term';
+            }
+
+            $cleanFees = self::cleanFeeNames($feeNames);
+            $feeSummary = self::summarizeFeeNames($cleanFees);
+
+            $title = $isMidTermAppend ? 'New Mid-Term Fee Added' : 'New Billing Assessment';
+            $body = $this->buildMessageBody($isMidTermAppend, $resolvedTerm, $feeSummary, $addedPeso, $remainingPeso);
+            $eventKey = $this->buildEventKey($billingId, $isMidTermAppend, $addedExact, $remainingExact, $cleanFees, $eventKeyOverride);
+
+            // Channel 1: In-App Student Bell (`payment_notifications`)
+            $bellInserted = false;
+            $bellSkipped = $skipBellInsert;
+            if (!$skipBellInsert && $userId > 0) {
+                $bellInserted = $this->insertBellNotification($userId, $eventKey, $title, $body, self::DEFAULT_TARGET_URL);
+                if (!$bellInserted && $this->bellNotificationExists($userId, $eventKey)) {
+                    return [
+                        'bell_inserted' => false,
+                        'bell_skipped' => true,
+                        'event_key' => $eventKey,
+                        'webhook' => ['sent' => false, 'skipped' => true, 'reason' => 'already_notified'],
+                        'email' => ['sent' => false, 'skipped' => true, 'reason' => 'already_notified'],
+                    ];
+                }
+            }
+
+            // Channel 2: Real-Time Student Portal Webhook (`payment.billing_posted`)
+            $webhookResult = ['sent' => false, 'skipped' => true, 'reason' => 'missing_student_number'];
+            if ($studentNumber !== '') {
+                $webhookResult = $this->webhookService->sendEvent(
+                    StudentPortalWebhookService::EVENT_BILLING_POSTED,
+                    [$studentNumber],
+                    $body,
+                    [
+                        'billing_id' => $billingId,
+                        'term' => $resolvedTerm,
+                        'added_amount' => $addedExact,
+                        'remaining_balance' => $remainingExact,
+                        'is_mid_term' => $isMidTermAppend,
+                        'fee_names' => $cleanFees,
+                    ]
+                );
+            }
+
+            // Channel 3: Student Email via `includes/mail.php` (`smsSendMail`)
+            $emailResult = $this->sendBillingEmail(
+                $userId,
+                $studentName,
+                $resolvedTerm,
+                $cleanFees,
+                $feeSummary,
+                $addedPeso,
+                $remainingPeso,
+                $isMidTermAppend
+            );
+
+            return [
+                'bell_inserted' => $bellInserted,
+                'bell_skipped' => $bellSkipped,
+                'event_key' => $eventKey,
+                'webhook' => $webhookResult,
+                'email' => $emailResult,
+            ];
+        } catch (Throwable $e) {
+            error_log('StudentBillingNotifier::notifyStudentBilling failed: ' . $e->getMessage());
+            return [
+                'bell_inserted' => false,
+                'bell_skipped' => true,
+                'event_key' => '',
+                'webhook' => ['sent' => false, 'skipped' => false, 'error' => $e->getMessage()],
+                'email' => ['sent' => false, 'skipped' => false, 'error' => $e->getMessage()],
+            ];
+        }
+    }
+
+    /**
+     * Bulk-safe notification dispatcher for Ready-to-Bill runs.
+     * - count <= $syncEmailLimit (default 20): synchronous Bell + Webhook + Email (non-fatal per student)
+     * - count >  $syncEmailLimit: immediate Bell + enqueue `billing.notification_requested` into `service_event_outbox`
+     *
+     * @param list<array<string,mixed>> $studentEntries
+     * @return array{mode:string,total:int,bell_written:int,webhooks_sent:int,emails_sent:int,outbox_enqueued:int}
+     */
+    public function notifyBulkBilledStudents(
+        array $studentEntries,
+        int $runId,
+        string $termLabel,
+        int $syncEmailLimit = 20
+    ): array {
+        $total = count($studentEntries);
+        if ($total === 0) {
+            return [
+                'mode' => 'sync',
+                'total' => 0,
+                'bell_written' => 0,
+                'webhooks_sent' => 0,
+                'emails_sent' => 0,
+                'outbox_enqueued' => 0,
+            ];
+        }
+
+        $bellWritten = 0;
+        $webhooksSent = 0;
+        $emailsSent = 0;
+        $outboxEnqueued = 0;
+
+        if ($total <= max(1, $syncEmailLimit)) {
+            foreach ($studentEntries as $entry) {
+                $sid = (int) ($entry['student_id'] ?? 0);
+                $bid = (int) ($entry['billing_id'] ?? 0);
+                if ($sid <= 0 || $bid <= 0) {
+                    continue;
+                }
+                $added = (string) ($entry['added_amount'] ?? $entry['amount'] ?? '0.00');
+                $remOverride = isset($entry['remaining_balance']) && is_string($entry['remaining_balance'])
+                    ? $entry['remaining_balance']
+                    : null;
+                $fees = is_array($entry['fee_names'] ?? null) ? $entry['fee_names'] : [];
+                $isMidTerm = !empty($entry['is_mid_term']);
+                $eventKey = $runId > 0
+                    ? "ready-run:{$runId}:student:{$sid}"
+                    : null;
+
+                $res = $this->notifyStudentBilling(
+                    $sid,
+                    $bid,
+                    $termLabel,
+                    $added,
+                    $fees,
+                    $isMidTerm,
+                    $remOverride,
+                    $eventKey
+                );
+                if ($res['bell_inserted']) {
+                    $bellWritten++;
+                }
+                if (!empty($res['webhook']['sent'])) {
+                    $webhooksSent++;
+                }
+                if (!empty($res['email']['sent'])) {
+                    $emailsSent++;
+                }
+            }
+
+            return [
+                'mode' => 'sync',
+                'total' => $total,
+                'bell_written' => $bellWritten,
+                'webhooks_sent' => $webhooksSent,
+                'emails_sent' => $emailsSent,
+                'outbox_enqueued' => 0,
+            ];
+        }
+
+        // Large bulk run (> $syncEmailLimit): write in-app bells immediately & enqueue outbox for async webhook + email
+        $outbox = new ServiceEventOutbox($this->pdo);
+        foreach ($studentEntries as $entry) {
+            try {
+                $sid = (int) ($entry['student_id'] ?? 0);
+                $bid = (int) ($entry['billing_id'] ?? 0);
+                if ($sid <= 0 || $bid <= 0) {
+                    continue;
+                }
+
+                $student = $this->loadStudent($sid);
+                $userId = (int) ($student['user_id'] ?? 0);
+                $studentNumber = trim((string) ($entry['student_number'] ?? ($student['student_number'] ?? '')));
+
+                $addedExact = self::normalizeDecimal((string) ($entry['added_amount'] ?? $entry['amount'] ?? '0.00'));
+                $resolvedTerm = trim((string) ($entry['term_label'] ?? $termLabel));
+                $remOverride = isset($entry['remaining_balance']) && is_string($entry['remaining_balance'])
+                    ? $entry['remaining_balance']
+                    : null;
+                $remainingExact = $this->resolveAuthoritativeRemaining($bid, $remOverride, $addedExact, $resolvedTerm);
+                if ($resolvedTerm === '') {
+                    $resolvedTerm = 'current term';
+                }
+
+                $cleanFees = self::cleanFeeNames(is_array($entry['fee_names'] ?? null) ? $entry['fee_names'] : []);
+                $feeSummary = self::summarizeFeeNames($cleanFees);
+                $isMidTerm = !empty($entry['is_mid_term']);
+                $eventKey = $runId > 0
+                    ? "ready-run:{$runId}:student:{$sid}"
+                    : $this->buildEventKey($bid, $isMidTerm, $addedExact, $remainingExact, $cleanFees, null);
+
+                $title = $isMidTerm ? 'New Mid-Term Fee Added' : 'New Billing Assessment';
+                $body = $this->buildMessageBody(
+                    $isMidTerm,
+                    $resolvedTerm,
+                    $feeSummary,
+                    PaymentMoney::formatPeso($addedExact),
+                    PaymentMoney::formatPeso($remainingExact)
+                );
+
+                if ($userId > 0 && $this->insertBellNotification($userId, $eventKey, $title, $body, self::DEFAULT_TARGET_URL)) {
+                    $bellWritten++;
+                }
+
+                $ay = trim((string) ($entry['academic_year'] ?? ''));
+                $sem = trim((string) ($entry['semester'] ?? ''));
+                if ($ay === '' && str_contains($resolvedTerm, ' ')) {
+                    $parts = explode(' ', $resolvedTerm, 2);
+                    $ay = trim($parts[0]);
+                    $sem = trim($parts[1]);
+                }
+
+                $pub = $outbox->publish(
+                    ServiceEventOutbox::SERVICE_BILLING,
+                    ServiceEventOutbox::EVENT_BILLING_NOTIFICATION,
+                    $eventKey,
+                    'billing',
+                    (string) $bid,
+                    [
+                        'student_id' => $sid,
+                        'student_number' => $studentNumber,
+                        'billing_id' => $bid,
+                        'academic_year' => $ay,
+                        'semester' => $sem,
+                        'term_label' => $resolvedTerm,
+                        'amount' => $addedExact,
+                        'added_amount' => $addedExact,
+                        'remaining_balance' => $remainingExact,
+                        'fee_names' => $cleanFees,
+                        'is_mid_term' => $isMidTerm,
+                        'run_id' => $runId,
+                        'event_key' => $eventKey,
+                    ]
+                );
+                if (!$pub['duplicate']) {
+                    $outboxEnqueued++;
+                }
+            } catch (Throwable $e) {
+                error_log('StudentBillingNotifier bulk enqueue failed for entry: ' . $e->getMessage());
+            }
+        }
+
+        return [
+            'mode' => 'async_outbox',
+            'total' => $total,
+            'bell_written' => $bellWritten,
+            'webhooks_sent' => 0,
+            'emails_sent' => 0,
+            'outbox_enqueued' => $outboxEnqueued,
+        ];
+    }
+
+    /** @return ?array<string,mixed> */
+    private function loadStudent(int $studentId): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM students WHERE student_id = ? LIMIT 1');
+        $stmt->execute([$studentId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) ? $row : null;
+    }
+
+    private function resolveAuthoritativeRemaining(
+        int $billingId,
+        ?string $override,
+        string $fallbackAdded,
+        string &$termLabel
+    ): string {
+        try {
+            $summary = (new StudentBalanceReadModelService($this->pdo))->billingSummary($billingId);
+            if (is_array($summary)) {
+                if ($termLabel === '') {
+                    $termLabel = trim((string) ($summary['academic_year'] ?? '') . ' ' . (string) ($summary['semester'] ?? ''));
+                }
+                if (isset($summary['outstanding_balance']) && is_string($summary['outstanding_balance'])) {
+                    return self::normalizeDecimal($summary['outstanding_balance']);
+                }
+            }
+        } catch (Throwable) {
+            // Fall through to override or added amount when billing table is absent/synthetic.
+        }
+
+        if ($override !== null && trim($override) !== '') {
+            return self::normalizeDecimal($override);
+        }
+
+        return $fallbackAdded;
+    }
+
+    private function insertBellNotification(
+        int $userId,
+        string $eventKey,
+        string $title,
+        string $body,
+        string $targetUrl
+    ): bool {
+        try {
+            $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+            $sql = $driver === 'sqlite'
+                ? 'INSERT OR IGNORE INTO payment_notifications (recipient_user_id, event_key, title, body, target_url) VALUES (?, ?, ?, ?, ?)'
+                : 'INSERT IGNORE INTO payment_notifications (recipient_user_id, event_key, title, body, target_url) VALUES (?, ?, ?, ?, ?)';
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute([
+                $userId,
+                mb_substr($eventKey, 0, 120, 'UTF-8'),
+                mb_substr(trim($title), 0, 140, 'UTF-8'),
+                mb_substr(trim($body), 0, 500, 'UTF-8'),
+                mb_substr(trim($targetUrl), 0, 255, 'UTF-8'),
+            ]);
+            return $stmt->rowCount() === 1;
+        } catch (Throwable $e) {
+            error_log('StudentBillingNotifier bell insert failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    private function bellNotificationExists(int $userId, string $eventKey): bool
+    {
+        try {
+            $stmt = $this->pdo->prepare(
+                'SELECT 1 FROM payment_notifications WHERE recipient_user_id = ? AND event_key = ? LIMIT 1'
+            );
+            $stmt->execute([$userId, mb_substr($eventKey, 0, 120, 'UTF-8')]);
+            return (bool) $stmt->fetchColumn();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * @param list<string> $cleanFees
+     * @return array{sent:bool,skipped:bool,reason?:string,to?:string,error?:string}
+     */
+    private function sendBillingEmail(
+        int $userId,
+        string $fallbackName,
+        string $termText,
+        array $cleanFees,
+        string $feeSummary,
+        string $addedPeso,
+        string $remainingPeso,
+        bool $isMidTermAppend
+    ): array {
+        try {
+            if ($userId <= 0) {
+                return ['sent' => false, 'skipped' => true, 'reason' => 'missing_user_id'];
+            }
+
+            $core = $this->resolveCorePdo();
+            if (!$core instanceof PDO) {
+                return ['sent' => false, 'skipped' => true, 'reason' => 'core_db_unavailable'];
+            }
+
+            $uStmt = $core->prepare("SELECT email, full_name FROM users WHERE id = ? AND status = 'active' LIMIT 1");
+            $uStmt->execute([$userId]);
+            $user = $uStmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($user)) {
+                return ['sent' => false, 'skipped' => true, 'reason' => 'user_not_found'];
+            }
+
+            $email = trim((string) ($user['email'] ?? ''));
+            if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                return ['sent' => false, 'skipped' => true, 'reason' => 'missing_email'];
+            }
+
+            $recipientName = trim((string) ($user['full_name'] ?? ''));
+            if ($recipientName === '') {
+                $recipientName = $fallbackName;
+            }
+
+            if ($this->mailSender === null && !$this->isSmtpConfigured()) {
+                return ['sent' => false, 'skipped' => true, 'reason' => 'smtp_not_configured'];
+            }
+
+            $portalLink = self::resolvePortalLink();
+            $heading = $isMidTermAppend ? 'New Mid-Term Fee Added' : 'New Billing Assessment';
+            $subject = $heading . ' — ' . $termText;
+
+            $safeName = htmlspecialchars($recipientName, ENT_QUOTES, 'UTF-8');
+            $safeTerm = htmlspecialchars($termText, ENT_QUOTES, 'UTF-8');
+            $safeAdded = htmlspecialchars($addedPeso, ENT_QUOTES, 'UTF-8');
+            $safeRemaining = htmlspecialchars($remainingPeso, ENT_QUOTES, 'UTF-8');
+            $safeUrl = htmlspecialchars($portalLink, ENT_QUOTES, 'UTF-8');
+            $safeHeading = htmlspecialchars($heading, ENT_QUOTES, 'UTF-8');
+
+            $feeHtmlBlock = '';
+            $feeTextBlock = '';
+            if ($cleanFees !== []) {
+                $itemsHtml = '';
+                foreach ($cleanFees as $fn) {
+                    $itemsHtml .= '<li>' . htmlspecialchars($fn, ENT_QUOTES, 'UTF-8') . '</li>';
+                }
+                $feeHtmlBlock = '<p><strong>Billed Fee(s):</strong></p><ul>' . $itemsHtml . '</ul>';
+                $feeTextBlock = "Billed Fee(s): " . ($feeSummary !== '' ? $feeSummary : implode(', ', $cleanFees)) . "\n";
+            }
+
+            $htmlBody = '<div style="font-family:Segoe UI,Arial,sans-serif;line-height:1.55;color:#0f172a;max-width:600px;">'
+                . '<h2 style="margin:0 0 12px;color:#1e3a8a;">' . $safeHeading . '</h2>'
+                . '<p>Hi ' . $safeName . ',</p>'
+                . '<p>A ' . ($isMidTermAppend ? 'new mid-term fee' : 'new billing assessment')
+                . ' has been posted to your student account for <strong>' . $safeTerm . '</strong>.</p>'
+                . $feeHtmlBlock
+                . '<table style="border-collapse:collapse;margin:14px 0;width:100%;">'
+                . '<tr><td style="padding:6px 0;color:#475569;">Academic Term</td><td style="padding:6px 0;font-weight:600;text-align:right;">' . $safeTerm . '</td></tr>'
+                . '<tr><td style="padding:6px 0;color:#475569;">Added Amount</td><td style="padding:6px 0;font-weight:700;text-align:right;">' . $safeAdded . '</td></tr>'
+                . '<tr><td style="padding:6px 0;color:#475569;">Updated Remaining Balance</td><td style="padding:6px 0;font-weight:700;color:#1e3a8a;text-align:right;">' . $safeRemaining . '</td></tr>'
+                . '</table>'
+                . '<p><a href="' . $safeUrl . '" style="display:inline-block;padding:12px 18px;background:#294ecb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;">View Statement &amp; Pay Online</a></p>'
+                . '<p style="font-size:13px;color:#64748b;word-break:break-all;">Or open: ' . $safeUrl . '</p>'
+                . '</div>';
+
+            $textBody = "Hi {$recipientName},\n\n"
+                . "{$heading} for {$termText}.\n\n"
+                . $feeTextBlock
+                . "Academic Term: {$termText}\n"
+                . "Added Amount: {$addedPeso}\n"
+                . "Updated Remaining Balance: {$remainingPeso}\n\n"
+                . "View your statement and pay online:\n{$portalLink}\n";
+
+            $mailRes = $this->dispatchMail($email, $subject, $htmlBody, $textBody);
+            if (!empty($mailRes['ok'])) {
+                return ['sent' => true, 'skipped' => false, 'to' => $email];
+            }
+
+            $err = (string) ($mailRes['error'] ?? 'Mail delivery failed');
+            error_log('StudentBillingNotifier email delivery failed: ' . $err);
+            return ['sent' => false, 'skipped' => false, 'to' => $email, 'error' => $err];
+        } catch (Throwable $e) {
+            error_log('StudentBillingNotifier email error: ' . $e->getMessage());
+            return ['sent' => false, 'skipped' => false, 'error' => $e->getMessage()];
+        }
+    }
+
+    /** @return array{ok:bool,error?:string} */
+    private function dispatchMail(string $to, string $subject, string $htmlBody, string $textBody): array
+    {
+        if ($this->mailSender !== null) {
+            $res = ($this->mailSender)($to, $subject, $htmlBody, $textBody);
+            return is_array($res) ? $res : ['ok' => (bool) $res];
+        }
+
+        if (!function_exists('smsSendMail')) {
+            $mailHelper = dirname(__DIR__, 3) . '/includes/mail.php';
+            if (is_file($mailHelper)) {
+                require_once $mailHelper;
+            }
+        }
+        if (!function_exists('smsSendMail')) {
+            return ['ok' => false, 'error' => 'smsSendMail helper unavailable'];
+        }
+
+        return smsSendMail($to, $subject, $htmlBody, $textBody);
+    }
+
+    private function isSmtpConfigured(): bool
+    {
+        $envHost = trim((string) (getenv('SMS2_SMTP_HOST') ?: ''));
+        if ($envHost !== '') {
+            return true;
+        }
+        if (function_exists('smsMailSetting')) {
+            try {
+                return trim(smsMailSetting('smtp_host', '')) !== '';
+            } catch (Throwable) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    private function resolveCorePdo(): ?PDO
+    {
+        if ($this->corePdo instanceof PDO) {
+            return $this->corePdo;
+        }
+        if (function_exists('db')) {
+            try {
+                $core = db();
+                return $core instanceof PDO ? $core : null;
+            } catch (Throwable) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static function resolvePortalLink(): string
+    {
+        $portalUrl = trim((string) (getenv('STUDENT_PORTAL_URL') ?: ''));
+        if ($portalUrl !== '') {
+            return rtrim($portalUrl, '/') . '/payment/index.php';
+        }
+        $base = defined('BASE_URL') ? rtrim((string) BASE_URL, '/') : '';
+        return $base . '/modules/student-portal/pages/account-balance.php';
+    }
+
+    private function buildMessageBody(
+        bool $isMidTermAppend,
+        string $termText,
+        string $feeSummary,
+        string $addedPeso,
+        string $remainingPeso
+    ): string {
+        if ($isMidTermAppend) {
+            if ($feeSummary !== '') {
+                return sprintf(
+                    'New mid-term fee (%s) of %s was added for %s. Updated remaining balance: %s.',
+                    $feeSummary,
+                    $addedPeso,
+                    $termText,
+                    $remainingPeso
+                );
+            }
+            return sprintf(
+                'A new mid-term fee of %s was added for %s. Updated remaining balance: %s.',
+                $addedPeso,
+                $termText,
+                $remainingPeso
+            );
+        }
+
+        if ($feeSummary !== '') {
+            return sprintf(
+                'A new billing assessment for %s (%s) totaling %s has been posted. Remaining balance: %s.',
+                $termText,
+                $feeSummary,
+                $addedPeso,
+                $remainingPeso
+            );
+        }
+        return sprintf(
+            'A new billing assessment for %s totaling %s has been posted. Remaining balance: %s.',
+            $termText,
+            $addedPeso,
+            $remainingPeso
+        );
+    }
+
+    /** @param list<string> $cleanFees */
+    private function buildEventKey(
+        int $billingId,
+        bool $isMidTermAppend,
+        string $addedExact,
+        string $remainingExact,
+        array $cleanFees,
+        ?string $override
+    ): string {
+        if ($override !== null && trim($override) !== '') {
+            return mb_substr(trim($override), 0, 120, 'UTF-8');
+        }
+        if ($isMidTermAppend) {
+            $sig = substr(hash('sha256', $addedExact . '|' . $remainingExact . '|' . implode('|', $cleanFees)), 0, 16);
+            return 'billing-midterm:' . $billingId . ':' . $sig;
+        }
+        return 'billing-posted:' . $billingId;
+    }
+
+    /**
+     * @param array<int,mixed> $feeNames
+     * @return list<string>
+     */
+    private static function cleanFeeNames(array $feeNames): array
+    {
+        $seen = [];
+        $out = [];
+        foreach ($feeNames as $raw) {
+            $name = trim((string) $raw);
+            if ($name === '' || isset($seen[$name])) {
+                continue;
+            }
+            $seen[$name] = true;
+            $out[] = $name;
+        }
+        return $out;
+    }
+
+    /** @param list<string> $cleanFees */
+    private static function summarizeFeeNames(array $cleanFees): string
+    {
+        $count = count($cleanFees);
+        if ($count === 0) {
+            return '';
+        }
+        if ($count <= 3) {
+            return implode(', ', $cleanFees);
+        }
+        $extra = $count - 3;
+        return implode(', ', array_slice($cleanFees, 0, 3)) . ' and ' . $extra . ' more';
+    }
+
+    private static function normalizeDecimal(string $raw): string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return '0.00';
+        }
+        $centavos = PaymentMoney::signedCentavosFromDecimal($trimmed);
+        return PaymentMoney::fromCentavos(max(0, $centavos))->toDecimalString();
+    }
+}

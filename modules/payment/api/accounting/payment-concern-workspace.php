@@ -165,8 +165,24 @@ try {
 
         case 'request_information':
             pcwRequireCapability('payment_concern.request_information', 'payment.concern.decision');
-            $res = $workflowService->requestInformation($concernId, $actorId, $actorRole, (string) ($input['message'] ?? ''));
+            $reqInfoMsg = (string) ($input['message'] ?? '');
+            $res = $workflowService->requestInformation($concernId, $actorId, $actorRole, $reqInfoMsg);
             logActivity('payment_concern_request_info', 'Requested student info for Concern #' . $concernId, 'payment', $actorId);
+            try {
+                $sQ = $pdo->prepare('SELECT student_id FROM payment_concerns WHERE concern_id = ? LIMIT 1');
+                $sQ->execute([$concernId]);
+                $concernStudentId = (int) $sQ->fetchColumn();
+                if ($concernStudentId > 0) {
+                    (new PaymentNotificationService($pdo))->notifyStudentConcernUpdate(
+                        $concernStudentId,
+                        $concernId,
+                        'Waiting for Student',
+                        trim($reqInfoMsg) !== '' ? ('Additional information requested: ' . trim($reqInfoMsg)) : 'Accounting requested additional information for your payment concern.'
+                    );
+                }
+            } catch (Throwable $notifyErr) {
+                error_log('Concern request_information student notify failed: ' . $notifyErr->getMessage());
+            }
             pcwRespond(['success' => true, 'data' => $res]);
 
         case 'mark_waiting_bank':
@@ -276,20 +292,68 @@ try {
 
         case 'resolve':
             pcwRequireCapability('payment_concern.resolve', 'payment.concern.verify');
-            $res = $workflowService->resolveConcern($concernId, $actorId, $actorRole, (string) ($input['resolution_summary'] ?? ''));
+            $resSummary = (string) ($input['resolution_summary'] ?? '');
+            $res = $workflowService->resolveConcern($concernId, $actorId, $actorRole, $resSummary);
             logActivity('payment_concern_resolve', 'Resolved Concern #' . $concernId, 'payment', $actorId);
+            try {
+                $sQ = $pdo->prepare('SELECT student_id FROM payment_concerns WHERE concern_id = ? LIMIT 1');
+                $sQ->execute([$concernId]);
+                $concernStudentId = (int) $sQ->fetchColumn();
+                if ($concernStudentId > 0) {
+                    (new PaymentNotificationService($pdo))->notifyStudentConcernUpdate(
+                        $concernStudentId,
+                        $concernId,
+                        'Resolved',
+                        trim($resSummary) !== '' ? ('Your payment concern has been resolved: ' . trim($resSummary)) : 'Your payment concern has been resolved.'
+                    );
+                }
+            } catch (Throwable $notifyErr) {
+                error_log('Concern resolve student notify failed: ' . $notifyErr->getMessage());
+            }
             pcwRespond(['success' => true, 'data' => $res]);
 
         case 'reject':
             pcwRequireCapability('payment_concern.reject', 'payment.concern.decision');
-            $res = $workflowService->rejectConcern($concernId, $actorId, $actorRole, (string) ($input['rejection_reason'] ?? ''));
+            $rejReason = (string) ($input['rejection_reason'] ?? '');
+            $res = $workflowService->rejectConcern($concernId, $actorId, $actorRole, $rejReason);
             logActivity('payment_concern_reject', 'Rejected Concern #' . $concernId, 'payment', $actorId);
+            try {
+                $sQ = $pdo->prepare('SELECT student_id FROM payment_concerns WHERE concern_id = ? LIMIT 1');
+                $sQ->execute([$concernId]);
+                $concernStudentId = (int) $sQ->fetchColumn();
+                if ($concernStudentId > 0) {
+                    (new PaymentNotificationService($pdo))->notifyStudentConcernUpdate(
+                        $concernStudentId,
+                        $concernId,
+                        'Rejected',
+                        trim($rejReason) !== '' ? ('Your payment concern was closed: ' . trim($rejReason)) : 'Your payment concern was closed after review.'
+                    );
+                }
+            } catch (Throwable $notifyErr) {
+                error_log('Concern reject student notify failed: ' . $notifyErr->getMessage());
+            }
             pcwRespond(['success' => true, 'data' => $res]);
 
         case 'reopen':
             pcwRequireCapability('payment_concern.resolve', 'payment.concern.decision');
-            $res = $workflowService->reopenConcern($concernId, $actorId, $actorRole, (string) ($input['reopen_reason'] ?? ''));
+            $reopenReason = (string) ($input['reopen_reason'] ?? '');
+            $res = $workflowService->reopenConcern($concernId, $actorId, $actorRole, $reopenReason);
             logActivity('payment_concern_reopen', 'Reopened Concern #' . $concernId, 'payment', $actorId);
+            try {
+                $sQ = $pdo->prepare('SELECT student_id FROM payment_concerns WHERE concern_id = ? LIMIT 1');
+                $sQ->execute([$concernId]);
+                $concernStudentId = (int) $sQ->fetchColumn();
+                if ($concernStudentId > 0) {
+                    (new PaymentNotificationService($pdo))->notifyStudentConcernUpdate(
+                        $concernStudentId,
+                        $concernId,
+                        'Reopened',
+                        trim($reopenReason) !== '' ? ('Your payment concern was reopened for review: ' . trim($reopenReason)) : 'Your payment concern was reopened for review.'
+                    );
+                }
+            } catch (Throwable $notifyErr) {
+                error_log('Concern reopen student notify failed: ' . $notifyErr->getMessage());
+            }
             pcwRespond(['success' => true, 'data' => $res]);
 
         default:

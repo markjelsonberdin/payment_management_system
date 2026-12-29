@@ -5,6 +5,7 @@ require_once ROOT_PATH.'/includes/authentication.php';
 require_once __DIR__.'/../../includes/billing/ready/ReadyBillingFactory.php';
 require_once __DIR__.'/../../includes/billing/ready/ReadyBillingApiController.php';
 require_once __DIR__.'/../../includes/PaymentNotificationService.php';
+require_once __DIR__.'/../../includes/StudentBillingNotifier.php';
 header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
 $cid=PublishedBillingCorrelationId::generate();header('X-Correlation-ID: '.$cid);
 try{
@@ -102,6 +103,57 @@ try{
                             $remarksText,
                             "/modules/payment/pages/accounting/student-billing-invoicing.php?tab=bulk&run_id={$runId}"
                         );
+                    }
+                }elseif($act==='process' && $runId>0){
+                    $termStmt=$pdo->prepare(
+                        'SELECT ay.ay_code, t.semester_type, r.operation
+                         FROM ready_billing_runs r
+                         LEFT JOIN academic_terms t ON t.academic_term_id = r.academic_term_id
+                         LEFT JOIN academic_years ay ON ay.academic_year_id = t.academic_year_id
+                         WHERE r.run_id = ? LIMIT 1'
+                    );
+                    $termStmt->execute([$runId]);
+                    $runMeta=$termStmt->fetch(PDO::FETCH_ASSOC)?:[];
+                    $ayCode=trim((string)($runMeta['ay_code']??''));
+                    $semType=trim((string)($runMeta['semester_type']??''));
+                    $termLabel=trim($ayCode.' '.$semType);
+                    $isAddMissing=((string)($runMeta['operation']??$runData['operation']??'')==='AddMissing');
+
+                    $aStmt=$pdo->prepare(
+                        "SELECT a.student_id, a.billing_id, a.result_json, s.student_number
+                         FROM ready_billing_assignments a
+                         JOIN students s ON s.student_id = a.student_id
+                         WHERE a.run_id = ? AND a.status = 'Billed' AND a.billing_id IS NOT NULL
+                         ORDER BY a.position_no ASC"
+                    );
+                    $aStmt->execute([$runId]);
+                    $studentEntries=[];
+                    foreach($aStmt->fetchAll(PDO::FETCH_ASSOC) as $aRow){
+                        $resDecoded=is_string($aRow['result_json']??null)?json_decode($aRow['result_json'],true):null;
+                        if(!is_array($resDecoded) || (int)($resDecoded['added_item_count']??0)<=0)continue;
+                        $feeNames=[];
+                        foreach($resDecoded['items']??[] as $line){
+                            if(!is_array($line))continue;
+                            $fn=trim((string)($line['breakdown_name']??$line['fee_name']??''));
+                            if($fn!=='')$feeNames[]=$fn;
+                        }
+                        $studentEntries[]=[
+                            'student_id'=>(int)$aRow['student_id'],
+                            'student_number'=>trim((string)($aRow['student_number']??'')),
+                            'billing_id'=>(int)$aRow['billing_id'],
+                            'academic_year'=>$ayCode,
+                            'semester'=>$semType,
+                            'term_label'=>$termLabel,
+                            'added_amount'=>(string)($resDecoded['amount']??'0.00'),
+                            'remaining_balance'=>isset($resDecoded['billing_summary']['remaining_balance'])
+                                ?(string)$resDecoded['billing_summary']['remaining_balance']
+                                :null,
+                            'fee_names'=>$feeNames,
+                            'is_mid_term'=>$isAddMissing,
+                        ];
+                    }
+                    if($studentEntries!==[]){
+                        (new StudentBillingNotifier($pdo))->notifyBulkBilledStudents($studentEntries,$runId,$termLabel);
                     }
                 }
             }catch(Throwable $notifyErr){

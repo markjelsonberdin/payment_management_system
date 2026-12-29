@@ -4,6 +4,7 @@ require_once __DIR__.'/../../../../config/config.php';
 require_once ROOT_PATH.'/includes/authentication.php';
 require_once __DIR__.'/../../includes/billing/PublishedBillingTermResolver.php';
 require_once __DIR__.'/../../includes/billing/PublishedScheduleBillingApiController.php';
+require_once __DIR__.'/../../includes/StudentBillingNotifier.php';
 header('Content-Type: application/json; charset=utf-8');
 $correlationId=PublishedBillingCorrelationId::generate();
 header('X-Correlation-ID: '.$correlationId);
@@ -49,6 +50,50 @@ try{
             logActivity('published_schedule_billing_'.$action,'Published schedule billing; term='.$term.'; scope='.$scope.'; outcomes='.json_encode($counts).'; correlation='.$correlation,'payment');
         });
     $response=$controller->handle('POST',$input,['authenticated'=>true,'permissions'=>[$permission],'csrf_valid'=>true,'actor_id'=>(int)getCurrentUserId(),'correlation_id'=>$correlationId]);
+    if(
+        $response['status']===200
+        && ($input['action']??'')==='generate'
+        && is_array($response['body']['data']??null)
+        && ($response['body']['data']['outcome']??'')==='ADDED'
+        && (int)($response['body']['data']['added_item_count']??0)>0
+    ){
+        try{
+            $bData=$response['body']['data'];
+            $billingId=(int)($bData['billing_id']??0);
+            $studentId=(int)($input['context']['student_id']??0);
+            if($billingId>0 && $studentId>0){
+                $addedAmount=(string)($bData['amount']??'0.00');
+                $feeNames=[];
+                $firstItemId=0;
+                foreach($bData['items']??[] as $line){
+                    if(!is_array($line))continue;
+                    if($firstItemId===0 && !empty($line['billing_item_id']))$firstItemId=(int)$line['billing_item_id'];
+                    $fname=trim((string)($line['breakdown_name']??$line['fee_name']??''));
+                    if($fname!=='')$feeNames[]=$fname;
+                }
+                $isMidTermAppend=false;
+                if($firstItemId>0){
+                    $srcStmt=$pdo->prepare('SELECT source_context FROM billing_items WHERE billing_item_id = ? LIMIT 1');
+                    $srcStmt->execute([$firstItemId]);
+                    $isMidTermAppend=(strtolower(trim((string)$srcStmt->fetchColumn()))==='mid-term');
+                }
+                $tStmt=$pdo->prepare('SELECT academic_year, semester FROM billing WHERE billing_id = ? LIMIT 1');
+                $tStmt->execute([$billingId]);
+                $tRow=$tStmt->fetch(PDO::FETCH_ASSOC)?:[];
+                $termLabel=trim((string)($tRow['academic_year']??'').' '.(string)($tRow['semester']??''));
+                (new StudentBillingNotifier($pdo))->notifyStudentBilling(
+                    $studentId,
+                    $billingId,
+                    $termLabel,
+                    $addedAmount,
+                    $feeNames,
+                    $isMidTermAppend
+                );
+            }
+        }catch(Throwable $notifyErr){
+            error_log('Published schedule billing student notification failed: '.$notifyErr->getMessage());
+        }
+    }
     publishedBillingRespond($response['body'],$response['status'],$correlationId);
 }catch(PublishedBillingException $e){publishedBillingRespond(['ok'=>false,'error'=>$e->errorCode,'message'=>$e->getMessage()],$e->httpStatus,$correlationId);}
 catch(InvalidArgumentException|JsonException $e){publishedBillingRespond(['ok'=>false,'error'=>'VALIDATION_FAILED','message'=>'Invalid billing request.'],422,$correlationId);}

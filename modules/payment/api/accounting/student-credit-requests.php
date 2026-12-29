@@ -282,6 +282,19 @@ try {
                     $targetUrl
                 );
             }
+            if ($data['status'] === 'Executed' && $data['request_type'] === 'CREDIT_APPLICATION' && !empty($data['student_id'])) {
+                $notifier->notifyStudentCreditUpdate(
+                    (int) $data['student_id'],
+                    'CREDIT_APPLICATION',
+                    (string) $data['amount'],
+                    sprintf(
+                        'Your Student Credit of %s was applied to %s. Reference: %s.',
+                        PaymentMoney::formatPeso((string) $data['amount']),
+                        trim((string) ($data['target_fee_name'] ?? '')) ?: 'your billing assessment',
+                        (string) ($data['reference_number'] ?? ('Credit #' . $reqId))
+                    )
+                );
+            }
         } catch (Throwable $notifyErr) {
             error_log('Student credit decision staff notify failed: ' . $notifyErr->getMessage());
         }
@@ -317,6 +330,18 @@ try {
                         $execRef
                     ),
                     '/modules/payment/pages/accounting_manager/dashboard.php#modalStudentCredits'
+                );
+            }
+            if (!empty($data['student_id'])) {
+                $notifier->notifyStudentCreditUpdate(
+                    (int) $data['student_id'],
+                    'CREDIT_REFUND',
+                    (string) $data['amount'],
+                    sprintf(
+                        'Your Student Credit cash refund of %s has been released. Disbursement reference: %s.',
+                        PaymentMoney::formatPeso((string) $data['amount']),
+                        $execRef !== '' ? $execRef : ('Refund #' . $reqId)
+                    )
                 );
             }
         } catch (Throwable $notifyErr) {

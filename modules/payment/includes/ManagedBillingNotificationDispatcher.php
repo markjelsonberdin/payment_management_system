@@ -2,12 +2,21 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/PaymentMoney.php';
+require_once __DIR__ . '/StudentBillingNotifier.php';
 
 final class ManagedBillingNotificationDispatcher
 {
-    public function __construct(private readonly PDO $pdo, private readonly int $maxAttempts = 5, private readonly int $retryDelaySeconds = 60, private readonly int $staleProcessingSeconds = 300)
-    {
+    private readonly StudentBillingNotifier $billingNotifier;
+
+    public function __construct(
+        private readonly PDO $pdo,
+        private readonly int $maxAttempts = 5,
+        private readonly int $retryDelaySeconds = 60,
+        private readonly int $staleProcessingSeconds = 300,
+        ?StudentBillingNotifier $billingNotifier = null
+    ) {
         if ($maxAttempts < 1 || $retryDelaySeconds < 0 || $staleProcessingSeconds < 1) throw new InvalidArgumentException('Invalid notification dispatcher limits.');
+        $this->billingNotifier = $billingNotifier ?? new StudentBillingNotifier($pdo);
     }
 
     /** @return array{processed:int,sent:int,pending_account_link:int,failed:int} */
@@ -41,7 +50,26 @@ final class ManagedBillingNotificationDispatcher
             $body=sprintf('A new assessment of %s was added for AY %s, %s. Your remaining term balance is %s.',PaymentMoney::formatPeso((string)($row['new_assessment_amount']??'0.00')),(string)$row['academic_year'],(string)$row['semester'],PaymentMoney::formatPeso((string)($row['term_remaining_balance']??'0.00')));
             try{$notice=$this->pdo->prepare('INSERT INTO payment_notifications (recipient_user_id,event_key,title,body,target_url) VALUES (?,?,?,?,?)');$notice->execute([$userId,(string)$row['event_key'],'New Billing Assessment',$body,'/modules/student-portal/pages/statement-of-account.php']);}
             catch(PDOException $e){if($e->getCode()!=='23000')throw $e;$existing=$this->pdo->prepare('SELECT notification_id FROM payment_notifications WHERE recipient_user_id=? AND event_key=? LIMIT 1');$existing->execute([$userId,(string)$row['event_key']]);if(!$existing->fetchColumn())throw $e;}
-            $this->setOutcome($row,'Sent',null);$this->pdo->commit();return 'Sent';
+            $this->setOutcome($row,'Sent',null);$this->pdo->commit();
+            try{
+                $termLabel=trim((string)($row['academic_year']??'').' '.(string)($row['semester']??''));
+                $addedExact=PaymentMoney::fromCentavos(max(0,PaymentMoney::signedCentavosFromDecimal((string)($row['new_assessment_amount']??'0.00'))))->toDecimalString();
+                $remainingExact=PaymentMoney::fromCentavos(max(0,PaymentMoney::signedCentavosFromDecimal((string)($row['term_remaining_balance']??'0.00'))))->toDecimalString();
+                $this->billingNotifier->notifyStudentBilling(
+                    (int)$row['student_id'],
+                    (int)($row['billing_id']??0),
+                    $termLabel,
+                    $addedExact,
+                    [],
+                    false,
+                    $remainingExact,
+                    (string)($row['event_key']??''),
+                    true
+                );
+            }catch(Throwable $e){
+                error_log('Managed billing outbound webhook/email failed: '.$e->getMessage());
+            }
+            return 'Sent';
         }catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();if($outboxId!==null)$this->recordFailure($outboxId,$e instanceof PDOException?'PAYMENT_NOTIFICATION_STORAGE_FAILED':'NOTIFICATION_DISPATCH_FAILED');return 'Failed';}
     }
 
