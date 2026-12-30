@@ -187,6 +187,7 @@ if (($filters['status'] ?? '') !== '') $activeFilterLabels[] = 'Status: ' . $fil
 $exportQuery = http_build_query(array_merge($queryBase, ['sort' => $sort, 'dir' => $dir]));
 $canExportHistory = $cashierHistoryMode || paymentEffectivePermission(getCurrentUserRoleKey(), 'ledger.export');
 $exportUrl = BASE_URL . '/modules/payment/api/' . ($cashierHistoryMode ? 'export-cashier-history.php' : 'export-history.php') . ($exportQuery !== '' ? '?' . $exportQuery : '');
+$exportPdfUrl = BASE_URL . '/modules/payment/api/' . ($cashierHistoryMode ? 'export-cashier-history-pdf.php' : 'export-collection-pdf.php') . ($exportQuery !== '' ? '?' . $exportQuery : '');
 
 $pageTitle    = $cashierHistoryMode ? 'My Walk-in Transactions' : 'Payment History & Ledger';
 $activeModule = 'payment';
@@ -219,14 +220,20 @@ $toRow = min($offset + count($paymentList), $totalRows);
         <div class="mgr-header__actions">
             <?php if ($canExportHistory && $dataLoaded): ?>
                 <div class="text-end">
-                    <?php if ($totalRows + 7 <= \SimpleXlsxWriter::MAX_WORKSHEET_ROWS): ?>
-                        <a href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary btn-sm fw-semibold d-inline-flex align-items-center gap-1" id="btnExportHistory">
-                            <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
-                            <span><?= $totalRows > 10000 ? 'Export all ' . number_format($totalRows) : 'Export Excel Snapshot' ?></span>
+                    <div class="d-flex flex-wrap justify-content-end gap-2">
+                        <a href="<?= htmlspecialchars($exportPdfUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-danger btn-sm fw-semibold d-inline-flex align-items-center gap-1" id="btnExportHistoryPdf">
+                            <i class="ti ti-file-type-pdf" aria-hidden="true"></i>
+                            <span>Export PDF</span>
                         </a>
-                    <?php else: ?>
-                        <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="btnExportHistory" disabled aria-describedby="exportScopeNote"><i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i>Too many rows for one sheet</button>
-                    <?php endif; ?>
+                        <?php if ($totalRows + 12 <= \SimpleXlsxWriter::MAX_WORKSHEET_ROWS): ?>
+                            <a href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-primary btn-sm fw-semibold d-inline-flex align-items-center gap-1" id="btnExportHistory">
+                                <i class="ti ti-file-spreadsheet" aria-hidden="true"></i>
+                                <span><?= $totalRows > 10000 ? 'Export all ' . number_format($totalRows) : 'Export Excel (XLSX)' ?></span>
+                            </a>
+                        <?php else: ?>
+                            <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" id="btnExportHistory" disabled aria-describedby="exportScopeNote"><i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i>Too many rows for one sheet</button>
+                        <?php endif; ?>
+                    </div>
                     <div class="small text-muted mt-1 mgr-tabular" id="exportScopeNote" role="status"><?= number_format($totalRows) ?> matching records</div>
                 </div>
             <?php endif; ?>

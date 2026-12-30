@@ -164,6 +164,7 @@ $extraHeadCss = [
 ];
 $breadcrumbs = [['label'=>'Payment Management','url'=>BASE_URL.'/modules/payment/index.php'],['label'=>$pageTitle,'url'=>null]];
 $exportUrl = BASE_URL . '/modules/payment/api/export-cashier-history.php?' . http_build_query($filters);
+$exportPdfUrl = BASE_URL . '/modules/payment/api/export-cashier-history-pdf.php?' . http_build_query($filters);
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
 require_once ROOT_PATH . '/includes/layout-start.php';
 ?>
@@ -182,8 +183,11 @@ require_once ROOT_PATH . '/includes/layout-start.php';
       </div>
     </div>
     <div class="mgr-header__actions">
+      <a class="btn btn-outline-danger btn-sm fw-semibold" href="<?= htmlspecialchars($exportPdfUrl, ENT_QUOTES, 'UTF-8') ?>">
+        <i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>Export PDF</span>
+      </a>
       <a class="btn btn-outline-primary btn-sm fw-semibold" href="<?= htmlspecialchars($exportUrl, ENT_QUOTES, 'UTF-8') ?>">
-        <i class="ti ti-file-spreadsheet me-1" aria-hidden="true"></i>Export Excel
+        <i class="ti ti-file-spreadsheet" aria-hidden="true"></i><span>Export Excel</span>
       </a>
     </div>
   </header>

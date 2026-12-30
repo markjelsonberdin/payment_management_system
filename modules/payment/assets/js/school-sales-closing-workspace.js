@@ -439,8 +439,23 @@
     if (reportApp) {
         const closingApi = reportApp.dataset.closingApi || '';
         const reportApi = reportApp.dataset.reportApi || '';
+        const exportApi = reportApp.dataset.exportApi || '';
         const canVerify = reportApp.dataset.canVerify === '1';
         const csrfRef = { token: reportApp.dataset.csrf || '' };
+
+        const syncExportLinks = () => {
+            if (!exportApi) return;
+            const start = document.getElementById('ssRepStart')?.value || '';
+            const end = document.getElementById('ssRepEnd')?.value || '';
+            const pdfBtn = document.getElementById('ssBtnExportPdf');
+            const xlsxBtn = document.getElementById('ssBtnExportXlsx');
+            const qsPdf = new URLSearchParams({ format: 'pdf' });
+            const qsXlsx = new URLSearchParams({ format: 'xlsx' });
+            if (start) { qsPdf.set('start_date', start); qsXlsx.set('start_date', start); }
+            if (end) { qsPdf.set('end_date', end); qsXlsx.set('end_date', end); }
+            if (pdfBtn) pdfBtn.href = exportApi + '?' + qsPdf.toString();
+            if (xlsxBtn) xlsxBtn.href = exportApi + '?' + qsXlsx.toString();
+        };
 
         const loadSeparatedReport = async () => {
             const box = document.getElementById('ssSeparatedReportBox');
@@ -547,10 +562,14 @@
             }
         };
 
+        document.getElementById('ssRepStart')?.addEventListener('change', syncExportLinks);
+        document.getElementById('ssRepEnd')?.addEventListener('change', syncExportLinks);
         document.getElementById('ssBtnRefreshReport')?.addEventListener('click', () => {
+            syncExportLinks();
             loadSeparatedReport();
             loadOfficerClosings();
         });
+        syncExportLinks();
         loadSeparatedReport();
         loadOfficerClosings();
     }

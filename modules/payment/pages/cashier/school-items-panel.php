@@ -369,7 +369,7 @@
 </div>
 
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=6"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=7"></script>
 <script>
 (() => {
     const moneyFmt = window.SMS2MoneyFormat;

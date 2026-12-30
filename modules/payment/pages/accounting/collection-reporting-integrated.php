@@ -181,9 +181,12 @@ require_once ROOT_PATH . '/includes/layout-start.php';
     <?php if ($reportError === null): ?>
       <div class="mgr-header__actions pms-no-print">
         <button class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" type="button" data-pms-print>
-          <i class="ti ti-printer" aria-hidden="true"></i><span>Print / Save PDF</span>
+          <i class="ti ti-printer" aria-hidden="true"></i><span>Print View</span>
         </button>
         <?php if ($canExportReport): ?>
+          <a class="btn btn-outline-danger btn-sm d-inline-flex align-items-center gap-1" href="<?= BASE_URL ?>/modules/payment/api/export-collection-pdf.php?<?= $esc(http_build_query($exportQuery)) ?>">
+            <i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>Export PDF</span>
+          </a>
           <a class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" href="<?= BASE_URL ?>/modules/payment/api/export-history.php?<?= $esc(http_build_query($exportQuery)) ?>">
             <i class="ti ti-file-spreadsheet" aria-hidden="true"></i><span>Export Excel (XLSX)</span>
           </a>
@@ -432,6 +435,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
     <section class="pms-panel pms-no-print mt-4" id="schoolSalesReportAndVerificationApp"
       data-closing-api="<?= $esc(BASE_URL . '/modules/payment/api/cashier/school-sales-daily-closing.php') ?>"
       data-report-api="<?= $esc(BASE_URL . '/modules/payment/api/accounting/school-sales-reports.php') ?>"
+      data-export-api="<?= $esc(BASE_URL . '/modules/payment/api/export-school-sales-report.php') ?>"
       data-csrf="<?= $esc(generateCsrfToken()) ?>"
       data-can-verify="<?= $ssCanVerifyClosing ? '1' : '0' ?>">
       <div class="pms-panel__head flex-wrap gap-3">
@@ -452,6 +456,14 @@ require_once ROOT_PATH . '/includes/layout-start.php';
           <button type="button" id="ssBtnRefreshReport" class="btn btn-sm btn-outline-primary">
             <i class="ti ti-refresh" aria-hidden="true"></i><span>Refresh</span>
           </button>
+          <?php if ($canExportReport): ?>
+            <a id="ssBtnExportPdf" class="btn btn-sm btn-outline-danger" href="<?= $esc(BASE_URL . '/modules/payment/api/export-school-sales-report.php?format=pdf&start_date=' . urlencode($ssTodayPht) . '&end_date=' . urlencode($ssTodayPht)) ?>">
+              <i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>PDF</span>
+            </a>
+            <a id="ssBtnExportXlsx" class="btn btn-sm btn-primary" href="<?= $esc(BASE_URL . '/modules/payment/api/export-school-sales-report.php?format=xlsx&start_date=' . urlencode($ssTodayPht) . '&end_date=' . urlencode($ssTodayPht)) ?>">
+              <i class="ti ti-file-spreadsheet" aria-hidden="true"></i><span>Excel</span>
+            </a>
+          <?php endif; ?>
         </div>
       </div>
       <div class="pms-panel__body">
@@ -467,5 +479,5 @@ require_once ROOT_PATH . '/includes/layout-start.php';
   <?php endif; ?>
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
-<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=6"></script>
+<script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=7"></script>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>
