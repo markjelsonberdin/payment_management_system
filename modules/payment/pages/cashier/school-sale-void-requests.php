@@ -21,6 +21,8 @@ $breadcrumbs = [
     ['label' => 'School Sale Void Requests', 'url' => null],
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
@@ -38,6 +40,7 @@ renderBreadcrumbs($breadcrumbs);
             </div>
         </div>
         <div class="mgr-header__actions">
+            <?php paymentUserGuideButton('cashier', 'void_requests'); ?>
             <a href="payment-collection-portal.php?view=school-items" class="btn btn-outline-secondary btn-sm">
                 <i class="ti ti-shopping-bag me-1" aria-hidden="true"></i>School Sales POS
             </a>
@@ -192,4 +195,5 @@ renderBreadcrumbs($breadcrumbs);
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <?php if ($cashierVoidEnabled): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-sale-void-requests.js?v=3"></script><?php endif; ?>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/cashier-credit-refunds.js?v=3"></script>
+<?php paymentUserGuideDrawer('cashier', 'void_requests'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

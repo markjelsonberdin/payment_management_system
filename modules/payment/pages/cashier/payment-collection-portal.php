@@ -181,6 +181,9 @@ $breadcrumbs  = [
 ];
 
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
+$cashierGuidePage = $cashierView === 'school-items' ? 'school_items_pos' : 'cashier_counter';
 require_once __DIR__ . '/../../../../includes/layout-start.php';
 ?>
 
@@ -204,6 +207,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             </div>
         </div>
         <div class="mgr-header__actions">
+            <?php paymentUserGuideButton('cashier', $cashierGuidePage); ?>
             <a href="walk-in-transaction-history.php" class="btn btn-outline-secondary btn-sm">
                 <i class="ti ti-history me-1" aria-hidden="true"></i>My Transactions
             </a>
@@ -489,4 +493,5 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-search.js?v=20261228-b2"></script>
     <?php endif; ?>
 </main>
+<?php paymentUserGuideDrawer('cashier', $cashierGuidePage); ?>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

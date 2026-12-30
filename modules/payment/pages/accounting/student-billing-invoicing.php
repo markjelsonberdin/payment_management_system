@@ -30,6 +30,8 @@ $breadcrumbs = [
     ['label' => 'Student Billing & Invoicing', 'url' => null],
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
@@ -59,6 +61,7 @@ renderBreadcrumbs($breadcrumbs);
             </div>
         </div>
         <div class="mgr-header__actions">
+            <?php paymentUserGuideButton('accounting_officer', 'student_billing'); ?>
             <span class="mgr-status-pill is-success" id="rbTerm">Loading open academic term…</span>
             <button type="button" class="accounting-dashboard__refresh-button" id="rbReload">
                 <i class="ti ti-refresh" aria-hidden="true"></i>
@@ -377,4 +380,5 @@ renderBreadcrumbs($breadcrumbs);
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-invoicing.js?v=6"></script>
 <?php if ($canCreditRequest): ?><script src="<?= BASE_URL ?>/modules/payment/assets/js/officer-student-credits.js?v=2"></script><?php endif; ?>
+<?php paymentUserGuideDrawer('accounting_officer', 'student_billing'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

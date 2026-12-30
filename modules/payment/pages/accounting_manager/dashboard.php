@@ -138,6 +138,8 @@ $breadcrumbs = [
     ['label' => 'Financial Oversight', 'url' => null],
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 
@@ -167,6 +169,7 @@ $managerCsrf = csrfToken();
             </div>
         </div>
         <div class="mgr-header__actions">
+            <?php paymentUserGuideButton('accounting_manager', 'dashboard'); ?>
             <a href="#managerTaskReminders" class="mgr-pending-pill<?= $totalPendingApprovals > 0 ? ' has-pending' : '' ?>" id="mgrPendingJumpPill" title="Jump to Manager's Pending Approvals &amp; Task Reminders">
                 <i class="ti ti-bell-ringing" aria-hidden="true"></i>
                 <span class="mgr-tabular" id="mgrPendingJumpCount"><?= number_format($totalPendingApprovals) ?> Pending ↓</span>
@@ -592,4 +595,5 @@ $managerCsrf = csrfToken();
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=5"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-student-credits.js?v=3"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/manager-modal-deeplink.js?v=2" defer></script>
+<?php paymentUserGuideDrawer('accounting_manager', 'dashboard'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

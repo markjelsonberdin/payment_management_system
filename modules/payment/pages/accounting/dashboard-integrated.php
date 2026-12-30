@@ -19,6 +19,8 @@ $extraHeadCss = [
     BASE_URL . '/modules/payment/assets/css/academic-pillar-dashboards.css?v=5',
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
@@ -43,6 +45,7 @@ renderBreadcrumbs($breadcrumbs);
             </div>
         </div>
         <div class="mgr-header__actions">
+            <?php paymentUserGuideButton('accounting_officer', 'dashboard'); ?>
             <button type="button" id="officerRefreshBtn" class="btn btn-outline-secondary btn-sm">
                 <i class="ti ti-refresh" aria-hidden="true"></i><span>Refresh</span>
             </button>
@@ -226,4 +229,5 @@ renderBreadcrumbs($breadcrumbs);
 </main>
 <script src="<?= htmlspecialchars(BASE_URL . '/assets/vendor/chartjs/chart.umd.min.js', ENT_QUOTES, 'UTF-8') ?>"></script>
 <script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-officer-dashboard.js?v=6', ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php paymentUserGuideDrawer('accounting_officer', 'dashboard'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

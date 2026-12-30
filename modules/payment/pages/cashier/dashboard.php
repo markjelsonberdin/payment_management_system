@@ -21,6 +21,8 @@ $extraHeadCss = [
   BASE_URL . '/modules/payment/assets/css/cashier/cashier-dashboard.css?v=3',
 ];
 $breadcrumbs=[['label'=>'Payment Management','url'=>BASE_URL.'/modules/payment/index.php'],['label'=>'Dashboard','url'=>null]];
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/breadcrumbs.php'; require_once ROOT_PATH . '/includes/layout-start.php';
 ?>
 <?php renderBreadcrumbs($breadcrumbs); ?>
@@ -38,18 +40,21 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php'; require_once ROOT_PATH . '
         <p id="periodSummary" class="cashier-dashboard__date mb-0"><?= $reportingControlPeriod === 'today' ? 'Today · ' . htmlspecialchars($cashierPhtNow->format('F j, Y'), ENT_QUOTES, 'UTF-8') : 'Loading reporting period…' ?></p>
       </div>
     </div>
-    <section class="cashier-period-card" aria-label="Dashboard reporting period">
-      <span class="cashier-period-card__label"><i class="ti ti-calendar-stats me-1" aria-hidden="true"></i>Reporting period</span>
-      <div class="cashier-period-tabs" role="group" aria-label="Choose dashboard reporting period">
-        <?php foreach (['today' => 'Today', 'week' => 'This week', 'month' => 'This month', 'year' => 'This year'] as $periodValue => $periodLabel): ?>
-          <button type="button" class="cashier-period-tab <?= $reportingControlPeriod === $periodValue ? 'is-active' : '' ?>" data-period="<?= $periodValue ?>" aria-pressed="<?= $reportingControlPeriod === $periodValue ? 'true' : 'false' ?>"><?= htmlspecialchars($periodLabel) ?></button>
-        <?php endforeach; ?>
-      </div>
-      <div id="historicalPeriodControls" class="cashier-period-selection d-none">
-        <select id="periodMonth" class="form-select form-select-sm d-none" aria-label="Reporting month"><?php for ($m=1; $m<=12; $m++): ?><option value="<?=$m?>" <?=$dashboardMonth===$m?'selected':''?>><?=htmlspecialchars(DateTimeImmutable::createFromFormat('!m', (string)$m)->format('F'))?></option><?php endfor; ?></select>
-        <select id="periodYear" class="form-select form-select-sm" aria-label="Reporting year"><option value="<?=$dashboardYear?>" selected><?=$dashboardYear?></option></select>
-      </div>
-    </section>
+    <div class="mgr-header__actions d-flex align-items-center gap-2 flex-wrap">
+      <?php paymentUserGuideButton('cashier', 'dashboard'); ?>
+      <section class="cashier-period-card" aria-label="Dashboard reporting period">
+        <span class="cashier-period-card__label"><i class="ti ti-calendar-stats me-1" aria-hidden="true"></i>Reporting period</span>
+        <div class="cashier-period-tabs" role="group" aria-label="Choose dashboard reporting period">
+          <?php foreach (['today' => 'Today', 'week' => 'This week', 'month' => 'This month', 'year' => 'This year'] as $periodValue => $periodLabel): ?>
+            <button type="button" class="cashier-period-tab <?= $reportingControlPeriod === $periodValue ? 'is-active' : '' ?>" data-period="<?= $periodValue ?>" aria-pressed="<?= $reportingControlPeriod === $periodValue ? 'true' : 'false' ?>"><?= htmlspecialchars($periodLabel) ?></button>
+          <?php endforeach; ?>
+        </div>
+        <div id="historicalPeriodControls" class="cashier-period-selection d-none">
+          <select id="periodMonth" class="form-select form-select-sm d-none" aria-label="Reporting month"><?php for ($m=1; $m<=12; $m++): ?><option value="<?=$m?>" <?=$dashboardMonth===$m?'selected':''?>><?=htmlspecialchars(DateTimeImmutable::createFromFormat('!m', (string)$m)->format('F'))?></option><?php endfor; ?></select>
+          <select id="periodYear" class="form-select form-select-sm" aria-label="Reporting year"><option value="<?=$dashboardYear?>" selected><?=$dashboardYear?></option></select>
+        </div>
+      </section>
+    </div>
   </header>
 
   <?php if ($canCollectAcademic || $canSchoolSales || $canVoidOrRefund || $canWalkInHistory): ?>
@@ -289,5 +294,6 @@ require_once ROOT_PATH . '/includes/breadcrumbs.php'; require_once ROOT_PATH . '
  window.addEventListener('sms2:themechange',()=>loadDashboard());
 })();
 </script>
+<?php paymentUserGuideDrawer('cashier', 'dashboard'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>
 

@@ -200,6 +200,12 @@ $breadcrumbs  = [
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
 paymentUiUseSharedCss(['css/accounting/payment-history.css?v=8', 'css/accounting-admin-dashboard.css?v=9'], true);
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
+$phGuidePortal = $cashierHistoryMode
+    ? 'cashier'
+    : (paymentUserGuideResolvePortalKey('accounting_officer') === 'accounting_manager' ? 'accounting_manager' : 'accounting_officer');
+$phGuidePage = $cashierHistoryMode ? 'walkin_history' : 'payment_history';
 require_once __DIR__ . '/../../../../includes/layout-start.php';
 
 $fromRow = $totalRows === 0 ? 0 : $offset + 1;
@@ -218,6 +224,7 @@ $toRow = min($offset + count($paymentList), $totalRows);
             </div>
         </div>
         <div class="mgr-header__actions">
+            <?php paymentUserGuideButton($phGuidePortal, $phGuidePage); ?>
             <?php if ($canExportHistory && $dataLoaded): ?>
                 <div class="text-end">
                     <div class="d-flex flex-wrap justify-content-end gap-2">
@@ -621,4 +628,5 @@ $toRow = min($offset + count($paymentList), $totalRows);
 
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-history-ledger.js?v=13"></script>
+<?php paymentUserGuideDrawer($phGuidePortal, $phGuidePage); ?>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

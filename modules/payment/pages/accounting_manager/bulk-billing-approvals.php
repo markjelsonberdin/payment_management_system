@@ -19,6 +19,8 @@ $breadcrumbs = [
 $approvalCsrf = generateCsrfToken();
 $approvalEndpoint = BASE_URL . '/modules/payment/api/accounting/ready-to-bill.php';
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
@@ -36,6 +38,7 @@ renderBreadcrumbs($breadcrumbs);
             </div>
         </div>
         <div class="mgr-header__actions">
+            <?php paymentUserGuideButton('accounting_manager', 'bulk_billing_approvals'); ?>
             <a class="btn btn-outline-secondary btn-sm pms-btn-back d-inline-flex align-items-center gap-1" href="<?= htmlspecialchars(BASE_URL . '/modules/payment/pages/accounting_manager/dashboard.php', ENT_QUOTES, 'UTF-8') ?>">
                 <i class="ti ti-arrow-left" aria-hidden="true"></i>
                 <span>Back to Oversight</span>
@@ -672,4 +675,5 @@ renderBreadcrumbs($breadcrumbs);
     loadRuns();
 })();
 </script>
+<?php paymentUserGuideDrawer('accounting_manager', 'bulk_billing_approvals'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

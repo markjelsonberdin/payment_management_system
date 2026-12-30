@@ -293,6 +293,9 @@ if ($isManagerReadOnly && !isset($dbError)) {
 }
 
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
+$pcGuidePortal = $isManagerReadOnly ? 'accounting_manager' : 'accounting_officer';
 require_once __DIR__ . '/../../../../includes/layout-start.php';
 ?>
 
@@ -330,6 +333,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                 <i class="ti ti-refresh" aria-hidden="true"></i>
                 <span>Refresh</span>
             </a>
+            <?php paymentUserGuideButton($pcGuidePortal, 'payment_concerns'); ?>
         </div>
     </header>
 
@@ -722,6 +726,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             <a href="payment-concern-portal.php" class="btn btn-sm btn-outline-secondary text-decoration-none" title="Refresh review queue">
                 <i class="ti ti-refresh" aria-hidden="true"></i><span>Refresh</span>
             </a>
+            <?php paymentUserGuideButton($pcGuidePortal, 'payment_concerns'); ?>
         </div>
     </header>
 
@@ -1347,4 +1352,5 @@ window.SMS2_CONCERN_WORKSPACE = {
 </script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/payment-concern-workspace.js?v=6"></script>
 <?php endif; ?>
+<?php paymentUserGuideDrawer($pcGuidePortal, 'payment_concerns'); ?>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

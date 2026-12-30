@@ -166,6 +166,8 @@ $feeStatement = [
 
 $extraHeadCss = [BASE_URL . '/modules/payment/assets/css/accounting-admin-dashboard.css?v=9'];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 ?>
 <?php renderBreadcrumbs($breadcrumbs); ?>
@@ -178,8 +180,9 @@ require_once ROOT_PATH . '/includes/layout-start.php';
         <p class="mgr-header__sub">Review verified academic collections, reconciliation items, and separated School Sales reports.</p>
       </div>
     </div>
-    <?php if ($reportError === null): ?>
-      <div class="mgr-header__actions pms-no-print">
+    <div class="mgr-header__actions pms-no-print">
+      <?php paymentUserGuideButton('accounting_manager', 'collection_reporting'); ?>
+      <?php if ($reportError === null): ?>
         <button class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1" type="button" data-pms-print>
           <i class="ti ti-printer" aria-hidden="true"></i><span>Print View</span>
         </button>
@@ -191,8 +194,8 @@ require_once ROOT_PATH . '/includes/layout-start.php';
             <i class="ti ti-file-spreadsheet" aria-hidden="true"></i><span>Export Excel (XLSX)</span>
           </a>
         <?php endif; ?>
-      </div>
-    <?php endif; ?>
+      <?php endif; ?>
+    </div>
   </header>
 
   <?php if ($reportError !== null): ?>
@@ -480,4 +483,5 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 </main>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/money-format.js"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-closing-workspace.js?v=7"></script>
+<?php paymentUserGuideDrawer('accounting_manager', 'collection_reporting'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

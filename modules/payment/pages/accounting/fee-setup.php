@@ -45,6 +45,8 @@ $breadcrumbs = [
 ];
 require_once ROOT_PATH . '/modules/payment/includes/payment-ui-assets.php';
 paymentUiUseSharedCss(['css/accounting-admin-dashboard.css?v=7', 'css/fee-setup-tabs.css?v=11']);
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 ?>
@@ -72,21 +74,24 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
                 <p class="mgr-header__sub">Configure term fee schedules, manage the fee catalogue, and control academic term lifecycles.</p>
             </div>
         </div>
-        <div class="payment-page-actions" id="termsPageActions" hidden>
-            <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus" aria-hidden="true"></i>Add academic year</button>
-        </div>
-        <div class="payment-page-actions" id="schedulePageActions" hidden>
-            <!-- Primary only while the term has no versions; fee-setup-schedule.js switches the style. -->
-            <button type="button" class="btn btn-outline-primary" id="schCopyBtn" data-sch-action="copy"><i class="ti ti-copy" aria-hidden="true"></i>Copy schedule</button>
-        </div>
-        <div class="payment-page-actions" id="cataloguePageActions" hidden>
-            <button type="button" class="btn btn-primary" data-cat-action="add-group"><i class="ti ti-plus" aria-hidden="true"></i>Add group</button>
-            <div class="dropdown">
-                <button type="button" class="btn btn-outline-primary dropdown-toggle" id="catMoreBtn" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti ti-dots-vertical" aria-hidden="true"></i>More</button>
-                <ul class="dropdown-menu dropdown-menu-end fs-menu" aria-labelledby="catMoreBtn">
-                    <li><button type="button" class="dropdown-item" data-cat-action="codes"><i class="ti ti-code me-2" aria-hidden="true"></i>Program codes</button></li>
-                    <li><button type="button" class="dropdown-item" data-cat-action="priority"><i class="ti ti-list-numbers me-2" aria-hidden="true"></i>Set payment priority</button></li>
-                </ul>
+        <div class="mgr-header__actions d-flex align-items-center gap-2 flex-wrap">
+            <?php paymentUserGuideButton('accounting_admin', 'fee_setup'); ?>
+            <div class="payment-page-actions" id="termsPageActions" hidden>
+                <button type="button" class="btn btn-primary" data-action="create-ay"><i class="ti ti-plus" aria-hidden="true"></i>Add academic year</button>
+            </div>
+            <div class="payment-page-actions" id="schedulePageActions" hidden>
+                <!-- Primary only while the term has no versions; fee-setup-schedule.js switches the style. -->
+                <button type="button" class="btn btn-outline-primary" id="schCopyBtn" data-sch-action="copy"><i class="ti ti-copy" aria-hidden="true"></i>Copy schedule</button>
+            </div>
+            <div class="payment-page-actions" id="cataloguePageActions" hidden>
+                <button type="button" class="btn btn-primary" data-cat-action="add-group"><i class="ti ti-plus" aria-hidden="true"></i>Add group</button>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-outline-primary dropdown-toggle" id="catMoreBtn" data-bs-toggle="dropdown" aria-expanded="false"><i class="ti ti-dots-vertical" aria-hidden="true"></i>More</button>
+                    <ul class="dropdown-menu dropdown-menu-end fs-menu" aria-labelledby="catMoreBtn">
+                        <li><button type="button" class="dropdown-item" data-cat-action="codes"><i class="ti ti-code me-2" aria-hidden="true"></i>Program codes</button></li>
+                        <li><button type="button" class="dropdown-item" data-cat-action="priority"><i class="ti ti-list-numbers me-2" aria-hidden="true"></i>Set payment priority</button></li>
+                    </ul>
+                </div>
             </div>
         </div>
     </header>
@@ -483,4 +488,5 @@ $e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-catalogue.js?v=6') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-schedule.js?v=8') ?>"></script>
 <script src="<?= $e(BASE_URL . '/modules/payment/assets/js/fee-setup-copy.js?v=3') ?>"></script>
+<?php paymentUserGuideDrawer('accounting_admin', 'fee_setup'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

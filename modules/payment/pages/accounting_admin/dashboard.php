@@ -102,6 +102,8 @@ $breadcrumbs = [
     ['label' => 'Accounting Admin Dashboard', 'url' => null],
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
@@ -119,6 +121,7 @@ renderBreadcrumbs($breadcrumbs);
             </div>
         </div>
         <div class="mgr-header__actions">
+            <?php paymentUserGuideButton('accounting_admin', 'dashboard'); ?>
             <a class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" href="<?= htmlspecialchars($feeSetupUrl, ENT_QUOTES, 'UTF-8') ?>">
                 <i class="ti ti-adjustments-horizontal" aria-hidden="true"></i>
                 <span>Go to Fee Setup</span>
@@ -460,4 +463,5 @@ renderBreadcrumbs($breadcrumbs);
     </div>
 </main>
 <script src="<?= htmlspecialchars(BASE_URL . '/modules/payment/assets/js/accounting-admin-term-readiness.js?v=1', ENT_QUOTES, 'UTF-8') ?>"></script>
+<?php paymentUserGuideDrawer('accounting_admin', 'dashboard'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

@@ -85,6 +85,9 @@ $breadcrumbs  = [
 ];
 
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
+$brGuidePortal = paymentUserGuideResolvePortalKey('accounting_officer') === 'accounting_manager' ? 'accounting_manager' : 'accounting_officer';
 require_once __DIR__ . '/../../../../includes/layout-start.php';
 ?>
 
@@ -105,6 +108,7 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
             </div>
         </div>
         <div class="mgr-header__actions">
+            <?php paymentUserGuideButton($brGuidePortal, 'bank_reconciliation'); ?>
             <a href="payment-concern-portal.php" class="btn btn-outline-secondary btn-sm pms-btn-back">
                 <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back to Concerns</span>
             </a>
@@ -523,4 +527,5 @@ window.SMS2_BANK_RECON = {
 };
 </script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/bank-reconciliation-workspace.js?v=6"></script>
+<?php paymentUserGuideDrawer($brGuidePortal, 'bank_reconciliation'); ?>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

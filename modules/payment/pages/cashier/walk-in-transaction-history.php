@@ -166,6 +166,8 @@ $breadcrumbs = [['label'=>'Payment Management','url'=>BASE_URL.'/modules/payment
 $exportUrl = BASE_URL . '/modules/payment/api/export-cashier-history.php?' . http_build_query($filters);
 $exportPdfUrl = BASE_URL . '/modules/payment/api/export-cashier-history-pdf.php?' . http_build_query($filters);
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 ?>
 <?php renderBreadcrumbs($breadcrumbs); ?>
@@ -183,6 +185,7 @@ require_once ROOT_PATH . '/includes/layout-start.php';
       </div>
     </div>
     <div class="mgr-header__actions">
+      <?php paymentUserGuideButton('cashier', 'walkin_history'); ?>
       <a class="btn btn-outline-danger btn-sm fw-semibold" href="<?= htmlspecialchars($exportPdfUrl, ENT_QUOTES, 'UTF-8') ?>">
         <i class="ti ti-file-type-pdf" aria-hidden="true"></i><span>Export PDF</span>
       </a>
@@ -345,4 +348,5 @@ require_once ROOT_PATH . '/includes/layout-start.php';
 <script>
 (()=>{const period=document.getElementById('historyPeriod'),month=document.getElementById('historyMonthWrap'),year=document.getElementById('historyYearWrap');function update(){month.classList.toggle('d-none',period.value!=='month');year.classList.toggle('d-none',!['month','year'].includes(period.value));}period.addEventListener('change',update);update();})();
 </script>
+<?php paymentUserGuideDrawer('cashier', 'walkin_history'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

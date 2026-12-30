@@ -59,6 +59,8 @@ $breadcrumbs  = [
 ];
 
 require_once __DIR__ . '/../../../../includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once __DIR__ . '/../../../../includes/layout-start.php';
 ?>
 
@@ -173,9 +175,12 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
                 <a href="student-billing-invoicing.php" class="btn btn-outline-secondary btn-sm pms-btn-back shadow-sm">
                     <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back to List</span>
                 </a>
-                <button type="button" onclick="window.print()" class="btn btn-primary btn-sm shadow-sm fw-bold">
-                    <i class="ti ti-printer me-1" aria-hidden="true"></i> Print SOA
-                </button>
+                <div class="d-flex align-items-center gap-2">
+                    <?php paymentUserGuideButton('accounting_officer', 'view_soa'); ?>
+                    <button type="button" onclick="window.print()" class="btn btn-primary btn-sm shadow-sm fw-bold">
+                        <i class="ti ti-printer me-1" aria-hidden="true"></i> Print SOA
+                    </button>
+                </div>
             </div>
 
             <!-- Printable SOA Card -->
@@ -356,4 +361,5 @@ require_once __DIR__ . '/../../../../includes/layout-start.php';
 </section>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/billing-correction-request.js?v=2"></script>
 <?php endif; ?>
+<?php paymentUserGuideDrawer('accounting_officer', 'view_soa'); ?>
 <?php require_once __DIR__ . '/../../../../includes/layout-end.php'; ?>

@@ -31,6 +31,8 @@ $breadcrumbs = [
     ['label' => 'School Item Configuration', 'url' => null],
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
@@ -47,14 +49,15 @@ renderBreadcrumbs($breadcrumbs);
                 <p class="mgr-header__sub">Manage school items, variants, official prices, flexible product categories, and stock ledger.</p>
             </div>
         </div>
-        <?php if ($canManage): ?>
         <div class="mgr-header__actions">
+            <?php paymentUserGuideButton('accounting_admin', 'school_sales_catalog'); ?>
+            <?php if ($canManage): ?>
             <button class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" type="button" data-command="create-item">
                 <i class="ti ti-plus" aria-hidden="true"></i>
                 <span>New Draft Item</span>
             </button>
+            <?php endif; ?>
         </div>
-        <?php endif; ?>
     </header>
 
     <!-- 2. 4 Compact Live KPI Summary Cards (3px top accent) -->
@@ -388,4 +391,5 @@ renderBreadcrumbs($breadcrumbs);
 <script>window.SCHOOL_SALES_CATALOG_BOOTSTRAP = <?= json_encode($catalogBootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?>;</script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-catalog.js?v=3"></script>
 <script src="<?= BASE_URL ?>/modules/payment/assets/js/school-sales-inventory-admin.js?v=6"></script>
+<?php paymentUserGuideDrawer('accounting_admin', 'school_sales_catalog'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

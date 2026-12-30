@@ -97,6 +97,8 @@ $breadcrumbs = [
     ['label' => 'Fee Policies', 'url' => null],
 ];
 require_once ROOT_PATH . '/includes/breadcrumbs.php';
+require_once __DIR__ . '/../../includes/PaymentUserGuideWidget.php';
+paymentUserGuideRegisterAssets();
 require_once ROOT_PATH . '/includes/layout-start.php';
 renderBreadcrumbs($breadcrumbs);
 ?>
@@ -113,11 +115,12 @@ renderBreadcrumbs($breadcrumbs);
                 <p class="mgr-header__sub">Configure institutional financial responsibility for online payment processing fees.</p>
             </div>
         </div>
-        <div class="mgr-header__actions text-md-end">
+        <div class="mgr-header__actions text-md-end d-flex align-items-center gap-3 flex-wrap">
             <div>
                 <div class="mgr-sublabel">Institution</div>
                 <div class="small fw-semibold">Bestlink College of the Philippines — SMS2</div>
             </div>
+            <?php paymentUserGuideButton('accounting_admin', 'fee_policy'); ?>
         </div>
     </header>
 
@@ -343,4 +346,5 @@ renderBreadcrumbs($breadcrumbs);
     });
 })();
 </script>
+<?php paymentUserGuideDrawer('accounting_admin', 'fee_policy'); ?>
 <?php require_once ROOT_PATH . '/includes/layout-end.php'; ?>

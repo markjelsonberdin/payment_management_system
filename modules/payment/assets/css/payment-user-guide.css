@@ -1,0 +1,617 @@
+/* ============================================================================
+   SMS2 Payment Management System — Per-Portal Hybrid User Guide
+   Bestlink Navy (#1E3A8A) Slide-Over Drawer + Full Searchable & Printable Manual
+   ============================================================================ */
+
+/* Header Trigger Pill Button */
+.pms-guide-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #1e3a8a;
+    font-weight: 600;
+    font-size: 0.825rem;
+    line-height: 1.25;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+    white-space: nowrap;
+}
+
+.pms-guide-trigger i {
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.pms-guide-trigger:hover,
+.pms-guide-trigger:focus-visible {
+    background: #eff6ff;
+    border-color: #1e3a8a;
+    color: #1e3a8a;
+    transform: translateY(-1px);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.14);
+}
+
+/* Backdrop & Slide-Over Drawer */
+.pms-guide-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    background: rgba(15, 23, 42, 0.45);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.pms-guide-backdrop.is-open {
+    opacity: 1;
+}
+
+.pms-guide-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1090;
+    width: min(490px, 100vw);
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: -8px 0 32px rgba(15, 23, 42, 0.18);
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pms-guide-drawer.is-open {
+    transform: translateX(0);
+}
+
+.pms-guide-drawer__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 1.1rem 1.25rem 0.95rem;
+    background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%);
+    color: #ffffff;
+}
+
+.pms-guide-drawer__badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.45rem;
+}
+
+.pms-guide-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+.pms-guide-badge--portal {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+.pms-guide-badge--mode {
+    background: rgba(255, 255, 255, 0.92);
+    color: #1e3a8a;
+}
+
+.pms-guide-drawer__title {
+    margin: 0;
+    font-size: 1.12rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #ffffff;
+}
+
+.pms-guide-drawer__subtitle {
+    margin: 0.25rem 0 0;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.pms-guide-close {
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.pms-guide-close:hover,
+.pms-guide-close:focus-visible {
+    background: rgba(255, 255, 255, 0.25);
+    outline: none;
+}
+
+/* Tabs */
+.pms-guide-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0 0.75rem;
+}
+
+.pms-guide-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.7rem 0.5rem;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: #475569;
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.pms-guide-tab:hover {
+    color: #1e3a8a;
+}
+
+.pms-guide-tab.is-active {
+    color: #1e3a8a;
+    border-bottom-color: #1e3a8a;
+}
+
+/* Drawer Scroll Body */
+.pms-guide-drawer__body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 1.1rem 1.25rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.pms-guide-callout {
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    font-size: 0.855rem;
+    line-height: 1.5;
+}
+
+.pms-guide-callout--info {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e293b;
+}
+
+.pms-guide-callout--handoff {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #14532d;
+}
+
+.pms-guide-callout__title {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-weight: 700;
+    font-size: 0.84rem;
+    margin-bottom: 0.35rem;
+    color: #1e3a8a;
+}
+
+.pms-guide-callout--handoff .pms-guide-callout__title {
+    color: #15803d;
+}
+
+.pms-guide-section {
+    margin-top: 0.9rem;
+}
+
+.pms-guide-section__title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0 0.65rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.pms-guide-section__title i {
+    color: #1e3a8a;
+    font-size: 1.05rem;
+}
+
+/* Numbered Steps */
+.pms-guide-steps,
+.pms-guide-workflow-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.pms-guide-step,
+.pms-guide-workflow-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #ffffff;
+}
+
+.pms-guide-workflow-item.is-current {
+    border-color: #93c5fd;
+    background: #f8fbff;
+}
+
+.pms-guide-step__num {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: #1e3a8a;
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 1px;
+}
+
+.pms-guide-step__title,
+.pms-guide-workflow-item__title {
+    font-weight: 700;
+    font-size: 0.86rem;
+    color: #0f172a;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.pms-guide-step__detail,
+.pms-guide-workflow-item__summary {
+    margin: 0.25rem 0 0;
+    font-size: 0.83rem;
+    line-height: 1.5;
+    color: #334155;
+}
+
+.pms-guide-current-pill {
+    display: inline-block;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: #dbeafe;
+    color: #1e40af;
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+.pms-guide-inline-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.4rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #1d4ed8;
+    text-decoration: none;
+}
+
+.pms-guide-inline-link:hover {
+    text-decoration: underline;
+}
+
+/* Field Pills */
+.pms-guide-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.5rem;
+}
+
+.pms-guide-field-pill {
+    display: inline-block;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.71rem;
+    font-weight: 600;
+}
+
+.pms-guide-field-pill--req {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+}
+
+.pms-guide-field-pill--opt {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #475569;
+}
+
+/* Legend & Tips */
+.pms-guide-legend {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.pms-guide-legend__row {
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+
+.pms-guide-legend__row dt {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #1e3a8a;
+    margin-bottom: 0.15rem;
+}
+
+.pms-guide-legend__row dd {
+    margin: 0;
+    font-size: 0.81rem;
+    line-height: 1.45;
+    color: #334155;
+}
+
+.pms-guide-tips {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.pms-guide-tip {
+    padding: 0.65rem 0.8rem;
+    border-radius: 8px;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    font-size: 0.815rem;
+    line-height: 1.45;
+}
+
+.pms-guide-tip__issue {
+    font-weight: 700;
+    color: #92400e;
+    margin-bottom: 0.2rem;
+}
+
+.pms-guide-tip__fix {
+    color: #451a03;
+}
+
+/* Sticky Drawer Footer */
+.pms-guide-drawer__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.85rem 1.25rem;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+
+.pms-guide-full-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: #1e3a8a;
+    border-color: #1e3a8a;
+    font-weight: 600;
+}
+
+.pms-guide-full-btn:hover {
+    background: #1e40af;
+    border-color: #1e40af;
+}
+
+/* ============================================================================
+   Full Printable Portal Manual Page (pages/shared/user-guide.php)
+   ============================================================================ */
+.pms-manual-layout {
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
+}
+
+@media (max-width: 991.98px) {
+    .pms-manual-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+.pms-manual-toc {
+    position: sticky;
+    top: 1rem;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.pms-manual-toc__title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+    margin: 0 0 0.65rem;
+}
+
+.pms-manual-toc__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.pms-manual-toc__link {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    color: #334155;
+    text-decoration: none;
+    font-size: 0.84rem;
+    font-weight: 500;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pms-manual-toc__link:hover,
+.pms-manual-toc__link.is-active {
+    background: #eff6ff;
+    color: #1e3a8a;
+    font-weight: 600;
+}
+
+.pms-manual-search-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.pms-manual-search-input-wrap {
+    position: relative;
+    flex: 1 1 280px;
+}
+
+.pms-manual-search-input-wrap i {
+    position: absolute;
+    left: 0.8rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #64748b;
+    pointer-events: none;
+}
+
+.pms-manual-search-input-wrap input {
+    padding-left: 2.25rem;
+}
+
+.pms-manual-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1.35rem 1.5rem;
+    margin-bottom: 1.25rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    scroll-margin-top: 1.25rem;
+}
+
+.pms-manual-card.is-highlighted {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.pms-manual-card__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.9rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.pms-manual-card__title {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.pms-manual-card__sub {
+    margin: 0.2rem 0 0;
+    font-size: 0.86rem;
+    color: #475569;
+}
+
+.pms-manual-workflow-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.75rem;
+}
+
+.pms-manual-print-banner {
+    display: none;
+}
+
+/* Print / Save as PDF (Clean A4 Handout) */
+@media print {
+    .pms-no-print,
+    .pms-guide-trigger,
+    .pms-guide-drawer,
+    .pms-guide-backdrop,
+    .pms-manual-toc,
+    .pms-manual-search-bar,
+    nav[aria-label="breadcrumb"],
+    .sidebar,
+    .navbar,
+    header.topbar,
+    footer {
+        display: none !important;
+    }
+
+    .pms-manual-print-banner {
+        display: block !important;
+        border-bottom: 2px solid #1e3a8a;
+        padding-bottom: 8px;
+        margin-bottom: 14px;
+    }
+
+    .pms-manual-layout {
+        display: block !important;
+    }
+
+    .pms-manual-card {
+        break-inside: avoid;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        margin-bottom: 12px !important;
+    }
+
+    body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+    }
+}
