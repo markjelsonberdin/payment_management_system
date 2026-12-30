@@ -276,8 +276,14 @@ $assert(
     str_contains($cashPrintPhp, '<svg ')
     && str_contains($cashPrintPhp, 'Return to Counter')
     && str_contains($cashPrintPhp, 'Print Student Copy')
-    && str_contains($cashPrintPhp, 'display:inline-flex'),
-    'Standalone Cashier Print Receipt page uses inline SVG icons and hover-styled flex toolbar buttons'
+    && (bool) preg_match('/display:\s*inline-flex/', $cashPrintPhp)
+    && str_contains($cashPrintPhp, 'BESTLINK COLLEGE OF THE PHILIPPINES, INC.')
+    && str_contains($cashPrintPhp, 'INVOICE')
+    && str_contains($cashPrintPhp, '(EXEMPT)')
+    && str_contains($cashPrintPhp, 'SOLD TO:')
+    && str_contains($cashPrintPhp, 'TOTAL AMOUNT DUE')
+    && str_contains($cashPrintPhp, "STUDENT'S COPY"),
+    'Standalone Cashier Print Receipt page uses inline SVG icons, flex toolbar buttons, and official BCP Invoice (Exempt) layout'
 );
 
 // -------------------------------------------------------------------------
