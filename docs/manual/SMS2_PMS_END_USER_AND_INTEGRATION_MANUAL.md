@@ -31,7 +31,7 @@ The **SMS2 Payment Management System (PMS)** is the authoritative financial plat
 
 | Role | Primary Responsibility | Key Authority Boundary |
 |---|---|---|
-| **MIS Admin** | User accounts, RBAC permissions, PayMongo & Google OCR integration keys, security & audit monitoring | Cannot process financial transactions or approve billing/refunds |
+| **MIS Admin** | Staff user accounts, PayMongo & Google OCR integration keys, security & audit monitoring | Cannot process financial transactions or approve billing/refunds |
 | **Accounting Admin** | Academic Terms, Fee Catalogue & Schedules, School Item Catalog & Stock Ledger, Online Fee Policy | Configures rules and rates; cannot bill students or collect cash |
 | **Accounting Officer** | Bulk Ready-to-Bill (OR-05) preparation & posting, Individual Billing, Payment Concern Review (Phase 3B), AUB Bank Reconciliation, OR-03 & G-3 requests | Cannot self-approve their own bulk runs, OR-03 corrections, or G-3 credit requests |
 | **Accounting Manager** | Financial Oversight KPIs, Independent Approvals (OR-05 Bulk Runs, OR-03 Corrections, OR-04 Cash Voids, G-3 Credits, Escalated Cash Discrepancies), Collection Reports, Read-Only Payment Concerns | Cannot directly encode walk-in cash or modify Officer availability/OCR |
@@ -70,7 +70,7 @@ The **SMS2 Payment Management System (PMS)** is the authoritative financial plat
 
 ## 3. Portal 1 — MIS Admin Manual
 
-**Purpose:** Maintain system security, user access, role permissions, external API keys (PayMongo & Google Cloud Vision OCR), and audit trails.
+**Purpose:** Maintain system security, staff user accounts, external API keys (PayMongo & Google Cloud Vision OCR), and audit trails.
 
 ### 3.1 Process 1 — Managing Staff Accounts (`Payment User Management`)
 1. Open **MIS Admin → Payment User Management** (`payment-user-management.php`).
@@ -79,24 +79,19 @@ The **SMS2 Payment Management System (PMS)** is the authoritative financial plat
 3. To update an existing account, locate the user and use row actions to **Edit Details**, **Change Status** (`active`, `inactive`, `locked`, `suspended`), or **Process Password Reset Requests**.
 4. **Best Practice:** Assign one account per individual staff member so Maker-Checker segregation (`Officer ≠ Manager`) and Cashier cash-drawer accountability work accurately.
 
-### 3.2 Process 2 — Managing Role Permissions (`Roles & Permissions`)
-1. Open **MIS Admin → Roles & Permissions** (`roles-permissions.php`).
-2. Select a role to inspect its granular permission matrix (e.g., `fee.manage`, `billing.bulk.process`, `billing.bulk.approve`, `payment.collection`, `cashier.void.request`, `payment.reconciliation.process`).
-3. Toggle permissions only in accordance with institutional Segregation of Duties policy and click **Save Permissions**.
-
-### 3.3 Process 3 — Configuring PayMongo Integration (`Online Payment Integration`)
+### 3.2 Process 2 — Configuring PayMongo Integration (`Online Payment Integration`)
 1. Open **MIS Admin → Online Payment Integration** (`online-payment-integration.php`).
 2. Choose the active **Environment** (`Live` for production student payments, `Test` for staging/QA).
 3. Enter your **PayMongo Public Key**, **Secret Key**, and **Webhook Signing Secret**.
 4. Enable or disable supported student payment channels (**QR Ph**, **GCash**, **Maya**, **Card**).
 5. Save settings — all secret credentials are stored securely and configuration changes are recorded in `payment_settings_audit`.
 
-### 3.4 Process 4 — Configuring Google Cloud Vision OCR (`Google OCR Integration`)
+### 3.3 Process 3 — Configuring Google Cloud Vision OCR (`Google OCR Integration`)
 1. Open **MIS Admin → Google OCR Integration** (`google-ocr-integration.php`).
 2. Configure the Google Cloud Vision REST API credentials, enable/disable OCR scanning, and monitor monthly scan usage against quota limits.
 3. **Important Policy:** Google OCR is strictly **Manual-Trigger Only** and **Read-Only Evidence**. It never auto-approves payments or auto-fills Accounting-verified inputs.
 
-### 3.5 Process 5 — Monitoring Security & Audit Trails (`Security Monitoring` & `Overview`)
+### 3.4 Process 4 — Monitoring Security & Audit Trails (`Security Monitoring` & `Overview`)
 1. Open **MIS Admin → Security Monitoring** (`security-monitoring.php`) to inspect failed login attempts, locked accounts, API rate limits, and immutable `activity_logs`.
 2. Open **MIS Admin → Overview** (`overview.php`) for high-level system health without exposing restricted financial mutation actions.
 
