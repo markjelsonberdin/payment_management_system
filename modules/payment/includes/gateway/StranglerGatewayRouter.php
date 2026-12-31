@@ -5,6 +5,7 @@ require_once __DIR__ . '/ServiceGatewayMiddleware.php';
 require_once dirname(__DIR__, 4) . '/services/_shared/ServiceStructuredLogger.php';
 require_once dirname(__DIR__, 4) . '/api/v1/controllers/StudentPortalRestController.php';
 require_once dirname(__DIR__, 4) . '/api/v1/controllers/RegistrarRestController.php';
+require_once dirname(__DIR__, 4) . '/api/v1/controllers/CradRestController.php';
 require_once dirname(__DIR__, 4) . '/api/v1/controllers/EnrollmentRestController.php';
 require_once dirname(__DIR__, 4) . '/api/v1/controllers/NotificationsRestController.php';
 require_once dirname(__DIR__, 4) . '/internal/v1/controllers/InternalContractsRestController.php';
@@ -24,6 +25,7 @@ final class StranglerGatewayRouter
 {
     private readonly StudentPortalRestController $studentPortal;
     private readonly RegistrarRestController $registrar;
+    private readonly CradRestController $crad;
     private readonly EnrollmentRestController $enrollment;
     private readonly NotificationsRestController $notifications;
     private readonly InternalContractsRestController $internal;
@@ -35,6 +37,7 @@ final class StranglerGatewayRouter
     ) {
         $this->studentPortal = new StudentPortalRestController($pdo, $payMongoCheckoutFactory);
         $this->registrar = new RegistrarRestController($pdo);
+        $this->crad = new CradRestController($pdo);
         $this->enrollment = new EnrollmentRestController($pdo);
         $this->notifications = new NotificationsRestController($pdo);
         $this->internal = new InternalContractsRestController($pdo);
@@ -115,6 +118,19 @@ final class StranglerGatewayRouter
             }
             if ($method === 'POST' && $path === '/api/v1/registrar/students/sync') {
                 return $this->registrar->syncStudent($this->middleware->authenticate($request, 'enrollment:events:write'), $request);
+            }
+
+            if ($method === 'GET' && $path === '/api/v1/crad/fees') {
+                return $this->crad->getFeesCatalog($this->middleware->authenticate($request, 'crad:fees:read'), $request);
+            }
+            if ($method === 'GET' && preg_match('#^/api/v1/crad/students/([A-Za-z0-9-]{1,32})/fees$#', $path, $m)) {
+                return $this->crad->getStudentFees($this->middleware->authenticate($request, 'crad:fees:read'), $m[1], $request);
+            }
+            if ($method === 'GET' && $path === '/api/v1/crad/payments/status') {
+                return $this->crad->getPaymentStatus($this->middleware->authenticate($request, 'crad:payments:read'), $request);
+            }
+            if ($method === 'GET' && $path === '/api/v1/crad/payments') {
+                return $this->crad->listPayments($this->middleware->authenticate($request, 'crad:payments:read'), $request);
             }
 
             if ($method === 'POST' && $path === '/api/v1/enrollment/payment-step-events') {

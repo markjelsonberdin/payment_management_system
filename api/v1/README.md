@@ -9,6 +9,7 @@ All external integrations (Student Portal, Registrar, Enrollment, SMS2 Core) ent
 | `index.php` | Strangler Gateway Front Controller | Routes all `/api/v1/*` traffic through `StranglerGatewayRouter` |
 | `controllers/StudentPortalRestController.php` | Student Portal (`student:self` + `X-Student-Ref`) | All `/api/v1/me/payments/*` Phase 1 endpoints + legacy `/me/billing*`, `/me/payments`, `/me/payment-intents*`, `/me/payment-concerns` |
 | `controllers/RegistrarRestController.php` | Registrar (`billing:students:read`, `enrollment:events:write`) | `GET /registrar/students/{studentRef}/financial-clearance`, `POST /registrar/students/sync` |
+| `controllers/CradRestController.php` | CRAD (`crad:fees:read`, `crad:payments:read`) | `GET /crad/fees`, `GET /crad/students/{student_number}/fees`, `GET /crad/payments/status`, `GET /crad/payments` |
 | `controllers/EnrollmentRestController.php` | Enrollment (`enrollment:events:write`) | `POST /enrollment/payment-step-events` |
 | `controllers/NotificationsRestController.php` | SMS2 Core (`notifications:read`, closes `V-07`) | `GET /notifications`, `POST /notifications/read` |
 
@@ -24,7 +25,7 @@ Configure service keys via `PAYMENT_SERVICE_KEYS` (see [`modules/payment/.env.ex
 | `X-Timestamp` | Yes | Current Unix timestamp in seconds (300s replay window) |
 | `X-Correlation-Id` | Yes | Lowercase UUID v4 trace identifier |
 | `Idempotency-Key` | Writes (`POST`) | Unique caller-supplied idempotency token for safe retries |
-| `X-Student-Ref` | Yes (`student:self`) | Authenticated student's `student_number` (canonical identity — path/body student IDs are never trusted) |
+| `X-Student-Ref` | Yes (`student:self`) | Authenticated student's `student_number` (`^S[0-9]{9}$`, e.g., `S230000001` or test `S269990001`; canonical identity — path/body student IDs are never trusted) |
 | `X-Signature` | Yes | `v1=<hex_hmac_sha256>` over the 7-line canonical string `PMS-HMAC-v1\nMETHOD\nPATH_WITH_QUERY\nTIMESTAMP\nSHA256(RAW_BODY)\nIDEMPOTENCY_KEY\nSTUDENT_REF` (note: `X-Correlation-Id` is NOT part of the canonical string; `SHA256(RAW_BODY)` is line 5) |
 
 #### PHP Client Signing Example (`ServiceRequestSigner` parity)
@@ -34,7 +35,7 @@ $pathWithQuery  = '/api/v1/me/payments/summary';
 $timestamp      = (string) time();
 $rawBody        = ''; // JSON body string on POST; empty string on GET
 $idempotencyKey = ''; // Required on POST; empty string on GET
-$studentRef     = 'S202600001';
+$studentRef     = 'S269990001';
 $correlationId  = sprintf('%08x-%04x-4%03x-8%03x-%012x', random_int(0, 0xffffffff), random_int(0, 0xffff), random_int(0, 0xfff), random_int(0, 0xfff), random_int(0, 0xffffffffffff));
 
 $canonical = implode("\n", [
@@ -141,5 +142,18 @@ New and mid-term billing notifications also send HTML + plain-text emails via `i
 | `payment.verified` | Official verified payment posted (`PaymentNotificationService::notifyVerifiedPayment` & `OutboxDispatcher`) |
 | `payment.concern_updated` | Accounting Officer updates concern (`request_information`, `resolve`, `reject`, `reopen`) |
 | `payment.credit_updated` | Approved Student Credit application posted or cash refund executed (`student-credit-requests.php`) |
+
+---
+
+## CRAD Read-Only REST API (`/api/v1/crad/*`)
+
+Authenticated via `PMS-HMAC-v1` (service key holding `crad:fees:read` and/or `crad:payments:read` — `X-Student-Ref` is NOT sent on CRAD service routes). All responses set `Cache-Control: no-store` and strictly exclude non-CRAD tuition, miscellaneous, and school sales records.
+
+| # | Method & Path | Scope | Purpose |
+|---|---|---|---|
+| 1 | `GET /api/v1/crad/fees` | `crad:fees:read` | Official active CRAD fee catalog (`CRAD-RES1`, `CRAD-RES2`, etc.) with exact decimal & centavo amounts |
+| 2 | `GET /api/v1/crad/students/{student_number}/fees` | `crad:fees:read` | Main Step 9 clearance endpoint (`^S[0-9]{9}$`, e.g. `S269990001`). `crad_cleared` is `true` ONLY when `remaining_balance === "0.00"` AND `payment_status` is `Paid` or `Verified` |
+| 3 | `GET /api/v1/crad/payments/status` | `crad:payments:read` | Targeted lookup by `student_number`, `assessment_id`, `reference_number`, `receipt_number`, or `transaction_id` (CRAD-allocated payments only) |
+| 4 | `GET /api/v1/crad/payments` | `crad:payments:read` | Paginated incremental CRAD payment feed (`?updated_since=ISO8601&limit=100&cursor=0`) |
 
 See [`docs/api/SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md`](../../docs/api/SMS2_CROSS_GROUP_REST_INTEGRATION_GUIDE.md) for signing examples, curl commands, and additional cross-group schemas.
