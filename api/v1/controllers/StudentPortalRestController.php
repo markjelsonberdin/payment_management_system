@@ -86,6 +86,7 @@ final class StudentPortalRestController
             $term['enrollment_scope_remaining'] = self::centavosToDecimal($enrollmentScopeCentavos);
             $term['enrollment_minimum_centavos'] = $enrollmentMinCentavos;
             $term['enrollment_minimum'] = self::centavosToDecimal($enrollmentMinCentavos);
+            $term = $this->enrichSoaTermItems($term);
         }
         unset($term);
 
@@ -125,6 +126,7 @@ final class StudentPortalRestController
         if ($soa === null) {
             throw new GatewayRouteException('BILLING_NOT_FOUND', 'No billing assessment found for this student.', 404);
         }
+        $soa = $this->enrichSoaTermItems($soa);
 
         $official = PaymentReportingScope::officialCondition('p');
         $asOfCutoff = isset($soa['as_of_cutoff']) && is_string($soa['as_of_cutoff']) && $soa['as_of_cutoff'] !== ''
@@ -2202,6 +2204,117 @@ final class StudentPortalRestController
         $stmt->execute([$recordType, $recordId]);
         $totalPrints = (int) $stmt->fetchColumn();
         return max(0, $totalPrints - 1);
+    }
+
+    /**
+     * Enriches SOA / term items with additive fee category, section bucket (`tuition` | `miscellaneous` | `supplementary`),
+     * source_context, online_payable flag, billing_date, and last_payment_date for Student Portal SOA grouping.
+     * Strictly additive — preserves all existing item keys with zero PHP float math.
+     *
+     * @param array<string,mixed> $term
+     * @return array<string,mixed>
+     */
+    private function enrichSoaTermItems(array $term): array
+    {
+        $items = (array) ($term['items'] ?? []);
+        if ($items === []) {
+            return $term;
+        }
+
+        $billingId = (int) ($term['billing_id'] ?? 0);
+        $billingCreatedAt = (string) ($term['created_at'] ?? '');
+        $hasGroups = $this->tableExists('fee_catalog_groups');
+        $hasCats = $this->tableExists('fee_categories');
+        $hasGroupCol = $this->columnExists('fees', 'fee_catalog_group_id');
+
+        $metaByItem = [];
+        if ($billingId > 0) {
+            $select = 'bi.billing_item_id, bi.source_context, bi.added_at, f.category_id, f.fee_code';
+            $joins = 'LEFT JOIN fees f ON f.fee_id = bi.fee_id';
+            if ($hasGroups && $hasGroupCol) {
+                $select .= ', g.category_code, g.group_code, g.group_name';
+                $joins .= ' LEFT JOIN fee_catalog_groups g ON g.fee_catalog_group_id = f.fee_catalog_group_id';
+            }
+            if ($hasCats) {
+                $select .= ', fc.category_name';
+                $joins .= ' LEFT JOIN fee_categories fc ON fc.category_id = f.category_id';
+            }
+            $st = $this->pdo->prepare("SELECT {$select} FROM billing_items bi {$joins} WHERE bi.billing_id = ?");
+            $st->execute([$billingId]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $metaByItem[(int) $r['billing_item_id']] = $r;
+            }
+        }
+
+        $lastPayDateByItem = [];
+        if ($billingId > 0 && $this->tableExists('payment_allocations')) {
+            $official = PaymentReportingScope::officialCondition('p');
+            $pSt = $this->pdo->prepare(
+                "SELECT pa.billing_item_id, MAX(COALESCE(p.verified_at, p.payment_date, p.created_at)) AS last_paid_at
+                 FROM payment_allocations pa
+                 JOIN payments p ON p.payment_id = pa.payment_id
+                 WHERE p.billing_id = ? AND {$official}
+                 GROUP BY pa.billing_item_id"
+            );
+            $pSt->execute([$billingId]);
+            foreach ($pSt->fetchAll(PDO::FETCH_ASSOC) as $pr) {
+                $lastPayDateByItem[(int) $pr['billing_item_id']] = $pr['last_paid_at'] !== null ? (string) $pr['last_paid_at'] : null;
+            }
+        }
+
+        $miscKeywords = ['MISC', 'REGISTRATION', 'LIBRARY', 'ATHLETIC', 'MEDICAL', 'DENTAL', 'CULTURAL', 'GUIDANCE', 'ENERGY', 'INTERNET', 'INSURANCE', 'COMMUNITY EXTENSION', 'SMS360', 'STUDENT DEVELOPMENT'];
+        foreach ($items as &$item) {
+            $iid = (int) ($item['billing_item_id'] ?? 0);
+            $m = $metaByItem[$iid] ?? [];
+            $feeName = (string) ($item['fee_name'] ?? '');
+            $feeUpper = strtoupper($feeName);
+            $catId = isset($m['category_id']) ? (int) $m['category_id'] : 0;
+            $catName = trim((string) ($m['category_name'] ?? ''));
+            $groupName = trim((string) ($m['group_name'] ?? ''));
+            $catCodeRaw = strtoupper(trim((string) ($m['category_code'] ?? '')));
+            $sourceContext = trim((string) ($m['source_context'] ?? ''));
+
+            $isTuition = ($catId === 1)
+                || $catCodeRaw === 'ACADEMIC'
+                || str_contains(strtoupper($catName), 'TUITION')
+                || str_contains(strtoupper($groupName), 'TUITION')
+                || str_contains($feeUpper, 'TUITION');
+
+            $categoryCode = $isTuition ? 'ACADEMIC' : 'NON_ACADEMIC';
+            if ($isTuition) {
+                $bucket = 'tuition';
+                $resolvedGroup = $groupName !== '' ? $groupName : ($catName !== '' ? $catName : 'Tuition & Academic Fees');
+            } else {
+                $hay = strtoupper($groupName . ' ' . $catName . ' ' . $feeName);
+                $isMisc = false;
+                foreach ($miscKeywords as $kw) {
+                    if (str_contains($hay, $kw)) {
+                        $isMisc = true;
+                        break;
+                    }
+                }
+                $isSuppContext = $sourceContext !== '' && !in_array($sourceContext, ['Enrollment Assessment', 'Enrollment'], true);
+                if ($isMisc && !$isSuppContext && !str_contains($hay, 'SUPP') && !str_contains($hay, 'CRAD') && !str_contains($hay, 'RESEARCH') && !str_contains($hay, 'RFID') && !str_contains($hay, 'SSC') && !str_contains($hay, 'LABORATORY')) {
+                    $bucket = 'miscellaneous';
+                    $resolvedGroup = $groupName !== '' ? $groupName : ($catName !== '' ? $catName : 'Miscellaneous Fees');
+                } else {
+                    $bucket = 'supplementary';
+                    $resolvedGroup = $groupName !== '' ? $groupName : ($catName !== '' ? $catName : 'Supplementary Fees');
+                }
+            }
+
+            $item['category_code'] = $categoryCode;
+            $item['group_name'] = $resolvedGroup;
+            $item['section_bucket'] = $bucket;
+            $item['source_context'] = $sourceContext !== '' ? $sourceContext : 'Enrollment Assessment';
+            $item['online_payable'] = !$isTuition;
+            $item['billing_date'] = !empty($m['added_at']) ? (string) $m['added_at'] : ($billingCreatedAt !== '' ? $billingCreatedAt : null);
+            $item['last_payment_date'] = $lastPayDateByItem[$iid] ?? null;
+        }
+        unset($item);
+
+        $term['items'] = $items;
+        return $term;
     }
 
     /**

@@ -453,6 +453,28 @@ try {
             && !in_array($testVerifiedPayId, $soaOfficialIds, true),
         'SOA returns exact authoritative outstanding (2500.00) and official_payments without sandbox test leak'
     );
+    $soaItems = $soaData['soa']['items'] ?? [];
+    $soaCResp = $dispatch('GET', "/api/v1/me/payments/soa/{$valBilling1}", '2026-880003');
+    $soaCItems = $soaCResp->body['data']['soa']['items'] ?? [];
+    $soaCByName = [];
+    foreach ($soaCItems as $ci) {
+        $soaCByName[(string) ($ci['fee_name'] ?? '')] = $ci;
+    }
+    p18aCheck(
+        $soaItems !== []
+            && ($soaItems[0]['category_code'] ?? '') === 'NON_ACADEMIC'
+            && ($soaItems[0]['online_payable'] ?? null) === true
+            && in_array($soaItems[0]['section_bucket'] ?? '', ['miscellaneous', 'supplementary'], true)
+            && array_key_exists('billing_date', $soaItems[0])
+            && array_key_exists('last_payment_date', $soaItems[0])
+            && $soaCResp->status === 200
+            && ($soaCByName['Tuition Fee']['category_code'] ?? '') === 'ACADEMIC'
+            && ($soaCByName['Tuition Fee']['section_bucket'] ?? '') === 'tuition'
+            && ($soaCByName['Tuition Fee']['online_payable'] ?? null) === false
+            && ($soaCByName['Laboratory & Misc Fee']['category_code'] ?? '') === 'NON_ACADEMIC'
+            && ($soaCByName['Laboratory & Misc Fee']['online_payable'] ?? null) === true,
+        'SOA items include additive category_code, section_bucket, and online_payable metadata'
+    );
 
     // Historical ?as_of= must also filter official_payments by COALESCE(verified_at, created_at) <= as_of_cutoff
     $soaBeforePay = $dispatch('GET', "/api/v1/me/payments/soa/{$billingAOpen}?as_of=2026-08-31", '2026-880001');
