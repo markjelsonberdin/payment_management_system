@@ -18,6 +18,9 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once __DIR__ . '/../config/config.php';
+if (is_file(ROOT_PATH . '/config/database.php')) {
+    require_once ROOT_PATH . '/config/database.php';
+}
 require_once ROOT_PATH . '/modules/payment/database/db_connect.php';
 require_once ROOT_PATH . '/services/_shared/bootstrap.php';
 require_once ROOT_PATH . '/modules/payment/includes/outbox/OutboxDispatcher.php';

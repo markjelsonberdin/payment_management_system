@@ -33,6 +33,15 @@ final class ReadyBillingParticipant implements PublishedBillingWorkflowParticipa
             ->execute([bin2hex(random_bytes(32)),$this->assignmentId]);
         $this->assignment=$a;
     }
+    /** @return array{run_id:int,operation:string} */
+    public function notificationMeta(): array
+    {
+        return [
+            'run_id' => (int) ($this->run['run_id'] ?? 0),
+            'operation' => (string) ($this->run['operation'] ?? ''),
+        ];
+    }
+
     public function persistOutcome(array $result):void
     {
         if($this->assignment===null || !$this->repo->pdo->inTransaction())throw new LogicException('Ready participant must claim before outcome');

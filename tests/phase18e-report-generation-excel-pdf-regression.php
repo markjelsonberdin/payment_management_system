@@ -52,8 +52,11 @@ function p18eAssert(bool $cond, string $label): void
 
 $extractPdfText = static function (string $pdfBinary): string {
     $out = '';
-    if (preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdfBinary, $m)) {
-        foreach ($m[1] as $raw) {
+    if (preg_match_all('/\/Length\s+(\d+)\s*>>\s*\r?\nstream\r?\n/s', $pdfBinary, $m, PREG_OFFSET_CAPTURE)) {
+        foreach ($m[0] as $idx => $match) {
+            $len = (int) $m[1][$idx][0];
+            $start = (int) $match[1] + strlen($match[0]);
+            $raw = substr($pdfBinary, $start, $len);
             $inflated = @gzuncompress($raw);
             $out .= ($inflated !== false ? $inflated : $raw) . "\n";
         }

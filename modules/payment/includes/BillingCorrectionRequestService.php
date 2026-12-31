@@ -521,13 +521,34 @@ final class BillingCorrectionRequestService
      */
     private function itemSnapshot(int $billingItemId, bool $lock): ?array
     {
+        if ($lock && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
+            // Canonical global lock order: students -> billing -> billing_items (ORDER BY billing_item_id)
+            // Eliminates inverted-order deadlocks with PaymentAllocationService and StudentCreditRequestService.
+            $lookup = $this->pdo->prepare(
+                'SELECT bi.billing_id, b.student_id
+                 FROM billing_items bi
+                 JOIN billing b ON b.billing_id = bi.billing_id
+                 WHERE bi.billing_item_id = ?
+                 LIMIT 1'
+            );
+            $lookup->execute([$billingItemId]);
+            $ids = $lookup->fetch(PDO::FETCH_ASSOC);
+            if (!$ids) {
+                return null;
+            }
+            $sLock = $this->pdo->prepare('SELECT student_id FROM students WHERE student_id = ? FOR UPDATE');
+            $sLock->execute([(int) $ids['student_id']]);
+            $bLock = $this->pdo->prepare('SELECT billing_id FROM billing WHERE billing_id = ? FOR UPDATE');
+            $bLock->execute([(int) $ids['billing_id']]);
+            $iLock = $this->pdo->prepare('SELECT billing_item_id FROM billing_items WHERE billing_id = ? ORDER BY billing_item_id ASC FOR UPDATE');
+            $iLock->execute([(int) $ids['billing_id']]);
+            $iLock->fetchAll(PDO::FETCH_COLUMN);
+        }
+
         $sql = 'SELECT bi.billing_item_id, bi.billing_id, b.student_id, bi.fee_name, bi.amount, bi.paid_amount, bi.remaining_amount, bi.status, b.academic_year, b.semester
                 FROM billing_items bi
                 JOIN billing b ON b.billing_id = bi.billing_id
                 WHERE bi.billing_item_id = ?';
-        if ($lock && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'sqlite') {
-            $sql .= ' FOR UPDATE';
-        }
         $q = $this->pdo->prepare($sql);
         $q->execute([$billingItemId]);
         $row = $q->fetch(PDO::FETCH_ASSOC);

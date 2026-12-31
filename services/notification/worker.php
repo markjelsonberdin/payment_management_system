@@ -7,6 +7,10 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once __DIR__ . '/src/NotificationServiceApp.php';
+$coreDbBootstrap = dirname(__DIR__, 2) . '/config/database.php';
+if (is_file($coreDbBootstrap)) {
+    require_once $coreDbBootstrap;
+}
 
 $dsn = (string) (getenv('PAYMENT_DB_DSN') ?: '');
 $user = (string) (getenv('PAYMENT_DB_USER') ?: '');
@@ -21,6 +25,7 @@ $pdo = new PDO($dsn, $user, $pass, [
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES => false,
 ]);
+$pdo->exec("SET time_zone = '+08:00'");
 
 $opts = getopt('', ['limit:', 'worker-id:']);
 $limit = isset($opts['limit']) ? max(1, min(200, (int) $opts['limit'])) : 25;

@@ -258,6 +258,7 @@ final class StudentBalanceReadModelService
         $reversalSum = 0;
         $netAllocSum = 0;
         $creditAppSum = 0;
+        $clampedItemsOutstandingSum = 0;
         $items = [];
 
         foreach ($itemsRaw as $ir) {
@@ -283,6 +284,7 @@ final class StudentBalanceReadModelService
             $reversalSum += $reversed;
             $netAllocSum += $netAlloc;
             $creditAppSum += $creditApp;
+            $clampedItemsOutstandingSum += $outstanding;
 
             $items[] = [
                 'billing_item_id' => $iid,
@@ -313,9 +315,11 @@ final class StudentBalanceReadModelService
         }
 
         // Historical discount is preserved and applied ONCE at billing header level (never double-subtracted).
+        // Summing clamped per-item outstanding balances prevents an item-level over-application from
+        // silently zeroing out unrelated unpaid items on the same billing.
         $discount = PaymentMoney::fromDecimalString((string)($billing['discount_amount'] ?? '0.00'), self::MAX_CENTAVOS)->toCentavos();
         $effectiveTotal = max(0, $effectiveItemsSum - $discount);
-        $billingOutstanding = max(0, $effectiveTotal - $netAllocSum - $creditAppSum);
+        $billingOutstanding = max(0, $clampedItemsOutstandingSum - $discount);
         $billingStatus = $billingOutstanding === 0 ? 'Paid' : (($netAllocSum + $creditAppSum) > 0 ? 'Partial' : 'Unpaid');
 
         return [

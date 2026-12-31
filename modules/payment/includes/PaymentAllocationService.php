@@ -78,7 +78,7 @@ final class PaymentAllocationService
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $item) {
             $total += $this->toCentavos($item['remaining_amount'], 'Billing item remaining amount');
         }
-        return $total;
+        return min($total, $this->billingNetRemainingCentavos($billingId, $this->lockClause()));
     }
 
     /**
@@ -216,6 +216,10 @@ final class PaymentAllocationService
                 $itemCents = $this->toCentavos($item['remaining_amount'], 'Billing item remaining amount');
                 if ($itemCents <= 0) throw new RuntimeException('Allocation target has no positive remaining balance.');
                 $totalPayableCents += $itemCents;
+            }
+            if ($summary === null) {
+                $billingCapCents = $this->billingNetRemainingCentavos($billingId, $lock);
+                $totalPayableCents = min($totalPayableCents, $billingCapCents);
             }
             if ($paymentCents > $totalPayableCents) {
                 throw new RuntimeException('Verified payment exceeds the payable balance in the selected scope.');
@@ -476,6 +480,32 @@ final class PaymentAllocationService
     {
         $summary = $this->authoritativeSummary($billingId);
         return $summary === null ? null : $this->summaryItemCentavosMap($summary);
+    }
+
+    /**
+     * Computes exact net remaining balance for a billing without OR-03/G-3 rows,
+     * honoring header `discount_amount` across all locked items of the billing.
+     */
+    private function billingNetRemainingCentavos(int $billingId, string $lock): int
+    {
+        $bStmt = $this->pdo->prepare("SELECT discount_amount FROM billing WHERE billing_id = ?{$lock}");
+        $bStmt->execute([$billingId]);
+        $discountRaw = $bStmt->fetchColumn();
+        $discountCents = ($discountRaw !== false && $discountRaw !== null && trim((string) $discountRaw) !== '')
+            ? PaymentMoney::fromDecimalString(trim((string) $discountRaw), 999999999999)->toCentavos()
+            : 0;
+
+        $iStmt = $this->pdo->prepare("SELECT remaining_amount FROM billing_items WHERE billing_id = ? ORDER BY billing_item_id{$lock}");
+        $iStmt->execute([$billingId]);
+        $sumRemaining = 0;
+        foreach ($iStmt->fetchAll(PDO::FETCH_COLUMN) as $rem) {
+            $remStr = trim((string) $rem);
+            if ($remStr === '') {
+                continue;
+            }
+            $sumRemaining += PaymentMoney::fromDecimalString($remStr, 999999999999)->toCentavos();
+        }
+        return max(0, $sumRemaining - $discountCents);
     }
 
     /** @return array<string,mixed>|null */

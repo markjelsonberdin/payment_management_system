@@ -2,6 +2,7 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(403);exit("Forbidden. This notification worker is CLI-only.\n");}
 require_once __DIR__.'/../../config/config.php';
+if(is_file(ROOT_PATH.'/config/database.php')){require_once ROOT_PATH.'/config/database.php';}
 require_once ROOT_PATH.'/modules/payment/database/db_connect.php';
 require_once ROOT_PATH.'/modules/payment/includes/ManagedBillingNotificationDispatcher.php';
 $options=getopt('',['limit::','run-id::','historical-before::']);

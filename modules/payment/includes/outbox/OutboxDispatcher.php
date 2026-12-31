@@ -163,7 +163,12 @@ final class OutboxDispatcher
                 )->execute([$userId, $eventKey, $title, $body, '/modules/student-portal/pages/account-balance.php']);
             }
 
-            // Outbound Student Portal webhook (`payment.billing_posted`) + Email delivery with deterministic outbox event_uuid
+            // Outbound Student Portal webhook (`payment.billing_posted`) + Email delivery with deterministic outbox event_uuid.
+            // Track per-channel completion in `_channel_state` so partial retries never duplicate an already-delivered channel (HIGH-02).
+            $channelState = is_array($p['_channel_state'] ?? null) ? $p['_channel_state'] : [];
+            $skipWebhook = !empty($channelState['webhook_done']);
+            $skipEmail = !empty($channelState['email_done']);
+
             $feeNames = is_array($p['fee_names'] ?? null) ? $p['fee_names'] : [];
             $remainingOverride = isset($p['remaining_balance']) && is_string($p['remaining_balance'])
                 ? $p['remaining_balance']
@@ -181,18 +186,41 @@ final class OutboxDispatcher
                 $remainingOverride,
                 $eventKey,
                 true,
-                ['event_id' => $eventUuid]
+                [
+                    'event_id' => $eventUuid,
+                    'skip_webhook' => $skipWebhook,
+                    'skip_email' => $skipEmail,
+                ]
             );
 
-            $webhookFailed = !empty($notifyRes['webhook']['attempted']) && empty($notifyRes['webhook']['sent']);
-            $emailFailed = !empty($notifyRes['email']['attempted']) && empty($notifyRes['email']['sent']);
+            $webhookFailed = !$skipWebhook
+                && !empty($notifyRes['webhook']['attempted'])
+                && empty($notifyRes['webhook']['sent']);
+            $emailReason = (string) ($notifyRes['email']['reason'] ?? '');
+            $coreDbMissingWithMail = ($emailReason === 'core_db_unavailable' && $this->billingNotifier->hasMailSenderOrSmtp());
+            $emailFailed = !$skipEmail && (
+                (!empty($notifyRes['email']['attempted']) && empty($notifyRes['email']['sent']))
+                || $coreDbMissingWithMail
+            );
+
+            $newChannelState = [
+                'webhook_done' => $skipWebhook || !$webhookFailed,
+                'email_done' => $skipEmail || !$emailFailed,
+            ];
+
             if ($webhookFailed || $emailFailed) {
+                if ($newChannelState !== $channelState && !empty($event['event_id'])) {
+                    $p['_channel_state'] = $newChannelState;
+                    $this->outbox->updatePayload((int) $event['event_id'], $p);
+                }
                 $failures = [];
                 if ($webhookFailed) {
                     $failures[] = 'webhook: ' . (string) ($notifyRes['webhook']['error'] ?? 'delivery failed');
                 }
                 if ($emailFailed) {
-                    $failures[] = 'email: ' . (string) ($notifyRes['email']['error'] ?? 'delivery failed');
+                    $failures[] = 'email: ' . ($coreDbMissingWithMail
+                        ? 'core database unavailable for student email lookup'
+                        : (string) ($notifyRes['email']['error'] ?? 'delivery failed'));
                 }
                 throw new RuntimeException('Billing notification delivery failed (' . implode('; ', $failures) . ').');
             }

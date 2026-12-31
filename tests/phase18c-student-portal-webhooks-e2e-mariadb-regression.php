@@ -702,11 +702,14 @@ try {
     p18cCheck(
         ($scRes['mode'] ?? '') === 'sync'
             && ($scRes['bell_written'] ?? 0) === 3
+            && ($scRes['outbox_enqueued'] ?? 0) === 3
             && $scBellCount === 3
             && $scWhCalls === 1
             && $scEmCalls === 1,
-        'Sync Channel Short-Circuit (Important #4): 3-student sync run writes all 3 Bell rows but short-circuits failing webhook (1 call) & email (1 call)'
+        'Sync Channel Short-Circuit (Important #4 + HIGH-01): 3-student sync run writes all 3 Bell rows, short-circuits failing webhook/email (1 call each) & enqueues 3 durable retry outbox rows'
     );
+    // Clean up Run 709 synthetic retry outbox rows so subsequent Scenario D2 isolates unlinked user_id=0
+    $pdo->exec("DELETE FROM service_event_outbox WHERE idempotency_key LIKE 'ready-run:709:student:%'");
 
     // ========================================================================
     // SCENARIO D: PaymentNotificationService Webhooks (verified, concern_updated, credit_updated)

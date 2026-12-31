@@ -196,6 +196,13 @@ final class ServiceEventOutbox
         }
     }
 
+    public function updatePayload(int $eventId, array $payload): void
+    {
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $this->pdo->prepare('UPDATE service_event_outbox SET payload_json = ? WHERE event_id = ?')
+            ->execute([$json, $eventId]);
+    }
+
     public function markDelivered(int $eventId, string $workerId, string $detail = 'Delivered', ?string $nowIso = null): void
     {
         $nowStr = $this->normalizeNow($nowIso);

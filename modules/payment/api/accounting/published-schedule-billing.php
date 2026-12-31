@@ -80,15 +80,49 @@ try{
                 $tStmt=$pdo->prepare('SELECT academic_year, semester FROM billing WHERE billing_id = ? LIMIT 1');
                 $tStmt->execute([$billingId]);
                 $tRow=$tStmt->fetch(PDO::FETCH_ASSOC)?:[];
-                $termLabel=trim((string)($tRow['academic_year']??'').' '.(string)($tRow['semester']??''));
-                (new StudentBillingNotifier($pdo))->notifyStudentBilling(
+                $ayCode=trim((string)($tRow['academic_year']??''));
+                $semType=trim((string)($tRow['semester']??''));
+                $termLabel=trim($ayCode.' '.$semType);
+                $eventKeyOverride=isset($bData['notification_event_key'])&&is_string($bData['notification_event_key'])&&$bData['notification_event_key']!==''
+                    ?$bData['notification_event_key']
+                    :null;
+                $remainingOverride=isset($bData['billing_summary']['remaining_balance'])?(string)$bData['billing_summary']['remaining_balance']:null;
+                $notifier=new StudentBillingNotifier($pdo);
+                $notifyRes=$notifier->notifyStudentBilling(
                     $studentId,
                     $billingId,
                     $termLabel,
                     $addedAmount,
                     $feeNames,
-                    $isMidTermAppend
+                    $isMidTermAppend,
+                    $remainingOverride,
+                    $eventKeyOverride
                 );
+                $whFailed=!empty($notifyRes['webhook']['attempted'])&&empty($notifyRes['webhook']['sent']);
+                $emReason=(string)($notifyRes['email']['reason']??'');
+                $emFailed=(!empty($notifyRes['email']['attempted'])&&empty($notifyRes['email']['sent']))
+                    ||($emReason==='core_db_unavailable'&&$notifier->hasMailSenderOrSmtp());
+                $resolvedKey=$eventKeyOverride??(string)($notifyRes['event_key']??'');
+                if($resolvedKey!==''){
+                    if(!$whFailed&&!$emFailed){
+                        $notifier->markMatchingOutboxDelivered($resolvedKey,'http-fast-path');
+                    }else{
+                        $notifier->upsertDurableRetryOutbox(
+                            $studentId,
+                            $billingId,
+                            $ayCode,
+                            $semType,
+                            $termLabel,
+                            $addedAmount,
+                            $remainingOverride,
+                            $feeNames,
+                            $isMidTermAppend,
+                            0,
+                            $resolvedKey,
+                            ['webhook_done'=>!$whFailed,'email_done'=>!$emFailed]
+                        );
+                    }
+                }
             }
         }catch(Throwable $notifyErr){
             error_log('Published schedule billing student notification failed: '.$notifyErr->getMessage());

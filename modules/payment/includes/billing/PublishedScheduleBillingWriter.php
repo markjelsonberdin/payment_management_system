@@ -5,6 +5,8 @@ require_once __DIR__ . '/BillingContracts.php';
 require_once __DIR__ . '/../BillingStudentContextProvider.php';
 require_once __DIR__ . '/../PublishedFeeScheduleReader.php';
 require_once __DIR__ . '/../ledger/PaymentLedgerPosting.php';
+require_once __DIR__ . '/../StudentBalanceReadModelService.php';
+require_once __DIR__ . '/../outbox/ServiceEventOutbox.php';
 
 /**
  * FS-T13a / FS-T14, SPEC-20. Prices arrive exclusively through the published contract.
@@ -108,6 +110,11 @@ final class PublishedScheduleBillingWriter
             $plan['lines']=$added;
             $result=$this->result($plan,$billing,$items,'ADDED')+['billing_summary'=>$summary];
             $participant?->persistOutcome($result);
+            $outboxMeta=$this->enqueueNotificationOutboxAtomic($student,$mapped['term'],(int)$billing['billing_id'],$added,$summary,$created,$participant,$correlationId);
+            if($outboxMeta!==null){
+                $result['notification_event_key']=$outboxMeta['event_key'];
+                $result['notification_outbox_event_id']=$outboxMeta['event_id'];
+            }
             $this->pdo->commit();
             return $result;
         } catch (Throwable $e) {
@@ -188,6 +195,12 @@ final class PublishedScheduleBillingWriter
             $paid+=LedgerMoney::storedToCentavos($item['paid_amount']);
         }
         if(!$legacy)return;
+        if($this->hasAuthoritativeLedgerRows((int)$billing['billing_id'])){
+            if(LedgerMoney::storedToCentavos($billing['total_amount'])!==$gross){
+                throw new PublishedBillingException('REVIEW_REQUIRED_LEGACY_TOTALS','This billing needs Accounting review before new fees can be added.',422);
+            }
+            return;
+        }
         $remaining=max(0,$gross-LedgerMoney::storedToCentavos($billing['discount_amount'])-$paid);
         if(LedgerMoney::storedToCentavos($billing['total_amount'])!==$gross || LedgerMoney::storedToCentavos($billing['remaining_balance'])!==$remaining){
             throw new PublishedBillingException('REVIEW_REQUIRED_LEGACY_TOTALS','This billing needs Accounting review before new fees can be added.',422);
@@ -223,11 +236,146 @@ final class PublishedScheduleBillingWriter
         $gross=0;$paid=0;
         foreach($this->items($billingId,true) as $item){$gross+=LedgerMoney::storedToCentavos($item['amount']);$paid+=LedgerMoney::storedToCentavos($item['paid_amount']);}
         if($gross>LedgerMoney::MAX_CENTAVOS) throw new PublishedBillingException('BILLING_TOTAL_TOO_LARGE','The billing total is above the supported limit.');
+        if($this->hasAuthoritativeLedgerRows($billingId)){
+            $auth=(new StudentBalanceReadModelService($this->pdo))->billingSummary($billingId);
+            if($auth!==null){
+                $remainingStr=(string)$auth['outstanding_balance'];
+                $status=(string)$auth['billing_status'];
+                $q=$this->pdo->prepare('UPDATE billing SET total_amount=?,remaining_balance=?,billing_status=?,updated_at=CURRENT_TIMESTAMP WHERE billing_id=?');
+                $q->execute([LedgerMoney::fromCentavos($gross),$remainingStr,$status,$billingId]);
+                return ['total_amount'=>LedgerMoney::fromCentavos($gross),'remaining_balance'=>$remainingStr,'billing_status'=>$status];
+            }
+        }
         $net=max(0,$gross-LedgerMoney::storedToCentavos($discount));$remaining=max(0,$net-$paid);
         $status=$remaining===0?'Paid':($paid>0?'Partial':'Unpaid');
         $q=$this->pdo->prepare('UPDATE billing SET total_amount=?,remaining_balance=?,billing_status=?,updated_at=CURRENT_TIMESTAMP WHERE billing_id=?');
         $q->execute([LedgerMoney::fromCentavos($gross),LedgerMoney::fromCentavos($remaining),$status,$billingId]);
         return ['total_amount'=>LedgerMoney::fromCentavos($gross),'remaining_balance'=>LedgerMoney::fromCentavos($remaining),'billing_status'=>$status];
+    }
+
+    private function hasAuthoritativeLedgerRows(int $billingId): bool
+    {
+        if($billingId<=0)return false;
+        try{
+            $driver=(string)$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+            $tables=$driver==='sqlite'
+                ?$this->pdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN)
+                :$this->pdo->query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchAll(PDO::FETCH_COLUMN);
+            $present=array_flip(array_map('strval',$tables?:[]));
+            if(isset($present['billing_adjustments'])){
+                $q=$this->pdo->prepare('SELECT 1 FROM billing_adjustments WHERE billing_id=? LIMIT 1');
+                $q->execute([$billingId]);
+                if($q->fetchColumn())return true;
+            }
+            if(isset($present['billing_allocation_reversals'])){
+                $q=$this->pdo->prepare('SELECT 1 FROM billing_allocation_reversals WHERE billing_id=? LIMIT 1');
+                $q->execute([$billingId]);
+                if($q->fetchColumn())return true;
+            }
+            if(isset($present['student_credit_ledger'])){
+                $q=$this->pdo->prepare("SELECT 1 FROM student_credit_ledger WHERE entry_type='CREDIT_APPLICATION' AND applied_billing_id=? LIMIT 1");
+                $q->execute([$billingId]);
+                if($q->fetchColumn())return true;
+            }
+        }catch(Throwable){
+            return false;
+        }
+        return false;
+    }
+
+    /**
+     * Atomically enqueues `billing.notification_requested` inside the billing commit transaction
+     * whenever `service_event_outbox` exists (HIGH-01: guarantees zero dropped notifications on
+     * post-commit HTTP timeout or webhook/SMTP outage).
+     *
+     * @param array<string,mixed> $term
+     * @param list<array<string,mixed>> $addedLines
+     * @param array<string,mixed> $summary
+     * @return ?array{event_id:int,event_key:string}
+     */
+    private function enqueueNotificationOutboxAtomic(
+        BillingStudentContext $student,
+        array $term,
+        int $billingId,
+        array $addedLines,
+        array $summary,
+        bool $created,
+        ?PublishedBillingWorkflowParticipant $participant,
+        string $correlationId
+    ): ?array {
+        if ($addedLines === [] || !$this->hasServiceOutboxTable()) {
+            return null;
+        }
+        $runId = 0;
+        $isMidTerm = !$created;
+        if ($participant !== null && method_exists($participant, 'notificationMeta')) {
+            $meta = $participant->notificationMeta();
+            $runId = (int) ($meta['run_id'] ?? 0);
+            $op = (string) ($meta['operation'] ?? '');
+            if ($op !== '') {
+                $isMidTerm = ($op === 'AddMissing');
+            }
+        }
+        $firstItemId = (int) ($addedLines[0]['billing_item_id'] ?? 0);
+        $eventKey = $runId > 0
+            ? "ready-run:{$runId}:student:{$student->studentId}"
+            : "billing-gen:{$billingId}:first-item:{$firstItemId}";
+
+        $addedCentavos = 0;
+        $feeNames = [];
+        foreach ($addedLines as $line) {
+            $addedCentavos += (int) ($line['amount_centavos'] ?? 0);
+            $fn = trim((string) ($line['breakdown_name'] ?? $line['fee_name'] ?? ''));
+            if ($fn !== '') {
+                $feeNames[] = $fn;
+            }
+        }
+        $addedExact = LedgerMoney::fromCentavos($addedCentavos);
+        $ayCode = trim((string) ($term['ay_code'] ?? $student->academicYear));
+        $semType = trim((string) ($term['semester_type'] ?? $student->semester));
+        $termLabel = trim($ayCode . ' ' . $semType);
+
+        $stNumStmt = $this->pdo->prepare('SELECT student_number FROM students WHERE student_id = ? LIMIT 1');
+        $stNumStmt->execute([$student->studentId]);
+        $studentNumber = trim((string) ($stNumStmt->fetchColumn() ?: ''));
+
+        $pub = (new ServiceEventOutbox($this->pdo))->publish(
+            ServiceEventOutbox::SERVICE_BILLING,
+            ServiceEventOutbox::EVENT_BILLING_NOTIFICATION,
+            $eventKey,
+            'billing',
+            (string) $billingId,
+            [
+                'student_id' => $student->studentId,
+                'student_number' => $studentNumber,
+                'billing_id' => $billingId,
+                'academic_year' => $ayCode,
+                'semester' => $semType,
+                'term_label' => $termLabel,
+                'amount' => $addedExact,
+                'added_amount' => $addedExact,
+                'remaining_balance' => (string) ($summary['remaining_balance'] ?? $addedExact),
+                'fee_names' => $feeNames,
+                'is_mid_term' => $isMidTerm,
+                'run_id' => $runId,
+                'event_key' => $eventKey,
+            ],
+            $correlationId
+        );
+        return ['event_id' => (int) $pub['event_id'], 'event_key' => $eventKey];
+    }
+
+    private function hasServiceOutboxTable(): bool
+    {
+        try {
+            $driver = (string) $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+            if ($driver === 'sqlite') {
+                return (bool) $this->pdo->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='service_event_outbox' LIMIT 1")->fetchColumn();
+            }
+            return (bool) $this->pdo->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'service_event_outbox' LIMIT 1")->fetchColumn();
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private function result(array $plan,?array $billing,array $existing,string $outcome): array

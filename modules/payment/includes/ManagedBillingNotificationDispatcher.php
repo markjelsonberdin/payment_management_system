@@ -50,12 +50,13 @@ final class ManagedBillingNotificationDispatcher
             $body=sprintf('A new assessment of %s was added for AY %s, %s. Your remaining term balance is %s.',PaymentMoney::formatPeso((string)($row['new_assessment_amount']??'0.00')),(string)$row['academic_year'],(string)$row['semester'],PaymentMoney::formatPeso((string)($row['term_remaining_balance']??'0.00')));
             try{$notice=$this->pdo->prepare('INSERT INTO payment_notifications (recipient_user_id,event_key,title,body,target_url) VALUES (?,?,?,?,?)');$notice->execute([$userId,(string)$row['event_key'],'New Billing Assessment',$body,'/modules/student-portal/pages/statement-of-account.php']);}
             catch(PDOException $e){if($e->getCode()!=='23000')throw $e;$existing=$this->pdo->prepare('SELECT notification_id FROM payment_notifications WHERE recipient_user_id=? AND event_key=? LIMIT 1');$existing->execute([$userId,(string)$row['event_key']]);if(!$existing->fetchColumn())throw $e;}
-            $this->setOutcome($row,'Sent',null);$this->pdo->commit();
+            $this->pdo->commit();
+            $outboundFailed = false;
             try{
                 $termLabel=trim((string)($row['academic_year']??'').' '.(string)($row['semester']??''));
                 $addedExact=PaymentMoney::fromCentavos(max(0,PaymentMoney::signedCentavosFromDecimal((string)($row['new_assessment_amount']??'0.00'))))->toDecimalString();
                 $remainingExact=PaymentMoney::fromCentavos(max(0,PaymentMoney::signedCentavosFromDecimal((string)($row['term_remaining_balance']??'0.00'))))->toDecimalString();
-                $this->billingNotifier->notifyStudentBilling(
+                $notifyRes=$this->billingNotifier->notifyStudentBilling(
                     (int)$row['student_id'],
                     (int)($row['billing_id']??0),
                     $termLabel,
@@ -66,9 +67,22 @@ final class ManagedBillingNotificationDispatcher
                     (string)($row['event_key']??''),
                     true
                 );
+                $webhookFailed=!empty($notifyRes['webhook']['attempted'])&&empty($notifyRes['webhook']['sent']);
+                $emailReason=(string)($notifyRes['email']['reason']??'');
+                $coreDbMissingWithMail=($emailReason==='core_db_unavailable'&&$this->billingNotifier->hasMailSenderOrSmtp());
+                $emailFailed=(!empty($notifyRes['email']['attempted'])&&empty($notifyRes['email']['sent']))||$coreDbMissingWithMail;
+                $outboundFailed=$webhookFailed||$emailFailed;
             }catch(Throwable $e){
+                $outboundFailed=true;
                 error_log('Managed billing outbound webhook/email failed: '.$e->getMessage());
             }
+            if($outboundFailed){
+                $this->recordFailure($outboxId,'OUTBOUND_NOTIFICATION_FAILED',false);
+                return 'Failed';
+            }
+            $this->pdo->beginTransaction();
+            $this->setOutcome($row,'Sent',null);
+            $this->pdo->commit();
             return 'Sent';
         }catch(Throwable $e){if($this->pdo->inTransaction())$this->pdo->rollBack();if($outboxId!==null)$this->recordFailure($outboxId,$e instanceof PDOException?'PAYMENT_NOTIFICATION_STORAGE_FAILED':'NOTIFICATION_DISPATCH_FAILED');return 'Failed';}
     }
@@ -81,10 +95,10 @@ final class ManagedBillingNotificationDispatcher
         $this->pdo->prepare('UPDATE billing_run_assignments SET notification_state=? WHERE run_id=? AND student_id=?')->execute([$status,(int)$row['run_id'],(int)$row['student_id']]);
     }
 
-    private function recordFailure(int $outboxId,string $classification): void
+    private function recordFailure(int $outboxId,string $classification,bool $incrementAttempt=true): void
     {
         try{$this->pdo->beginTransaction();$sql='SELECT run_id,student_id,attempt_count FROM billing_notification_outbox WHERE outbox_id=?'.($this->driver()!=='sqlite'?' FOR UPDATE':'');$q=$this->pdo->prepare($sql);$q->execute([$outboxId]);$row=$q->fetch(PDO::FETCH_ASSOC);
-            if($row){$attempt=min($this->maxAttempts,(int)$row['attempt_count']+1);$this->pdo->prepare("UPDATE billing_notification_outbox SET delivery_status='Failed',attempt_count=?,last_error=? WHERE outbox_id=?")->execute([$attempt,$classification,$outboxId]);$this->pdo->prepare("UPDATE billing_run_assignments SET notification_state='Failed' WHERE run_id=? AND student_id=?")->execute([(int)$row['run_id'],(int)$row['student_id']]);}
+            if($row){$attempt=$incrementAttempt?min($this->maxAttempts,(int)$row['attempt_count']+1):(int)$row['attempt_count'];$this->pdo->prepare("UPDATE billing_notification_outbox SET delivery_status='Failed',attempt_count=?,last_error=? WHERE outbox_id=?")->execute([$attempt,$classification,$outboxId]);$this->pdo->prepare("UPDATE billing_run_assignments SET notification_state='Failed' WHERE run_id=? AND student_id=?")->execute([(int)$row['run_id'],(int)$row['student_id']]);}
             $this->pdo->commit();
         }catch(Throwable $failure){if($this->pdo->inTransaction())$this->pdo->rollBack();error_log('Managed billing notification failure state could not be recorded.');}
     }

@@ -358,6 +358,8 @@ final class StudentCreditRequestService
             } elseif ((string) $req['request_type'] === 'CREDIT_APPLICATION') {
                 $billingId = (int) $req['target_billing_id'];
                 $billingItemId = (int) $req['target_billing_item_id'];
+                // Canonical global lock order: students -> billing -> billing_items (prevents payment+credit race & deadlocks)
+                $this->lockBillingAndItems($studentId, $billingId);
                 $this->assertItemOutstanding($studentId, $billingId, $billingItemId, $amountCentavos);
 
                 $entry = $this->creditLedger->recordAuthorizedApplication(
@@ -608,7 +610,9 @@ final class StudentCreditRequestService
         if ($matched === null) {
             throw new StudentCreditException('CREDIT_TARGET_NOT_FOUND', 'Target billing item was not found on the selected billing.', 404);
         }
-        $out = (int) ($matched['outstanding_centavos'] ?? 0);
+        $itemOut = (int) ($matched['outstanding_centavos'] ?? 0);
+        $billingOut = (int) ($pos['outstanding_balance_centavos'] ?? 0);
+        $out = min($itemOut, $billingOut);
         if ($out <= 0 || $amountCentavos > $out) {
             throw new StudentCreditException(
                 'CREDIT_EXCEEDS_ITEM_BALANCE',
@@ -616,6 +620,23 @@ final class StudentCreditRequestService
                 409
             );
         }
+    }
+
+    private function lockBillingAndItems(int $studentId, int $billingId): void
+    {
+        if ($billingId <= 0) {
+            throw new StudentCreditException('CREDIT_TARGET_MISMATCH', 'Target billing does not belong to the selected student.', 422);
+        }
+        $lock = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+        $bStmt = $this->pdo->prepare('SELECT billing_id, student_id FROM billing WHERE billing_id = ?' . $lock);
+        $bStmt->execute([$billingId]);
+        $bRow = $bStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$bRow || (int) $bRow['student_id'] !== $studentId) {
+            throw new StudentCreditException('CREDIT_TARGET_MISMATCH', 'Target billing does not belong to the selected student.', 422);
+        }
+        $iStmt = $this->pdo->prepare('SELECT billing_item_id FROM billing_items WHERE billing_id = ? ORDER BY billing_item_id ASC' . $lock);
+        $iStmt->execute([$billingId]);
+        $iStmt->fetchAll(PDO::FETCH_COLUMN);
     }
 
     private function lockStudentRow(int $studentId): void

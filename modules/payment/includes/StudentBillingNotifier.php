@@ -24,6 +24,7 @@ final class StudentBillingNotifier
 
     private readonly StudentPortalWebhookService $webhookService;
     private readonly ?PDO $corePdo;
+    private ?PDO $lazyCorePdo = null;
     private readonly ?Closure $mailSender;
 
     /**
@@ -255,15 +256,51 @@ final class StudentBillingNotifier
                 if ($res['bell_inserted']) {
                     $bellWritten++;
                 }
-                if (!empty($res['webhook']['sent'])) {
+                $whSent = !empty($res['webhook']['sent']);
+                $whFailedOrSkipped = (!$whSent && !empty($res['webhook']['attempted'])) || $webhookChannelFailed;
+                if ($whSent) {
                     $webhooksSent++;
                 } elseif (!empty($res['webhook']['attempted'])) {
                     $webhookChannelFailed = true;
                 }
-                if (!empty($res['email']['sent'])) {
+                $emSent = !empty($res['email']['sent']);
+                $emReason = (string) ($res['email']['reason'] ?? '');
+                $emCoreUnavailable = ($emReason === 'core_db_unavailable' && $this->hasMailSenderOrSmtp());
+                $emFailedOrSkipped = (!$emSent && (!empty($res['email']['attempted']) || $emCoreUnavailable)) || $emailChannelFailed;
+                if ($emSent) {
                     $emailsSent++;
-                } elseif (!empty($res['email']['attempted'])) {
+                } elseif (!empty($res['email']['attempted']) || $emCoreUnavailable) {
                     $emailChannelFailed = true;
+                }
+
+                // Reconcile any pre-enqueued atomic outbox row, or enqueue durable retry on channel failure/short-circuit (HIGH-01)
+                $resolvedKey = ($res['event_key'] !== '') ? $res['event_key'] : ($eventKey ?? '');
+                if ($resolvedKey !== '') {
+                    $channelState = [
+                        'webhook_done' => !$whFailedOrSkipped,
+                        'email_done' => !$emFailedOrSkipped,
+                    ];
+                    if (!$whFailedOrSkipped && !$emFailedOrSkipped) {
+                        $this->markMatchingOutboxDelivered($resolvedKey, 'sync-fast-path');
+                    } else {
+                        $enqueued = $this->upsertDurableRetryOutbox(
+                            $sid,
+                            $bid,
+                            trim((string) ($entry['academic_year'] ?? '')),
+                            trim((string) ($entry['semester'] ?? '')),
+                            $termLabel,
+                            $added,
+                            $remOverride,
+                            $fees,
+                            $isMidTerm,
+                            $runId,
+                            $resolvedKey,
+                            $channelState
+                        );
+                        if ($enqueued) {
+                            $outboxEnqueued++;
+                        }
+                    }
                 }
             }
 
@@ -273,7 +310,7 @@ final class StudentBillingNotifier
                 'bell_written' => $bellWritten,
                 'webhooks_sent' => $webhooksSent,
                 'emails_sent' => $emailsSent,
-                'outbox_enqueued' => 0,
+                'outbox_enqueued' => $outboxEnqueued,
             ];
         }
 
@@ -653,6 +690,85 @@ final class StudentBillingNotifier
         return smsSendMail($to, $subject, $htmlBody, $textBody);
     }
 
+    public function hasMailSenderOrSmtp(): bool
+    {
+        return $this->mailSender !== null || $this->isSmtpConfigured();
+    }
+
+    public function markMatchingOutboxDelivered(string $eventKey, string $workerId = 'http-fast-path'): void
+    {
+        try {
+            $stmt = $this->pdo->prepare(
+                "SELECT event_id, status FROM service_event_outbox WHERE source_service = ? AND idempotency_key = ? LIMIT 1"
+            );
+            $stmt->execute([ServiceEventOutbox::SERVICE_BILLING, $eventKey]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if ($row && (string) $row['status'] !== 'Delivered') {
+                (new ServiceEventOutbox($this->pdo))->markDelivered((int) $row['event_id'], $workerId, 'Delivered via synchronous fast-path');
+            }
+        } catch (Throwable) {
+            // Non-fatal when service_event_outbox does not exist in isolated unit tests.
+        }
+    }
+
+    /**
+     * @param list<string> $feeNames
+     * @param array{webhook_done:bool,email_done:bool} $channelState
+     */
+    public function upsertDurableRetryOutbox(
+        int $studentId,
+        int $billingId,
+        string $ay,
+        string $sem,
+        string $termLabel,
+        string $addedAmount,
+        ?string $remainingBalance,
+        array $feeNames,
+        bool $isMidTerm,
+        int $runId,
+        string $eventKey,
+        array $channelState
+    ): bool {
+        try {
+            $outbox = new ServiceEventOutbox($this->pdo);
+            $student = $this->loadStudent($studentId);
+            $studentNumber = trim((string) ($student['student_number'] ?? ''));
+            $addedExact = self::normalizeDecimal($addedAmount);
+            $resolvedTerm = trim($termLabel);
+            $remainingExact = $this->resolveAuthoritativeRemaining($billingId, $remainingBalance, $addedExact, $resolvedTerm);
+            $payload = [
+                'student_id' => $studentId,
+                'student_number' => $studentNumber,
+                'billing_id' => $billingId,
+                'academic_year' => $ay,
+                'semester' => $sem,
+                'term_label' => $resolvedTerm !== '' ? $resolvedTerm : 'current term',
+                'amount' => $addedExact,
+                'added_amount' => $addedExact,
+                'remaining_balance' => $remainingExact,
+                'fee_names' => self::cleanFeeNames($feeNames),
+                'is_mid_term' => $isMidTerm,
+                'run_id' => $runId,
+                'event_key' => $eventKey,
+                '_channel_state' => $channelState,
+            ];
+            $pub = $outbox->publish(
+                ServiceEventOutbox::SERVICE_BILLING,
+                ServiceEventOutbox::EVENT_BILLING_NOTIFICATION,
+                $eventKey,
+                'billing',
+                (string) $billingId,
+                $payload
+            );
+            if ($pub['duplicate'] && (string) $pub['status'] !== 'Delivered') {
+                $outbox->updatePayload((int) $pub['event_id'], $payload);
+            }
+            return !$pub['duplicate'];
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
     public function isSmtpConfigured(): bool
     {
         self::ensureMailHelperLoaded();
@@ -701,6 +817,27 @@ final class StudentBillingNotifier
             try {
                 $core = db();
                 return $core instanceof PDO ? $core : null;
+            } catch (Throwable) {
+                return null;
+            }
+        }
+        if ($this->lazyCorePdo instanceof PDO) {
+            return $this->lazyCorePdo;
+        }
+        $coreDsn = trim((string) (getenv('CORE_DB_DSN') ?: ''));
+        if ($coreDsn !== '') {
+            try {
+                $this->lazyCorePdo = new PDO(
+                    $coreDsn,
+                    (string) (getenv('CORE_DB_USER') ?: ''),
+                    (string) (getenv('CORE_DB_PASS') ?: ''),
+                    [
+                        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                        PDO::ATTR_EMULATE_PREPARES => false,
+                    ]
+                );
+                return $this->lazyCorePdo;
             } catch (Throwable) {
                 return null;
             }
