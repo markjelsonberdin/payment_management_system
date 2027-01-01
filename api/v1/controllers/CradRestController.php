@@ -449,8 +449,8 @@ final class CradRestController
 
         $sql = "SELECT p.payment_id, p.billing_id, p.student_id, s.student_number, s.full_name,
                        p.amount, p.payment_method, p.payment_channel, p.transaction_type,
-                       p.payment_status, p.reference_number, p.receipt_number,
-                       p.verified_at, p.created_at,
+                       p.payment_status, p.reference_number, p.payment_intent_id, p.receipt_number,
+                       p.payment_date, p.verified_at, p.created_at,
                        b.academic_year, b.semester
                 FROM payments p
                 JOIN students s ON s.student_id = p.student_id
@@ -571,6 +571,12 @@ final class CradRestController
                 ? $cradAllocatedCentavos
                 : PaymentMoney::fromDecimalString((string) ($p['amount'] ?? '0.00'), self::MAX_CENTAVOS)->toCentavos();
 
+            $paymentDateIso = !empty($p['payment_date'])
+                ? $this->toManilaIso((string) $p['payment_date'])
+                : $this->toManilaIso((string) ($p['verified_at'] ?: ($p['created_at'] ?? '')));
+            $intentId = trim((string) ($p['payment_intent_id'] ?? ''));
+            $confirmationNumber = $intentId !== '' ? $intentId : (string) ($p['reference_number'] ?? '');
+
             $out[] = [
                 'transaction_id' => $pid,
                 'assessment_id' => $billingId > 0 ? $billingId : null,
@@ -579,6 +585,7 @@ final class CradRestController
                 'academic_year' => (string) ($p['academic_year'] ?? ''),
                 'semester' => (string) ($p['semester'] ?? ''),
                 'reference_number' => (string) ($p['reference_number'] ?? ''),
+                'confirmation_number' => $confirmationNumber,
                 'receipt_number' => $status === 'Verified' ? ((string) ($p['receipt_number'] ?? '') ?: null) : null,
                 'payment_method' => (string) ($p['payment_method'] ?? ''),
                 'payment_channel' => (string) ($p['payment_channel'] ?? ''),
@@ -589,6 +596,7 @@ final class CradRestController
                 'crad_amount_centavos' => $reportedAmountC,
                 'currency' => 'PHP',
                 'crad_items' => $cradItems,
+                'payment_date' => $paymentDateIso,
                 'verified_at' => $p['verified_at'] ? $this->toManilaIso((string) $p['verified_at']) : null,
                 'created_at' => $this->toManilaIso((string) ($p['created_at'] ?? '')),
             ];

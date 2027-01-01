@@ -266,6 +266,29 @@ try {
         && ($txFull['crad_amount'] ?? '') === '500.00',
         'GET /crad/payments/status returns verified CRAD receipt metadata and allow_crad_progress=true'
     );
+    p18gCheck(
+        isset($txFull['payment_date'])
+        && str_starts_with((string) $txFull['payment_date'], '2026-08-18')
+        && str_ends_with((string) $txFull['payment_date'], '+08:00')
+        && ($txFull['confirmation_number'] ?? '') === 'REF-CRAD-FULL',
+        'GET /crad/payments/status includes ISO +08:00 payment_date and confirmation_number fallback to reference_number'
+    );
+
+    // Online PayMongo Verified payment on CRAD-RES2 (partial 500.00) must expose payment_intent_id as confirmation_number
+    $pdo->prepare("INSERT INTO payments (billing_id, student_id, amount, payment_method, payment_channel, transaction_type, gateway_environment, payment_status, reference_number, payment_intent_id, receipt_number, payment_date, verified_by, verified_at, created_at)
+                   VALUES (?, ?, '500.00', 'Online', 'QRPh', 'Online', 'live', 'Verified', 'PAY-CRAD-QR-001', 'pi_crad_verify_001', NULL, '2026-08-19', 1, '2026-08-19 09:15:00', '2026-08-19 09:10:00')")->execute([$billingId, $studentId]);
+    $qrPayId = (int) $pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO payment_allocations (payment_id, billing_item_id, allocated_amount) VALUES (?, ?, '500.00')")->execute([$qrPayId, $res2ItemId]);
+
+    $rStatusQr = $signedGet('/api/v1/crad/payments/status?reference_number=PAY-CRAD-QR-001', 'crad-test-2026a', $cradSecret);
+    $txQr = $rStatusQr->body['data']['transactions'][0] ?? [];
+    p18gCheck(
+        $rStatusQr->status === 200
+        && ($txQr['confirmation_number'] ?? '') === 'pi_crad_verify_001'
+        && str_starts_with((string) ($txQr['payment_date'] ?? ''), '2026-08-19')
+        && ($txQr['allow_crad_progress'] ?? true) === false,
+        'Online CRAD payment exposes payment_intent_id as confirmation_number and keeps allow_crad_progress=false when partial'
+    );
 
     $rStatusEmpty = $signedGet('/api/v1/crad/payments/status', 'crad-test-2026a', $cradSecret);
     p18gCheck($rStatusEmpty->status === 400 && ($rStatusEmpty->body['error'] ?? '') === 'INVALID_QUERY', 'GET /crad/payments/status rejects empty query with 400 INVALID_QUERY');
@@ -285,10 +308,11 @@ try {
     $txs2 = $rFeedPage2->body['data']['transactions'] ?? [];
     p18gCheck(
         $rFeedPage2->status === 200
-        && count($txs2) === 1
+        && count($txs2) === 2
         && ($txs2[0]['reference_number'] ?? '') === 'REF-CRAD-FULL'
+        && ($txs2[1]['reference_number'] ?? '') === 'PAY-CRAD-QR-001'
         && ($rFeedPage2->body['data']['has_more'] ?? true) === false,
-        'GET /crad/payments cursor page 2 returns remaining CRAD payment and has_more=false'
+        'GET /crad/payments cursor page 2 returns remaining CRAD payments in order and has_more=false'
     );
 
     $rBadTs = $signedGet('/api/v1/crad/payments?updated_since=not-a-timestamp', 'crad-test-2026a', $cradSecret);
@@ -303,6 +327,26 @@ try {
 
     $rUnknown = $signedGet('/api/v1/crad/students/S999999999/fees', 'crad-test-2026a', $cradSecret);
     p18gCheck($rUnknown->status === 404 && ($rUnknown->body['error'] ?? '') === 'STUDENT_NOT_FOUND', 'Unknown ^S[0-9]{9}$ returns 404 STUDENT_NOT_FOUND');
+
+    // Sending X-Student-Ref on a non-student:self CRAD route must be refused (400 STUDENT_REF_NOT_ALLOWED)
+    $corrRef = '33333333-4444-4555-8666-777777777777';
+    $canonRef = implode("\n", ['PMS-HMAC-v1', 'GET', '/api/v1/crad/fees', (string) $now, hash('sha256', ''), '', 'S269990001']);
+    $rBadRefHeader = $router->handle(new GatewayHttpRequest(
+        'GET',
+        '/api/v1/crad/fees',
+        [
+            'X-Client-Id' => 'crad-test-2026a',
+            'X-Timestamp' => (string) $now,
+            'X-Correlation-Id' => $corrRef,
+            'X-Student-Ref' => 'S269990001',
+            'X-Signature' => 'v1=' . hash_hmac('sha256', $canonRef, $cradSecret),
+        ],
+        ''
+    ));
+    p18gCheck(
+        $rBadRefHeader->status === 400 && ($rBadRefHeader->body['error'] ?? '') === 'STUDENT_REF_NOT_ALLOWED',
+        'Sending X-Student-Ref on CRAD route returns 400 STUDENT_REF_NOT_ALLOWED'
+    );
 } finally {
     $rootPdo->exec("DROP DATABASE IF EXISTS `{$testDb}`");
 }
