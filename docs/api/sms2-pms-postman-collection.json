@@ -1,0 +1,339 @@
+{
+  "info": {
+    "_postman_id": "9f6c3f42-9c2a-4c87-9f88-12e541c0d7a1",
+    "name": "SMS2 PMS — CRAD Read-Only REST API (v1.1)",
+    "description": "Ready-to-run Postman v2.1 collection for the CRAD Management System <-> SMS2 Payment Management System integration.\n\nSet `key_id` and `secret` in Collection Variables (received out-of-band). The collection-level Pre-request Script automatically computes the exact 7-line `PMS-HMAC-v1` signature, `X-Timestamp`, and UUID v4 `X-Correlation-Id` on every request.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://payment-staging-payment-bestlinksms2portal-com.hostforgeplatforms.com/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "key_id",
+      "value": "crad-stg-2026a",
+      "type": "string"
+    },
+    {
+      "key": "secret",
+      "value": "REPLACE_WITH_OUT_OF_BAND_SECRET",
+      "type": "string"
+    },
+    {
+      "key": "student_number",
+      "value": "S269990001",
+      "type": "string"
+    },
+    {
+      "key": "fee_code",
+      "value": "CRAD-RES1",
+      "type": "string"
+    },
+    {
+      "key": "updated_since",
+      "value": "2026-08-01T00:00:00+08:00",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.request.headers.get('X-Skip-Hmac') === '1') {",
+          "    pm.request.headers.remove('X-Skip-Hmac');",
+          "    return;",
+          "}",
+          "const keyId = pm.variables.get('key_id') || '';",
+          "const secret = pm.variables.get('secret') || '';",
+          "const method = (pm.request.method || 'GET').toUpperCase();",
+          "const timestamp = Math.floor(Date.now() / 1000).toString();",
+          "const correlationId = pm.variables.replaceIn('{{$guid}}').toLowerCase();",
+          "",
+          "// Resolve exact request path + raw query string after variable substitution",
+          "const resolvedUrl = pm.variables.replaceIn(pm.request.url.toString());",
+          "const parsed = new URL(resolvedUrl);",
+          "const pathWithQuery = parsed.pathname + (parsed.search || '');",
+          "",
+          "const rawBody = (pm.request.body && pm.request.body.mode === 'raw' && pm.request.body.raw) ? pm.request.body.raw : '';",
+          "const bodyHash = CryptoJS.SHA256(rawBody).toString(CryptoJS.enc.Hex);",
+          "const idempotencyKey = pm.request.headers.get('Idempotency-Key') || '';",
+          "const studentRef = pm.request.headers.get('X-Student-Ref') || '';",
+          "",
+          "const canonical = [",
+          "    'PMS-HMAC-v1',",
+          "    method,",
+          "    pathWithQuery,",
+          "    timestamp,",
+          "    bodyHash,",
+          "    idempotencyKey,",
+          "    studentRef",
+          "].join('\\n');",
+          "",
+          "const signature = 'v1=' + CryptoJS.HmacSHA256(canonical, secret).toString(CryptoJS.enc.Hex);",
+          "",
+          "pm.request.headers.upsert({ key: 'X-Client-Id', value: keyId });",
+          "pm.request.headers.upsert({ key: 'X-Timestamp', value: timestamp });",
+          "pm.request.headers.upsert({ key: 'X-Correlation-Id', value: correlationId });",
+          "pm.request.headers.upsert({ key: 'X-Signature', value: signature });",
+          "pm.request.headers.upsert({ key: 'Accept', value: 'application/json' });"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. GET /crad/fees — Official CRAD Fee Catalog",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Cache-Control is no-store', () => pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'));",
+              "const json = pm.response.json();",
+              "pm.test('Envelope ok=true with fees array', () => {",
+              "    pm.expect(json.ok).to.eql(true);",
+              "    pm.expect(json.data.fees).to.be.an('array');",
+              "});",
+              "pm.test('Zero non-CRAD Tuition items returned', () => {",
+              "    const codes = json.data.fees.map(f => String(f.fee_code || ''));",
+              "    pm.expect(codes.some(c => c.startsWith('TUI-'))).to.eql(false);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/crad/fees",
+          "host": ["{{base_url}}"],
+          "path": ["crad", "fees"]
+        }
+      }
+    },
+    {
+      "name": "2. GET /crad/fees?fee_code=CRAD-RES1 — Filter by Fee Code",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Only requested fee_code returned', () => {",
+              "    pm.expect(json.ok).to.eql(true);",
+              "    json.data.fees.forEach(f => pm.expect(f.fee_code).to.eql(pm.variables.get('fee_code')));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/crad/fees?fee_code={{fee_code}}",
+          "host": ["{{base_url}}"],
+          "path": ["crad", "fees"],
+          "query": [
+            { "key": "fee_code", "value": "{{fee_code}}" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "3. GET /crad/students/{student_number}/fees — Main Step 9 Clearance Check",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Returns canonical student_number and 3-part clearance booleans', () => {",
+              "    pm.expect(json.ok).to.eql(true);",
+              "    pm.expect(json.data.student_number).to.match(/^S[0-9]{9}$/);",
+              "    pm.expect(json.data.assessments).to.be.an('array');",
+              "    json.data.assessments.forEach(a => {",
+              "        const expected = (a.remaining_balance === '0.00') && (a.payment_status === 'Paid' || a.payment_status === 'Verified');",
+              "        pm.expect(a.crad_cleared).to.eql(expected);",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/crad/students/{{student_number}}/fees",
+          "host": ["{{base_url}}"],
+          "path": ["crad", "students", "{{student_number}}", "fees"]
+        }
+      }
+    },
+    {
+      "name": "4. GET /crad/students/{student_number}/fees?fee_code=CRAD-RES1 — Single Fee Clearance",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Filtered to requested CRAD fee code', () => {",
+              "    pm.expect(json.ok).to.eql(true);",
+              "    json.data.assessments.forEach(a => pm.expect(a.fee_code).to.eql(pm.variables.get('fee_code')));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/crad/students/{{student_number}}/fees?fee_code={{fee_code}}",
+          "host": ["{{base_url}}"],
+          "path": ["crad", "students", "{{student_number}}", "fees"],
+          "query": [
+            { "key": "fee_code", "value": "{{fee_code}}" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "5. GET /crad/payments/status?student_number=S269990001 — Targeted Payment Status",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Transactions include payment_date and confirmation_number', () => {",
+              "    pm.expect(json.ok).to.eql(true);",
+              "    pm.expect(json.data.transactions).to.be.an('array');",
+              "    json.data.transactions.forEach(tx => {",
+              "        pm.expect(tx).to.have.property('payment_date');",
+              "        pm.expect(tx).to.have.property('confirmation_number');",
+              "        pm.expect(tx).to.have.property('allow_crad_progress');",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/crad/payments/status?student_number={{student_number}}",
+          "host": ["{{base_url}}"],
+          "path": ["crad", "payments", "status"],
+          "query": [
+            { "key": "student_number", "value": "{{student_number}}" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "6. GET /crad/payments?updated_since=...&limit=50 — Incremental Reconciliation Feed",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200 OK', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Includes cursor metadata and recommended_next_poll_seconds=300', () => {",
+              "    pm.expect(json.ok).to.eql(true);",
+              "    pm.expect(json.data.recommended_next_poll_seconds).to.eql(300);",
+              "    pm.expect(json.data).to.have.property('has_more');",
+              "    pm.expect(json.data).to.have.property('next_cursor');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/crad/payments?updated_since={{updated_since}}&limit=50",
+          "host": ["{{base_url}}"],
+          "path": ["crad", "payments"],
+          "query": [
+            { "key": "updated_since", "value": "{{updated_since}}" },
+            { "key": "limit", "value": "50" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "7. [Negative] Unknown Student (404 STUDENT_NOT_FOUND)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 404 STUDENT_NOT_FOUND', () => {",
+              "    pm.response.to.have.status(404);",
+              "    pm.expect(pm.response.json().error).to.eql('STUDENT_NOT_FOUND');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/crad/students/S999999999/fees",
+          "host": ["{{base_url}}"],
+          "path": ["crad", "students", "S999999999", "fees"]
+        }
+      }
+    },
+    {
+      "name": "8. [Negative] Empty Status Query (400 INVALID_QUERY)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400 INVALID_QUERY', () => {",
+              "    pm.response.to.have.status(400);",
+              "    pm.expect(pm.response.json().error).to.eql('INVALID_QUERY');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/crad/payments/status",
+          "host": ["{{base_url}}"],
+          "path": ["crad", "payments", "status"]
+        }
+      }
+    }
+  ]
+}

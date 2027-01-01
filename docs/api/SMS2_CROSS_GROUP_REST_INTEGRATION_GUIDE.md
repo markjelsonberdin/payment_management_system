@@ -1,10 +1,11 @@
 # SMS2 Payment Management System — Cross-Group REST Integration Handoff Guide
 
-**Version:** 1.0  
-**Date:** 2026-12-20  
-**Target Consumers:** Student Portal, Registrar, Enrollment, SMS2 Core  
+**Version:** 1.1  
+**Date:** 2027-01-01  
+**Target Consumers:** Student Portal, CRAD Management System, Registrar, Enrollment, SMS2 Core  
 **API Prefix:** `/api/v1` (external cross-group consumers) and `/internal/v1` (Payment Management internal services)  
-**Authentication Standard:** `S0-7` HMAC-SHA256 Signed Requests (`PMS-HMAC-v1`)
+**Authentication Standard:** `S0-7` HMAC-SHA256 Signed Requests (`PMS-HMAC-v1`)  
+**Rate Limits (`ServiceGatewayMiddleware`):** **300 req/min per client key** (and **60 req/min per student** on `student:self` routes)
 
 ---
 
@@ -16,12 +17,12 @@ Every request to `/api/v1` and `/internal/v1` must be signed using a per-client 
 
 | Header | Required On | Format / Rules |
 |---|---|---|
-| `X-Client-Id` | All requests | Key ID assigned to your consumer team (e.g., `portal-2026a`, `registrar-2026a`, `enrollment-2026a`, `core-2026a`). Supports two simultaneous active keys per client for zero-downtime key rotation (`S-4`). |
+| `X-Client-Id` | All requests | Key ID assigned to your consumer team (e.g., `portal-2026a`, `crad-stg-2026a`, `registrar-2026a`, `enrollment-2026a`, `core-2026a`). Supports two simultaneous active keys per client for zero-downtime key rotation (`S-4`). |
 | `X-Timestamp` | All requests | Current Unix timestamp in seconds (must be within **±300 seconds** of server UTC time). |
 | `X-Correlation-Id` | All requests | RFC 4122 **UUID v4** (echoed back in the response header & JSON envelope for distributed tracing). |
 | `X-Signature` | All requests | `v1=<64-char lowercase hex HMAC-SHA256>` computed over the canonical string below. |
 | `Idempotency-Key` | `POST`, `PUT`, `PATCH`, `DELETE` | 1–128 characters (`[A-Za-z0-9._:-]`). Safely retries writes without duplicating payments, intents, or events. Omit (sign as empty string `""`) on `GET`. |
-| `X-Student-Ref` | `student:self` routes ONLY (`/api/v1/me/...`) | Canonical **Registrar Student Number** (1–32 chars `[A-Za-z0-9-]`, e.g., `2026-000123`). **Never** send internal `student_id`. Refused (`400`) on non-student routes. |
+| `X-Student-Ref` | `student:self` routes ONLY (`/api/v1/me/...`) | Canonical Student Number (`^S[0-9]{9}$`, e.g., `S230000001`, test `S269990001`, normalized via `strtoupper(trim(...))`). **Never** send internal `student_id`. Refused (`400 STUDENT_REF_NOT_ALLOWED`) on non-student routes (including `/api/v1/crad/*`). |
 
 ### Canonical String Construction
 
@@ -173,6 +174,17 @@ def sign_sms2_request(key_id, secret, method, path_with_query, raw_body="", idem
 | `GET /api/v1/notifications?user_id={id}&unread_only=1` | `notifications:read` | Fetches user payment/billing/bank-match notifications over REST (eliminates direct Core → Payment DB SQL access). |
 | `POST /api/v1/notifications/read` | `notifications:read` | Marks one (`event_key`) or all unread notifications read for `user_id`. Requires `Idempotency-Key`. |
 
+### E. CRAD Management System Read-Only Integration (`/api/v1/crad/*`)
+
+> **Important:** Do **NOT** send `X-Student-Ref` on `/api/v1/crad/*` routes (sign line 7 of the canonical string as `""`). All responses include `Cache-Control: no-store`, return strictly CRAD-scoped fees/payments (zero Tuition/Misc/School Sales leakage), and enforce the 3-part clearance gate (`crad_cleared === true` AND `remaining_balance === "0.00"` AND `payment_status` in `["Paid", "Verified"]`). See [`sms2-pms-openapi-v1.yaml`](sms2-pms-openapi-v1.yaml), [`sms2-pms-postman-collection.json`](sms2-pms-postman-collection.json), and [`PMS_CRAD_TECHNICAL_PREPARATION_AND_ONBOARDING_v1.1.md`](PMS_CRAD_TECHNICAL_PREPARATION_AND_ONBOARDING_v1.1.md).
+
+| Method & Path | Required Scope | Description |
+|---|---|---|
+| `GET /api/v1/crad/fees` | `crad:fees:read` | Official active CRAD fee catalog (`CRAD-RES1`, `CRAD-RES2`, etc.). Optional filters: `academic_year`, `semester`, `program_code`, `fee_code`. |
+| `GET /api/v1/crad/students/{student_number}/fees` | `crad:fees:read` | Main Step 9 clearance endpoint (`^S[0-9]{9}$`, e.g., `S269990001`). Returns CRAD-only assessments, exact centavos, `crad_cleared`, `all_crad_fees_cleared`, and `payment_instructions`. |
+| `GET /api/v1/crad/payments/status` | `crad:payments:read` | Targeted CRAD payment verification (requires at least one of `student_number`, `assessment_id`, `reference_number`, `receipt_number`, or `transaction_id`). Includes `payment_date`, `confirmation_number`, `receipt_number`, and `allow_crad_progress`. |
+| `GET /api/v1/crad/payments` | `crad:payments:read` | Incremental cursor-paginated reconciliation feed (`?updated_since=ISO8601&student_number=&limit=100&cursor=0`) with `recommended_next_poll_seconds: 300`. |
+
 ---
 
 ## 4. Internal Service Contracts (`/internal/v1`)
@@ -228,6 +240,13 @@ Configure `PAYMENT_SERVICE_KEYS` as a HostForge secret environment variable (min
       "client": "student-portal",
       "secret": "REPLACE_WITH_32_PLUS_CHAR_RANDOM_SECRET_PORTAL",
       "scopes": ["student:self"],
+      "status": "active"
+    },
+    {
+      "key_id": "crad-stg-2026a",
+      "client": "crad-service",
+      "secret": "REPLACE_WITH_64_HEX_RANDOM_SECRET_CRAD",
+      "scopes": ["crad:fees:read", "crad:payments:read"],
       "status": "active"
     },
     {
