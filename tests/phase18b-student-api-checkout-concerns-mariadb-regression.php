@@ -964,6 +964,49 @@ try {
             && !array_key_exists('assignment_type', $dupDataB),
         'Anti-Leak Duplicate Concern: Student B duplicate ref sets is_duplicate_flagged=true without leaking Student A concern_id or assigned_staff_id'
     );
+
+    // 3m. Optional HelloMoney reference for Missing/Invalid Payment Reference: two blank-ref submissions both succeed with ZERO false duplicate linking!
+    $optConcern1 = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890001', [
+        'concern_category' => 'Missing or Invalid Payment Reference',
+        'hellomoney_reference' => '',
+        'claimed_payment_date' => '2026-12-21',
+        'claimed_amount' => '1200.00',
+        'student_remarks' => 'Lost reference number on my HelloMoney confirmation screen.',
+    ], 'p18b-concern-optref-1');
+    $optConcern2 = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890002', [
+        'concern_category' => 'Missing or Invalid Payment Reference',
+        'hellomoney_reference' => '',
+        'claimed_payment_date' => '2026-12-21',
+        'claimed_amount' => '950.00',
+        'student_remarks' => 'App closed before I could copy the HelloMoney reference.',
+    ], 'p18b-concern-optref-2');
+    $optId1 = (int) ($optConcern1->body['data']['concern_id'] ?? 0);
+    $optId2 = (int) ($optConcern2->body['data']['concern_id'] ?? 0);
+    $optDupLinks = (int) $pdo->query(
+        "SELECT COUNT(*) FROM payment_concern_duplicate_links WHERE concern_id IN ({$optId1}, {$optId2}) OR related_concern_id IN ({$optId1}, {$optId2})"
+    )->fetchColumn();
+    p18bCheck(
+        $optConcern1->status === 201
+            && $optConcern2->status === 201
+            && $optId1 > 0 && $optId2 > 0
+            && ($optConcern1->body['data']['is_duplicate_flagged'] ?? true) === false
+            && ($optConcern2->body['data']['is_duplicate_flagged'] ?? true) === false
+            && $optDupLinks === 0,
+        'Optional Reference Category: Missing or Invalid Payment Reference accepts blank hellomoney_reference twice with ZERO false duplicate linking'
+    );
+
+    // 3n. Required-reference categories (e.g. Payment Not Reflected) still require hellomoney_reference
+    $reqRefMissing = $dispatch('POST', '/api/v1/me/payments/concerns', '2026-890001', [
+        'concern_category' => 'Payment Not Reflected',
+        'hellomoney_reference' => '',
+        'claimed_payment_date' => '2026-12-21',
+        'claimed_amount' => '1500.00',
+        'student_remarks' => 'Missing reference on required-reference category.',
+    ], 'p18b-concern-reqref-missing');
+    p18bCheck(
+        $reqRefMissing->status === 422 && ($reqRefMissing->body['error'] ?? '') === 'HELLOMONEY_REF_REQUIRED',
+        'Required Reference Guard: Payment Not Reflected still rejects blank hellomoney_reference with 422 HELLOMONEY_REF_REQUIRED'
+    );
 } finally {
     if ($origPortalUrl === false) {
         putenv('STUDENT_PORTAL_URL');

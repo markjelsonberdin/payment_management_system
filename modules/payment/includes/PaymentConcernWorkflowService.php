@@ -54,6 +54,18 @@ final class PaymentConcernWorkflowService
         'Other Payment-Related Concerns',
     ];
 
+    /**
+     * Categories where a student may not possess a HelloMoney / online payment reference
+     * at submission time (e.g., lost reference slip, allocation inquiry, general inquiry).
+     *
+     * @var list<string>
+     */
+    public const OPTIONAL_REF_CATEGORIES = [
+        'Missing or Invalid Payment Reference',
+        'Incorrect Payment Allocation',
+        'Other Payment-Related Concerns',
+    ];
+
     /** @var list<string> */
     public const STATUSES = [
         'Submitted',
@@ -98,8 +110,14 @@ final class PaymentConcernWorkflowService
         }
 
         $hmRef = strtoupper(trim((string) ($payload['hellomoney_reference'] ?? '')));
-        if ($hmRef === '' || mb_strlen($hmRef) > 120) {
-            throw new PaymentConcernWorkflowException('HELLOMONEY_REF_REQUIRED', 'HelloMoney reference number is required (max 120 characters).');
+        $refIsOptional = in_array($category, self::OPTIONAL_REF_CATEGORIES, true);
+        if ((!$refIsOptional && $hmRef === '') || mb_strlen($hmRef) > 120) {
+            throw new PaymentConcernWorkflowException(
+                'HELLOMONEY_REF_REQUIRED',
+                $hmRef === ''
+                    ? 'HelloMoney reference number is required for this concern category (max 120 characters).'
+                    : 'HelloMoney reference number must not exceed 120 characters.'
+            );
         }
 
         $claimedAubRef = strtoupper(trim((string) ($payload['aub_reference'] ?? '')));
@@ -161,16 +179,20 @@ final class PaymentConcernWorkflowService
             )->execute([$studentId, $receiptPath, $baseRemarks]);
             $concernId = (int) $this->pdo->lastInsertId();
 
-            // Duplicate HelloMoney reference detection (Allow + Flag)
-            $dupStmt = $this->pdo->prepare(
-                "SELECT concern_id
-                 FROM payment_concern_workflows
-                 WHERE UPPER(TRIM(hellomoney_reference)) = ?
-                 ORDER BY concern_id ASC"
-            );
-            $dupStmt->execute([$hmRef]);
-            $existingDupIds = array_map('intval', $dupStmt->fetchAll(PDO::FETCH_COLUMN));
-            $isDuplicateFlagged = count($existingDupIds) > 0 ? 1 : 0;
+            // Duplicate HelloMoney reference detection (Allow + Flag; skip when reference is blank on optional-ref categories)
+            $existingDupIds = [];
+            $isDuplicateFlagged = 0;
+            if ($hmRef !== '') {
+                $dupStmt = $this->pdo->prepare(
+                    "SELECT concern_id
+                     FROM payment_concern_workflows
+                     WHERE UPPER(TRIM(hellomoney_reference)) = ?
+                     ORDER BY concern_id ASC"
+                );
+                $dupStmt->execute([$hmRef]);
+                $existingDupIds = array_map('intval', $dupStmt->fetchAll(PDO::FETCH_COLUMN));
+                $isDuplicateFlagged = count($existingDupIds) > 0 ? 1 : 0;
+            }
 
             // Workload-based automatic assignment
             $assignee = $this->availabilityService->pickAutomaticAssignee();
