@@ -29,6 +29,8 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 
+require_once dirname(__DIR__) . '/modules/payment/includes/ledger/InProcessPaymentLedger.php';
+
 $opts = getopt('', ['confirm-sandbox', 'cleanup', 'group-ids::', 'ay::', 'semester::']);
 if (!array_key_exists('confirm-sandbox', $opts)) {
     fwrite(STDERR, "REFUSED: Pass --confirm-sandbox to confirm you are targeting a Staging/Sandbox database.\n");
@@ -147,24 +149,20 @@ $cleanupSyntheticStudents = static function (PDO $pdo, array $studentNumbers) us
 
         $pdo->beginTransaction();
         try {
+            $pCount = (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE student_id = {$studentId}")->fetchColumn();
+            if ($pCount > 0) {
+                $pdo->rollBack();
+                $skippedImmutable[] = $sn;
+                continue;
+            }
+
             $bIds = array_map('intval', $pdo->query("SELECT billing_id FROM billing WHERE student_id = {$studentId}")->fetchAll(PDO::FETCH_COLUMN));
-            $pIds = array_map('intval', $pdo->query("SELECT payment_id FROM payments WHERE student_id = {$studentId}")->fetchAll(PDO::FETCH_COLUMN));
 
             if ($hasTable($pdo, 'billing_adjustments')) {
                 $pdo->exec("DELETE FROM billing_adjustments WHERE student_id = {$studentId}");
             }
             if ($hasTable($pdo, 'billing_correction_requests')) {
                 $pdo->exec("DELETE FROM billing_correction_requests WHERE student_id = {$studentId}");
-            }
-            if ($pIds !== []) {
-                $pIn = implode(',', $pIds);
-                if ($hasTable($pdo, 'payment_allocations')) {
-                    $pdo->exec("DELETE FROM payment_allocations WHERE payment_id IN ({$pIn})");
-                }
-                if ($hasTable($pdo, 'payment_posting_keys')) {
-                    $pdo->exec("DELETE FROM payment_posting_keys WHERE payment_id IN ({$pIn})");
-                }
-                $pdo->exec("DELETE FROM payments WHERE payment_id IN ({$pIn})");
             }
             if ($bIds !== []) {
                 $bIn = implode(',', $bIds);
@@ -247,13 +245,7 @@ try {
         "INSERT INTO billing_items (billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status)
          VALUES (?, ?, ?, 'Enrollment Assessment', ?, ?, ?, ?)"
     );
-    $insPayment = $pdo->prepare(
-        "INSERT INTO payments (billing_id, student_id, amount, payment_method, payment_channel, transaction_type, payment_status, reference_number, receipt_number, payment_date, verified_by, verified_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    );
-    $insAlloc = $pdo->prepare(
-        'INSERT INTO payment_allocations (payment_id, billing_item_id, allocated_amount) VALUES (?, ?, ?)'
-    );
+    $ledger = new InProcessPaymentLedger($pdo);
 
     $created = [];
     $skipped = [];
@@ -269,10 +261,18 @@ try {
         $insItem->execute([$b1Id, $tuitionFeeId, 'Sandbox Tuition Fee', '5000.00', '0.00', '5000.00', 'Unpaid']);
         $insItem->execute([$b1Id, $res1FeeId, 'Research 1', '1500.00', '0.00', '1500.00', 'Unpaid']);
         $b1Res1ItemId = (int) $pdo->lastInsertId();
-        $insPayment->execute([$b1Id, $s1Id, '1500.00', 'Walk-in', 'Cash', 'Walk-in', 'Verified', 'REF-CRAD-SBX-001', 'OR-2026-900001', '2026-08-18', 1, '2026-08-18 10:00:00', '2026-08-18 10:00:00']);
-        $p1Id = (int) $pdo->lastInsertId();
-        $insAlloc->execute([$p1Id, $b1Res1ItemId, '1500.00']);
-        $pdo->prepare("UPDATE billing SET remaining_balance = '5000.00', billing_status = 'Partial' WHERE billing_id = ?")->execute([$b1Id]);
+        $ledger->postPayment(new PostPaymentCommand(
+            PostPaymentCommand::SOURCE_CASHIER,
+            'OR-2026-900001',
+            $s1Id,
+            $b1Id,
+            '1500.00',
+            null,
+            1,
+            AllocationSelection::specificItems([$b1Res1ItemId]),
+            new CashierTender('1500.00'),
+            'CRAD Sandbox Verified Paid'
+        ));
         $created[] = 'S269990001';
     }
 
@@ -298,10 +298,18 @@ try {
         $b3Id = (int) $pdo->lastInsertId();
         $insItem->execute([$b3Id, $res2FeeId, 'Research 2', '2000.00', '0.00', '2000.00', 'Unpaid']);
         $b3Res2ItemId = (int) $pdo->lastInsertId();
-        $insPayment->execute([$b3Id, $s3Id, '500.00', 'Walk-in', 'Cash', 'Walk-in', 'Verified', 'REF-CRAD-SBX-003', 'OR-2026-900003', '2026-08-19', 1, '2026-08-19 11:00:00', '2026-08-19 11:00:00']);
-        $p3Id = (int) $pdo->lastInsertId();
-        $insAlloc->execute([$p3Id, $b3Res2ItemId, '500.00']);
-        $pdo->prepare("UPDATE billing SET remaining_balance = '1500.00', billing_status = 'Partial' WHERE billing_id = ?")->execute([$b3Id]);
+        $ledger->postPayment(new PostPaymentCommand(
+            PostPaymentCommand::SOURCE_CASHIER,
+            'OR-2026-900003',
+            $s3Id,
+            $b3Id,
+            '500.00',
+            null,
+            1,
+            AllocationSelection::specificItems([$b3Res2ItemId]),
+            new CashierTender('500.00'),
+            'CRAD Sandbox Partial Payment'
+        ));
         $created[] = 'S269990003';
     }
 
@@ -314,8 +322,37 @@ try {
         $insBilling->execute([$s4Id, $academicYear, $semester, '1500.00', '1500.00', 'Unpaid']);
         $b4Id = (int) $pdo->lastInsertId();
         $insItem->execute([$b4Id, $res1FeeId, 'Research 1', '1500.00', '0.00', '1500.00', 'Unpaid']);
-        $insPayment->execute([$b4Id, $s4Id, '1500.00', 'Online', 'QRPh', 'Online', 'Expired', 'PAY-CRAD-SBX-EXP', null, '2026-08-20', null, null, '2026-08-20 09:00:00']);
-        $insPayment->execute([$b4Id, $s4Id, '1500.00', 'Online', 'QRPh', 'Online', 'Cancelled', 'PAY-CRAD-SBX-CAN', null, '2026-08-20', null, null, '2026-08-20 09:40:00']);
+        $b4Res1ItemId = (int) $pdo->lastInsertId();
+        $expPid = $ledger->createPendingGatewayAttempt(new CreatePendingGatewayAttemptCommand(
+            $s4Id,
+            $b4Id,
+            null,
+            'SPECIFIC_ITEM',
+            $b4Res1ItemId,
+            '1500.00',
+            '0.00',
+            '1500.00',
+            'QRPh',
+            'PAY-CRAD-SBX-EXP',
+            'test',
+            30
+        ));
+        $ledger->changePendingStatus(new PendingStatusChangeCommand(PendingStatusChangeCommand::MARK_EXPIRED_BY_ID, $expPid));
+        $canPid = $ledger->createPendingGatewayAttempt(new CreatePendingGatewayAttemptCommand(
+            $s4Id,
+            $b4Id,
+            null,
+            'SPECIFIC_ITEM',
+            $b4Res1ItemId,
+            '1500.00',
+            '0.00',
+            '1500.00',
+            'QRPh',
+            'PAY-CRAD-SBX-CAN',
+            'test',
+            30
+        ));
+        $ledger->changePendingStatus(new PendingStatusChangeCommand(PendingStatusChangeCommand::MARK_CANCELLED, $canPid));
         $created[] = 'S269990004';
     }
 
