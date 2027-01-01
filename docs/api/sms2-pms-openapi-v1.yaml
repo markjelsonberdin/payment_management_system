@@ -1,0 +1,935 @@
+openapi: 3.0.3
+info:
+  title: SMS2 Payment Management System — CRAD Read-Only REST API
+  version: 1.1.0
+  description: |
+    Authoritative read-only REST API for the **CRAD Management System ↔ SMS2 Payment Management System (PMS)**
+    integration (Pull / Polling + Incremental Reconciliation v1).
+
+    ### Security & Financial Invariants
+    - **Authentication (`PMS-HMAC-v1`):** Every request MUST be signed with HMAC-SHA256 using an active key in
+      `PAYMENT_SERVICE_KEYS` holding `crad:fees:read` and/or `crad:payments:read`.
+    - **Canonical String (7 lines joined by `\n`):**
+      ```text
+      PMS-HMAC-v1
+      <UPPERCASE_HTTP_METHOD>
+      <REQUEST_PATH_WITH_RAW_QUERY_STRING>
+      <X-Timestamp>
+      <LOWERCASE_HEX_SHA256_OF_RAW_BODY>
+      <Idempotency-Key_OR_EMPTY_STRING>
+      <EMPTY_STRING_FOR_CRAD_ROUTES>
+      ```
+      - On `GET` requests with an empty body, line 5 is `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`.
+      - **`X-Student-Ref` MUST NOT be sent on CRAD routes** (sending it returns `400 STUDENT_REF_NOT_ALLOWED`).
+      - `X-Correlation-Id` is required as an HTTP header (UUID v4) and is NOT included in the 7-line canonical string.
+    - **Canonical Student Identifier:** `^S[0-9]{9}$` (e.g., `S269990001`), normalized server-side via `strtoupper(trim(...))`.
+    - **Strict 3-Part Clearance Gate:** `crad_cleared === true` ONLY when `remaining_balance === "0.00"` AND `payment_status` is `Paid` or `Verified`.
+    - **Strict Data Minimization:** Non-CRAD tuition, miscellaneous fees, scholarships, and school sales are never returned.
+    - **Zero Floating-Point Money:** All currency amounts are exact two-decimal strings (`"1500.00"`) paired with exact integer centavos (`150000`).
+    - **Rate Limits:** **300 requests/minute per client key** (`ServiceGatewayMiddleware`); recommended background sync interval is 5–15 minutes (`recommended_next_poll_seconds: 300`).
+    - **Caching:** All responses include `Cache-Control: no-store`.
+servers:
+  - url: https://payment-staging-payment-bestlinksms2portal-com.hostforgeplatforms.com/api/v1
+    description: HostForge Staging Sandbox (payment-staging — UAT & synthetic S-ID test data)
+  - url: https://payment.bestlinksms2portal.com/api/v1
+    description: HostForge Production (post-UAT cutover only)
+tags:
+  - name: CRAD Fees
+    description: Official CRAD fee catalog and student CRAD clearance assessments (`crad:fees:read`)
+  - name: CRAD Payments
+    description: Targeted CRAD payment verification and incremental reconciliation feed (`crad:payments:read`)
+paths:
+  /crad/fees:
+    get:
+      tags: [CRAD Fees]
+      summary: Retrieve official active CRAD fee catalog
+      description: |
+        Returns active CRAD/Research fees configured in PMS Fee Setup (`CRAD-RES1`, `CRAD-RES2`, etc.).
+        Requires scope `crad:fees:read`. May be cached by CRAD for up to 1 hour.
+      operationId: getCradFeesCatalog
+      parameters:
+        - $ref: '#/components/parameters/XClientId'
+        - $ref: '#/components/parameters/XTimestamp'
+        - $ref: '#/components/parameters/XCorrelationId'
+        - $ref: '#/components/parameters/XSignature'
+        - name: academic_year
+          in: query
+          required: false
+          description: Filter by academic year code (e.g., `2026-2027`).
+          schema:
+            type: string
+            example: "2026-2027"
+        - name: semester
+          in: query
+          required: false
+          description: Filter by semester (`1st`, `2nd`, `Summer`).
+          schema:
+            type: string
+            enum: ["1st", "2nd", "Summer"]
+        - name: program_code
+          in: query
+          required: false
+          description: Optional program code filter (e.g., `BSIT`, `BSCS`).
+          schema:
+            type: string
+            example: "BSIT"
+        - name: fee_code
+          in: query
+          required: false
+          description: Exact CRAD fee code filter (e.g., `CRAD-RES1`, `CRAD-RES2`).
+          schema:
+            type: string
+            example: "CRAD-RES1"
+      responses:
+        "200":
+          description: Active CRAD fee catalog
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, correlation_id, data]
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+                  correlation_id:
+                    type: string
+                    format: uuid
+                  data:
+                    type: object
+                    required: [currency, catalog_source, fees]
+                    properties:
+                      currency:
+                        type: string
+                        example: "PHP"
+                      catalog_source:
+                        type: string
+                        example: "pms_fee_setup"
+                      fees:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CradFeeCatalogItem'
+              example:
+                ok: true
+                correlation_id: "11111111-2222-4333-8444-555555555555"
+                data:
+                  currency: "PHP"
+                  catalog_source: "pms_fee_setup"
+                  fees:
+                    - fee_id: 21
+                      fee_code: "CRAD-RES1"
+                      fee_description: "Research 1 Proposal & Clearance Fee"
+                      description: "Research 1 Proposal & Clearance Fee"
+                      fee_name: "Research 1"
+                      fee_category: "Non-Academic"
+                      fee_group: "CRAD / Research"
+                      amount: "1500.00"
+                      amount_centavos: 150000
+                      currency: "PHP"
+                      academic_year: "2026-2027"
+                      semester: "1st"
+                      status: "Active"
+                    - fee_id: 22
+                      fee_code: "CRAD-RES2"
+                      fee_description: "Research 2 Final Defense & Clearance Fee"
+                      description: "Research 2 Final Defense & Clearance Fee"
+                      fee_name: "Research 2"
+                      fee_category: "Non-Academic"
+                      fee_group: "CRAD / Research"
+                      amount: "2000.00"
+                      amount_centavos: 200000
+                      currency: "PHP"
+                      academic_year: "2026-2027"
+                      semester: "1st"
+                      status: "Active"
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "429":
+          $ref: '#/components/responses/RateLimited'
+        "500":
+          $ref: '#/components/responses/ServerError'
+        "503":
+          $ref: '#/components/responses/AuthUnavailable'
+
+  /crad/students/{student_number}/fees:
+    get:
+      tags: [CRAD Fees]
+      summary: Retrieve student CRAD assessments and clearance status (Main Step 9 Check)
+      description: |
+        Returns ONLY CRAD-related fee assessments for the specified student (`^S[0-9]{9}$`),
+        including exact balances, OR-03 adjustments, `crad_cleared` booleans, `all_crad_fees_cleared`,
+        and PMS payment instructions. Requires scope `crad:fees:read`.
+
+        **3-Part Clearance Rule:** CRAD unlocks progress for a fee ONLY when:
+        1. `crad_cleared === true`
+        2. `remaining_balance === "0.00"`
+        3. `payment_status` is `"Paid"` or `"Verified"`
+      operationId: getCradStudentFees
+      parameters:
+        - $ref: '#/components/parameters/XClientId'
+        - $ref: '#/components/parameters/XTimestamp'
+        - $ref: '#/components/parameters/XCorrelationId'
+        - $ref: '#/components/parameters/XSignature'
+        - name: student_number
+          in: path
+          required: true
+          description: Canonical student number (`^S[0-9]{9}$`, e.g., `S269990001`).
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9-]{1,32}$'
+            example: "S269990001"
+        - name: academic_year
+          in: query
+          required: false
+          schema:
+            type: string
+            example: "2026-2027"
+        - name: semester
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["1st", "2nd", "Summer"]
+        - name: fee_code
+          in: query
+          required: false
+          description: Filter to a specific CRAD fee code (e.g., `CRAD-RES1`).
+          schema:
+            type: string
+            example: "CRAD-RES1"
+        - name: status
+          in: query
+          required: false
+          description: Filter by item payment status.
+          schema:
+            type: string
+            enum: ["Unpaid", "Partial", "Paid"]
+      responses:
+        "200":
+          description: Student CRAD assessments and clearance status
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, correlation_id, data]
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+                  correlation_id:
+                    type: string
+                    format: uuid
+                  data:
+                    type: object
+                    required:
+                      - student_number
+                      - full_name
+                      - program_code
+                      - year_level
+                      - all_crad_fees_cleared
+                      - assessments
+                      - fees
+                      - payment_instructions
+                    properties:
+                      student_number:
+                        type: string
+                        example: "S269990001"
+                      full_name:
+                        type: string
+                        example: "Demo Student CRAD 1"
+                      program_code:
+                        type: string
+                        example: "BSIT"
+                      year_level:
+                        oneOf:
+                          - type: integer
+                          - type: string
+                        example: 4
+                      all_crad_fees_cleared:
+                        type: boolean
+                        example: true
+                      assessments:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CradStudentAssessment'
+                      fees:
+                        type: array
+                        description: Alias mirror of `assessments` for client compatibility.
+                        items:
+                          $ref: '#/components/schemas/CradStudentAssessment'
+                      payment_instructions:
+                        $ref: '#/components/schemas/CradPaymentInstructions'
+              example:
+                ok: true
+                correlation_id: "22222222-3333-4444-8555-666666666666"
+                data:
+                  student_number: "S269990001"
+                  full_name: "Demo Student CRAD 1"
+                  program_code: "BSIT"
+                  year_level: 4
+                  all_crad_fees_cleared: true
+                  assessments:
+                    - assessment_id: 101
+                      billing_item_id: 501
+                      fee_id: 21
+                      fee_code: "CRAD-RES1"
+                      fee_description: "Research 1 Proposal & Clearance Fee"
+                      description: "Research 1 Proposal & Clearance Fee"
+                      fee_category: "Non-Academic"
+                      applicable_transaction_type: "CRAD_FEE"
+                      academic_year: "2026-2027"
+                      semester: "1st"
+                      amount_due: "1500.00"
+                      amount_due_centavos: 150000
+                      adjustments_amount: "0.00"
+                      amount_paid: "1500.00"
+                      amount_paid_centavos: 150000
+                      remaining_balance: "0.00"
+                      remaining_balance_centavos: 0
+                      currency: "PHP"
+                      payment_status: "Paid"
+                      crad_cleared: true
+                      cleared: true
+                      assessment_date: "2026-08-15T09:00:00+08:00"
+                      due_date: null
+                  fees:
+                    - assessment_id: 101
+                      billing_item_id: 501
+                      fee_id: 21
+                      fee_code: "CRAD-RES1"
+                      fee_description: "Research 1 Proposal & Clearance Fee"
+                      description: "Research 1 Proposal & Clearance Fee"
+                      fee_category: "Non-Academic"
+                      applicable_transaction_type: "CRAD_FEE"
+                      academic_year: "2026-2027"
+                      semester: "1st"
+                      amount_due: "1500.00"
+                      amount_due_centavos: 150000
+                      adjustments_amount: "0.00"
+                      amount_paid: "1500.00"
+                      amount_paid_centavos: 150000
+                      remaining_balance: "0.00"
+                      remaining_balance_centavos: 0
+                      currency: "PHP"
+                      payment_status: "Paid"
+                      crad_cleared: true
+                      cleared: true
+                      assessment_date: "2026-08-15T09:00:00+08:00"
+                      due_date: null
+                  payment_instructions:
+                    mode: "EXISTING_PMS_CHANNELS"
+                    student_portal_url: "https://student.bestlinksms2portal.com/payment/index.php"
+                    accepted_channels:
+                      - "Walk-in Cashier (Cash)"
+                      - "Student Portal Online (PayMongo QR Ph)"
+                      - "HelloMoney / AUB Bank Transfer (verified via Bank Reconciliation)"
+                    notes: "Students pay through official PMS channels. CRAD re-queries this endpoint to confirm crad_cleared=true."
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          description: Student not found (`STUDENT_NOT_FOUND`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                ok: false
+                error: "STUDENT_NOT_FOUND"
+                message: "Student account was not found."
+                correlation_id: "22222222-3333-4444-8555-666666666666"
+        "429":
+          $ref: '#/components/responses/RateLimited'
+        "500":
+          $ref: '#/components/responses/ServerError'
+
+  /crad/payments/status:
+    get:
+      tags: [CRAD Payments]
+      summary: Targeted CRAD payment status and receipt metadata lookup
+      description: |
+        Looks up CRAD-allocated payments by at least one filter (`student_number`, `assessment_id`,
+        `reference_number`, `receipt_number`, or `transaction_id`). Non-CRAD payments are strictly hidden.
+        Requires scope `crad:payments:read`.
+      operationId: getCradPaymentStatus
+      parameters:
+        - $ref: '#/components/parameters/XClientId'
+        - $ref: '#/components/parameters/XTimestamp'
+        - $ref: '#/components/parameters/XCorrelationId'
+        - $ref: '#/components/parameters/XSignature'
+        - name: student_number
+          in: query
+          required: false
+          schema:
+            type: string
+            example: "S269990001"
+        - name: assessment_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: reference_number
+          in: query
+          required: false
+          schema:
+            type: string
+            example: "REF-CRAD-SBX-001"
+        - name: receipt_number
+          in: query
+          required: false
+          schema:
+            type: string
+            example: "OR-2026-900001"
+        - name: transaction_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Matching CRAD-allocated payment records
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, correlation_id, data]
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+                  correlation_id:
+                    type: string
+                    format: uuid
+                  data:
+                    type: object
+                    required: [currency, transactions]
+                    properties:
+                      currency:
+                        type: string
+                        example: "PHP"
+                      transactions:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CradPaymentTransaction'
+        "400":
+          description: Missing required filter (`INVALID_QUERY`) or invalid header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+              example:
+                ok: false
+                error: "INVALID_QUERY"
+                message: "At least one filter is required: student_number, assessment_id, reference_number, receipt_number, or transaction_id."
+                correlation_id: "33333333-4444-4555-8666-777777777777"
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          description: No matching CRAD payment (`PAYMENT_NOT_FOUND`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "429":
+          $ref: '#/components/responses/RateLimited'
+        "500":
+          $ref: '#/components/responses/ServerError'
+
+  /crad/payments:
+    get:
+      tags: [CRAD Payments]
+      summary: Incremental CRAD payment reconciliation polling feed
+      description: |
+        Cursor-paginated feed of CRAD-allocated payments ordered deterministically by
+        `COALESCE(verified_at, created_at) ASC, payment_id ASC`.
+        Recommended background sync interval: 5–15 minutes with a 2-minute high-water overlap window
+        deduplicated by `transaction_id`. Requires scope `crad:payments:read`.
+      operationId: listCradPayments
+      parameters:
+        - $ref: '#/components/parameters/XClientId'
+        - $ref: '#/components/parameters/XTimestamp'
+        - $ref: '#/components/parameters/XCorrelationId'
+        - $ref: '#/components/parameters/XSignature'
+        - name: updated_since
+          in: query
+          required: false
+          description: ISO 8601 timestamp (e.g., `2026-08-17T00:00:00+08:00`).
+          schema:
+            type: string
+            format: date-time
+            example: "2026-08-17T00:00:00+08:00"
+        - name: student_number
+          in: query
+          required: false
+          schema:
+            type: string
+            example: "S269990001"
+        - name: cursor
+          in: query
+          required: false
+          description: Last `transaction_id` from previous page (`0` for first page).
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          required: false
+          description: Maximum items per page (`1`–`200`, default `100`).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        "200":
+          description: Paginated CRAD payment feed
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Correlation-Id:
+              $ref: '#/components/headers/CorrelationId'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, correlation_id, data]
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+                  correlation_id:
+                    type: string
+                    format: uuid
+                  data:
+                    type: object
+                    required:
+                      - currency
+                      - transactions
+                      - next_cursor
+                      - has_more
+                      - server_time_manila
+                      - recommended_next_poll_seconds
+                    properties:
+                      currency:
+                        type: string
+                        example: "PHP"
+                      transactions:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CradPaymentTransaction'
+                      next_cursor:
+                        type: integer
+                        nullable: true
+                        example: 540
+                      has_more:
+                        type: boolean
+                        example: false
+                      server_time_manila:
+                        type: string
+                        format: date-time
+                        example: "2027-01-01T21:00:00+08:00"
+                      recommended_next_poll_seconds:
+                        type: integer
+                        example: 300
+        "400":
+          $ref: '#/components/responses/BadRequest'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "422":
+          description: Invalid `updated_since` timestamp (`INVALID_TIMESTAMP`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        "429":
+          $ref: '#/components/responses/RateLimited'
+        "500":
+          $ref: '#/components/responses/ServerError'
+
+components:
+  parameters:
+    XClientId:
+      name: X-Client-Id
+      in: header
+      required: true
+      description: Active CRAD service key ID (e.g., `crad-stg-2026a`, `crad-prod-2026a`).
+      schema:
+        type: string
+        example: "crad-stg-2026a"
+    XTimestamp:
+      name: X-Timestamp
+      in: header
+      required: true
+      description: Current Unix timestamp in UTC seconds (accepted within ±300 seconds).
+      schema:
+        type: string
+        example: "1798700000"
+    XCorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: true
+      description: Lowercase RFC 4122 UUID v4 trace identifier (echoed in response).
+      schema:
+        type: string
+        format: uuid
+        example: "11111111-2222-4333-8444-555555555555"
+    XSignature:
+      name: X-Signature
+      in: header
+      required: true
+      description: "`v1=<64-char lowercase hex HMAC-SHA256>` over the 7-line `PMS-HMAC-v1` canonical string."
+      schema:
+        type: string
+        pattern: '^v1=[a-f0-9]{64}$'
+  headers:
+    NoStore:
+      description: Financial responses are never cached by intermediaries.
+      schema:
+        type: string
+        example: "no-store"
+    CorrelationId:
+      description: Echoed UUID v4 correlation identifier.
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    CradFeeCatalogItem:
+      type: object
+      required:
+        - fee_id
+        - fee_code
+        - fee_description
+        - description
+        - fee_name
+        - fee_category
+        - fee_group
+        - amount
+        - amount_centavos
+        - currency
+        - academic_year
+        - semester
+        - status
+      properties:
+        fee_id:
+          type: integer
+          nullable: true
+        fee_code:
+          type: string
+          example: "CRAD-RES1"
+        fee_description:
+          type: string
+        description:
+          type: string
+        fee_name:
+          type: string
+        fee_category:
+          type: string
+          enum: ["Academic", "Non-Academic"]
+        fee_group:
+          type: string
+          example: "CRAD / Research"
+        amount:
+          type: string
+          pattern: '^-?\d+\.\d{2}$'
+          example: "1500.00"
+        amount_centavos:
+          type: integer
+          example: 150000
+        currency:
+          type: string
+          example: "PHP"
+        academic_year:
+          type: string
+          example: "2026-2027"
+        semester:
+          type: string
+          example: "1st"
+        status:
+          type: string
+          example: "Active"
+    CradStudentAssessment:
+      type: object
+      required:
+        - assessment_id
+        - billing_item_id
+        - fee_id
+        - fee_code
+        - fee_description
+        - description
+        - fee_category
+        - applicable_transaction_type
+        - academic_year
+        - semester
+        - amount_due
+        - amount_due_centavos
+        - adjustments_amount
+        - amount_paid
+        - amount_paid_centavos
+        - remaining_balance
+        - remaining_balance_centavos
+        - currency
+        - payment_status
+        - crad_cleared
+        - cleared
+        - assessment_date
+        - due_date
+      properties:
+        assessment_id:
+          type: integer
+        billing_item_id:
+          type: integer
+        fee_id:
+          type: integer
+          nullable: true
+        fee_code:
+          type: string
+          example: "CRAD-RES1"
+        fee_description:
+          type: string
+        description:
+          type: string
+        fee_category:
+          type: string
+          enum: ["Academic", "Non-Academic"]
+        applicable_transaction_type:
+          type: string
+          example: "CRAD_FEE"
+        academic_year:
+          type: string
+        semester:
+          type: string
+        amount_due:
+          type: string
+          pattern: '^-?\d+\.\d{2}$'
+        amount_due_centavos:
+          type: integer
+        adjustments_amount:
+          type: string
+          pattern: '^-?\d+\.\d{2}$'
+        amount_paid:
+          type: string
+          pattern: '^-?\d+\.\d{2}$'
+        amount_paid_centavos:
+          type: integer
+        remaining_balance:
+          type: string
+          pattern: '^-?\d+\.\d{2}$'
+        remaining_balance_centavos:
+          type: integer
+        currency:
+          type: string
+          example: "PHP"
+        payment_status:
+          type: string
+          enum: ["Unpaid", "Partial", "Paid"]
+        crad_cleared:
+          type: boolean
+        cleared:
+          type: boolean
+          description: Alias mirror of `crad_cleared`.
+        assessment_date:
+          type: string
+          format: date-time
+          nullable: true
+        due_date:
+          type: string
+          format: date
+          nullable: true
+    CradPaymentInstructions:
+      type: object
+      required: [mode, student_portal_url, accepted_channels, notes]
+      properties:
+        mode:
+          type: string
+          example: "EXISTING_PMS_CHANNELS"
+        student_portal_url:
+          type: string
+          format: uri
+          example: "https://student.bestlinksms2portal.com/payment/index.php"
+        accepted_channels:
+          type: array
+          items:
+            type: string
+        notes:
+          type: string
+    CradAllocatedItem:
+      type: object
+      required: [billing_item_id, fee_code, fee_description, allocated_amount, allocated_amount_centavos]
+      properties:
+        billing_item_id:
+          type: integer
+        fee_code:
+          type: string
+        fee_description:
+          type: string
+        allocated_amount:
+          type: string
+          pattern: '^-?\d+\.\d{2}$'
+        allocated_amount_centavos:
+          type: integer
+    CradPaymentTransaction:
+      type: object
+      required:
+        - transaction_id
+        - assessment_id
+        - student_number
+        - full_name
+        - academic_year
+        - semester
+        - reference_number
+        - confirmation_number
+        - receipt_number
+        - payment_method
+        - payment_channel
+        - transaction_type
+        - payment_status
+        - allow_crad_progress
+        - crad_amount
+        - crad_amount_centavos
+        - currency
+        - crad_items
+        - payment_date
+        - verified_at
+        - created_at
+      properties:
+        transaction_id:
+          type: integer
+        assessment_id:
+          type: integer
+          nullable: true
+        student_number:
+          type: string
+          example: "S269990001"
+        full_name:
+          type: string
+        academic_year:
+          type: string
+        semester:
+          type: string
+        reference_number:
+          type: string
+        confirmation_number:
+          type: string
+          description: Gateway/bank reference (`payment_intent_id`) when applicable, otherwise `reference_number`.
+        receipt_number:
+          type: string
+          nullable: true
+          description: Official Receipt number (`OR-YYYY-NNNNNN`) when Verified and issued; null otherwise.
+        payment_method:
+          type: string
+        payment_channel:
+          type: string
+        transaction_type:
+          type: string
+        payment_status:
+          type: string
+          enum: ["Pending", "Verified", "Cancelled", "Expired"]
+        allow_crad_progress:
+          type: boolean
+        crad_amount:
+          type: string
+          pattern: '^-?\d+\.\d{2}$'
+        crad_amount_centavos:
+          type: integer
+        currency:
+          type: string
+          example: "PHP"
+        crad_items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CradAllocatedItem'
+        payment_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: Payment date in ISO 8601 (`Asia/Manila +08:00`).
+        verified_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+    ErrorEnvelope:
+      type: object
+      required: [ok, error, message, correlation_id]
+      properties:
+        ok:
+          type: boolean
+          example: false
+        error:
+          type: string
+          example: "SERVICE_AUTH_FAILED"
+        message:
+          type: string
+          example: "Service authentication failed."
+        correlation_id:
+          type: string
+          format: uuid
+  responses:
+    BadRequest:
+      description: Malformed request or prohibited header (`INVALID_CORRELATION_ID`, `STUDENT_REF_NOT_ALLOWED`, `INVALID_QUERY`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unauthorized:
+      description: Missing, expired (±300s), disabled, or invalid HMAC signature (`SERVICE_AUTH_REQUIRED`, `SERVICE_AUTH_FAILED`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: Key lacks required scope (`SCOPE_NOT_GRANTED`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    RateLimited:
+      description: Client sliding-window limit exceeded (300 req/min per client key)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ServerError:
+      description: Unexpected server error (`INTERNAL_ERROR`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    AuthUnavailable:
+      description: Service key store unavailable (fail-closed `SERVICE_AUTH_UNAVAILABLE`)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
