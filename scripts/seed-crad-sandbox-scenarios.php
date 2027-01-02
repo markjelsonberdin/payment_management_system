@@ -158,6 +158,9 @@ $cleanupSyntheticStudents = static function (PDO $pdo, array $studentNumbers) us
 
             $bIds = array_map('intval', $pdo->query("SELECT billing_id FROM billing WHERE student_id = {$studentId}")->fetchAll(PDO::FETCH_COLUMN));
 
+            if ($hasTable($pdo, 'one_time_fee_ledger')) {
+                $pdo->exec("DELETE FROM one_time_fee_ledger WHERE student_id = {$studentId}");
+            }
             if ($hasTable($pdo, 'billing_adjustments')) {
                 $pdo->exec("DELETE FROM billing_adjustments WHERE student_id = {$studentId}");
             }
@@ -241,16 +244,45 @@ try {
         "INSERT INTO billing (student_id, academic_year, semester, billing_type, total_amount, discount_amount, remaining_balance, billing_status, created_at)
          VALUES (?, ?, ?, 'Enrollment', ?, '0.00', ?, ?, '2026-08-15 09:00:00')"
     );
-    $insItem = $pdo->prepare(
-        "INSERT INTO billing_items (billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status)
-         VALUES (?, ?, ?, 'Enrollment Assessment', ?, ?, ?, ?)"
-    );
+    $hasBehaviorCol = (bool) $pdo->query("SHOW COLUMNS FROM billing_items LIKE 'behavior_snapshot'")->fetch(PDO::FETCH_ASSOC);
+    $insItemSql = $hasBehaviorCol
+        ? "INSERT INTO billing_items (billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status, behavior_snapshot)
+           VALUES (?, ?, ?, 'Enrollment Assessment', ?, ?, ?, ?, ?)"
+        : "INSERT INTO billing_items (billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status)
+           VALUES (?, ?, ?, 'Enrollment Assessment', ?, ?, ?, ?)";
+    $insItemStmt = $pdo->prepare($insItemSql);
+    $hasOneTimeLedger = $hasTable($pdo, 'one_time_fee_ledger');
+    $insOneTime = $hasOneTimeLedger
+        ? $pdo->prepare(
+            "INSERT IGNORE INTO one_time_fee_ledger (student_id, fee_id, billing_item_id, entry_type, charge_no, actor_user_id, correlation_id)
+             VALUES (?, ?, ?, 'CHARGE', 1, 1, ?)"
+        )
+        : null;
+    $addItem = static function (
+        int $billingId,
+        int $studentId,
+        int $feeId,
+        string $feeName,
+        string $amount,
+        string $behavior = 'Standard'
+    ) use ($pdo, $insItemStmt, $hasBehaviorCol, $insOneTime, $uuidV4): int {
+        $params = [$billingId, $feeId, $feeName, $amount, '0.00', $amount, 'Unpaid'];
+        if ($hasBehaviorCol) {
+            $params[] = $behavior;
+        }
+        $insItemStmt->execute($params);
+        $itemId = (int) $pdo->lastInsertId();
+        if ($behavior === 'One-Time' && $insOneTime !== null) {
+            $insOneTime->execute([$studentId, $feeId, $itemId, $uuidV4()]);
+        }
+        return $itemId;
+    };
     $ledger = new InProcessPaymentLedger($pdo);
 
     $created = [];
     $skipped = [];
 
-    // Scenario 1: S269990001 — Verified Paid CRAD-RES1 (1500.00, OR-2026-900001) + Unpaid Tuition (5000.00 privacy probe)
+    // Scenario 1: S269990001 — Verified Paid CRAD-RES1 (One-Time, 1500.00, OR-2026-900001) + Unpaid Tuition (5000.00 privacy probe)
     if ($studentExists($pdo, 'S269990001')) {
         $skipped[] = 'S269990001';
     } else {
@@ -258,9 +290,8 @@ try {
         $s1Id = (int) $pdo->lastInsertId();
         $insBilling->execute([$s1Id, $academicYear, $semester, '6500.00', '6500.00', 'Unpaid']);
         $b1Id = (int) $pdo->lastInsertId();
-        $insItem->execute([$b1Id, $tuitionFeeId, 'Sandbox Tuition Fee', '5000.00', '0.00', '5000.00', 'Unpaid']);
-        $insItem->execute([$b1Id, $res1FeeId, 'Research 1', '1500.00', '0.00', '1500.00', 'Unpaid']);
-        $b1Res1ItemId = (int) $pdo->lastInsertId();
+        $addItem($b1Id, $s1Id, $tuitionFeeId, 'Sandbox Tuition Fee', '5000.00', 'Standard');
+        $b1Res1ItemId = $addItem($b1Id, $s1Id, $res1FeeId, 'Research 1', '1500.00', 'One-Time');
         $ledger->postPayment(new PostPaymentCommand(
             PostPaymentCommand::SOURCE_CASHIER,
             'OR-2026-900001',
@@ -276,7 +307,7 @@ try {
         $created[] = 'S269990001';
     }
 
-    // Scenario 2: S269990002 — Unpaid CRAD-RES1 (1500.00)
+    // Scenario 2: S269990002 — Unpaid CRAD-RES1 (One-Time, 1500.00)
     if ($studentExists($pdo, 'S269990002')) {
         $skipped[] = 'S269990002';
     } else {
@@ -284,11 +315,11 @@ try {
         $s2Id = (int) $pdo->lastInsertId();
         $insBilling->execute([$s2Id, $academicYear, $semester, '1500.00', '1500.00', 'Unpaid']);
         $b2Id = (int) $pdo->lastInsertId();
-        $insItem->execute([$b2Id, $res1FeeId, 'Research 1', '1500.00', '0.00', '1500.00', 'Unpaid']);
+        $addItem($b2Id, $s2Id, $res1FeeId, 'Research 1', '1500.00', 'One-Time');
         $created[] = 'S269990002';
     }
 
-    // Scenario 3: S269990003 — Partial Verified CRAD-RES2 (2000.00 due / 500.00 paid / 1500.00 remaining)
+    // Scenario 3: S269990003 — Partial Verified CRAD-RES2 (One-Time, 2000.00 due / 500.00 paid / 1500.00 remaining)
     if ($studentExists($pdo, 'S269990003')) {
         $skipped[] = 'S269990003';
     } else {
@@ -296,8 +327,7 @@ try {
         $s3Id = (int) $pdo->lastInsertId();
         $insBilling->execute([$s3Id, $academicYear, $semester, '2000.00', '2000.00', 'Unpaid']);
         $b3Id = (int) $pdo->lastInsertId();
-        $insItem->execute([$b3Id, $res2FeeId, 'Research 2', '2000.00', '0.00', '2000.00', 'Unpaid']);
-        $b3Res2ItemId = (int) $pdo->lastInsertId();
+        $b3Res2ItemId = $addItem($b3Id, $s3Id, $res2FeeId, 'Research 2', '2000.00', 'One-Time');
         $ledger->postPayment(new PostPaymentCommand(
             PostPaymentCommand::SOURCE_CASHIER,
             'OR-2026-900003',
@@ -313,7 +343,7 @@ try {
         $created[] = 'S269990003';
     }
 
-    // Scenario 4: S269990004 — Expired & Cancelled Online Attempts on CRAD-RES1
+    // Scenario 4: S269990004 — Expired & Cancelled Online Attempts on CRAD-RES1 (One-Time)
     if ($studentExists($pdo, 'S269990004')) {
         $skipped[] = 'S269990004';
     } else {
@@ -321,8 +351,7 @@ try {
         $s4Id = (int) $pdo->lastInsertId();
         $insBilling->execute([$s4Id, $academicYear, $semester, '1500.00', '1500.00', 'Unpaid']);
         $b4Id = (int) $pdo->lastInsertId();
-        $insItem->execute([$b4Id, $res1FeeId, 'Research 1', '1500.00', '0.00', '1500.00', 'Unpaid']);
-        $b4Res1ItemId = (int) $pdo->lastInsertId();
+        $b4Res1ItemId = $addItem($b4Id, $s4Id, $res1FeeId, 'Research 1', '1500.00', 'One-Time');
         $expPid = $ledger->createPendingGatewayAttempt(new CreatePendingGatewayAttemptCommand(
             $s4Id,
             $b4Id,
@@ -356,7 +385,7 @@ try {
         $created[] = 'S269990004';
     }
 
-    // Scenario 5: S269990005 — OR-03 CREDIT -500.00 Adjustment on CRAD-RES1 (1500.00 -> 1000.00 remaining)
+    // Scenario 5: S269990005 — OR-03 CREDIT -500.00 Adjustment on CRAD-RES1 (One-Time, 1500.00 -> 1000.00 remaining)
     if ($studentExists($pdo, 'S269990005')) {
         $skipped[] = 'S269990005';
     } else {
@@ -364,8 +393,7 @@ try {
         $s5Id = (int) $pdo->lastInsertId();
         $insBilling->execute([$s5Id, $academicYear, $semester, '1500.00', '1500.00', 'Unpaid']);
         $b5Id = (int) $pdo->lastInsertId();
-        $insItem->execute([$b5Id, $res1FeeId, 'Research 1', '1500.00', '0.00', '1500.00', 'Unpaid']);
-        $b5Res1ItemId = (int) $pdo->lastInsertId();
+        $b5Res1ItemId = $addItem($b5Id, $s5Id, $res1FeeId, 'Research 1', '1500.00', 'One-Time');
 
         if ($hasTable($pdo, 'billing_correction_requests') && $hasTable($pdo, 'billing_adjustments')) {
             $reqStmt = $pdo->prepare(
@@ -411,7 +439,7 @@ try {
         $gsId = (int) $pdo->lastInsertId();
         $insBilling->execute([$gsId, $academicYear, $semester, '1500.00', '1500.00', 'Unpaid']);
         $gbId = (int) $pdo->lastInsertId();
-        $insItem->execute([$gbId, $res1FeeId, 'Research 1', '1500.00', '0.00', '1500.00', 'Unpaid']);
+        $addItem($gbId, $gsId, $res1FeeId, 'Research 1', '1500.00', 'One-Time');
         $seededGroup[] = $gid;
         $created[] = $gid;
     }

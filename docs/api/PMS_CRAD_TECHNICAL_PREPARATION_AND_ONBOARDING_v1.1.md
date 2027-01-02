@@ -16,7 +16,7 @@ This v1.1 update incorporates every requirement from CRAD's follow-up reply (`re
 | Area | v1.0 Baseline (Dec 22, 2026) | Confirmed v1.1 Reality (Live in PMS) |
 |---|---|---|
 | **Canonical Student ID Format** | `2026-CRAD-0001` .. `2026-CRAD-0005` | **`^S[0-9]{9}$`** (uppercase `S` + 9 digits, e.g., **`S269990001`** .. **`S269990005`**, plus Step 9 group IDs once shared). Normalized server-side via `strtoupper(trim(...))`. |
-| **CRAD Fee Codes** | Example codes (`CRAD-RES1`..`RES3`) | Confirmed **`CRAD-RES1`** (Research 1) and **`CRAD-RES2`** (Research 2), governed by `CRAD_FEE_CODE_PREFIXES="CRAD-,RES-"`. |
+| **CRAD Fee Codes & Behavior** | Example codes (`CRAD-RES1`..`RES3`) | Confirmed **`CRAD-RES1`** (Research 1) and **`CRAD-RES2`** (Research 2), governed by `CRAD_FEE_CODE_PREFIXES="CRAD-,RES-"`. **Mandatory `One-Time` behavior** on both fees in PMS Fee Setup (enforced by `one_time_fee_ledger` UNIQUE lock so a cleared student/group is never re-billed or re-locked in a later semester). |
 | **Client Rate Limit** | `60 req/min` | **`300 req/min` per client key** (`ServiceGatewayMiddleware.php`). Recommended background sync remains every 5–15 min (`recommended_next_poll_seconds: 300`). |
 | **Student Payment URL** | `payment.bestlinksms2portal.com/login/login.php` | **`https://student.bestlinksms2portal.com/payment/index.php`** (Student Portal SOA page; matches PR #45). |
 | **Transaction Fields (Section 9)** | Listed `payment_date` & `confirmation_number` | Confirmed live in `GET /api/v1/crad/payments/status` and `GET /api/v1/crad/payments` (`payment_date` in ISO 8601 `+08:00`; `confirmation_number` = `payment_intent_id` when applicable, else `reference_number`). |
