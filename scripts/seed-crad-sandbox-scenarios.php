@@ -244,20 +244,12 @@ try {
         "INSERT INTO billing (student_id, academic_year, semester, billing_type, total_amount, discount_amount, remaining_balance, billing_status, created_at)
          VALUES (?, ?, ?, 'Enrollment', ?, '0.00', ?, ?, '2026-08-15 09:00:00')"
     );
-    $hasBehaviorCol = (bool) $pdo->query("SHOW COLUMNS FROM billing_items LIKE 'behavior_snapshot'")->fetch(PDO::FETCH_ASSOC);
-    $insItemSql = $hasBehaviorCol
-        ? "INSERT INTO billing_items (billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status, behavior_snapshot)
-           VALUES (?, ?, ?, 'Enrollment Assessment', ?, ?, ?, ?, ?)"
-        : "INSERT INTO billing_items (billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status)
-           VALUES (?, ?, ?, 'Enrollment Assessment', ?, ?, ?, ?)";
-    $insItemStmt = $pdo->prepare($insItemSql);
-    $hasOneTimeLedger = $hasTable($pdo, 'one_time_fee_ledger');
-    $insOneTime = $hasOneTimeLedger
-        ? $pdo->prepare(
-            "INSERT IGNORE INTO one_time_fee_ledger (student_id, fee_id, billing_item_id, entry_type, charge_no, actor_user_id, correlation_id)
-             VALUES (?, ?, ?, 'CHARGE', 1, 1, ?)"
-        )
-        : null;
+    // Keep schedule snapshot columns NULL on synthetic sandbox rows to satisfy chk_billing_items_schedule_snapshot.
+    // Real Accounting Admin Fee Setup publishes CRAD-RES1 and CRAD-RES2 with behavior='One-Time' (enforced via one_time_fee_ledger).
+    $insItemStmt = $pdo->prepare(
+        "INSERT INTO billing_items (billing_id, fee_id, fee_name, source_context, amount, paid_amount, remaining_amount, status)
+         VALUES (?, ?, ?, 'Enrollment Assessment', ?, ?, ?, ?)"
+    );
     $addItem = static function (
         int $billingId,
         int $studentId,
@@ -265,17 +257,9 @@ try {
         string $feeName,
         string $amount,
         string $behavior = 'Standard'
-    ) use ($pdo, $insItemStmt, $hasBehaviorCol, $insOneTime, $uuidV4): int {
-        $params = [$billingId, $feeId, $feeName, $amount, '0.00', $amount, 'Unpaid'];
-        if ($hasBehaviorCol) {
-            $params[] = $behavior;
-        }
-        $insItemStmt->execute($params);
-        $itemId = (int) $pdo->lastInsertId();
-        if ($behavior === 'One-Time' && $insOneTime !== null) {
-            $insOneTime->execute([$studentId, $feeId, $itemId, $uuidV4()]);
-        }
-        return $itemId;
+    ) use ($pdo, $insItemStmt): int {
+        $insItemStmt->execute([$billingId, $feeId, $feeName, $amount, '0.00', $amount, 'Unpaid']);
+        return (int) $pdo->lastInsertId();
     };
     $ledger = new InProcessPaymentLedger($pdo);
 
